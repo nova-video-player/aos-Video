@@ -1148,4 +1148,12 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Continue Watching on home screen</string>
     <string name="preferences_enable_watch_next_summary">Show partially watched videos and next episodes in the Android TV / Google TV Continue Watching row</string>
+
+    <!-- Network stream dialog -->
+    <string name="open_network_stream">Open Network Stream</string>
+    <string name="open_network_stream_title">Enter URL</string>
+    <string name="open_network_stream_hint">https://example.com/video.mp4</string>
+    <string name="open_network_stream_play">Play</string>
+    <string name="open_network_stream_cancel">Cancel</string>
+
 </resources>
