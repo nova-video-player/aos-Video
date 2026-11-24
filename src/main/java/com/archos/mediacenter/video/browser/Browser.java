@@ -79,6 +79,7 @@ import com.archos.mediacenter.utils.ActionBarSubmenu.ActionBarSubmenuListener;
 import com.archos.mediacenter.utils.ThumbnailEngine;
 import com.archos.mediacenter.utils.ThumbnailRequest;
 import com.archos.mediacenter.utils.ThumbnailRequester;
+import com.archos.mediacenter.utils.simkl.Simkl;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
@@ -1078,6 +1079,10 @@ public abstract class Browser extends Fragment implements AbsListView.OnScrollLi
 
     }
 
+    protected void syncSimkl(final int position, final boolean watched) {
+
+    }
+
     public void markAsRead(final int position, boolean updateDb, boolean updateRemoteXml) {
         final boolean dbUpdated = updateDbXml(position, UpdateDbXmlType.RESUME, PlayerActivity.LAST_POSITION_END);
         if (Trakt.isTraktV2Enabled(mContext, mPreferences)) {
@@ -1086,16 +1091,33 @@ public abstract class Browser extends Fragment implements AbsListView.OnScrollLi
             }
             Toast.makeText(mContext, R.string.trakt_toast_syncing, Toast.LENGTH_SHORT).show();
         }
+        if (Simkl.isSimklEnabled(mContext, mPreferences)) {
+            if (dbUpdated) {
+                syncSimkl(position, true);
+            }
+                    }
+    }
+
+    protected boolean markUnwatchedInDb(final int position, boolean traktSync) {
+        final boolean dbUpdated = updateDbXml(position, UpdateDbXmlType.RESUME, -1);
+        if (dbUpdated) {
+            updateDbXml(position, UpdateDbXmlType.TRAKT_SEEN, traktSync ? Trakt.TRAKT_DB_UNMARK : 0);
+        }
+        return dbUpdated;
     }
 
     public void markAsNotRead(final int position, boolean updateDb, boolean updateRemoteXml) {
-        final boolean dbUpdated = updateDbXml(position, UpdateDbXmlType.RESUME, -1);
-        if (Trakt.isTraktV2Enabled(mContext, mPreferences)) {
+        final boolean traktSync = Trakt.isTraktV2Enabled(mContext, mPreferences);
+        final boolean dbUpdated = markUnwatchedInDb(position, traktSync);
+        if (traktSync) {
             if (dbUpdated) {
-                updateDbXml(position, UpdateDbXmlType.TRAKT_SEEN, Trakt.TRAKT_DB_UNMARK);
                 syncTrakt(position);
             }
             Toast.makeText(mContext, R.string.trakt_toast_syncing, Toast.LENGTH_SHORT).show();
+        }
+        // SIMKL /sync/history/remove also removes items from the Watchlist; cancel pending local uploads only.
+        if (dbUpdated && Simkl.isSimklEnabled(mContext, mPreferences)) {
+            syncSimkl(position, false);
         }
     }
     public void enableMultiple(int position, boolean toggle){

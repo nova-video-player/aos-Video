@@ -19,12 +19,14 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 
 import androidx.preference.PreferenceManager;
 
 import com.archos.environment.ArchosUtils;
+import com.archos.mediacenter.utils.simkl.Simkl;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
@@ -166,6 +168,7 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
                 }
                 if (log.isDebugEnabled()) log.debug("onActivityResult: position={}, duration={}", position, mDuration);
                 mVideoDbInfo.lastTimePlayed = Long.valueOf(System.currentTimeMillis() / 1000L);
+                boolean watchedByNova = false;
                 if (isFinished || position >= 0) {
                     if (mDuration > 0) mVideoDbInfo.duration = mDuration;
                     boolean useCredits = PreferenceManager.getDefaultSharedPreferences(mContext)
@@ -173,9 +176,13 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
                     mVideoDbInfo.creditsStartMs = useCredits ? mVideoDbInfo.cachedCredits(mVideoDbInfo.duration) : 0;
                     mVideoDbInfo.resume = isFinished ? PlayerService.LAST_POSITION_END : position;
                     String account = Trakt.playbackAccount(PreferenceManager.getDefaultSharedPreferences(mContext));
-                    if (PlaybackWatched.reached(position, mVideoDbInfo.duration, mVideoDbInfo.creditsStartMs, isFinished)) {
-                        if (PlaybackWatched.record(mContext.getContentResolver(), mVideoDbInfo, mWatchSession,
-                                mVideoDbInfo.resume, account) && account != null)
+                    boolean reachedWatched = PlaybackWatched.reached(position, mVideoDbInfo.duration, mVideoDbInfo.creditsStartMs, isFinished);
+                    if (reachedWatched) {
+                        boolean recorded = PlaybackWatched.record(mContext.getContentResolver(), mVideoDbInfo, mWatchSession,
+                                mVideoDbInfo.resume, account);
+                        // For indexed videos, send a SIMKL watched stop only if NOVA accepted this viewing.
+                        watchedByNova = mVideoDbInfo.id < 0 || recorded;
+                        if (recorded && account != null)
                             TraktService.playbackWatched(mContext);
                     } else if (mTraktClient != null && account != null) {
                         int progress = getPercentProgress(position);
@@ -189,6 +196,13 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
                 }
                 TorrentObserverService.staticExitProcess();
                 TorrentObserverService.killProcess();
+                if (watchedByNova) {
+                    int progress = isFinished ? 100 : Math.max(getPercentProgress(position), Simkl.SCROBBLE_THRESHOLD);
+                    stopSimkl(progress, true);
+                } else {
+                    int progress = getPercentProgress(position);
+                    stopSimkl(progress, false);
+                }
             } else { // case already treated by return
                 // data = null, could be vlc (not following its spec) or hitting back before selecting external player
                 if (log.isDebugEnabled()) log.debug("onActivityResult: data is null!");
@@ -204,6 +218,18 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
         return progress;
     }
 
+    private void stopSimkl(int percentProgress, boolean watched) {
+        if (!PrivateMode.isActive() && mVideoDbInfo != null) {
+            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(mContext);
+            if (Simkl.isLiveScrobblingEnabled(prefs)) {
+                if (watched) {
+                    Simkl.scrobbleStop(mVideoDbInfo, percentProgress, prefs);
+                } else {
+                    Simkl.scrobblePause(mVideoDbInfo, percentProgress, prefs);
+                }
+            }
+        }
+    }
     @Override
     public void onVideoDb(VideoDbInfo info, VideoDbInfo remoteInfo) {
         mVideoDbInfo = info;
