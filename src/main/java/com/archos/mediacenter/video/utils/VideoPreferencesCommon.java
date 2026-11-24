@@ -59,6 +59,7 @@ import com.archos.environment.ArchosUtils;
 import com.archos.filecorelibrary.ExtStorageManager;
 import com.archos.filecorelibrary.jcifs.JcifsUtils;
 import com.archos.filecorelibrary.samba.SambaDiscovery;
+import com.archos.mediacenter.utils.simkl.Simkl;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.video.BuildConfig;
@@ -226,6 +227,11 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String KEY_TRAKT_WIPE = "trakt_wipe";
     public static final String KEY_TRAKT_LIVE_SCROBBLING = "trakt_live_scrobbling";
     public static final String KEY_TRAKT_SYNC_COLLECTION = "trakt_sync_collection";
+    public static final String KEY_SIMKL_CATEGORY = "simkl_category";
+    public static final String KEY_SIMKL_SIGNIN = "simkl_signin";
+    public static final String KEY_SIMKL_WIPE = "simkl_wipe";
+    public static final String KEY_SIMKL_LIVE_SCROBBLING = "simkl_live_scrobbling";
+    public static final String KEY_SIMKL_PUSH_WATCHED = "simkl_push_watched";
     public static final String KEY_HIDE_WATCHED = "hide_watched";
     public static final String KEY_SORT_IGNORE_ARTICLES = "sort_ignore_articles";
     public static final String KEY_CREATE_REMOTE_THUMBS = VideoProvider.PREFERENCE_CREATE_REMOTE_THUMBS;
@@ -304,6 +310,11 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private TraktSigninDialogPreference mTraktSigninPreference = null;
     private Preference mTraktWipePreference = null;
     private CheckBoxPreference mTraktLiveScrobblingPreference = null;
+    private SimklSigninDialogPreference mSimklSigninPreference = null;
+    private Preference mSimklWipePreference = null;
+    private CheckBoxPreference mSimklLiveScrobblingPreference = null;
+    private Preference mSimklPushWatchedPreference = null;
+    private boolean mSimklUploading = false;
     private CheckBoxPreference mTraktSyncCollectionPreference = null;
     private CheckBoxPreference mTraktSyncProgressPreference = null;
     private Preference mTraktForcePushPreference = null;
@@ -350,6 +361,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private final ActivityResultLauncher<Intent> mFolderPickerLauncher;
     private final ActivityResultLauncher<Intent> mFontsFolderTreeLauncher;
     private final ActivityResultLauncher<Intent> mTraktAuthLauncher;
+    private final ActivityResultLauncher<Intent> mSimklAuthLauncher;
 
     public VideoPreferencesCommon(PreferenceFragmentCompat preferencesFragment) {
         mPreferencesFragment = preferencesFragment;
@@ -362,6 +374,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mTraktAuthLauncher = preferencesFragment.registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 this::onTraktAuthResult);
+        mSimklAuthLauncher = preferencesFragment.registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                this::onSimklAuthResult);
     }
 
     private void onFolderPickerResult(ActivityResult result) {
@@ -570,6 +585,11 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private void onTraktAuthResult(ActivityResult result) {
         if (mTraktSigninPreference != null)
             mTraktSigninPreference.onAuthCompleted(result.getResultCode() == Activity.RESULT_OK);
+    }
+
+    private void onSimklAuthResult(ActivityResult result) {
+        if (mSimklSigninPreference != null)
+            mSimklSigninPreference.onAuthCompleted(result.getResultCode() == Activity.RESULT_OK);
     }
 
     private Activity getActivity() {
@@ -855,6 +875,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             setupLeanbackUiPreferences();
         } else if (KEY_TRAKT_CATEGORY.equals(rootKey)) {
             setupTraktPreferences();
+        } else if (KEY_SIMKL_CATEGORY.equals(rootKey)) {
+            setupSimklPreferences();
         } else if (KEY_NETSHARE_CATEGORY.equals(rootKey)) {
             setupNetSharePreferences();
         } else if (KEY_SCRAPER_CATEGORY.equals(rootKey)) {
@@ -1760,6 +1782,61 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         }
     }
 
+    private void setupSimklPreferences() {
+        mSimklSigninPreference = (SimklSigninDialogPreference) findPreference(KEY_SIMKL_SIGNIN);
+        if (mSimklSigninPreference != null) mSimklSigninPreference.setLauncher(mSimklAuthLauncher);
+        mSimklWipePreference = findPreference(KEY_SIMKL_WIPE);
+        mSimklLiveScrobblingPreference = (CheckBoxPreference) findPreference(KEY_SIMKL_LIVE_SCROBBLING);
+        mSimklPushWatchedPreference = findPreference(KEY_SIMKL_PUSH_WATCHED);
+        if (mSimklPushWatchedPreference != null) {
+            mSimklPushWatchedPreference.setOnPreferenceClickListener(preference -> {
+                if (mSimklUploading) return true;
+                String token = Simkl.getAccessToken(mSharedPreferences);
+                if (token == null || token.trim().isEmpty()) return false;
+                final Context appContext = getActivity() != null ? getActivity().getApplicationContext() : null;
+                if (appContext == null) return false;
+                mSimklUploading = true;
+                mSimklPushWatchedPreference.setEnabled(false);
+                Toast.makeText(getActivity(), R.string.simkl_toast_uploading, Toast.LENGTH_SHORT).show();
+                final Handler mainHandler = new Handler(Looper.getMainLooper());
+                new Thread(() -> {
+                    List<Simkl.WatchedItem> items = DbUtils.collectLocallyWatchedForSimkl(appContext);
+                    if (items.isEmpty()) {
+                        mainHandler.post(() -> {
+                            mSimklUploading = false;
+                            if (mSimklPushWatchedPreference != null) mSimklPushWatchedPreference.setEnabled(onSimklUserChange());
+                            if (getActivity() != null) {
+                                Toast.makeText(getActivity(), R.string.simkl_toast_upload_empty, Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                        return;
+                    }
+                    Simkl.uploadWatchedHistory(items, mSharedPreferences, (status, uploadedCount) -> mainHandler.post(() -> {
+                        mSimklUploading = false;
+                        if (mSimklPushWatchedPreference != null) {
+                            String currentToken = Simkl.getAccessToken(mSharedPreferences);
+                            boolean loggedIn = currentToken != null && !currentToken.trim().isEmpty();
+                            mSimklPushWatchedPreference.setEnabled(loggedIn);
+                            mSimklPushWatchedPreference.setSelectable(loggedIn);
+                        }
+                        if (getActivity() == null) return;
+                        String msg;
+                        if (status == Simkl.SYNC_SUCCESS) {
+                            msg = getResources().getString(R.string.simkl_toast_upload_done, uploadedCount);
+                        } else if (status == Simkl.SYNC_PARTIAL_NOT_FOUND) {
+                            msg = getResources().getString(R.string.simkl_toast_upload_partial, uploadedCount);
+                        } else {
+                            msg = getString(R.string.simkl_toast_upload_error);
+                        }
+                        Toast.makeText(getActivity(), msg, Toast.LENGTH_LONG).show();
+                    }));
+                }, "SimklPushWatched").start();
+                return true;
+            });
+        }
+        onSimklUserChange();
+    }
+
     @SuppressLint("DiscouragedApi")
     private int getCodepageStringId(int cp) {
         int cpStringID = getResources().getIdentifier("codepage_extra_" + cp, "string", getActivity().getPackageName());
@@ -2199,6 +2276,45 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         return mTraktSignedIn;
     }
 
+    private void setSimklPreferencesEnabled(boolean enabled) {
+        if (mSimklWipePreference != null) {
+            mSimklWipePreference.setEnabled(enabled);
+            mSimklWipePreference.setSelectable(enabled);
+        }
+        if (mSimklLiveScrobblingPreference != null) {
+            mSimklLiveScrobblingPreference.setEnabled(enabled);
+            mSimklLiveScrobblingPreference.setSelectable(enabled);
+        }
+        if (mSimklPushWatchedPreference != null) {
+            mSimklPushWatchedPreference.setEnabled(enabled && !mSimklUploading);
+            mSimklPushWatchedPreference.setSelectable(enabled);
+        }
+        if (mSimklSigninPreference != null) {
+            mSimklSigninPreference.setEnabled(!enabled);
+            mSimklSigninPreference.setSelectable(!enabled);
+        }
+    }
+
+    private boolean onSimklUserChange() {
+        if (mSimklSigninPreference == null) return false;
+        final String accessToken = Simkl.getAccessToken(mSharedPreferences);
+        final boolean isLoggedIn = accessToken != null && !accessToken.trim().isEmpty();
+
+        if (isLoggedIn) {
+            setSimklPreferencesEnabled(true);
+            String user = Simkl.getUser(mSharedPreferences);
+            if (user != null && !user.isEmpty()) {
+                mSimklSigninPreference.setSummary(getResources().getString(R.string.simkl_signin_summary_logged, user));
+            } else {
+                mSimklSigninPreference.setSummary(R.string.simkl_connected);
+            }
+        } else {
+            setSimklPreferencesEnabled(false);
+            mSimklSigninPreference.setSummary(R.string.simkl_signin_summary);
+        }
+        return isLoggedIn;
+    }
+
 
     private void showImportDialog() {
         File exportDir = getContext().getExternalFilesDir(null);
@@ -2254,6 +2370,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             if (mTraktSignedIn == Trakt.isTraktV2Enabled(getActivity(), sharedPreferences)) return;
             mTraktStatus = Trakt.Status.SUCCESS;
             updateTraktSignInState();
+        } else if (key.equals(Simkl.KEY_SIMKL_USER) || key.equals(Simkl.KEY_SIMKL_ACCESS_TOKEN)) {
+            onSimklUserChange();
         } else if (key.equals(TraktService.PREFERENCE_TRAKT_LAST_SYNC_STATUS)
                 || key.equals(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_DURATION)
                 || key.equals(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_METADATA)
