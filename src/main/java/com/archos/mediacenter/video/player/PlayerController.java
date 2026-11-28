@@ -44,6 +44,7 @@ import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.View.OnFocusChangeListener;
 import android.view.View.OnGenericMotionListener;
@@ -276,6 +277,14 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     private static boolean mFullScreenWithCutout = true;
 
     private GestureDetector gestureDetector;
+    // Two-finger pinch zooms the picture proportionally (SurfaceController.setZoomPercent()).
+    private ScaleGestureDetector mScaleDetector;
+    private static final int PINCH_SNAP_PERCENT = 3;
+    private float mPinchStartSpan;
+    private int mPinchStartZoom;
+    // True from the moment a second finger lands until every finger is lifted: the one-finger
+    // gestures (brightness/volume scroll, taps) are cancelled meanwhile.
+    private boolean mMultiTouch = false;
     private float currentBrightness;
     public static int pauseTimeout = 0;
 
@@ -304,6 +313,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         mSettings = settings;
 
         gestureDetector = new GestureDetector(mContext, this);
+        mScaleDetector = new ScaleGestureDetector(mContext, mPinchListener);
         UIMode	= VideoEffect.getDefaultMode();
         mWindow = window;
 
@@ -1996,7 +2006,56 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     @SuppressLint("ClickableViewAccessibility")
     public boolean onTouch(View v, MotionEvent event) {
         if (event == null) return false;
+        mScaleDetector.onTouchEvent(event);
+        int action = event.getActionMasked();
+        if (!mMultiTouch && (event.getPointerCount() > 1 || mScaleDetector.isInProgress())) {
+            mMultiTouch = true;
+            // Stop the one-finger gesture already started by the first finger.
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            gestureDetector.onTouchEvent(cancel);
+            cancel.recycle();
+        }
+        if (mMultiTouch) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) mMultiTouch = false;
+            return true;
+        }
         return gestureDetector.onTouchEvent(event);
+    }
+
+    private final ScaleGestureDetector.SimpleOnScaleGestureListener mPinchListener =
+            new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        @Override
+        public boolean onScaleBegin(ScaleGestureDetector detector) {
+            if (mIsLocked) {
+                showUnlockInstructions(true);
+                return false;
+            }
+            mPinchStartSpan = detector.getCurrentSpan();
+            mPinchStartZoom = mSurfaceController.getZoomPercent();
+            return mPinchStartSpan > 0;
+        }
+
+        @Override
+        public boolean onScale(ScaleGestureDetector detector) {
+            int zoom = Math.round(mPinchStartZoom * detector.getCurrentSpan() / mPinchStartSpan);
+            // Makes 100% easy to reach again with a pinch.
+            if (Math.abs(zoom - SurfaceController.ZOOM_DEFAULT_PERCENT) <= PINCH_SNAP_PERCENT)
+                zoom = SurfaceController.ZOOM_DEFAULT_PERCENT;
+            mSurfaceController.setZoomPercent(zoom);
+            showZoomOSD();
+            // The span is compared to the pinch start, not to the previous event.
+            return false;
+        }
+    };
+
+    public void showZoomOSD() {
+        if (mOsdRightTextView == null) return;
+        mOsdRightTextView.setText(mContext.getString(R.string.zoom_osd, mSurfaceController.getZoomPercent()));
+        mOsdRightTextView.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
+        mOsdRightTextView.setVisibility(View.VISIBLE);
+        hideOsdHandler.removeCallbacks(hideOsdRunnable);
+        hideOsdHandler.postDelayed(hideOsdRunnable, 1000);
     }
 
     @Override

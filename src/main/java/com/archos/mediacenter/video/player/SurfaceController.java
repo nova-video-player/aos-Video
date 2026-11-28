@@ -108,6 +108,15 @@ public class SurfaceController {
     private double      mVideoAspect = 1.0f;
     private VideoFormat mVideoFormat = new VideoFormat(7);
     private VideoFormat mAutoVideoFormat = new VideoFormat(8);
+    // Manual zoom, applied proportionally on top of the selected video format, in percent of the
+    // box that format produces (100 = untouched). The shape comes from the format: e.g. a 2.39 film
+    // letterboxed inside a 16:9 frame fills a 16:9 screen without cropping the sides with 4:3 and
+    // a 134% zoom. The box may exceed the screen: it stays centered and the overflow is cropped,
+    // the subtitle canvas being clipped to the visible area (see clipVertically/clipHorizontally).
+    public static final int ZOOM_MIN_PERCENT = 50;
+    public static final int ZOOM_MAX_PERCENT = 200;
+    public static final int ZOOM_DEFAULT_PERCENT = 100;
+    private int         mZoomPercent = ZOOM_DEFAULT_PERCENT;
     private int         mSurfaceWidth = 0;
     private int         mSurfaceHeight = 0;
     public boolean willStretchY;
@@ -337,6 +346,7 @@ public class SurfaceController {
     public void switchVideoFormat() {
         if (log.isDebugEnabled()) log.debug("switchVideoFormat");
         getVideoFormat().switchFmt();
+        resetZoomOnFormatChange();
         updateSurface();
         if (mSurfaceListener != null) {
             mSurfaceListener.onSwitchVideoFormat(mVideoFormat.getFmt(), mAutoVideoFormat.getFmt());
@@ -345,6 +355,7 @@ public class SurfaceController {
     public void setVideoFormat(int fmt) {
         if (log.isDebugEnabled()) log.debug("setVideoFormat fmt={}", fmt);
         getVideoFormat().setFmt(fmt);
+        resetZoomOnFormatChange();
         updateSurface();
         if (mSurfaceListener != null) {
             mSurfaceListener.onSwitchVideoFormat(mVideoFormat.getFmt(), mAutoVideoFormat.getFmt());
@@ -363,6 +374,32 @@ public class SurfaceController {
 
     public int getCurrentVideoFormat() {
         return getVideoFormat().getFmt();
+    }
+
+    /**
+     * Sets the manual zoom, in percent of the current format's box, clamped to
+     * [ZOOM_MIN_PERCENT, ZOOM_MAX_PERCENT]. Relayouts only when the value changes.
+     */
+    public void setZoomPercent(int zoom) {
+        zoom = Math.max(ZOOM_MIN_PERCENT, Math.min(ZOOM_MAX_PERCENT, zoom));
+        if (zoom == mZoomPercent) return;
+        if (log.isDebugEnabled()) log.debug("setZoomPercent: {} -> {}", mZoomPercent, zoom);
+        mZoomPercent = zoom;
+        updateSurface();
+    }
+
+    public int getZoomPercent() { return mZoomPercent; }
+
+    public void resetZoom() {
+        setZoomPercent(ZOOM_DEFAULT_PERCENT);
+    }
+
+    // Called only from the user-driven format changes (format button, TV Format menu, keyboard),
+    // not from setVideoFormat(fmt, autoFmt) which restores the saved format at start: any format
+    // change cancels the manual zoom. Reset without a relayout since the caller relayouts right
+    // after.
+    private void resetZoomOnFormatChange() {
+        mZoomPercent = ZOOM_DEFAULT_PERCENT;
     }
 
     public void setEffectMode(int mode) {
@@ -535,6 +572,13 @@ public class SurfaceController {
                 }
                 break;
             }
+        }
+
+        // Manual zoom on top of the format (see mZoomPercent). Applied before the 3D doubling and
+        // the AUTO crop so both keep scaling the already zoomed box.
+        if (mZoomPercent != ZOOM_DEFAULT_PERCENT) {
+            dcw = (int) ((long) dcw * mZoomPercent / 100);
+            dch = (int) ((long) dch * mZoomPercent / 100);
         }
 
         if (((mEffectMode & VideoEffect.TB_MODE)!=0) && (ar <= 1.5)) dcw *= 2;

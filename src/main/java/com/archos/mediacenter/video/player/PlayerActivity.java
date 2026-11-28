@@ -206,6 +206,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private static final int DIALOG_AUDIO_DELAY = 8;
     private static final int DIALOG_NOT_ENOUGHT_SPACE = 9;
     private static final int DIALOG_AUDIO_SPEED = 10;
+    private static final int DIALOG_ZOOM = 11;
 
     // accessed from SubtitleSettingsDialog
     public static final String KEY_SUBTITLE_BG_OPACITY = SubtitleManager.KEY_BG_OPACITY;
@@ -275,6 +276,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private static final int MENU_AUDIO_DELAY_ID = 306;
     private static final int MENU_AUDIO_SPEED_ID = 307;
     private static final int MENU_SPATIALIZATION_ID = 308;
+    private static final int MENU_ZOOM_ID = 309;
 
     // Notification types (keep in sync with res/values/arrays.xml:pref_notification_mode_entries)
     private static final int NOTIFICATION_MODE_ALL = 0;
@@ -2617,9 +2619,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 if (tvmFormat.getSlaveView() != null)
                     ((TVMenu)tvmFormat.getSlaveView()).getItem(1).setVisibility(View.GONE);
             }
+            tvmFormat.createAndAddSeparator();
+            final View vZoom = tvmFormat.createAndAddTVMenuItem(getString(R.string.zoom), false, false);
             final View vPicInPic;
             if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.N && TVUtils.isTV(this)) {
-                tvmFormat.createAndAddSeparator();
                 vPicInPic = tvmFormat.createAndAddTVMenuItem(getString(R.string.picture_in_picture), false, false);
             }
             else vPicInPic = null;
@@ -2628,6 +2631,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 @Override
                 public void onClick(View v) {
                     // TODO Auto-generated method stub
+                    if (v == vZoom) {
+                        mPlayerController.showTVMenu(false);
+                        myShowDialog(DIALOG_ZOOM);
+                        return;
+                    }
                     if(v == vPicInPic){
                         mPlayerController.showTVMenu(false);
                         if (Build.VERSION.SDK_INT>=26) {
@@ -2651,6 +2659,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                         } else if (Build.VERSION.SDK_INT>=24) {
                             enterPictureInPictureMode();
                         }
+                        return;
                     }
                     if (v instanceof TVMenuItem) {
                         int which = tvmFormat.getItemPostion(v);
@@ -2890,6 +2899,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 menuItem.setIcon(R.drawable.ic_menu_delay);
                 menuItem.setShowAsAction(!isPluggedOnTv() ? MenuItem.SHOW_AS_ACTION_NEVER : MenuItem.SHOW_AS_ACTION_ALWAYS);
             }
+            menu.add(MENU_OTHER_GROUP, MENU_ZOOM_ID, Menu.NONE, R.string.zoom)
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
             menuItem = menu.add(MENU_OTHER_GROUP, MENU_AUDIO_SPEED_ID, Menu.NONE, R.string.player_pref_audio_speed_title);
             if (menuItem != null) {
                 menuItem.setIcon(R.drawable.ic_baseline_speed_24);
@@ -3190,6 +3201,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 myShowDialog(DIALOG_AUDIO_DELAY);
                 return true;
             }
+            case MENU_ZOOM_ID:
+                myShowDialog(DIALOG_ZOOM);
+                return true;
             case MENU_AUDIO_SPEED_ID: {
                 myShowDialog(DIALOG_AUDIO_SPEED);
                 return true;
@@ -3473,6 +3487,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 break;
             case DIALOG_BRIGHTNESS:
                 mDialog = new BrightnessDialog(this);
+                mPlayerController.hide();
+                break;
+            case DIALOG_ZOOM:
+                mDialog = new ZoomDialog(this, mSurfaceController);
                 mPlayerController.hide();
                 break;
             case DIALOG_CODEC_NOT_SUPPORTED:
@@ -4882,6 +4900,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
         @Override
         public void setUri(Uri uri, Uri streamingUri){
+            // The manual zoom is tuned for one file: do not carry it over to the next one.
+            if (mUri != null && !mUri.equals(uri) && mSurfaceController != null) mSurfaceController.resetZoom();
             mUri = uri;
             mStreamingUri = streamingUri;
             if (getIntent() != null) {
