@@ -398,6 +398,19 @@ public class SurfaceController {
         setZoomPercent(ZOOM_DEFAULT_PERCENT);
     }
 
+    /**
+     * Restores a video's format and zoom (see VideoZoomStore) without reporting a user format
+     * change, so the global format preference is left untouched. Always reports onZoomChanged()
+     * so the zoom indicators follow the restored state.
+     */
+    public void restoreVideoState(int fmt, int zoom) {
+        if (log.isDebugEnabled()) log.debug("restoreVideoState: fmt={} zoom={}", fmt, zoom);
+        getVideoFormat().setFmt(fmt);
+        mZoomPercent = Math.max(ZOOM_MIN_PERCENT, Math.min(ZOOM_MAX_PERCENT, zoom));
+        updateSurface();
+        if (mSurfaceListener != null) mSurfaceListener.onZoomChanged(mZoomPercent);
+    }
+
     // Called only from the user-driven format changes (format button, TV Format menu, keyboard),
     // not from setVideoFormat(fmt, autoFmt) which restores the saved format at start: any format
     // change cancels the manual zoom. Reset without a relayout since the caller relayouts right

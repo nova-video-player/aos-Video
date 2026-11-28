@@ -449,6 +449,16 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private TVMenu mSubtitleTVMenu;
     private TVMenuItem mSubtitleDelayMenuItem;
     private TVMenuItem mZoomMenuItem; // TV Format menu entry, shows the zoom value when active
+    // Per-video zoom persistence (see VideoZoomStore): saved shortly after the last change so a
+    // pinch does not write on every event, flushed when leaving the video or the activity.
+    private static final long ZOOM_SAVE_DELAY_MS = 500;
+    private final Handler mZoomSaveHandler = new Handler(Looper.getMainLooper());
+    private boolean mZoomSavePending = false;
+    private final Runnable mZoomSaveRunnable = () -> {
+        mZoomSavePending = false;
+        if (mSurfaceController != null && mUri != null)
+            VideoZoomStore.save(this, mUri, mSurfaceController.getCurrentVideoFormat(), mSurfaceController.getZoomPercent());
+    };
     private TVCardView mSubtitleTVCardView;
     private TVCardView mAudioTracksTVCardView;
     private TVCardView mPlayModeTVCardView;
@@ -1017,8 +1027,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         mForceSWDecoding = mPreferences.getBoolean(KEY_FORCE_SW, false);
         if (log.isDebugEnabled()) log.debug("onStart: setLockRotation {}", mLockRotation);
         setLockRotation(mLockRotation);
-        mSurfaceController.setVideoFormat(Integer.parseInt(mPreferences.getString(KEY_PLAYER_FORMAT, "-1")),
-                Integer.parseInt(mPreferences.getString(KEY_PLAYER_AUTO_FORMAT, "-1")));
+        restoreGlobalVideoFormat();
+        // Back from Home/screensaver: the global format above must not override the video's own.
+        if (mUri != null) applySavedZoom(mUri);
 
         //Set up projector mode if we need it, otherwise dont even call.
         if (mPreferences.getBoolean(KEY_PLAYER_PROJECTOR_MODE, false)) mSurfaceController.setProjectorMode(true);
@@ -1287,6 +1298,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     protected void onStop() {
         super.onStop();
         if (log.isDebugEnabled()) log.debug("onStop");
+        flushZoomSave();
 
         // Refresh the service-owned handoff position in case playback continued behind Home.
         if (PlayerService.sPlayerService != null) {
@@ -4904,8 +4916,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
         @Override
         public void setUri(Uri uri, Uri streamingUri){
-            // The manual zoom is tuned for one file: do not carry it over to the next one.
-            if (mUri != null && !mUri.equals(uri) && mSurfaceController != null) mSurfaceController.resetZoom();
+            // New video: save the previous video's pending zoom, then restore this video's saved
+            // format and zoom, or the global format at 100% when it has none (see VideoZoomStore).
+            if (mSurfaceController != null && (mUri == null || !mUri.equals(uri))) {
+                flushZoomSave();
+                applySavedZoom(uri);
+            }
             mUri = uri;
             mStreamingUri = streamingUri;
             if (getIntent() != null) {
@@ -4971,14 +4987,45 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             mPlayerController.updateFormat();
             mPlayerController.showFormatOSD();
             updateZoomMenuItem();
+            scheduleZoomSave();
         }
 
         public void onZoomChanged(int zoomPercent) {
             if (log.isDebugEnabled()) log.debug("onZoomChanged: zoom={}", zoomPercent);
             if (mPlayerController != null) mPlayerController.updateFormat();
             updateZoomMenuItem();
+            scheduleZoomSave();
         }
     };
+
+    private void restoreGlobalVideoFormat() {
+        mSurfaceController.setVideoFormat(Integer.parseInt(mPreferences.getString(KEY_PLAYER_FORMAT, "-1")),
+                Integer.parseInt(mPreferences.getString(KEY_PLAYER_AUTO_FORMAT, "-1")));
+    }
+
+    // Applies the format and zoom saved for this video, or the global format at 100% otherwise.
+    private void applySavedZoom(Uri uri) {
+        VideoZoomStore.Entry entry = VideoZoomStore.get(this, uri);
+        if (entry != null) {
+            mSurfaceController.restoreVideoState(entry.format, entry.zoomPercent);
+        } else {
+            restoreGlobalVideoFormat();
+            mSurfaceController.restoreVideoState(mSurfaceController.getCurrentVideoFormat(), SurfaceController.ZOOM_DEFAULT_PERCENT);
+        }
+    }
+
+    private void scheduleZoomSave() {
+        mZoomSaveHandler.removeCallbacks(mZoomSaveRunnable);
+        mZoomSaveHandler.postDelayed(mZoomSaveRunnable, ZOOM_SAVE_DELAY_MS);
+        mZoomSavePending = true;
+    }
+
+    // Runs a pending save now, while mUri still designates the video it belongs to.
+    private void flushZoomSave() {
+        if (!mZoomSavePending) return;
+        mZoomSaveHandler.removeCallbacks(mZoomSaveRunnable);
+        mZoomSaveRunnable.run();
+    }
 
     // "Zoom" in the TV Format menu, "Zoom 134%" while a zoom is active, next to the format
     // still checked (the zoom applies on top of it).
