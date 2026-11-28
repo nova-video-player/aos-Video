@@ -675,7 +675,7 @@ public class SurfaceController {
         ViewGroup.LayoutParams lp = mView.getLayoutParams();
         ViewGroup.LayoutParams subLp = mSubtitleView != null ? mSubtitleView.getLayoutParams() : null; // NEW
         if (lp instanceof ViewGroup.MarginLayoutParams marginParams) {
-            if (log.isDebugEnabled()) log.debug("MARC works with MarginLayoutParams"); // TODO MARC it works!!!
+            if (log.isDebugEnabled()) log.debug("MARC works with MarginLayoutParams");
             lp.width = dcw;
             lp.height = dch;
             // video view is centered on the screen, in order to avoid cutout it needs to be shifted slightly

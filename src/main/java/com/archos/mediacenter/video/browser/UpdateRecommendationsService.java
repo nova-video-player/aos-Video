@@ -199,7 +199,6 @@ public class UpdateRecommendationsService extends Service implements DefaultLife
 					}
 					int season = c.getInt(seasonColumns);
 					int episode = c.getInt(episodeColumns);
-					// TODO MARC format unification e%03?
 					if (season != 0 && episode != 0)
 						builder.setDescription(String.format(Locale.getDefault(), "S%02dE%02d  -  %s", season, episode, c.getString(episodeNameColumns)));
 					Notification notification = builder.setTitle(c.getString(mNameColumn))

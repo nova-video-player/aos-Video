@@ -67,7 +67,6 @@ public class BootupRecommandationService extends BroadcastReceiver implements De
 	public void onStop(@NonNull LifecycleOwner owner) {
 		if (DBG) Log.d(TAG, "onStop: lifecycle background");
 		isForeground = false;
-		// TODO MARC will cause IllegalStateException
 		//scheduleRecommendationUpdate(mApplication);
 	}
 }

@@ -378,7 +378,6 @@ abstract public class BrowserByFolder extends BrowserByVideoObjects implements
             mListingEngine.start();
         } catch (IllegalArgumentException e) {
             log.error("listFiles: caught IllegalArgumentException", e);
-            // TODO MARC avoid endless spinning
             Toast.makeText(getActivity(), R.string.error_protocol_not_supported, Toast.LENGTH_SHORT).show();
             // call onListingFatalError
             if (mHandler.hasMessages(DIALOG_LISTING))
