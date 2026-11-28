@@ -1569,7 +1569,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
                     if(mVideoInfo.lastTimePlayed<=0&&mVideoInfo.id!=-1) {
                         mVideoInfo.lastTimePlayed = Long.valueOf(System.currentTimeMillis() / 1000L);
-                        mIndexHelper.writeVideoInfo(mVideoInfo, true);
+                        mIndexHelper.writeVideoInfo(mVideoInfo, mNetworkBookmarksEnabled);
                     }
 
                     if (!PrivateMode.isActive())
