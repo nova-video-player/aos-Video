@@ -658,6 +658,7 @@
     <string name="zoom_minus" translatable="false">−</string>
     <string name="zoom_plus" translatable="false">+</string>
     <string name="zoom_percent" translatable="false">%1$d%%</string>
+    <string name="format_zoom_osd" translatable="false">%1$s · %2$s</string>
     <string name="rotation_unlock">Enable automatic screen rotation</string>
     <string name="rotation_locked">Automatic screen rotation disabled</string>
     <string name="rotation_unlocked">Automatic screen rotation enabled</string>

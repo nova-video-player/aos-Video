@@ -28,6 +28,7 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
@@ -41,6 +42,7 @@ import com.archos.mediacenter.video.leanback.overlay.Clock;
 import android.text.format.DateFormat;
 import android.util.DisplayMetrics;
 import android.view.GestureDetector;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -507,6 +509,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         ImageButton mFormatButton = (ImageButton) v.findViewById(R.id.format);
         if (mFormatButton != null) {
             mFormatButton.setOnClickListener(mFormatListener);
+            mFormatButton.setOnLongClickListener(mFormatLongClickListener);
         }
 
         ImageButton fullscreenWithCutoutButton = (ImageButton) v.findViewById(R.id.fullscreen_cutouts);
@@ -1503,35 +1506,35 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         }
     }
 
-    private void updateFormat() {
+    public void updateFormat() {
         if (mFormatButton == null)
             return;
         
         mBarXYIconResource = mSurfaceController.willStretchY ? R.drawable.video_format_arrow_vertical : R.drawable.video_format_arrow_horizontal;
         switch (mSurfaceController.getCurrentVideoFormat()) {
             case SurfaceController.VideoFormat.ORIGINAL:
-                mFormatButton.setImageResource(R.drawable.video_format_0);
+                setFormatIcon(R.drawable.video_format_0);
                 break;
             case SurfaceController.VideoFormat.STRETCH_XY:
-                mFormatButton.setImageResource(mBarXYIconResource);
+                setFormatIcon(mBarXYIconResource);
                 break;
             case SurfaceController.VideoFormat.FULL_SCREEN:
-                mFormatButton.setImageResource(R.drawable.video_format_arrow_xy);
+                setFormatIcon(R.drawable.video_format_arrow_xy);
                 break;
             case SurfaceController.VideoFormat.FORCE43:
-                mFormatButton.setImageResource(R.drawable.video_format_43);
+                setFormatIcon(R.drawable.video_format_43);
                 break;
             case SurfaceController.VideoFormat.FORCE169:
-                mFormatButton.setImageResource(R.drawable.video_format_169);
+                setFormatIcon(R.drawable.video_format_169);
                 break;
             case SurfaceController.VideoFormat.FORCE185:
-                mFormatButton.setImageResource(R.drawable.video_format_185);
+                setFormatIcon(R.drawable.video_format_185);
                 break;
             case SurfaceController.VideoFormat.FORCE239:
-                mFormatButton.setImageResource(R.drawable.video_format_239);
+                setFormatIcon(R.drawable.video_format_239);
                 break;
             case SurfaceController.VideoFormat.AUTO:
-                mFormatButton.setImageResource(R.drawable.video_format_a);
+                setFormatIcon(R.drawable.video_format_a);
                 break;
         }
     }
@@ -1539,7 +1542,27 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     public void setStretchXYIcon() {
         mBarXYIconResource = mSurfaceController.willStretchY ? R.drawable.video_format_arrow_vertical : R.drawable.video_format_arrow_horizontal;
         if (mFormatButton != null && mSurfaceController.getCurrentVideoFormat() == SurfaceController.VideoFormat.STRETCH_XY)
-            mFormatButton.setImageResource(mBarXYIconResource);
+            setFormatIcon(mBarXYIconResource);
+    }
+
+    // Format icon, with a magnifier badge in the bottom corner while a manual zoom is active: the
+    // format still applies (it gives the shape), the zoom comes on top of it.
+    private void setFormatIcon(int resId) {
+        if (mSurfaceController.getZoomPercent() == SurfaceController.ZOOM_DEFAULT_PERCENT) {
+            mFormatButton.setImageResource(resId);
+            return;
+        }
+        Drawable icon = getDrawable(mContext, resId);
+        Drawable badge = getDrawable(mContext, R.drawable.video_format_zoom_badge);
+        if (icon == null || badge == null) {
+            mFormatButton.setImageResource(resId);
+            return;
+        }
+        LayerDrawable layers = new LayerDrawable(new Drawable[] { icon, badge });
+        int size = icon.getIntrinsicWidth() > 0 ? icon.getIntrinsicWidth() / 2 : badge.getIntrinsicWidth();
+        layers.setLayerSize(1, size, size); // API 23
+        layers.setLayerGravity(1, Gravity.BOTTOM | Gravity.END); // API 23
+        mFormatButton.setImageDrawable(layers);
     }
 
     private void doPauseResume() {
@@ -1873,6 +1896,15 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         }
     };
 
+    // Long-press on the format button opens the zoom dialog (set by PlayerActivity).
+    private Runnable mZoomRequestListener = null;
+    public void setZoomRequestListener(Runnable listener) { mZoomRequestListener = listener; }
+    private final View.OnLongClickListener mFormatLongClickListener = v -> {
+        if (mIsStopped || mZoomRequestListener == null) return false;
+        mZoomRequestListener.run();
+        return true;
+    };
+
     private View.OnClickListener mFormatListener = new View.OnClickListener() {
         public void onClick(View v) {
             if (!mIsStopped) {
@@ -2043,19 +2075,26 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
             if (Math.abs(zoom - SurfaceController.ZOOM_DEFAULT_PERCENT) <= PINCH_SNAP_PERCENT)
                 zoom = SurfaceController.ZOOM_DEFAULT_PERCENT;
             mSurfaceController.setZoomPercent(zoom);
-            showZoomOSD();
+            showFormatOSD();
             // The span is compared to the pinch start, not to the previous event.
             return false;
         }
     };
 
-    public void showZoomOSD() {
+    // Shows the current format name, with the zoom when one is active (e.g. "4:3 · Zoom 134%").
+    public void showFormatOSD() {
         if (mOsdRightTextView == null) return;
-        mOsdRightTextView.setText(mContext.getString(R.string.zoom_osd, mSurfaceController.getZoomPercent()));
+        String[] names = mContext.getResources().getStringArray(R.array.pref_format_mode_entries);
+        int fmt = mSurfaceController.getCurrentVideoFormat();
+        String text = fmt >= 0 && fmt < names.length ? names[fmt] : "";
+        int zoom = mSurfaceController.getZoomPercent();
+        if (zoom != SurfaceController.ZOOM_DEFAULT_PERCENT)
+            text = mContext.getString(R.string.format_zoom_osd, text, mContext.getString(R.string.zoom_osd, zoom));
+        mOsdRightTextView.setText(text);
         mOsdRightTextView.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
         mOsdRightTextView.setVisibility(View.VISIBLE);
         hideOsdHandler.removeCallbacks(hideOsdRunnable);
-        hideOsdHandler.postDelayed(hideOsdRunnable, 1000);
+        hideOsdHandler.postDelayed(hideOsdRunnable, 1500);
     }
 
     @Override

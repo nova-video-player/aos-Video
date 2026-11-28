@@ -90,6 +90,9 @@ public class SurfaceController {
     }
     public interface Listener {
         void onSwitchVideoFormat(int fmt, int autoFmt);
+        // Any zoom change (pinch, dialog, reset on a new video), not the silent reset done by a
+        // format change, which onSwitchVideoFormat() already reports.
+        void onZoomChanged(int zoomPercent);
     }
 
     private View mView;
@@ -386,6 +389,7 @@ public class SurfaceController {
         if (log.isDebugEnabled()) log.debug("setZoomPercent: {} -> {}", mZoomPercent, zoom);
         mZoomPercent = zoom;
         updateSurface();
+        if (mSurfaceListener != null) mSurfaceListener.onZoomChanged(mZoomPercent);
     }
 
     public int getZoomPercent() { return mZoomPercent; }

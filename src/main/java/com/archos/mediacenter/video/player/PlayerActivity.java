@@ -448,6 +448,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
     private TVMenu mSubtitleTVMenu;
     private TVMenuItem mSubtitleDelayMenuItem;
+    private TVMenuItem mZoomMenuItem; // TV Format menu entry, shows the zoom value when active
     private TVCardView mSubtitleTVCardView;
     private TVCardView mAudioTracksTVCardView;
     private TVCardView mPlayModeTVCardView;
@@ -851,6 +852,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
         mPlayerController = new PlayerController(mContext, getWindow(), (ViewGroup)mRootView, mSurfaceController, this, actionBar);
         mPlayerController.setVideoTitleEnabled(true);
+        mPlayerController.setZoomRequestListener(() -> myShowDialog(DIALOG_ZOOM));
 
         mAudioInfoController = new TrackInfoController(mContext, getLayoutInflater(), menuAnchor, actionBar);
         mAudioInfoController.setListener(this);
@@ -2620,7 +2622,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                     ((TVMenu)tvmFormat.getSlaveView()).getItem(1).setVisibility(View.GONE);
             }
             tvmFormat.createAndAddSeparator();
-            final View vZoom = tvmFormat.createAndAddTVMenuItem(getString(R.string.zoom), false, false);
+            mZoomMenuItem = tvmFormat.createAndAddTVMenuItem(getString(R.string.zoom), false, false);
+            updateZoomMenuItem();
+            final View vZoom = mZoomMenuItem;
             final View vPicInPic;
             if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.N && TVUtils.isTV(this)) {
                 vPicInPic = tvmFormat.createAndAddTVMenuItem(getString(R.string.picture_in_picture), false, false);
@@ -3490,7 +3494,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 mPlayerController.hide();
                 break;
             case DIALOG_ZOOM:
-                mDialog = new ZoomDialog(this, mSurfaceController);
+                mDialog = new ZoomDialog(this, mSurfaceController, () -> mPlayerController.showFormatOSD());
                 mPlayerController.hide();
                 break;
             case DIALOG_CODEC_NOT_SUPPORTED:
@@ -4963,8 +4967,27 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             editor.apply(); // commit is blocking .. avoid
             // Update the subtitle layout when the video format changes
             mSubtitleManager.updateSubtitleLayout();
+            // A format change also resets the zoom: refresh the zoom indicators, show the new format.
+            mPlayerController.updateFormat();
+            mPlayerController.showFormatOSD();
+            updateZoomMenuItem();
+        }
+
+        public void onZoomChanged(int zoomPercent) {
+            if (log.isDebugEnabled()) log.debug("onZoomChanged: zoom={}", zoomPercent);
+            if (mPlayerController != null) mPlayerController.updateFormat();
+            updateZoomMenuItem();
         }
     };
+
+    // "Zoom" in the TV Format menu, "Zoom 134%" while a zoom is active, next to the format
+    // still checked (the zoom applies on top of it).
+    private void updateZoomMenuItem() {
+        if (mZoomMenuItem == null || mSurfaceController == null) return;
+        int zoom = mSurfaceController.getZoomPercent();
+        mZoomMenuItem.setText(zoom == SurfaceController.ZOOM_DEFAULT_PERCENT
+                ? getString(R.string.zoom) : getString(R.string.zoom_osd, zoom));
+    }
 
     public void switchMode(boolean tv) {
         // TODO Auto-generated method stub

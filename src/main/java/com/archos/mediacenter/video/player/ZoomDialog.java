@@ -25,13 +25,15 @@ import com.archos.mediacenter.video.R;
 public class ZoomDialog extends AlertDialog {
 
     private final SurfaceController mSurfaceController;
+    private final Runnable mOnZoomChanged; // shows the format/zoom OSD on each change
     private SeekBar mSeekBar;
     private TextView mValue;
     private boolean mUpdating = false;
 
-    public ZoomDialog(Context context, SurfaceController surfaceController) {
+    public ZoomDialog(Context context, SurfaceController surfaceController, Runnable onZoomChanged) {
         super(context);
         mSurfaceController = surfaceController;
+        mOnZoomChanged = onZoomChanged;
         init(context);
     }
 
@@ -74,6 +76,7 @@ public class ZoomDialog extends AlertDialog {
         getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> {
             mSurfaceController.resetZoom();
             refresh();
+            if (mOnZoomChanged != null) mOnZoomChanged.run();
         });
         refresh();
     }
@@ -81,6 +84,7 @@ public class ZoomDialog extends AlertDialog {
     private void apply(int zoom) {
         mSurfaceController.setZoomPercent(zoom);
         refresh();
+        if (mOnZoomChanged != null) mOnZoomChanged.run();
     }
 
     private void refresh() {
