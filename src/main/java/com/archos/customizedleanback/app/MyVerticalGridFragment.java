@@ -249,14 +249,22 @@ public class MyVerticalGridFragment extends MyBrandedFragment {
      * Sets the selected item position.
      */
     public void setSelectedPosition(int position) {
+        setSelectedPosition(position, true);
+    }
+
+    public void setSelectedPosition(int position, boolean smooth) {
         mSelectedPosition = position;
         if(mGridViewHolder != null && mGridViewHolder.getGridView().getAdapter() != null) {
-            mGridViewHolder.getGridView().setSelectedPositionSmooth(position, new ViewHolderTask() {
-                @Override
-                public void run(final RecyclerView.ViewHolder rvh) {
-                    showOrHideTitle();
-                }
-            });
+            if (smooth) {
+                mGridViewHolder.getGridView().setSelectedPositionSmooth(position, new ViewHolderTask() {
+                    @Override
+                    public void run(final RecyclerView.ViewHolder rvh) {
+                        showOrHideTitle();
+                    }
+                });
+            } else {
+                mGridViewHolder.getGridView().setSelectedPosition(position);
+            }
         }
     }
 

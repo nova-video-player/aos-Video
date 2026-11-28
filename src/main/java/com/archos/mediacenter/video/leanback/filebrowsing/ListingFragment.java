@@ -688,7 +688,7 @@ public abstract class ListingFragment extends MyVerticalGridFragment implements 
             if (selectedItemUri.equals(getItemUri(mFilesAdapter.get(position)))) {
                 if (getSelectedPosition() != position) {
                     if (log.isDebugEnabled()) log.debug("restoreSelectedItem: restoring {} at position {}", selectedItemUri, position);
-                    setSelectedPosition(position);
+                    setSelectedPosition(position, false);
                 }
                 // Only consume the pending selection once the fragment is visible again so
                 // background DB refreshes while details is open cannot steal it.
