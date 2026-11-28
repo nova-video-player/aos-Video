@@ -348,7 +348,11 @@ public class SurfaceController {
 
     public void switchVideoFormat() {
         if (log.isDebugEnabled()) log.debug("switchVideoFormat");
-        getVideoFormat().switchFmt();
+        // While zoomed, the first press of the format button (or F/green key) only cancels the
+        // zoom and keeps the current format, so the badged icon returns to the plain format
+        // instead of jumping to the next one. Reported as a format change so the format OSD,
+        // indicators and per-video entry follow.
+        if (mZoomPercent == ZOOM_DEFAULT_PERCENT) getVideoFormat().switchFmt();
         resetZoomOnFormatChange();
         updateSurface();
         if (mSurfaceListener != null) {
