@@ -232,8 +232,9 @@ public class VideoUtils {
     public static Uri getFileUriFromMediaLibPath(String path) {
         if (path == null) return null;
         if (path.startsWith("/")) {
-            // local file, need to add the scheme (file scheme not stored in MediaDb)
-            return Uri.parse("file://"+path);
+            // local file, need to add the scheme (file scheme not stored in MediaDb).
+            // Escape only URI delimiters so ordinary names keep the exact _data text.
+            return Uri.parse("file://" + FileUtils.escapeUriPathDelimiters(path));
         }
         else {
             // for smb (and others?) the scheme is stored in the path

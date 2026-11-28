@@ -16,7 +16,9 @@ package com.archos.mediacenter.video.utils;
 
 import android.content.ContentResolver;
 import android.database.Cursor;
+import android.net.Uri;
 
+import com.archos.filecorelibrary.FileUtils;
 import com.archos.mediaprovider.video.VideoStore;
 
 public class OnlineIdUtils {
@@ -29,7 +31,7 @@ public class OnlineIdUtils {
     private static final String WHERE = VideoStore.Video.VideoColumns.DATA + "=?";
 
     public static OnlineId getOnlineId(String path, ContentResolver cr) {
-        String[] selection = {path};
+        String[] selection = {FileUtils.getMediaDbPath(Uri.parse(path))};
         Cursor cursor = cr.query(
                 VideoStore.Video.Media.EXTERNAL_CONTENT_URI, // The content URI of the words table
                 onlineIdProjection, // The columns to return for each row

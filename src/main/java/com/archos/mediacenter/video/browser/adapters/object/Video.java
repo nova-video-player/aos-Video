@@ -18,6 +18,7 @@ import android.content.ContentUris;
 import android.net.Uri;
 import android.util.Log;
 
+import com.archos.filecorelibrary.FileUtils;
 import com.archos.filecorelibrary.MimeUtils;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
@@ -117,7 +118,7 @@ public class Video extends Base implements Serializable {
             // (see VideoUtils.getFileUriFromMediaLibPath), so decode here or names with special
             // characters like '#' or '[' would display as "%23"/"%5B".
             if (!filePath.startsWith("/")) {
-                name = Uri.decode(name);
+                name = Uri.decode(FileUtils.escapeInvalidPercentEncoding(name));
             }
             return name;
         } else {

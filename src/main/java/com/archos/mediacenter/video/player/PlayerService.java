@@ -685,7 +685,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mTorrentFilePosition = mIntent.getIntExtra(PlayerActivity.KEY_TORRENT, -1);
 
         // when mVideoInfo uri is the same as intent uri -> info has already been retrieved !
-        if(mVideoInfo!=null&&mVideoInfo.uri.equals(mUri)){
+        if(mVideoInfo!=null&&mVideoInfo.uri!=null&&FileUtils.getMediaDbPath(mVideoInfo.uri).equals(FileUtils.getMediaDbPath(mUri))){
             // Reusing metadata must not turn an explicit external position=0 (or malformed
             // position command) into a database resume for a new playback of the same URI.
             if (PlaybackResumePolicy.shouldPromoteSameUriToLastPosition(

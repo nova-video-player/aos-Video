@@ -71,6 +71,7 @@ import androidx.core.content.ContextCompat;
 
 import com.archos.environment.ArchosSettings;
 import com.archos.environment.NetworkState;
+import com.archos.filecorelibrary.FileUtils;
 import com.archos.filecorelibrary.MetaFile2;
 import com.archos.filecorelibrary.localstorage.JavaFile2;
 import com.archos.mediacenter.utils.MediaUtils;
@@ -688,7 +689,8 @@ public class AutoScraperActivity extends AppCompatActivity implements AbsListVie
         ContentValues cv = new ContentValues(2);
         cv.put(VideoColumns.ARCHOS_MEDIA_SCRAPER_ID, String.valueOf(scraperId));
         cv.put(VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE, String.valueOf(typeId));
-        getContentResolver().update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, cv, WHERE_PATH, new String[]{ path });
+        getContentResolver().update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, cv, WHERE_PATH,
+                new String[]{ FileUtils.getMediaDbPath(Uri.parse(path)) });
     }
 
     protected void invalidateItem(int position) {

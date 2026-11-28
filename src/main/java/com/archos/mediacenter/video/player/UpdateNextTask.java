@@ -34,6 +34,7 @@ import com.archos.mediacenter.filecoreextension.UriUtils;
 import com.archos.mediacenter.filecoreextension.upnp2.RawListerFactoryWithUpnp;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
 import com.archos.mediacenter.video.browser.loader.NextEpisodeLoader;
+import com.archos.mediacenter.video.utils.VideoUtils;
 import com.archos.mediaprovider.video.ListTables;
 import com.archos.mediaprovider.video.LoaderUtils;
 import com.archos.mediaprovider.video.VideoStore;
@@ -260,7 +261,7 @@ public class UpdateNextTask {
             // Only use episode logic for binge mode, not for folder modes
             if (binge) {
                 String[] projection1 = new String[]{VideoStore.MediaColumns.DATA, VideoStore.Files.FileColumns._ID, VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE, VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID, VideoStore.Video.VideoColumns.SCRAPER_E_SEASON};
-                String[] args1 = new String[]{mUri.toString()};
+                String[] args1 = new String[]{FileUtils.getMediaDbPath(mUri)};
                 String selection1 = VideoStore.MediaColumns.DATA + "=?";
                 //retrieve episode number
                 Cursor cursor1 = mResolver.query(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, projection1, selection1, args1, VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE);
@@ -336,7 +337,7 @@ public class UpdateNextTask {
                 }
                 // 3. try to find the next file within the filesystem
                 if (mUri.getScheme() == null)
-                    mUri = Uri.parse("file://" + mUri.toString());
+                    mUri = VideoUtils.getFileUriFromMediaLibPath(mUri.toString());
                 Uri parentUri = FileUtils.getParentUrl(mUri);
                 if (parentUri != null) {
                     RawLister lister = RawListerFactoryWithUpnp.getRawListerForUrl(parentUri);
@@ -359,7 +360,7 @@ public class UpdateNextTask {
                             int current = -1;
                             // try to find the current video in the list
                             for (int i = 0; i < filteredList.size(); i++) {
-                                if (mUri.equals(filteredList.get(i).getUri())) {
+                                if (FileUtils.getMediaDbPath(mUri).equals(FileUtils.getMediaDbPath(filteredList.get(i).getUri()))) {
                                     current = i;
                                     break;
                                 }

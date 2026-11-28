@@ -15,7 +15,9 @@
 package com.archos.mediacenter.video.info;
 
 import android.content.Context;
+import android.net.Uri;
 
+import com.archos.filecorelibrary.FileUtils;
 import com.archos.mediaprovider.video.LoaderUtils;
 import com.archos.mediacenter.video.browser.loader.VideoLoader;
 import com.archos.mediaprovider.video.VideoStore;
@@ -78,7 +80,7 @@ public class SingleVideoLoader extends VideoLoader {
             return new String[]{Long.toString(mVideoId)};
         }
         else {
-            return new String[]{mPath};
+            return new String[]{FileUtils.getMediaDbPath(Uri.parse(mPath))};
         }
     }
 }

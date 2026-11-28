@@ -2372,7 +2372,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
     private void unindexRemoteVideo(Video video) {
         int numberDeleted = getActivity().getContentResolver().delete(VideoStoreInternal.FILES_SCANNED,
                 VideoStore.MediaColumns.DATA + " = ?",
-                new String[]{mVideo.getFilePath()});
+                new String[]{FileUtils.getMediaDbPath(Uri.parse(mVideo.getFilePath()))});
         // BootupRecommendationService is for before Android O otherwise TV channels are used
         if (ArchosFeatures.isAndroidTV(getContext()))
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {

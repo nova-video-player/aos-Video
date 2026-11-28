@@ -15,7 +15,9 @@
 package com.archos.mediacenter.video.info;
 
 import android.content.Context;
+import android.net.Uri;
 
+import com.archos.filecorelibrary.FileUtils;
 import com.archos.mediacenter.video.browser.loader.VideoLoader;
 import com.archos.mediaprovider.video.LoaderUtils;
 import com.archos.mediaprovider.video.VideoStore;
@@ -94,7 +96,9 @@ public class MultipleVideoLoader extends VideoLoader {
 
     @Override
     public String[] getSelectionArgs() {
-        String arg = String.valueOf(mPath!=null?mPath:mId);
+        String arg = mPath != null
+                ? FileUtils.getMediaDbPath(Uri.parse(mPath))
+                : String.valueOf(mId);
         return new String[]{arg, arg, arg, arg};
     }
 }
