@@ -287,6 +287,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     // True from the moment a second finger lands until every finger is lifted: the one-finger
     // gestures (brightness/volume scroll, taps) are cancelled meanwhile.
     private boolean mMultiTouch = false;
+    private boolean mFormatKeyLongPressed = false; // F/green held: Zoom dialog opened, no format switch
     private float currentBrightness;
     public static int pauseTimeout = 0;
 
@@ -2082,6 +2083,12 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     };
 
     // Shows the current format name, with the zoom when one is active (e.g. "4:3 · Zoom 134%").
+    // Keyboard/remote zoom step, with the same format/zoom OSD as the pinch.
+    private void stepZoom(int delta) {
+        mSurfaceController.setZoomPercent(mSurfaceController.getZoomPercent() + delta);
+        showFormatOSD();
+    }
+
     public void showFormatOSD() {
         if (mOsdRightTextView == null) return;
         String[] names = mContext.getResources().getStringArray(R.array.pref_format_mode_entries);
@@ -2596,6 +2603,46 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                         case KeyEvent.KEYCODE_MEDIA_NEXT:
                         case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
                             return true; // do nothing
+                        case KeyEvent.KEYCODE_F:
+                        case KeyEvent.KEYCODE_PROG_GREEN:
+                            // Short press (on key up) switches the format, long press opens the
+                            // Zoom dialog, like the format button. The dialog takes the focus, so
+                            // the matching key up may never come back here: reset on a new press.
+                            if (event.getRepeatCount() == 0) {
+                                mFormatKeyLongPressed = false;
+                            } else if (!mFormatKeyLongPressed && mZoomRequestListener != null) {
+                                mFormatKeyLongPressed = true;
+                                mZoomRequestListener.run();
+                            }
+                            return true;
+                        // Manual zoom, 1% per press with key repeat, in line with MPlayer/mpv:
+                        // w/e are their panscan keys ("shrink black bars by cropping the
+                        // video"), Alt +/- and Alt+Backspace their video-zoom keys and reset.
+                        // Bare +/- are left free (audio delay in MPlayer/mpv).
+                        case KeyEvent.KEYCODE_W:
+                        case KeyEvent.KEYCODE_ZOOM_OUT:
+                            stepZoom(-1);
+                            return true;
+                        case KeyEvent.KEYCODE_E:
+                        case KeyEvent.KEYCODE_ZOOM_IN:
+                            stepZoom(1);
+                            return true;
+                        case KeyEvent.KEYCODE_MINUS:
+                        case KeyEvent.KEYCODE_NUMPAD_SUBTRACT:
+                            if (!event.isAltPressed()) break;
+                            stepZoom(-1);
+                            return true;
+                        case KeyEvent.KEYCODE_EQUALS:
+                        case KeyEvent.KEYCODE_PLUS:
+                        case KeyEvent.KEYCODE_NUMPAD_ADD:
+                            if (!event.isAltPressed()) break;
+                            stepZoom(1);
+                            return true;
+                        case KeyEvent.KEYCODE_DEL:
+                            if (!event.isAltPressed() || event.getRepeatCount() > 0) break;
+                            mSurfaceController.resetZoom();
+                            showFormatOSD();
+                            return true;
                         case KeyEvent.KEYCODE_Z:
                             mSettings.setSubtitleDelay(-100);
                             return true;
@@ -2686,6 +2733,12 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             return true;
                         case KeyEvent.KEYCODE_F:
                         case KeyEvent.KEYCODE_PROG_GREEN:
+                            if (mFormatKeyLongPressed) {
+                                mFormatKeyLongPressed = false; // long press opened the Zoom dialog
+                                return true;
+                            }
+                            // fall through
+                        case KeyEvent.KEYCODE_TV_ZOOM_MODE: // "Zoom"/aspect key of TV remotes
                             mSurfaceController.switchVideoFormat();
                             return true;
                         case KeyEvent.KEYCODE_J:
