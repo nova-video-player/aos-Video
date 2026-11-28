@@ -4158,26 +4158,44 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     /* PlayerController.Settings */
     public void switchSubtitleTrack() { // switch to next subtitle track avoiding none
         if (mSubtitleInfoController.getTrackCount() > 1) {
-            int newSubtitleTrack = nextVideoInfoSubtitleTrack(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles);
-            int newSubtitlePosition = subtitleTrackToPosition(newSubtitleTrack, mVideoInfo.nbSubtitles);
-            int playerPosition = positionToPlayerSubtitleTrack(newSubtitlePosition, mVideoInfo.nbSubtitles);
-            if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: {}/{} -> (track,position)=({},{}), playerPosition={}", mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles,
-                    newSubtitleTrack, newSubtitlePosition, playerPosition);
-            if (mPlayer.setSubtitleTrack(playerPosition)) {
-                mVideoInfo.subtitleTrack = newSubtitleTrack;
-                mSubtitleInfoController.setTrack(subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles)); // +1 since none track is at position 0, for UI only
-                if (mSubtitleInfoController.getTrack() == 0) { // 0 is nonePosition
-                    if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: disableSubtitleDelayTVMenuItem(true) because nonePosition");
-                    disableSubtitleDelayTVMenuItem(true);
-                }
-                refreshSubtitleTVMenu();
-                CharSequence subTrackName = mSubtitleInfoController.getTrackNameAt(subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles));
-                if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: changed track={} -> {}", mVideoInfo.subtitleTrack, subTrackName);
-                setSubtitleVpos("switchSubtitleTrack");
-                mPlayerController.updateToast(getResources().getText(R.string.player_subtitle_track_toast) + " " + subTrackName);
-            }
+            applySubtitleTrack(nextVideoInfoSubtitleTrack(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles));
         }
         log.info("switchSubtitleTrack: " + mVideoInfo.subtitleTrack);
+    }
+
+    // Subtitles off/on (V key): hides them, or brings back the last shown track (the first one if
+    // none was shown yet). mVideoInfo.subtitleTrack == nbSubtitles is the "None" track.
+    private int mLastShownSubtitleTrack = 0;
+    public void toggleSubtitles() {
+        if (mSubtitleInfoController.getTrackCount() <= 1 || mVideoInfo == null) return;
+        int nb = mVideoInfo.nbSubtitles;
+        if (mVideoInfo.subtitleTrack >= 0 && mVideoInfo.subtitleTrack < nb) {
+            applySubtitleTrack(nb);
+        } else {
+            applySubtitleTrack(mLastShownSubtitleTrack < nb ? mLastShownSubtitleTrack : 0);
+        }
+    }
+
+    // mVideoInfo track numbering: 0..nbSubtitles-1, nbSubtitles being the "None" track.
+    private void applySubtitleTrack(int newSubtitleTrack) {
+        int newSubtitlePosition = subtitleTrackToPosition(newSubtitleTrack, mVideoInfo.nbSubtitles);
+        int playerPosition = positionToPlayerSubtitleTrack(newSubtitlePosition, mVideoInfo.nbSubtitles);
+        if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: {}/{} -> (track,position)=({},{}), playerPosition={}", mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles,
+                newSubtitleTrack, newSubtitlePosition, playerPosition);
+        if (mPlayer.setSubtitleTrack(playerPosition)) {
+            mVideoInfo.subtitleTrack = newSubtitleTrack;
+            if (newSubtitleTrack < mVideoInfo.nbSubtitles) mLastShownSubtitleTrack = newSubtitleTrack;
+            mSubtitleInfoController.setTrack(subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles)); // +1 since none track is at position 0, for UI only
+            if (mSubtitleInfoController.getTrack() == 0) { // 0 is nonePosition
+                if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: disableSubtitleDelayTVMenuItem(true) because nonePosition");
+                disableSubtitleDelayTVMenuItem(true);
+            }
+            refreshSubtitleTVMenu();
+            CharSequence subTrackName = mSubtitleInfoController.getTrackNameAt(subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles));
+            if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: changed track={} -> {}", mVideoInfo.subtitleTrack, subTrackName);
+            setSubtitleVpos("switchSubtitleTrack");
+            mPlayerController.updateToast(getResources().getText(R.string.player_subtitle_track_toast) + " " + subTrackName);
+        }
     }
 
     public void switchAudioTrack() {
@@ -4191,6 +4209,14 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                         mAudioInfoController.getTrackNameAt(mVideoInfo.audioTrack));
             }
         }
+    }
+
+    // Audio delay step (+/- keys), same path and passthrough limit as the audio delay picker.
+    public void changeAudioDelayBy(int delta) {
+        if (PlayerService.sPlayerService == null) return;
+        int delay = clampAudioDelayForPassthrough(PlayerService.sPlayerService.getAudioDelay() + delta);
+        onAudioDelayChange(null, delay);
+        mPlayerController.updateToast(getString(R.string.player_audio_delay_toast, PlayerService.sPlayerService.getAudioDelay()));
     }
 
     public void setSubtitleDelay(int delay) {

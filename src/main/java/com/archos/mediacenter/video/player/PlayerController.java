@@ -295,6 +295,8 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         void switchSubtitleTrack();
         void switchAudioTrack();
         void setSubtitleDelay(int delay);
+        void toggleSubtitles();
+        void changeAudioDelayBy(int delta);
     }
 
     public interface OnControlBarVisibilityListener {
@@ -2547,6 +2549,8 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                         return true;
                     case KeyEvent.KEYCODE_VOLUME_MUTE:
                         if (passThroughHardwareVolumeKeys) return false;
+                        // fall through
+                    case KeyEvent.KEYCODE_M: // MPlayer/mpv mute key
                         if (event.getAction() == KeyEvent.ACTION_DOWN) {
                             setMusicVolume(0);
                             // Show volume slider
@@ -2618,7 +2622,8 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                         // Manual zoom, 1% per press with key repeat, in line with MPlayer/mpv:
                         // w/e are their panscan keys ("shrink black bars by cropping the
                         // video"), Alt +/- and Alt+Backspace their video-zoom keys and reset.
-                        // Bare +/- are left free (audio delay in MPlayer/mpv).
+                        // Bare +/- are the audio delay and bare Backspace resets the playback
+                        // speed, as in MPlayer/mpv.
                         case KeyEvent.KEYCODE_W:
                         case KeyEvent.KEYCODE_ZOOM_OUT:
                             stepZoom(-1);
@@ -2629,19 +2634,27 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             return true;
                         case KeyEvent.KEYCODE_MINUS:
                         case KeyEvent.KEYCODE_NUMPAD_SUBTRACT:
-                            if (!event.isAltPressed()) break;
-                            stepZoom(-1);
+                            if (event.isAltPressed()) stepZoom(-1);
+                            else mSettings.changeAudioDelayBy(-100);
                             return true;
                         case KeyEvent.KEYCODE_EQUALS:
                         case KeyEvent.KEYCODE_PLUS:
                         case KeyEvent.KEYCODE_NUMPAD_ADD:
-                            if (!event.isAltPressed()) break;
-                            stepZoom(1);
+                            if (event.isAltPressed()) stepZoom(1);
+                            else mSettings.changeAudioDelayBy(100);
                             return true;
                         case KeyEvent.KEYCODE_DEL:
-                            if (!event.isAltPressed() || event.getRepeatCount() > 0) break;
-                            mSurfaceController.resetZoom();
-                            showFormatOSD();
+                            if (event.getRepeatCount() > 0) return true;
+                            if (event.isAltPressed()) {
+                                mSurfaceController.resetZoom();
+                                showFormatOSD();
+                            } else if (VideoPreferencesCommon.isAudioSpeedEnabled(mContext)) {
+                                PlayerService.sPlayerService.setAudioSpeed(1.0f, false);
+                                showAudioSpeedOSD(PlayerService.sPlayerService.getAudioSpeed());
+                            }
+                            return true;
+                        case KeyEvent.KEYCODE_V: // MPlayer/mpv subtitle visibility
+                            if (event.getRepeatCount() == 0) mSettings.toggleSubtitles();
                             return true;
                         case KeyEvent.KEYCODE_Z:
                             mSettings.setSubtitleDelay(-100);
@@ -2754,6 +2767,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                         case KeyEvent.KEYCODE_CHANNEL_DOWN:
                         case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
                         case KeyEvent.KEYCODE_G:
+                        case KeyEvent.KEYCODE_LEFT_BRACKET: // mpv speed keys
                             if (VideoPreferencesCommon.isAudioSpeedEnabled(mContext)) {
                                 PlayerService.sPlayerService.decrementAudioSpeed();
                                 showAudioSpeedOSD(PlayerService.sPlayerService.getAudioSpeed());
@@ -2762,6 +2776,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                         case KeyEvent.KEYCODE_CHANNEL_UP:
                         case KeyEvent.KEYCODE_MEDIA_NEXT:
                         case KeyEvent.KEYCODE_H:
+                        case KeyEvent.KEYCODE_RIGHT_BRACKET:
                             if (VideoPreferencesCommon.isAudioSpeedEnabled(mContext)) {
                                 PlayerService.sPlayerService.incrementAudioSpeed();
                                 showAudioSpeedOSD(PlayerService.sPlayerService.getAudioSpeed());

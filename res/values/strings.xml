@@ -288,6 +288,7 @@
 
     <string name="player_audio_track_toast">Audio track:</string>
     <string name="player_subtitle_track_toast">Subtitle track:</string>
+    <string name="player_audio_delay_toast">Audio delay: %1$d ms</string>
     <string name="player_bookmark_set">Bookmark set at</string>
 
     <string name="player_pref_subtitle_delay_title">Delay</string>
