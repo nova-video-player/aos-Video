@@ -449,6 +449,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private TVMenu mSubtitleTVMenu;
     private TVMenuItem mSubtitleDelayMenuItem;
     private TVMenuItem mZoomMenuItem; // TV Format menu entry, shows the zoom value when active
+    private TVMenu mFormatMenu; // TV Format menu, built once and kept: see refreshFormatMenu()
     // Per-video zoom persistence (see VideoZoomStore): saved shortly after the last change so a
     // pinch does not write on every event, flushed when leaving the video or the activity.
     private static final long ZOOM_SAVE_DELAY_MS = 500;
@@ -2621,18 +2622,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             final TVMenu tvmFormat = tma.createTVMenu();
 
             tvmFormat.setItems(R.array.pref_format_mode_entries, mSurfaceController.getCurrentFormat(), true);
-
-
-            if (mSurfaceController.getMax() < 3) {
-                tvmFormat.getItem(2).setVisibility(View.GONE);
-                if (tvmFormat.getSlaveView() != null)
-                    ((TVMenu)tvmFormat.getSlaveView()).getItem(2).setVisibility(View.GONE);
-            }
-            if (mSurfaceController.getMax() < 2) {
-                tvmFormat.getItem(1).setVisibility(View.GONE);
-                if (tvmFormat.getSlaveView() != null)
-                    ((TVMenu)tvmFormat.getSlaveView()).getItem(1).setVisibility(View.GONE);
-            }
+            mFormatMenu = tvmFormat;
+            refreshFormatMenu();
             tvmFormat.createAndAddSeparator();
             mZoomMenuItem = tvmFormat.createAndAddTVMenuItem(getString(R.string.zoom), false, false);
             updateZoomMenuItem();
@@ -5034,6 +5025,30 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         int zoom = mSurfaceController.getZoomPercent();
         mZoomMenuItem.setText(zoom == SurfaceController.ZOOM_DEFAULT_PERCENT
                 ? getString(R.string.zoom) : getString(R.string.zoom_osd, zoom));
+        refreshFormatMenu();
+    }
+
+    /**
+     * Syncs the TV Format menu with the surface. The menu is built once and kept, while the format
+     * changes behind it (per-video restore, next video) and so does the set of formats: "Optimized"
+     * (AUTO) only exists when the video is much wider than the screen (getMax() is then 8, 7
+     * otherwise), and selecting it without that set silently gave Original. Entries are indexed by
+     * format constant (pref_format_mode_entries follows VideoFormat.mode[]): entries at or past
+     * getMax() are hidden, and the current format is the only one checked.
+     */
+    public void refreshFormatMenu() {
+        if (mFormatMenu == null || mSurfaceController == null) return;
+        int max = mSurfaceController.getMax();
+        int current = mSurfaceController.getCurrentFormat();
+        TVMenu slave = (TVMenu) mFormatMenu.getSlaveView();
+        for (int i = 0; i <= SurfaceController.VideoFormat.AUTO; i++) {
+            View item = mFormatMenu.getItem(i);
+            if (!(item instanceof TVMenuItem)) continue;
+            int visibility = i < max ? View.VISIBLE : View.GONE;
+            item.setVisibility(visibility);
+            if (slave != null && slave.getItem(i) != null) slave.getItem(i).setVisibility(visibility);
+            ((TVMenuItem) item).setChecked(i == current); // also updates the slave item
+        }
     }
 
     public void switchMode(boolean tv) {

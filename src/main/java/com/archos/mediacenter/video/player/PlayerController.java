@@ -2503,6 +2503,8 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                     ((PlayerActivity) mContext).createPlayerTVMenu();
                 }
                 if (!isTVMenuDisplayed) {
+                    // The available formats depend on the video size, known after the last refresh.
+                    if (mContext instanceof PlayerActivity) ((PlayerActivity) mContext).refreshFormatMenu();
                     showTVMenu(true);
                     if (log.isDebugEnabled()) log.debug("onKey, showing menu");
                     return true;
