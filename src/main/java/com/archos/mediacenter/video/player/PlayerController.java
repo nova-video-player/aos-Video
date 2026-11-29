@@ -177,7 +177,9 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     private ViewGroup           mPlayerView;
     private ActionBar           mActionBar;
 
+    private View                mVideoTitleBar; // ActionBar custom view: title + end time
     private TextView            mVideoTitle;
+    private TextView            mVideoEndTime; // "Ends 21:16" next to the title (phone/tablet UI)
 
     private View                mControlBar;
     private View                mControlBar2;
@@ -234,7 +236,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     @SuppressLint("StaticFieldLeak")
     private static View          sControlBarView;
     // Tallest height control_bar reached since it was last shown. The bar's height jitters while
-    // visible (seek spinner toggling, end-time text with/without the clock glyph), and subtitles
+    // visible (seek spinner toggling, remaining-time text length), and subtitles
     // must not follow that jitter, so clearance is computed from this sticky value instead.
     // Reset when the bar hides and on detach.
     private static int           sControlBarMaxHeight = 0;
@@ -309,7 +311,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         mOnControlBarVisibilityListener = listener;
     }
 
-    @SuppressLint("InflateParams") // mVideoTitle is detached view for ActionBar setCustomView
+    @SuppressLint("InflateParams") // mVideoTitleBar is detached view for ActionBar setCustomView
     @SuppressWarnings("deprecation") // setStatusBarColor: pre-API 35 fallback
     public PlayerController(Context context, Window window, ViewGroup playerView, SurfaceController surfaceController, Settings settings, ActionBar actionBar) {
         mContext = context;
@@ -328,11 +330,13 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         mPlayerView = playerView;
         mActionBar = actionBar;
 
-        mVideoTitle = (TextView) inflater.inflate(R.layout.video_title, null);
+        mVideoTitleBar = inflater.inflate(R.layout.video_title, null);
+        mVideoTitle = mVideoTitleBar.findViewById(R.id.video_title);
+        mVideoEndTime = mVideoTitleBar.findViewById(R.id.video_end_time);
         // Default to GONE, enable it if you want it
-        mVideoTitle.setVisibility(View.GONE);
+        mVideoTitleBar.setVisibility(View.GONE);
         mActionBar.setDisplayShowCustomEnabled(true);
-        mActionBar.setCustomView(mVideoTitle);
+        mActionBar.setCustomView(mVideoTitleBar);
         manualVisibilityChange=false;
 
         mSystemUiVisibility = 0;
@@ -1421,18 +1425,20 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                 int remaining = duration - position > 0 ? duration - position : 0;
                 String remainingText = (!makeTimeNegative ? "" : "-") + stringForTime(remaining);
 
+                // Phone/tablet UI: the end time goes next to the title ("Ends 21:16"), the seek bar
+                // keeps the plain remaining time. Leanback devices show it in the clock instead.
                 boolean isLeanback = mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
-                if (!isLeanback && duration > 0 && remaining > 0 && Player.sPlayer != null && (Player.sPlayer.isPlaying() || Player.sPlayer.isPaused())) {
-                    long now = System.currentTimeMillis();
+                String endClockText = null;
+                if (!isLeanback && remaining > 0 && Player.sPlayer != null && (Player.sPlayer.isPlaying() || Player.sPlayer.isPaused())) {
                     float speed = PlayerService.sPlayerService != null ? PlayerService.sPlayerService.getAudioSpeed() : 1.0f;
                     if (speed <= 0f) speed = 1.0f;
                     long remainingMs = (long) (remaining / speed);
-                    String endClockText = getDateFormat().format(new Date(now + remainingMs));
-                    endText = remainingText + " → 🕖 " + endClockText;
-                } else {
-                    endText = remainingText;
+                    endClockText = getDateFormat().format(new Date(System.currentTimeMillis() + remainingMs));
                 }
+                setVideoEndTime(endClockText);
+                endText = remainingText;
             } else {
+                setVideoEndTime(null); // unknown duration (e.g. live stream)
                 if (mDragging || !mSeekComplete) {
                     if (mLastRelativePosition != -1 && position <= 1000) {
                         mProgress.setProgress(position);
@@ -1595,13 +1601,26 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     }
 
     public void setVideoTitleEnabled(boolean enable) {
-        if (mVideoTitle != null) {
+        if (mVideoTitleBar != null) {
             if (enable) {
-                mVideoTitle.setVisibility(View.VISIBLE);
+                mVideoTitleBar.setVisibility(View.VISIBLE);
 
             } else {
-                mVideoTitle.setVisibility(View.GONE);
+                mVideoTitleBar.setVisibility(View.GONE);
             }
+        }
+    }
+
+    // Shows the end time next to the title (finish flag + "21:16", read as "Ends 21:16" by screen
+    // readers), or hides it when the end time is unknown (null).
+    private void setVideoEndTime(String endClockText) {
+        if (mVideoEndTime == null) return;
+        if (endClockText == null) {
+            mVideoEndTime.setVisibility(View.GONE);
+        } else {
+            mVideoEndTime.setText(endClockText);
+            mVideoEndTime.setContentDescription(mContext.getString(R.string.player_end_time, endClockText));
+            mVideoEndTime.setVisibility(View.VISIBLE);
         }
     }
 

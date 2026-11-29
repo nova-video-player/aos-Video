@@ -1,23 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-
-    <!-- Video Title -->
-<TextView
+<!-- Video title bar of the phone/tablet player (ActionBar custom view): one line with the title
+     and, at its end, "Ends 21:16". The title takes the remaining width and is ellipsized first, so
+     the end time is never cut. The current time is not repeated: the status bar shows it. -->
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/video_title"
+    android:id="@+id/video_title_bar"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:layout_gravity="center"
-    android:gravity="center"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
     android:paddingStart="40dip"
     android:paddingEnd="40dip"
-    android:singleLine="true"
+    android:minWidth="1000dp">
 
-    android:ellipsize="middle"
-    android:textSize="@dimen/player_time_text_size"
-    android:textColor="#ffffff"
-    android:textStyle="bold"
-    android:shadowColor="#dd000000"
-    android:shadowDx="0"
-    android:shadowDy="0"
-    android:shadowRadius="2"
-    android:minWidth="1000dp" />
+    <!-- Video Title -->
+    <TextView
+        android:id="@+id/video_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:singleLine="true"
+        android:ellipsize="middle"
+        android:textSize="@dimen/player_time_text_size"
+        android:textColor="#ffffff"
+        android:textStyle="bold"
+        android:shadowColor="#dd000000"
+        android:shadowDx="0"
+        android:shadowDy="0"
+        android:shadowRadius="2" />
+
+    <!-- Playback end time (finish flag vector + "21:16"), GONE when unknown. Separated from the
+         title by space only, bold like the title, at 80% white so it reads as secondary information.
+         Its content description says "Ends 21:16" for screen readers. -->
+    <TextView
+        android:id="@+id/video_end_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:singleLine="true"
+        android:textSize="@dimen/player_time_text_size"
+        android:textColor="#ccffffff"
+        android:textStyle="bold"
+        android:drawableStart="@drawable/video_end_time_flag"
+        android:drawablePadding="4dp"
+        android:drawableTint="#ccffffff"
+        android:shadowColor="#dd000000"
+        android:shadowDx="0"
+        android:shadowDy="0"
+        android:shadowRadius="2"
+        android:visibility="gone" />
+</LinearLayout>
