@@ -1518,10 +1518,10 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
             case SurfaceController.VideoFormat.ORIGINAL:
                 setFormatIcon(R.drawable.video_format_0);
                 break;
-            case SurfaceController.VideoFormat.STRETCH_XY:
+            case SurfaceController.VideoFormat.FILL:
                 setFormatIcon(mBarXYIconResource);
                 break;
-            case SurfaceController.VideoFormat.FULL_SCREEN:
+            case SurfaceController.VideoFormat.STRETCH:
                 setFormatIcon(R.drawable.video_format_arrow_xy);
                 break;
             case SurfaceController.VideoFormat.FORCE43:
@@ -1544,7 +1544,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
 
     public void setStretchXYIcon() {
         mBarXYIconResource = mSurfaceController.willStretchY ? R.drawable.video_format_arrow_vertical : R.drawable.video_format_arrow_horizontal;
-        if (mFormatButton != null && mSurfaceController.getCurrentVideoFormat() == SurfaceController.VideoFormat.STRETCH_XY)
+        if (mFormatButton != null && mSurfaceController.getCurrentVideoFormat() == SurfaceController.VideoFormat.FILL)
             setFormatIcon(mBarXYIconResource);
     }
 

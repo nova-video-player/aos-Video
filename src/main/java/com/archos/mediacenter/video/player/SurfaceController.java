@@ -42,12 +42,11 @@ public class SurfaceController {
 
     public class VideoFormat {
         public static final int ORIGINAL = 0;
-        public static final int STRETCH_XY = 1;
-        /*
-         *  for 2:35 video on 4/3 screen:
-         *  intermediate surface height in order to don't crop too much video
-         */
-        public static final int FULL_SCREEN = 2;
+        // "Fullscreen": fills the screen keeping the aspect ratio, one axis cropped (no stretch).
+        // Values are stored in the preferences and per-video entries: never renumber them.
+        public static final int FILL = 1;
+        // "Stretched": the picture is forced to the screen box, distorted.
+        public static final int STRETCH = 2;
         public static final int FORCE43 = 3;
         public static final int FORCE169 = 4;
         public static final int FORCE185 = 5;
@@ -56,7 +55,7 @@ public class SurfaceController {
         
         public static final double VIDEO_FORMAT_AUTO_THRES = 0.7;
 
-        private final int[] mode = {ORIGINAL, STRETCH_XY, FULL_SCREEN, FORCE43, FORCE169, FORCE185, FORCE239, AUTO};
+        private final int[] mode = {ORIGINAL, FILL, STRETCH, FORCE43, FORCE169, FORCE185, FORCE239, AUTO};
         private final int max;
         private int idx;
         public VideoFormat(int max) {
@@ -122,7 +121,7 @@ public class SurfaceController {
     private int         mZoomPercent = ZOOM_DEFAULT_PERCENT;
     private int         mSurfaceWidth = 0;
     private int         mSurfaceHeight = 0;
-    // Fullscreen (STRETCH_XY) prediction: the video is wider than the screen, so Fullscreen fills
+    // Fullscreen (FILL) prediction: the video is wider than the screen, so Fullscreen fills
     // the height (sides cropped, ↕ icon) instead of the width (↔ icon). Read by the format icon.
     public boolean willStretchY;
     // The final picture still has top/bottom bars (dch < dchMax): used by the subtitle canvas.
@@ -538,7 +537,7 @@ public class SurfaceController {
             default -> par * sar;
         };
 
-        //Is the STRETCH_XY doing Y? (also selects the Fullscreen icon, see willStretchY)
+        //Is the FILL doing Y? (also selects the Fullscreen icon, see willStretchY)
         willStretchY = (dcar < ar) ;
 
         if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: sar={}, ar={}, dar={}, dcar={}", sar, ar, dar, dcar);
@@ -557,12 +556,12 @@ public class SurfaceController {
                     if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: VideoFormat.ORIGINAL dcar>=ar dcw={}", dcw);
                 }
                 break;
-            case VideoFormat.STRETCH_XY:
+            case VideoFormat.FILL:
                 //Height can go over the screen top, but set width.
                 // Now we have a remove black bar in portrait too...
                 if (willStretchY) {
                     //THERE IS NO POSSIBLE WAY TO AVOID THE CUTOUT, AND KEEP ASPECT.
-                    //NOT KEEPING ASPECT MAKES THIS FULL_SCREEN.
+                    //NOT KEEPING ASPECT MAKES THIS STRETCH.
                     //I HATE THIS CASE!
                     
                     //I have now made it so that if cutouts are not enabled, this works normally
@@ -583,10 +582,10 @@ public class SurfaceController {
                     //It doesnt take up the whole width, so we will just set cutouts to 0 and have same postition
                     dch = (int) (dcw / (ar));
                 break;
-            case VideoFormat.FULL_SCREEN: { // display on full screen resolution stretched: keep dcw and dch
+            case VideoFormat.STRETCH: { // display on full screen resolution stretched: keep dcw and dch
                 //cropW = 1.0f;
                 //cropH = 1.0f;
-                //if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: VideoFormat.FULL_SCREEN dc=({},{}), crop=({},{})", dcw, dch, cropW, cropH);
+                //if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: VideoFormat.STRETCH dc=({},{}), crop=({},{})", dcw, dch, cropW, cropH);
                 break;
             }
             case VideoFormat.AUTO: {
@@ -662,11 +661,11 @@ public class SurfaceController {
 
         // Compute mHasVerticalBars now that dch has reached its FINAL value (post format-switch,
         // post TB/SBS effect doubling, post crop rounding, post HDMI remap) -- see item #9. The
-        // pre-switch value set above (still needed, unchanged, by the STRETCH_XY case itself --
+        // pre-switch value set above (still needed, unchanged, by the FILL case itself --
         // it wants the naive aspect-vs-screen prediction regardless of which format ends up
         // selected) predicts whether bars WOULD exist under a naive aspect-preserving fit; it
-        // does NOT reflect what the selected format actually produced -- FULL_SCREEN keeps no
-        // bars at all, STRETCH_XY's own true branch removes vertical bars by growing width
+        // does NOT reflect what the selected format actually produced -- STRETCH keeps no
+        // bars at all, FILL's own true branch removes vertical bars by growing width
         // instead, AUTO partially crops rather than leaving a hard bar. extendVertically
         // (below) needs the real answer: a format that never has bars still gets its subtitle
         // canvas needlessly extended into MATCH_PARENT otherwise, and on a device with a
