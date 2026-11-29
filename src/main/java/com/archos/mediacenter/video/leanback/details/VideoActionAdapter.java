@@ -46,6 +46,10 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
     public static final int ACTION_PLAY_FROM_BEGIN = 6;
 
     public static final int ACTION_LIST_EPISODES = 7;
+
+    // Key used to place next episode before resume/play when the current episode is at/near its end.
+    private static final int KEY_NEXT_EPISODE_FIRST = 0;
+    private static final int NEAR_END_PERCENT = 90;
     public static final int ACTION_MARK_AS_WATCHED = 10;
     public static final int ACTION_MARK_AS_NOT_WATCHED = 11;
     public static final int ACTION_INDEX = 20;
@@ -62,7 +66,9 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
     final Context mContext;
     private Video mCurrentVideo;
     private boolean mHasNextEpisode;
+    private boolean mNextEpisodeFirst;
     private int mCurrentRemoteResume; //remote resume is directly changed inside video object so we need to keep a copy
+    private int mCurrentLocalResume; //rendered resume is also mutated in place, so compare against the last rendered value
 
     /**
      * @param context
@@ -82,9 +88,19 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         mCurrentVideo = video;
         int oldRemoteResume = mCurrentRemoteResume;
         mCurrentRemoteResume = video.getRemoteResumeMs();
-        if(!foundDifferencesRequiringDetailsUpdate(oldVideo, video,oldRemoteResume)&&mHasNextEpisode==(nextEpisode!=null)  && (indexOf(ACTION_CONFIRM_DELETE) >= 0) == displayConfirmDelete)
+        int oldLocalResume = mCurrentLocalResume;
+        boolean hasNextEpisode = nextEpisode != null && isTvEpisode;
+        boolean nextEpisodeFirst = hasNextEpisode && isAtOrNearEnd(video);
+        if(!foundDifferencesRequiringDetailsUpdate(oldVideo, video,oldRemoteResume)&&oldLocalResume==video.getResumeMs()&&mHasNextEpisode==hasNextEpisode&&mNextEpisodeFirst==nextEpisodeFirst  && (indexOf(ACTION_CONFIRM_DELETE) >= 0) == displayConfirmDelete)
             return;
-        mHasNextEpisode = nextEpisode!=null;
+        mHasNextEpisode = hasNextEpisode;
+        mNextEpisodeFirst = nextEpisodeFirst;
+        setNextEpisodeAction(hasNextEpisode, nextEpisodeFirst);
+        if (isTvEpisode) {
+            set(ACTION_LIST_EPISODES, new Action(ACTION_LIST_EPISODES, mContext.getString(R.string.list_episodes)));
+        } else {
+            clear(ACTION_LIST_EPISODES);
+        }
         if (!inPlayer) {
             if(video.getRemoteResumeMs()>0 && video.getResumeMs()!=video.getRemoteResumeMs()){
                 set(ACTION_REMOTE_RESUME, new Action(ACTION_REMOTE_RESUME, mContext.getString(R.string.remote_resume), MediaUtils.formatTime(video.getRemoteResumeMs())));
@@ -108,12 +124,6 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
             } else{
                 set(ACTION_PLAY, new Action(ACTION_PLAY, mContext.getString(R.string.play_selection)));
                 clear(ACTION_PLAY_FROM_BEGIN);
-            }
-
-            if (isTvEpisode) {
-                set(ACTION_LIST_EPISODES, new Action(ACTION_LIST_EPISODES, mContext.getString(R.string.list_episodes)));
-            }else{
-                clear(ACTION_LIST_EPISODES);
             }
 
             if (video.isIndexed()) {
@@ -178,6 +188,7 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
             clear(ACTION_SCRAP);
             clear(ACTION_UNSCRAP);
         }
+        mCurrentLocalResume = video.getResumeMs();
         notifyChanged();
     }
     //differs from VideoDetailsFragment
@@ -198,16 +209,48 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         return false;
     }
 
-    public void setNextEpisodeStatus(boolean visible) {
-        if (visible) {
-            set(ACTION_NEXT_EPISODE, new Action(ACTION_NEXT_EPISODE, mContext.getString(R.string.next_episode)));
-        } else {
-            clear(ACTION_NEXT_EPISODE);
+    private static boolean isAtOrNearEnd(Video video) {
+        int resumeMs = video.getResumeMs();
+        if (resumeMs == PlayerActivity.LAST_POSITION_END) {
+            return true;
         }
+        int durationMs = video.getDurationMs();
+        return resumeMs > 0 && durationMs > 0
+                && (long) resumeMs * 100 >= (long) durationMs * NEAR_END_PERCENT;
+    }
+
+    private boolean hasNextEpisodeAction() {
+        return indexOf(ACTION_NEXT_EPISODE) >= 0 || indexOf(KEY_NEXT_EPISODE_FIRST) >= 0;
+    }
+
+    private void setNextEpisodeAction(boolean visible, boolean first) {
+        if (!visible) {
+            clear(ACTION_NEXT_EPISODE);
+            clear(KEY_NEXT_EPISODE_FIRST);
+            return;
+        }
+        int key = first ? KEY_NEXT_EPISODE_FIRST : ACTION_NEXT_EPISODE;
+        clear(first ? ACTION_NEXT_EPISODE : KEY_NEXT_EPISODE_FIRST);
+        set(key, new Action(ACTION_NEXT_EPISODE, mContext.getString(R.string.next_episode)));
+    }
+
+    public void setNextEpisodeStatus(boolean visible) {
+        boolean first = visible && mCurrentVideo != null && isAtOrNearEnd(mCurrentVideo);
+        if (hasNextEpisodeAction() == visible && (!visible || mNextEpisodeFirst == first)) {
+            mHasNextEpisode = visible;
+            mNextEpisodeFirst = first;
+            return;
+        }
+        mHasNextEpisode = visible;
+        mNextEpisodeFirst = first;
+        setNextEpisodeAction(visible, first);
         notifyChanged();
     }
 
     public void setListEpisodesStatus(boolean visible) {
+        if ((indexOf(ACTION_LIST_EPISODES) >= 0) == visible) {
+            return;
+        }
         if (visible) {
             set(ACTION_LIST_EPISODES, new Action(ACTION_LIST_EPISODES, mContext.getString(R.string.list_episodes)));
         } else {
@@ -221,8 +264,9 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         mCurrentVideo = video;
         int oldRemoteResume = mCurrentRemoteResume;
         mCurrentRemoteResume = video.getRemoteResumeMs();
+        int oldLocalResume = mCurrentLocalResume;
         if (log.isDebugEnabled()) log.debug("updateRemoteResume");
-        if(!foundDifferencesRequiringDetailsUpdate(oldVideo, video, oldRemoteResume))
+        if(!foundDifferencesRequiringDetailsUpdate(oldVideo, video, oldRemoteResume) && oldLocalResume == video.getResumeMs())
             return;
         if(video.getRemoteResumeMs()>0 && video.getResumeMs()!=video.getRemoteResumeMs()){
             set(ACTION_REMOTE_RESUME, new Action(ACTION_REMOTE_RESUME, context.getString(R.string.remote_resume), MediaUtils.formatTime(video.getRemoteResumeMs())));
@@ -248,15 +292,23 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
             set(ACTION_PLAY, new Action(ACTION_PLAY, mContext.getString(R.string.play_selection)));
             clear(ACTION_PLAY_FROM_BEGIN);
         }
+        boolean nextEpisodeFirst = mHasNextEpisode && isAtOrNearEnd(video);
+        mNextEpisodeFirst = nextEpisodeFirst;
+        setNextEpisodeAction(mHasNextEpisode, nextEpisodeFirst);
+        mCurrentLocalResume = video.getResumeMs();
         notifyChanged();
     }
 
     public void updateToNonIndexed(Context context) {
+        mHasNextEpisode = false;
+        mNextEpisodeFirst = false;
+        mCurrentLocalResume = Integer.MIN_VALUE;
         clear(ACTION_RESUME);
         clear(ACTION_LOCAL_RESUME);
         set(ACTION_PLAY, new Action(ACTION_PLAY, context.getString(R.string.play_selection)));
         clear(ACTION_PLAY_FROM_BEGIN);
         clear(ACTION_NEXT_EPISODE);
+        clear(KEY_NEXT_EPISODE_FIRST);
         clear(ACTION_LIST_EPISODES);
         clear(ACTION_MARK_AS_WATCHED);
         clear(ACTION_MARK_AS_NOT_WATCHED);
@@ -271,7 +323,11 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
     }
 
     public void updateToNonScraped(Context context) {
+        mHasNextEpisode = false;
+        mNextEpisodeFirst = false;
+        mCurrentLocalResume = Integer.MIN_VALUE;
         clear(ACTION_NEXT_EPISODE);
+        clear(KEY_NEXT_EPISODE_FIRST);
         clear(ACTION_LIST_EPISODES);
         clear(ACTION_UNSCRAP);
         set(ACTION_SCRAP, new Action(ACTION_SCRAP, context.getString(R.string.leanback_scrap)));
