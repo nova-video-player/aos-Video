@@ -63,7 +63,7 @@ public class VideoSettingsLicencesFragment extends LeanbackSettingsFragmentCompa
 
         // Set up theme change listener to recreate activity when theme changes
         mThemeChangeListener = (sharedPreferences, key) -> {
-            if (key.equals(VideoPreferencesCommon.KEY_APP_THEME)) {
+            if (VideoPreferencesCommon.KEY_APP_THEME.equals(key) && getActivity() != null) {
                 requireActivity().recreate();
             }
         };
@@ -99,16 +99,15 @@ public class VideoSettingsLicencesFragment extends LeanbackSettingsFragmentCompa
             // Note: Header color is now handled by the theme (MyLeanbackTheme.Preferences.Black)
         }
 
-        public boolean onPreferenceTreeClick(PreferenceScreen preferenceScreen, Preference preference) {
-            try {
+        @Override
+        public boolean onPreferenceTreeClick(Preference preference) {
+            if (preference != null && preference.getIntent() != null) {
                 Uri uri = preference.getIntent().getData();
-                if (uri.getScheme().startsWith("http")) {
+                if (uri != null && uri.getScheme() != null && uri.getScheme().startsWith("http")) {
                     WebUtils.openWebLink(getActivity(), uri.toString());
                     return true;
                 }
             }
-            catch (NullPointerException npe) {}
-    
             return super.onPreferenceTreeClick(preference);
         }
     }

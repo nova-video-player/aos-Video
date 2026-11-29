@@ -31,16 +31,15 @@ public class VideoPreferencesLicencesFragment extends VideoPreferencesFragment {
     }
 
 
-    public boolean onPreferenceTreeClick(PreferenceScreen preferenceScreen, Preference preference) {
-        try {
+    @Override
+    public boolean onPreferenceTreeClick(Preference preference) {
+        if (preference != null && preference.getIntent() != null) {
             Uri uri = preference.getIntent().getData();
-            if (uri.getScheme().startsWith("http")) {
+            if (uri != null && uri.getScheme() != null && uri.getScheme().startsWith("http")) {
                 WebUtils.openWebLink(getActivity(), uri.toString());
                 return true;
             }
         }
-        catch (NullPointerException npe) {}
-
         return super.onPreferenceTreeClick(preference);
     }
 }

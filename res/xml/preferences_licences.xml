@@ -1,108 +1,292 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:title="@string/preferences_video_licenses" >
-    <PreferenceScreen
+    android:title="@string/preferences_video_licenses">
+    <Preference
         android:summary="LGPL v2.1"
         android:title="FFmpeg"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://www.ffmpeg.org/legal.html" />
-    </PreferenceScreen>
-    <PreferenceScreen
-        android:summary="Curl license"
-        android:title="libcurl"
+    </Preference>
+    <Preference
+        android:summary="BSD-2-Clause"
+        android:title="dav1d"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="https://curl.haxx.se/docs/copyright.html" />
-    </PreferenceScreen>
-    <PreferenceScreen
+            android:data="https://code.videolan.org/videolan/dav1d/-/blob/master/COPYING" />
+    </Preference>
+    <Preference
+        android:summary="BSD-3-Clause"
+        android:title="Opus"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://opus-codec.org/license/" />
+    </Preference>
+    <Preference
+        android:summary="MIT"
+        android:title="libdovi"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/quietvoid/dovi_tool/blob/main/LICENSE" />
+    </Preference>
+    <Preference
+        android:summary="BSD-3-Clause"
+        android:title="libmysofa"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/hoene/libmysofa/blob/main/LICENSE" />
+    </Preference>
+    <Preference
+        android:summary="Apache License, Version 2.0"
+        android:title="Sonic"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/waywardgeek/sonic/blob/master/LICENSE" />
+    </Preference>
+    <Preference
         android:summary="LGPL v2.1"
         android:title="AudioCompress"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://github.com/fluffy-critter/AudioCompress/blob/master/COPYING" />
-    </PreferenceScreen>
-    <PreferenceScreen
-        android:summary="BSD"
-        android:title="libyuv"
+    </Preference>
+    <Preference
+        android:summary="ISC License"
+        android:title="libass"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="https://chromium.googlesource.com/libyuv/libyuv/+/master/LICENSE" />
-    </PreferenceScreen>
-    <PreferenceScreen
+            android:data="https://github.com/libass/libass/blob/master/COPYING" />
+    </Preference>
+    <Preference
+        android:summary="FreeType License (FTL) / GPL v2"
+        android:title="FreeType"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://freetype.org/license.html" />
+    </Preference>
+    <Preference
+        android:summary="MIT"
+        android:title="HarfBuzz"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/harfbuzz/harfbuzz/blob/main/COPYING" />
+    </Preference>
+    <Preference
+        android:summary="LGPL v2.1"
+        android:title="FriBidi"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/fribidi/fribidi/blob/master/COPYING" />
+    </Preference>
+    <Preference
+        android:summary="zlib License"
+        android:title="libunibreak"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/adah1972/libunibreak/blob/master/LICENCE" />
+    </Preference>
+    <Preference
+        android:summary="MIT"
+        android:title="Fontconfig"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://gitlab.freedesktop.org/fontconfig/fontconfig/-/blob/main/COPYING" />
+    </Preference>
+    <Preference
+        android:summary="MIT"
+        android:title="libxml2"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://gitlab.gnome.org/GNOME/libxml2/-/blob/master/Copyright" />
+    </Preference>
+    <Preference
+        android:summary="libpng License"
+        android:title="libpng"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://www.libpng.org/pub/png/src/libpng-LICENSE.txt" />
+    </Preference>
+    <Preference
+        android:summary="zlib License"
+        android:title="zlib"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://zlib.net/zlib_license.html" />
+    </Preference>
+    <Preference
+        android:summary="Apache License, Version 2.0"
+        android:title="OpenSSL"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://www.openssl.org/source/license.html" />
+    </Preference>
+    <Preference
         android:summary="Boost Software License - Version 1.0"
         android:title="Boost"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://www.boost.org/users/license.html" />
-    </PreferenceScreen>
-    <PreferenceScreen
-        android:summary="BSD"
+    </Preference>
+    <Preference
+        android:summary="BSD-3-Clause"
         android:title="libtorrent"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://www.libtorrent.org/" />
-    </PreferenceScreen>
-    <PreferenceScreen
+    </Preference>
+    <Preference
         android:summary="LGPL v2.1"
         android:title="jcifs-ng"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://github.com/AgNO3/jcifs-ng" />
-    </PreferenceScreen>
-    <PreferenceScreen
-        android:summary="Unlicense"
-        android:title="trakt-java"
-        app:iconSpaceReserved="false">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="https://github.com/UweTrottmann/trakt-java" />
-    </PreferenceScreen>
-    <PreferenceScreen
-        android:summary="Unlicense"
-        android:title="tmdb-java"
-        app:iconSpaceReserved="false">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="https://github.com/UweTrottmann/tmdb-java" />
-    </PreferenceScreen>
-    <PreferenceScreen
-        android:summary="GNU LGPL and BSD-style license"
-        android:title="jsch"
-        app:iconSpaceReserved="false">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="https://github.com/mwiede/jsch" />
-    </PreferenceScreen>
-    <PreferenceScreen
+    </Preference>
+    <Preference
         android:summary="Apache License, Version 2.0"
         android:title="smbj"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://github.com/hierynomus/smbj" />
-    </PreferenceScreen>
-    <PreferenceScreen
+    </Preference>
+    <Preference
+        android:summary="BSD-style license"
+        android:title="JSch"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/mwiede/jsch" />
+    </Preference>
+    <Preference
         android:summary="Apache License, Version 2.0"
         android:title="sshj"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://github.com/hierynomus/sshj" />
-    </PreferenceScreen>
-    <PreferenceScreen
+    </Preference>
+    <Preference
         android:summary="Apache License, Version 2.0"
         android:title="sardine-android"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="https://github.com/thegrizzlylabs/sardine-android" />
-    </PreferenceScreen>
+    </Preference>
+    <Preference
+        android:summary="LGPL v2.1"
+        android:title="jUPnP"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/jupnp/jupnp/blob/main/LICENSE.txt" />
+    </Preference>
+    <Preference
+        android:summary="Apache License 2.0 / EPL 1.0"
+        android:title="Eclipse Jetty"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://eclipse.dev/jetty/licenses.html" />
+    </Preference>
+    <Preference
+        android:summary="MIT"
+        android:title="Bouncy Castle"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://www.bouncycastle.org/about/license/" />
+    </Preference>
+    <Preference
+        android:summary="Apache License, Version 2.0"
+        android:title="Apache Commons &amp; HttpCore"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://www.apache.org/licenses/LICENSE-2.0" />
+    </Preference>
+    <Preference
+        android:summary="Unlicense"
+        android:title="trakt-java"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/UweTrottmann/trakt-java" />
+    </Preference>
+    <Preference
+        android:summary="Unlicense"
+        android:title="tmdb-java"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/UweTrottmann/tmdb-java" />
+    </Preference>
+    <Preference
+        android:summary="Apache License, Version 2.0"
+        android:title="OkHttp"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/square/okhttp/blob/master/LICENSE.txt" />
+    </Preference>
+    <Preference
+        android:summary="Apache License, Version 2.0"
+        android:title="Picasso"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/square/picasso/blob/master/LICENSE.txt" />
+    </Preference>
+    <Preference
+        android:summary="Apache License, Version 2.0"
+        android:title="ThreeTenABP"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/JakeWharton/ThreeTenABP/blob/master/LICENSE.txt" />
+    </Preference>
+    <Preference
+        android:summary="EPL 1.0 / LGPL v2.1 / MIT"
+        android:title="logback-android &amp; SLF4J"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/tony19/logback-android/blob/main/LICENSE" />
+    </Preference>
+    <Preference
+        android:summary="Apache License, Version 2.0"
+        android:title="Android-ObservableScrollView"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/ksoichiro/Android-ObservableScrollView/blob/master/LICENSE.txt" />
+    </Preference>
+    <Preference
+        android:summary="MIT"
+        android:title="Sentry"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/getsentry/sentry-java/blob/main/LICENSE" />
+    </Preference>
 </PreferenceScreen>

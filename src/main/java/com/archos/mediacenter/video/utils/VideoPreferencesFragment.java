@@ -40,9 +40,10 @@ public class VideoPreferencesFragment extends PreferenceFragmentCompat {
     @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        // VideoPreferencesActivity applies insets (including ActionBar clearance) on its container.
-        // Keep fragment-level insets for other hosts such as VideoPreferencesLicencesActivity.
-        if (!(getActivity() instanceof VideoPreferencesActivity)) {
+        // VideoPreferencesActivity and VideoPreferencesLicencesActivity apply insets
+        // (including ActionBar clearance) on their container.
+        if (!(getActivity() instanceof VideoPreferencesActivity)
+                && !(getActivity() instanceof VideoPreferencesLicencesActivity)) {
             MiscUtils.applySystemWindowInsets(view);
         }
         if (!view.isInTouchMode() && getListView() != null) {
