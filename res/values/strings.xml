@@ -1148,4 +1148,8 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Continue Watching on home screen</string>
     <string name="preferences_enable_watch_next_summary">Show partially watched videos and next episodes in the Android TV / Google TV Continue Watching row</string>
+
+    <!-- Modern UI prototype -->
+    <string name="pref_use_modern_ui_title">Modern UI (Beta)</string>
+    <string name="pref_use_modern_ui_summary">Use the experimental Jetpack Compose interface</string>
 </resources>

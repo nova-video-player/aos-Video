@@ -322,6 +322,13 @@
             android:title="@string/theme_selection_title"
             app:iconSpaceReserved="false"/>
         <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="use_modern_ui"
+            android:persistent="true"
+            android:summary="@string/pref_use_modern_ui_summary"
+            android:title="@string/pref_use_modern_ui_title"
+            app:iconSpaceReserved="false"/>
+        <CheckBoxPreference
             android:defaultValue="false"
             android:key="smart_recently_rows"
             android:summary="@string/pref_declutter_home_rows_summary"

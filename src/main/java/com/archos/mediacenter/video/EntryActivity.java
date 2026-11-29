@@ -22,6 +22,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.archos.mediacenter.video.browser.MainActivity;
 import com.archos.mediacenter.video.leanback.MainActivityLeanback;
+import com.archos.mediacenter.video.ui.ModernMainActivity;
 import com.archos.mediacenter.video.utils.ThemeManager;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 
@@ -55,7 +56,9 @@ public class EntryActivity extends AppCompatActivity {
         if (log.isDebugEnabled()) log.debug("onCreate");
 
         Class activityToLaunch = null;
-        if (UiChoiceDialog.applicationIsInLeanbackMode(this)) {
+        if (UiChoiceDialog.applicationUsesModernUi(this)) {
+            activityToLaunch = ModernMainActivity.class;
+        } else if (UiChoiceDialog.applicationIsInLeanbackMode(this)) {
             activityToLaunch = MainActivityLeanback.class;
         } else {
             activityToLaunch = MainActivity.class;

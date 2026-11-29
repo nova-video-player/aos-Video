@@ -35,6 +35,7 @@ public class UiChoiceDialog extends DialogFragment implements View.OnClickListen
     static final public String UI_CHOICE_LEANBACK_KEY = "uimode_leanback";
     static final public String UI_CHOICE_LEANBACK_TABLET_VALUE = "tablet";
     static final public String UI_CHOICE_LEANBACK_TV_VALUE = "tv";
+    static final public String USE_MODERN_UI_KEY = "use_modern_ui";
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
@@ -89,6 +90,11 @@ public class UiChoiceDialog extends DialogFragment implements View.OnClickListen
      * @param context
      * @return true if the application is in leanback mode
      */
+    public static boolean applicationUsesModernUi(Context context) {
+        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        return preferences.getBoolean(USE_MODERN_UI_KEY, true);
+    }
+
     public static boolean applicationIsInLeanbackMode(Context context) {
         //Save preferences object because we use it more than once.
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
