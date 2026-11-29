@@ -1,36 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Zoom dialog: proportional zoom, then width and height stretch (see ZoomDialog). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingLeft="16dp"
     android:paddingRight="16dp"
     android:paddingTop="8dp">
 
-    <Button
-        android:id="@+id/zoom_minus"
-        style="?android:attr/buttonStyleSmall"
-        android:layout_width="48dp"
-        android:layout_height="wrap_content"
-        android:text="@string/zoom_minus" />
+    <include
+        android:id="@+id/zoom_row_zoom"
+        layout="@layout/zoom_dialog_row" />
 
-    <SeekBar
-        android:id="@+id/zoom_seekbar"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1" />
+    <include
+        android:id="@+id/zoom_row_width"
+        layout="@layout/zoom_dialog_row" />
 
-    <Button
-        android:id="@+id/zoom_plus"
-        style="?android:attr/buttonStyleSmall"
-        android:layout_width="48dp"
-        android:layout_height="wrap_content"
-        android:text="@string/zoom_plus" />
-
-    <TextView
-        android:id="@+id/zoom_value"
-        android:layout_width="56dp"
-        android:layout_height="wrap_content"
-        android:gravity="end" />
+    <include
+        android:id="@+id/zoom_row_height"
+        layout="@layout/zoom_dialog_row" />
 </LinearLayout>

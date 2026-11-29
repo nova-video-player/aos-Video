@@ -119,6 +119,12 @@ public class SurfaceController {
     public static final int ZOOM_MAX_PERCENT = 200;
     public static final int ZOOM_DEFAULT_PERCENT = 100;
     private int         mZoomPercent = ZOOM_DEFAULT_PERCENT;
+    // Width and height stretch, in percent, applied after the zoom (same range, 100 = none). The
+    // only controls that change the picture shape on purpose: zoom + height 134% (width 100%)
+    // removes the bars of a 2.39 film baked into a 16:9 frame without cropping its sides, at the
+    // cost of a taller picture. The zoom itself never distorts. Reset with the zoom.
+    private int         mStretchWidthPercent = ZOOM_DEFAULT_PERCENT;
+    private int         mStretchHeightPercent = ZOOM_DEFAULT_PERCENT;
     private int         mSurfaceWidth = 0;
     private int         mSurfaceHeight = 0;
     // Fullscreen (FILL) prediction: the video is wider than the screen, so Fullscreen fills
@@ -352,11 +358,11 @@ public class SurfaceController {
 
     public void switchVideoFormat() {
         if (log.isDebugEnabled()) log.debug("switchVideoFormat");
-        // While zoomed, the first press of the format button (or F/green key) only cancels the
-        // zoom and keeps the current format, so the badged icon returns to the plain format
-        // instead of jumping to the next one. Reported as a format change so the format OSD,
-        // indicators and per-video entry follow.
-        if (mZoomPercent == ZOOM_DEFAULT_PERCENT) getVideoFormat().switchFmt();
+        // While zoomed or stretched, the first press of the format button (or F/green key) only
+        // cancels the zoom and stretch and keeps the current format, so the badged icon returns
+        // to the plain format instead of jumping to the next one. Reported as a format change so
+        // the format OSD, indicators and per-video entry follow.
+        if (!isPictureAdjusted()) getVideoFormat().switchFmt();
         resetZoomOnFormatChange();
         updateSurface();
         if (mSurfaceListener != null) {
@@ -402,8 +408,37 @@ public class SurfaceController {
 
     public int getZoomPercent() { return mZoomPercent; }
 
-    public void resetZoom() {
-        setZoomPercent(ZOOM_DEFAULT_PERCENT);
+    private static int clampPercent(int percent) {
+        return Math.max(ZOOM_MIN_PERCENT, Math.min(ZOOM_MAX_PERCENT, percent));
+    }
+
+    /** Sets the width and height stretch (see mStretchWidthPercent), clamped like the zoom. */
+    public void setStretchPercent(int widthPercent, int heightPercent) {
+        widthPercent = clampPercent(widthPercent);
+        heightPercent = clampPercent(heightPercent);
+        if (widthPercent == mStretchWidthPercent && heightPercent == mStretchHeightPercent) return;
+        if (log.isDebugEnabled()) log.debug("setStretchPercent: {}x{} -> {}x{}", mStretchWidthPercent, mStretchHeightPercent, widthPercent, heightPercent);
+        mStretchWidthPercent = widthPercent;
+        mStretchHeightPercent = heightPercent;
+        updateSurface();
+        if (mSurfaceListener != null) mSurfaceListener.onZoomChanged(mZoomPercent);
+    }
+
+    public int getStretchWidthPercent() { return mStretchWidthPercent; }
+    public int getStretchHeightPercent() { return mStretchHeightPercent; }
+
+    /** True when the zoom or a stretch differs from 100%. */
+    public boolean isPictureAdjusted() {
+        return mZoomPercent != ZOOM_DEFAULT_PERCENT || mStretchWidthPercent != ZOOM_DEFAULT_PERCENT
+                || mStretchHeightPercent != ZOOM_DEFAULT_PERCENT;
+    }
+
+    /** Zoom and both stretches back to 100% (dialog Reset, Alt+Backspace). */
+    public void resetPictureSize() {
+        if (!isPictureAdjusted()) return;
+        resetZoomOnFormatChange();
+        updateSurface();
+        if (mSurfaceListener != null) mSurfaceListener.onZoomChanged(mZoomPercent);
     }
 
     /**
@@ -411,25 +446,29 @@ public class SurfaceController {
      * change, so the global format preference is left untouched. Always reports onZoomChanged()
      * so the zoom indicators follow the restored state.
      */
-    public void restoreVideoState(int fmt, int zoom) {
-        if (log.isDebugEnabled()) log.debug("restoreVideoState: fmt={} zoom={}", fmt, zoom);
+    public void restoreVideoState(int fmt, int zoom, int stretchWidth, int stretchHeight) {
+        if (log.isDebugEnabled()) log.debug("restoreVideoState: fmt={} zoom={} stretch={}x{}", fmt, zoom, stretchWidth, stretchHeight);
         // Both format sets: the restore runs before the new video's size is known, so the set
         // that getVideoFormat() picks now may not be the one used once the size arrives (e.g. in
         // portrait almost every video uses mAutoVideoFormat). AUTO only exists in
         // mAutoVideoFormat and falls back to ORIGINAL in mVideoFormat.
         mVideoFormat.setFmt(fmt);
         mAutoVideoFormat.setFmt(fmt);
-        mZoomPercent = Math.max(ZOOM_MIN_PERCENT, Math.min(ZOOM_MAX_PERCENT, zoom));
+        mZoomPercent = clampPercent(zoom);
+        mStretchWidthPercent = clampPercent(stretchWidth);
+        mStretchHeightPercent = clampPercent(stretchHeight);
         updateSurface();
         if (mSurfaceListener != null) mSurfaceListener.onZoomChanged(mZoomPercent);
     }
 
     // Called only from the user-driven format changes (format button, TV Format menu, keyboard),
     // not from setVideoFormat(fmt, autoFmt) which restores the saved format at start: any format
-    // change cancels the manual zoom. Reset without a relayout since the caller relayouts right
-    // after.
+    // change cancels the manual zoom and stretch. Reset without a relayout since the caller
+    // relayouts right after.
     private void resetZoomOnFormatChange() {
         mZoomPercent = ZOOM_DEFAULT_PERCENT;
+        mStretchWidthPercent = ZOOM_DEFAULT_PERCENT;
+        mStretchHeightPercent = ZOOM_DEFAULT_PERCENT;
     }
 
     public void setEffectMode(int mode) {
@@ -604,11 +643,12 @@ public class SurfaceController {
             }
         }
 
-        // Manual zoom on top of the format (see mZoomPercent). Applied before the 3D doubling and
-        // the AUTO crop so both keep scaling the already zoomed box.
-        if (mZoomPercent != ZOOM_DEFAULT_PERCENT) {
-            dcw = (int) ((long) dcw * mZoomPercent / 100);
-            dch = (int) ((long) dch * mZoomPercent / 100);
+        // Manual zoom then width/height stretch on top of the format (see mZoomPercent and
+        // mStretchWidthPercent). Applied before the 3D doubling and the AUTO crop so both keep
+        // scaling the already adjusted box.
+        if (isPictureAdjusted()) {
+            dcw = (int) ((long) dcw * mZoomPercent * mStretchWidthPercent / 10000);
+            dch = (int) ((long) dch * mZoomPercent * mStretchHeightPercent / 10000);
         }
 
         if (((mEffectMode & VideoEffect.TB_MODE)!=0) && (ar <= 1.5)) dcw *= 2;

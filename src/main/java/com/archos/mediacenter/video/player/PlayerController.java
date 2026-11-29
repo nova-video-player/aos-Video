@@ -1551,7 +1551,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     // Format icon, with a magnifier badge in the bottom corner while a manual zoom is active: the
     // format still applies (it gives the shape), the zoom comes on top of it.
     private void setFormatIcon(int resId) {
-        if (mSurfaceController.getZoomPercent() == SurfaceController.ZOOM_DEFAULT_PERCENT) {
+        if (!mSurfaceController.isPictureAdjusted()) {
             mFormatButton.setImageResource(resId);
             return;
         }
@@ -2096,9 +2096,9 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         String[] names = mContext.getResources().getStringArray(R.array.pref_format_mode_entries);
         int fmt = mSurfaceController.getCurrentVideoFormat();
         String text = fmt >= 0 && fmt < names.length ? names[fmt] : "";
-        int zoom = mSurfaceController.getZoomPercent();
-        if (zoom != SurfaceController.ZOOM_DEFAULT_PERCENT)
-            text = mContext.getString(R.string.format_zoom_osd, text, mContext.getString(R.string.zoom_osd, zoom));
+        String pictureSize = ZoomDialog.pictureSizeText(mContext, mSurfaceController);
+        if (pictureSize != null)
+            text = mContext.getString(R.string.format_zoom_osd, text, pictureSize);
         mOsdRightTextView.setText(text);
         mOsdRightTextView.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
         mOsdRightTextView.setVisibility(View.VISIBLE);
@@ -2646,7 +2646,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                         case KeyEvent.KEYCODE_DEL:
                             if (event.getRepeatCount() > 0) return true;
                             if (event.isAltPressed()) {
-                                mSurfaceController.resetZoom();
+                                mSurfaceController.resetPictureSize();
                                 showFormatOSD();
                             } else if (VideoPreferencesCommon.isAudioSpeedEnabled(mContext)) {
                                 PlayerService.sPlayerService.setAudioSpeed(1.0f, false);

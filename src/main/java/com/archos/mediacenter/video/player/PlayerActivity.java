@@ -458,7 +458,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private final Runnable mZoomSaveRunnable = () -> {
         mZoomSavePending = false;
         if (mSurfaceController != null && mUri != null)
-            VideoZoomStore.save(this, mUri, mSurfaceController.getCurrentVideoFormat(), mSurfaceController.getZoomPercent());
+            VideoZoomStore.save(this, mUri, mSurfaceController.getCurrentVideoFormat(), mSurfaceController.getZoomPercent(),
+                    mSurfaceController.getStretchWidthPercent(), mSurfaceController.getStretchHeightPercent());
     };
     private TVCardView mSubtitleTVCardView;
     private TVCardView mAudioTracksTVCardView;
@@ -3380,7 +3381,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         intent.putExtra(VideoInfoActivity.EXTRA_VIDEO_ID, mVideoId);
         intent.putExtra(VideoInfoActivity.EXTRA_LAUNCHED_FROM_PLAYER, true);
         if (!PrivateMode.isActive() && PlayerService.sPlayerService != null) {
-            PlayerService.PlaybackSnapshot snapshot = PlayerService.sPlayerService.getPlaybackSnapshot();
+            PlayerService.PlaybackSnapshot snapshot = PlayerService.sPlayerService.getPlaybackDetailsSnapshot();
             intent.putExtra(PlaybackExitInfo.EXTRA, new PlaybackExitInfo(mVideoId, mUri,
                     snapshot.getPositionMs(), snapshot.getDurationMs(), snapshot.isCompleted(),
                     PlayerService.sPlayerService.getCreditsStartMs(), PlayerService.sPlayerService.hasRecordedWatch()));
@@ -5060,10 +5061,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private void applySavedZoom(Uri uri) {
         VideoZoomStore.Entry entry = VideoZoomStore.get(this, uri);
         if (entry != null) {
-            mSurfaceController.restoreVideoState(entry.format, entry.zoomPercent);
+            mSurfaceController.restoreVideoState(entry.format, entry.zoomPercent, entry.stretchWidthPercent, entry.stretchHeightPercent);
         } else {
             restoreGlobalVideoFormat();
-            mSurfaceController.restoreVideoState(mSurfaceController.getCurrentVideoFormat(), SurfaceController.ZOOM_DEFAULT_PERCENT);
+            int none = SurfaceController.ZOOM_DEFAULT_PERCENT;
+            mSurfaceController.restoreVideoState(mSurfaceController.getCurrentVideoFormat(), none, none, none);
         }
     }
 
@@ -5084,9 +5086,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     // still checked (the zoom applies on top of it).
     private void updateZoomMenuItem() {
         if (mZoomMenuItem == null || mSurfaceController == null) return;
-        int zoom = mSurfaceController.getZoomPercent();
-        mZoomMenuItem.setText(zoom == SurfaceController.ZOOM_DEFAULT_PERCENT
-                ? getString(R.string.zoom) : getString(R.string.zoom_osd, zoom));
+        String pictureSize = ZoomDialog.pictureSizeText(this, mSurfaceController);
+        mZoomMenuItem.setText(pictureSize == null ? getString(R.string.zoom) : pictureSize);
         refreshFormatMenu();
     }
 
