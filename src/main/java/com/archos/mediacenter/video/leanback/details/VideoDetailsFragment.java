@@ -44,6 +44,7 @@ import android.util.Pair;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.Toast;
 
 import java.util.Locale;
@@ -233,6 +234,9 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
      * In that case we did not get the update from the Loader because we were in background
      */
     private boolean mResumeFromPlayer;
+    private final ViewTreeObserver.OnWindowFocusChangeListener mReturnFocusListener = hasFocus -> {
+        if (hasFocus) mResumeFromPlayer = false;
+    };
 
     /** Prefer the exact source that just played on the first loader pass after returning from the player. */
     private boolean mPreferPlaybackMatch;
@@ -474,7 +478,9 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         Intent intent = getActivity().getIntent();
         mSelectCurrentVideo = intent.getBooleanExtra(EXTRA_FORCE_VIDEO_SELECTION, false) ;
 
-        Bundle videoExtras = intent.getExtras();
+        // The user may have selected a different source or episode since the activity launched.
+        mResumeFromPlayer = savedInstanceState != null && savedInstanceState.containsKey(EXTRA_VIDEO);
+        Bundle videoExtras = mResumeFromPlayer ? savedInstanceState : intent.getExtras();
         mVideo = videoExtras == null ? null : BundleCompat.getSerializable(videoExtras, EXTRA_VIDEO, Video.class);
 
         mPlaybackExitInfo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -580,6 +586,10 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
     @Override
     public void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        if (mResumeFromPlayer) {
+            outState.putSerializable(EXTRA_VIDEO, mVideo);
+            outState.putSerializable(EXTRA_NEXT_EPISODE, mNextEpisode);
+        }
         if (deleteUrisList != null) {
             if (delete != null && delete.getCurrentVideoFileToDeleteSize() > 0) {
                 deleteFileSize = delete.getCurrentVideoFileToDeleteSize();
@@ -743,7 +753,12 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         }
 
         // reset flags
-        mResumeFromPlayer = false;
+        // Android may briefly resume a recreated activity behind the still-playing video.
+        if (mResumeFromPlayer && exitInfo == null && !requireView().hasWindowFocus()) {
+            requireView().getViewTreeObserver().addOnWindowFocusChangeListener(mReturnFocusListener);
+        } else {
+            mResumeFromPlayer = false;
+        }
         mFirstOnResume = false;
 
         // The details update below owns the initial backdrop request.  Starting one here as well
@@ -813,6 +828,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
 
     @Override
     public void onPause() {
+        requireView().getViewTreeObserver().removeOnWindowFocusChangeListener(mReturnFocusListener);
         super.onPause();
         if (log.isDebugEnabled()) log.debug("onPause");
         mOverlay.pause();
