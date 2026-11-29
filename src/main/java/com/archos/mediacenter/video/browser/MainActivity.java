@@ -334,13 +334,18 @@ public class MainActivity extends BrowserActivity implements ExternalPlayerWithR
         LoaderUtils.mMustHideWatchedVideo = mPreferences.getBoolean("hide_watched", false);
         LoaderUtils.mSmartRecentlyRows = mPreferences.getBoolean("smart_recently_rows", false);
 
-        //If we are starting the Browser again, we aren't unpausing a Video
+        // Session resets, only on a real start of the browser: a recreation (rotation, e.g. under
+        // the portrait lock screen or screensaver, theme/dark mode switch, process restore) comes
+        // with a savedInstanceState and must keep the current session state.
         SharedPreferences.Editor editor = mPreferences.edit();
-        editor.putBoolean("user_paused_video", false);
+        if (savedInstanceState == null) {
+            //If we are starting the Browser again, we aren't unpausing a Video
+            editor.putBoolean("user_paused_video", false);
 
-        //Reset Video brightness to System on Startup.
-        if (!mPreferences.getBoolean("reset_brightness_on_start", false))
-            editor.putInt("brightness_saved",-1);
+            //Reset Video brightness to System on Startup.
+            if (!mPreferences.getBoolean("reset_brightness_on_start", false))
+                editor.putInt("brightness_saved",-1);
+        }
 
         //Apply all the changes at once!
         editor.apply();

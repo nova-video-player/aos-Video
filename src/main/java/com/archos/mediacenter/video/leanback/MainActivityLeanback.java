@@ -172,8 +172,9 @@ public class MainActivityLeanback extends LeanbackActivity {
         // Update uimode/uimode_leanback to reflect we're in leanback mode
         UiChoiceDialog.updateUiModePreferencesInEditor(this, editor);
 
-        // If we are starting the Browser again, we aren't unpausing a Video
-        editor.putBoolean("user_paused_video", false);
+        // If we are starting the Browser again, we aren't unpausing a Video. Not on a recreation
+        // (configuration change, process restore), which keeps the current session state.
+        if (savedInstanceState == null) editor.putBoolean("user_paused_video", false);
 
         // Apply all changes at once
         editor.apply();
