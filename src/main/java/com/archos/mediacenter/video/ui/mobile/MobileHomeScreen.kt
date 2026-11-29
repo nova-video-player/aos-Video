@@ -20,13 +20,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.common.CategoryTile
+import com.archos.mediacenter.video.ui.common.CategoryTileArtwork
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.model.HomeUiState
@@ -56,8 +58,66 @@ fun MobileHomeScreen(
     onVideoClick: (HomeVideoItem) -> Unit,
     onNavigate: (HomeDestination) -> Unit
 ) {
+    val movieTiles = listOf(
+        CategoryTile(HomeDestination.ALL_MOVIES, stringResource(R.string.all_movies), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.MOVIES_BY_GENRE, stringResource(R.string.movies_by_genre), R.drawable.genres_banner, isBanner = true),
+        CategoryTile(HomeDestination.MOVIES_BY_YEAR, stringResource(R.string.movies_by_year), R.drawable.years_banner_2026, isBanner = true),
+        CategoryTile(HomeDestination.MOVIES_BY_RATING, stringResource(R.string.movies_by_rating), R.drawable.ratings_banner, isBanner = true),
+        CategoryTile(HomeDestination.MOVIES_BY_ALPHA, stringResource(R.string.movies_by_alpha), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.COLLECTIONS, stringResource(R.string.movie_collections), R.drawable.movies_banner, isBanner = true)
+    )
+
+    val tvShowTiles = listOf(
+        CategoryTile(HomeDestination.ALL_TV_SHOWS, stringResource(R.string.all_tvshows), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.TVSHOWS_BY_GENRE, stringResource(R.string.tvshows_by_genre), R.drawable.genres_banner, isBanner = true),
+        CategoryTile(HomeDestination.TVSHOWS_BY_RATING, stringResource(R.string.tvshows_by_rating), R.drawable.ratings_banner, isBanner = true),
+        CategoryTile(HomeDestination.EPISODES_BY_DATE, stringResource(R.string.episodes_by_date), R.drawable.years_banner_2026, isBanner = true),
+        CategoryTile(HomeDestination.TVSHOWS_BY_ALPHA, stringResource(R.string.tvshows_by_alpha), R.drawable.movies_banner, isBanner = true)
+    )
+
+    val animeTiles = listOf(
+        CategoryTile(HomeDestination.ALL_ANIMES, stringResource(R.string.all_animes), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.ALL_ANIME_SHOWS, stringResource(R.string.all_animeshows), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.ANIMES_BY_GENRE, stringResource(R.string.animes_by_genre), R.drawable.genres_banner, isBanner = true),
+        CategoryTile(HomeDestination.ANIMES_BY_YEAR, stringResource(R.string.animes_by_year), R.drawable.years_banner_2026, isBanner = true),
+        CategoryTile(HomeDestination.ANIME_COLLECTIONS, stringResource(R.string.anime_collections), R.drawable.movies_banner, isBanner = true)
+    )
+
+    val fileTiles = buildList {
+        add(CategoryTile(HomeDestination.NETWORK, stringResource(R.string.network_storage), R.drawable.filetype_new_server))
+        add(CategoryTile(HomeDestination.FILES, stringResource(R.string.internal_storage), R.drawable.filetype_new_folder))
+        add(CategoryTile(HomeDestination.VIDEO_LISTS, stringResource(R.string.video_lists), R.drawable.filetype_new_playlist))
+        if (uiState.nonScrapedCount > 0) {
+            add(
+                CategoryTile(
+                    destination = HomeDestination.NON_SCRAPED,
+                    title = stringResource(R.string.non_scraped_videos),
+                    iconRes = R.drawable.filetype_new_unscraped_video,
+                    badge = uiState.nonScrapedCount.toString()
+                )
+            )
+        }
+    }
+
+    val toolTiles = listOf(
+        CategoryTile(HomeDestination.SETTINGS, stringResource(R.string.preferences), R.drawable.ic_cog_outline, tintWithTheme = true),
+        CategoryTile(HomeDestination.RESCAN, stringResource(R.string.rescan), R.drawable.filetype_new_rescan),
+        CategoryTile(
+            destination = HomeDestination.PRIVATE_MODE,
+            title = if (uiState.isPrivateMode) {
+                stringResource(R.string.private_mode_is_on)
+            } else {
+                stringResource(R.string.private_mode_is_off)
+            },
+            iconRes = if (uiState.isPrivateMode) R.drawable.ic_incognito else R.drawable.ic_incognito_off,
+            tintWithTheme = true,
+            badge = if (uiState.isPrivateMode) "ON" else null
+        ),
+        CategoryTile(HomeDestination.CLASSIC_UI, "Classic UI", R.drawable.ic_tablet_cellphone, tintWithTheme = true)
+    )
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = NovaTheme.colors.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -67,8 +127,8 @@ fun MobileHomeScreen(
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                    containerColor = NovaTheme.colors.surface,
+                    titleContentColor = NovaTheme.colors.onSurface
                 ),
                 actions = {
                     TextButton(onClick = { onNavigate(HomeDestination.SEARCH) }) {
@@ -82,7 +142,7 @@ fun MobileHomeScreen(
         },
         bottomBar = {
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = NovaTheme.colors.surface
             ) {
                 NavigationBarItem(
                     selected = true,
@@ -92,13 +152,13 @@ fun MobileHomeScreen(
                 )
                 NavigationBarItem(
                     selected = false,
-                    onClick = { onNavigate(HomeDestination.MOVIES) },
+                    onClick = { onNavigate(HomeDestination.ALL_MOVIES) },
                     icon = {},
                     label = { Text(text = stringResource(R.string.movies), maxLines = 1) }
                 )
                 NavigationBarItem(
                     selected = false,
-                    onClick = { onNavigate(HomeDestination.TV_SHOWS) },
+                    onClick = { onNavigate(HomeDestination.ALL_TV_SHOWS) },
                     icon = {},
                     label = { Text(text = stringResource(R.string.all_tv_shows), maxLines = 1) }
                 )
@@ -124,46 +184,6 @@ fun MobileHomeScreen(
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            item(key = "quick_chips") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        FilterChip(
-                            selected = false,
-                            onClick = { onNavigate(HomeDestination.ANIMES) },
-                            label = { Text(stringResource(R.string.animes)) }
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = false,
-                            onClick = { onNavigate(HomeDestination.COLLECTIONS) },
-                            label = { Text(stringResource(R.string.movie_collections)) }
-                        )
-                    }
-                    if (uiState.nonScrapedCount > 0) {
-                        item {
-                            FilterChip(
-                                selected = false,
-                                onClick = { onNavigate(HomeDestination.NON_SCRAPED) },
-                                label = {
-                                    Text("${stringResource(R.string.non_scraped_videos)} (${uiState.nonScrapedCount})")
-                                }
-                            )
-                        }
-                    }
-                    item {
-                        FilterChip(
-                            selected = false,
-                            onClick = { onNavigate(HomeDestination.CLASSIC_UI) },
-                            label = { Text("Classic UI") }
-                        )
-                    }
-                }
-            }
-
             if (uiState.showWatchingUpNext && uiState.watchingUpNext.isNotEmpty()) {
                 item(key = "watching_up_next") {
                     MobileVideoRow(
@@ -194,24 +214,78 @@ fun MobileHomeScreen(
                 }
             }
 
-            if (!uiState.isLoading && !uiState.hasAnyVideos) {
-                item(key = "empty") {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "No indexed videos yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Open Files or Network below to browse and play videos.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                        )
-                    }
+            item(key = "movies_row") {
+                MobileCategoryRow(
+                    title = stringResource(R.string.movies),
+                    tiles = movieTiles,
+                    onClick = onNavigate
+                )
+            }
+
+            item(key = "tvshows_row") {
+                MobileCategoryRow(
+                    title = stringResource(R.string.all_tv_shows),
+                    tiles = tvShowTiles,
+                    onClick = onNavigate
+                )
+            }
+
+            if (uiState.showAnimesRow) {
+                item(key = "animes_row") {
+                    MobileCategoryRow(
+                        title = stringResource(R.string.animes),
+                        tiles = animeTiles,
+                        onClick = onNavigate
+                    )
                 }
+            }
+
+            item(key = "files_row") {
+                MobileCategoryRow(
+                    title = stringResource(R.string.leanback_browsing),
+                    tiles = fileTiles,
+                    onClick = onNavigate
+                )
+            }
+
+            item(key = "tools_row") {
+                MobileCategoryRow(
+                    title = stringResource(R.string.preferences),
+                    tiles = toolTiles,
+                    onClick = onNavigate
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MobileCategoryRow(
+    title: String,
+    tiles: List<CategoryTile>,
+    onClick: (HomeDestination) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = NovaTheme.colors.onBackground,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(items = tiles, key = { it.destination.name }) { tile ->
+                CategoryTileArtwork(
+                    tile = tile,
+                    modifier = Modifier
+                        .width(148.dp)
+                        .height(88.dp)
+                        .clickable { onClick(tile.destination) }
+                )
             }
         }
     }
@@ -228,7 +302,7 @@ private fun MobileVideoRow(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = NovaTheme.colors.onBackground,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
 

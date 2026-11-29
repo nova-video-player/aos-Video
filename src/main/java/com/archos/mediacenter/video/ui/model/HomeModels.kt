@@ -41,7 +41,9 @@ data class HomeUiState(
     val nonScrapedCount: Int = 0,
     val showWatchingUpNext: Boolean = true,
     val showLastAdded: Boolean = true,
-    val showLastPlayed: Boolean = true
+    val showLastPlayed: Boolean = true,
+    val showAnimesRow: Boolean = true,
+    val isPrivateMode: Boolean = false
 ) {
     val hasAnyVideos: Boolean
         get() = watchingUpNext.isNotEmpty() || lastAdded.isNotEmpty() || lastPlayed.isNotEmpty()

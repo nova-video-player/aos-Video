@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,11 +66,14 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.common.CategoryTile
+import com.archos.mediacenter.video.ui.common.CategoryTileArtwork
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -79,29 +84,116 @@ fun TvHomeScreen(
 ) {
     var focusedItem by remember { mutableStateOf<HomeVideoItem?>(null) }
     val heroItem = focusedItem ?: uiState.firstAvailableItem
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val movieTiles = listOf(
+        CategoryTile(HomeDestination.ALL_MOVIES, stringResource(R.string.all_movies), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.MOVIES_BY_GENRE, stringResource(R.string.movies_by_genre), R.drawable.genres_banner, isBanner = true),
+        CategoryTile(HomeDestination.MOVIES_BY_YEAR, stringResource(R.string.movies_by_year), R.drawable.years_banner_2026, isBanner = true),
+        CategoryTile(HomeDestination.MOVIES_BY_RATING, stringResource(R.string.movies_by_rating), R.drawable.ratings_banner, isBanner = true),
+        CategoryTile(HomeDestination.MOVIES_BY_ALPHA, stringResource(R.string.movies_by_alpha), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.COLLECTIONS, stringResource(R.string.movie_collections), R.drawable.movies_banner, isBanner = true)
+    )
+
+    val tvShowTiles = listOf(
+        CategoryTile(HomeDestination.ALL_TV_SHOWS, stringResource(R.string.all_tvshows), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.TVSHOWS_BY_GENRE, stringResource(R.string.tvshows_by_genre), R.drawable.genres_banner, isBanner = true),
+        CategoryTile(HomeDestination.TVSHOWS_BY_RATING, stringResource(R.string.tvshows_by_rating), R.drawable.ratings_banner, isBanner = true),
+        CategoryTile(HomeDestination.EPISODES_BY_DATE, stringResource(R.string.episodes_by_date), R.drawable.years_banner_2026, isBanner = true),
+        CategoryTile(HomeDestination.TVSHOWS_BY_ALPHA, stringResource(R.string.tvshows_by_alpha), R.drawable.movies_banner, isBanner = true)
+    )
+
+    val animeTiles = listOf(
+        CategoryTile(HomeDestination.ALL_ANIMES, stringResource(R.string.all_animes), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.ALL_ANIME_SHOWS, stringResource(R.string.all_animeshows), R.drawable.movies_banner, isBanner = true),
+        CategoryTile(HomeDestination.ANIMES_BY_GENRE, stringResource(R.string.animes_by_genre), R.drawable.genres_banner, isBanner = true),
+        CategoryTile(HomeDestination.ANIMES_BY_YEAR, stringResource(R.string.animes_by_year), R.drawable.years_banner_2026, isBanner = true),
+        CategoryTile(HomeDestination.ANIME_COLLECTIONS, stringResource(R.string.anime_collections), R.drawable.movies_banner, isBanner = true)
+    )
+
+    val fileTiles = buildList {
+        add(CategoryTile(HomeDestination.NETWORK, stringResource(R.string.network_storage), R.drawable.filetype_new_server))
+        add(CategoryTile(HomeDestination.FILES, stringResource(R.string.internal_storage), R.drawable.filetype_new_folder))
+        add(CategoryTile(HomeDestination.VIDEO_LISTS, stringResource(R.string.video_lists), R.drawable.filetype_new_playlist))
+        if (uiState.nonScrapedCount > 0) {
+            add(
+                CategoryTile(
+                    destination = HomeDestination.NON_SCRAPED,
+                    title = stringResource(R.string.non_scraped_videos),
+                    iconRes = R.drawable.filetype_new_unscraped_video,
+                    badge = uiState.nonScrapedCount.toString()
+                )
+            )
+        }
+    }
+
+    val toolTiles = listOf(
+        CategoryTile(HomeDestination.SETTINGS, stringResource(R.string.preferences), R.drawable.ic_cog_outline, tintWithTheme = true),
+        CategoryTile(HomeDestination.RESCAN, stringResource(R.string.rescan), R.drawable.filetype_new_rescan),
+        CategoryTile(
+            destination = HomeDestination.PRIVATE_MODE,
+            title = if (uiState.isPrivateMode) {
+                stringResource(R.string.private_mode_is_on)
+            } else {
+                stringResource(R.string.private_mode_is_off)
+            },
+            iconRes = if (uiState.isPrivateMode) R.drawable.ic_incognito else R.drawable.ic_incognito_off,
+            tintWithTheme = true,
+            badge = if (uiState.isPrivateMode) "ON" else null
+        ),
+        CategoryTile(HomeDestination.CLASSIC_UI, "Classic UI", R.drawable.ic_tablet_cellphone, tintWithTheme = true)
+    )
+
+    // Track row indices so the left rail smoothly jumps to each section
+    val hasWatching = uiState.showWatchingUpNext && uiState.watchingUpNext.isNotEmpty()
+    val hasLastAdded = uiState.showLastAdded && uiState.lastAdded.isNotEmpty()
+    val hasLastPlayed = uiState.showLastPlayed && uiState.lastPlayed.isNotEmpty()
+    var nextIdx = 1 // 0 = hero
+    if (hasWatching) nextIdx++
+    if (hasLastAdded) nextIdx++
+    if (hasLastPlayed) nextIdx++
+    val moviesRowIndex = nextIdx++
+    val tvShowsRowIndex = nextIdx++
+    val animesRowIndex = if (uiState.showAnimesRow) nextIdx++ else -1
+    val filesRowIndex = nextIdx++
+    val toolsRowIndex = nextIdx
 
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(NovaTheme.colors.background)
     ) {
         TvSidebarRail(
-            nonScrapedCount = uiState.nonScrapedCount,
-            onNavigate = onNavigate
+            showAnimes = uiState.showAnimesRow,
+            onJumpToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+            onJumpToMovies = { coroutineScope.launch { listState.animateScrollToItem(moviesRowIndex) } },
+            onJumpToTvShows = { coroutineScope.launch { listState.animateScrollToItem(tvShowsRowIndex) } },
+            onJumpToAnimes = {
+                if (animesRowIndex >= 0) {
+                    coroutineScope.launch { listState.animateScrollToItem(animesRowIndex) }
+                }
+            },
+            onJumpToFiles = { coroutineScope.launch { listState.animateScrollToItem(filesRowIndex) } },
+            onJumpToTools = { coroutineScope.launch { listState.animateScrollToItem(toolsRowIndex) } },
+            onSearch = { onNavigate(HomeDestination.SEARCH) },
+            onSettings = { onNavigate(HomeDestination.SETTINGS) },
+            onClassicUi = { onNavigate(HomeDestination.CLASSIC_UI) }
         )
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            contentPadding = PaddingValues(bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            contentPadding = PaddingValues(bottom = 44.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
             item(key = "hero") {
                 TvHeroHeader(item = heroItem)
             }
 
-            if (uiState.showWatchingUpNext && uiState.watchingUpNext.isNotEmpty()) {
+            if (hasWatching) {
                 item(key = "watching_up_next") {
                     TvVideoRow(
                         title = stringResource(R.string.watching_up_next),
@@ -112,7 +204,7 @@ fun TvHomeScreen(
                 }
             }
 
-            if (uiState.showLastAdded && uiState.lastAdded.isNotEmpty()) {
+            if (hasLastAdded) {
                 item(key = "last_added") {
                     TvVideoRow(
                         title = stringResource(R.string.recently_added),
@@ -123,7 +215,7 @@ fun TvHomeScreen(
                 }
             }
 
-            if (uiState.showLastPlayed && uiState.lastPlayed.isNotEmpty()) {
+            if (hasLastPlayed) {
                 item(key = "last_played") {
                     TvVideoRow(
                         title = stringResource(R.string.recently_played),
@@ -134,10 +226,46 @@ fun TvHomeScreen(
                 }
             }
 
-            if (!uiState.isLoading && !uiState.hasAnyVideos) {
-                item(key = "empty") {
-                    TvEmptyLibraryState(onNavigate = onNavigate)
+            item(key = "movies_row") {
+                TvCategoryRow(
+                    title = stringResource(R.string.movies),
+                    tiles = movieTiles,
+                    onClick = onNavigate
+                )
+            }
+
+            item(key = "tvshows_row") {
+                TvCategoryRow(
+                    title = stringResource(R.string.all_tv_shows),
+                    tiles = tvShowTiles,
+                    onClick = onNavigate
+                )
+            }
+
+            if (uiState.showAnimesRow) {
+                item(key = "animes_row") {
+                    TvCategoryRow(
+                        title = stringResource(R.string.animes),
+                        tiles = animeTiles,
+                        onClick = onNavigate
+                    )
                 }
+            }
+
+            item(key = "files_row") {
+                TvCategoryRow(
+                    title = stringResource(R.string.leanback_browsing),
+                    tiles = fileTiles,
+                    onClick = onNavigate
+                )
+            }
+
+            item(key = "tools_row") {
+                TvCategoryRow(
+                    title = stringResource(R.string.preferences),
+                    tiles = toolTiles,
+                    onClick = onNavigate
+                )
             }
         }
     }
@@ -146,14 +274,22 @@ fun TvHomeScreen(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvSidebarRail(
-    nonScrapedCount: Int,
-    onNavigate: (HomeDestination) -> Unit
+    showAnimes: Boolean,
+    onJumpToTop: () -> Unit,
+    onJumpToMovies: () -> Unit,
+    onJumpToTvShows: () -> Unit,
+    onJumpToAnimes: () -> Unit,
+    onJumpToFiles: () -> Unit,
+    onJumpToTools: () -> Unit,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    onClassicUi: () -> Unit
 ) {
     Column(
         modifier = Modifier
-            .width(228.dp)
+            .width(220.dp)
             .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(NovaTheme.colors.surface)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -162,7 +298,7 @@ private fun TvSidebarRail(
             text = "NOVA",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = NovaTheme.colors.onSurface,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
@@ -170,52 +306,45 @@ private fun TvSidebarRail(
         Spacer(modifier = Modifier.height(4.dp))
 
         TvRailItem(
+            label = stringResource(R.string.recently_added),
+            onClick = onJumpToTop
+        )
+        TvRailItem(
             label = stringResource(R.string.movies),
-            onClick = { onNavigate(HomeDestination.MOVIES) }
+            onClick = onJumpToMovies
         )
         TvRailItem(
             label = stringResource(R.string.all_tv_shows),
-            onClick = { onNavigate(HomeDestination.TV_SHOWS) }
+            onClick = onJumpToTvShows
         )
-        TvRailItem(
-            label = stringResource(R.string.animes),
-            onClick = { onNavigate(HomeDestination.ANIMES) }
-        )
-        TvRailItem(
-            label = stringResource(R.string.movie_collections),
-            onClick = { onNavigate(HomeDestination.COLLECTIONS) }
-        )
-        if (nonScrapedCount > 0) {
+        if (showAnimes) {
             TvRailItem(
-                label = "${stringResource(R.string.non_scraped_videos)} ($nonScrapedCount)",
-                onClick = { onNavigate(HomeDestination.NON_SCRAPED) }
+                label = stringResource(R.string.animes),
+                onClick = onJumpToAnimes
             )
         }
+        TvRailItem(
+            label = stringResource(R.string.leanback_browsing),
+            onClick = onJumpToFiles
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        TvRailItem(
-            label = stringResource(R.string.network_storage),
-            onClick = { onNavigate(HomeDestination.NETWORK) }
-        )
-        TvRailItem(
-            label = stringResource(R.string.internal_storage),
-            onClick = { onNavigate(HomeDestination.FILES) }
-        )
         TvRailItem(
             label = stringResource(R.string.search_title),
-            onClick = { onNavigate(HomeDestination.SEARCH) }
+            onClick = onSearch
         )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
         TvRailItem(
             label = stringResource(R.string.preferences),
-            onClick = { onNavigate(HomeDestination.SETTINGS) }
+            onClick = onSettings
+        )
+        TvRailItem(
+            label = stringResource(R.string.rescan),
+            onClick = onJumpToTools
         )
         TvRailItem(
             label = "Classic UI",
-            onClick = { onNavigate(HomeDestination.CLASSIC_UI) }
+            onClick = onClassicUi
         )
     }
 }
@@ -386,7 +515,7 @@ private fun TvVideoRow(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = NovaTheme.colors.onBackground,
             modifier = Modifier.padding(horizontal = 28.dp)
         )
 
@@ -400,6 +529,52 @@ private fun TvVideoRow(
                     onFocus = { onFocus(item) },
                     onClick = { onClick(item) }
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvCategoryRow(
+    title: String,
+    tiles: List<CategoryTile>,
+    onClick: (HomeDestination) -> Unit
+) {
+    val colors = NovaTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onBackground,
+            modifier = Modifier.padding(horizontal = 28.dp)
+        )
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            items(items = tiles, key = { it.destination.name }) { tile ->
+                Card(
+                    onClick = { onClick(tile.destination) },
+                    shape = CardDefaults.shape(shape = RoundedCornerShape(10.dp)),
+                    scale = CardDefaults.scale(focusedScale = 1.06f),
+                    border = CardDefaults.border(
+                        focusedBorder = Border(
+                            border = BorderStroke(2.dp, colors.focusBorder),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    ),
+                    modifier = Modifier
+                        .width(172.dp)
+                        .height(102.dp)
+                ) {
+                    CategoryTileArtwork(
+                        tile = tile,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }
@@ -455,34 +630,6 @@ private fun TvPosterCard(
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun TvEmptyLibraryState(
-    onNavigate: (HomeDestination) -> Unit
-) {
-    Column(
-        modifier = Modifier.padding(horizontal = 28.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "No indexed videos yet",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Text(
-            text = "Browse local or network folders from the left rail to start watching or indexing your library.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TvRailItem(
-                label = stringResource(R.string.network_storage),
-                onClick = { onNavigate(HomeDestination.NETWORK) }
             )
         }
     }

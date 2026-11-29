@@ -30,6 +30,7 @@ import com.archos.mediacenter.video.browser.loader.LastPlayedLoader
 import com.archos.mediacenter.video.browser.loader.NonScrapedVideosCountLoader
 import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediacenter.video.browser.loader.WatchingUpNextLoader
+import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
@@ -64,6 +65,7 @@ class HomeRepository(context: Context) {
                 if (key == PREF_SHOW_LAST_ADDED ||
                     key == PREF_SHOW_LAST_PLAYED ||
                     key == PREF_SHOW_WATCHING_UP_NEXT ||
+                    key == PREF_SEPARATE_ANIME ||
                     key == VideoPreferencesCommon.KEY_HIDE_WATCHED ||
                     key == PREF_SMART_RECENTLY_ROWS
                 ) {
@@ -101,6 +103,8 @@ class HomeRepository(context: Context) {
         val showWatchingUpNext = prefs.getBoolean(PREF_SHOW_WATCHING_UP_NEXT, true)
         val showLastAdded = prefs.getBoolean(PREF_SHOW_LAST_ADDED, true)
         val showLastPlayed = prefs.getBoolean(PREF_SHOW_LAST_PLAYED, true)
+        val showAnimesRow = prefs.getBoolean(PREF_SEPARATE_ANIME, true)
+        val isPrivateMode = PrivateMode.isActive()
 
         // CursorLoader's constructor creates a ForceLoadContentObserver Handler on the calling
         // thread, so build the loader specs on Main, then run the ContentResolver queries on IO.
@@ -128,7 +132,9 @@ class HomeRepository(context: Context) {
                 nonScrapedCount = nonScrapedCount,
                 showWatchingUpNext = showWatchingUpNext,
                 showLastAdded = showLastAdded,
-                showLastPlayed = showLastPlayed
+                showLastPlayed = showLastPlayed,
+                showAnimesRow = showAnimesRow,
+                isPrivateMode = isPrivateMode
             )
         }
     }
@@ -316,6 +322,7 @@ class HomeRepository(context: Context) {
         private const val PREF_SHOW_LAST_ADDED = "show_last_added_row"
         private const val PREF_SHOW_LAST_PLAYED = "show_last_played_row"
         private const val PREF_SHOW_WATCHING_UP_NEXT = "show_watching_up_next_row"
+        private const val PREF_SEPARATE_ANIME = "separate_anime_movie_show"
         private const val PREF_SMART_RECENTLY_ROWS = "smart_recently_rows"
     }
 }

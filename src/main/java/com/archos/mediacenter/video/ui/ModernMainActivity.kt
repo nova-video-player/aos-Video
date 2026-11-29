@@ -25,15 +25,29 @@ import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.EntryActivity
 import com.archos.mediacenter.video.UiChoiceDialog
+import com.archos.mediacenter.video.leanback.VideosByListActivity
 import com.archos.mediacenter.video.leanback.animes.AllAnimesGridActivity
+import com.archos.mediacenter.video.leanback.animes.AnimesByGenreActivity
+import com.archos.mediacenter.video.leanback.animes.AnimesByYearActivity
+import com.archos.mediacenter.video.leanback.collections.AllAnimeCollectionsGridActivity
 import com.archos.mediacenter.video.leanback.collections.AllCollectionsGridActivity
 import com.archos.mediacenter.video.leanback.details.VideoDetailsFragment
 import com.archos.mediacenter.video.leanback.filebrowsing.LocalListingActivity
 import com.archos.mediacenter.video.leanback.movies.AllMoviesGridActivity
+import com.archos.mediacenter.video.leanback.movies.MoviesByAlphaActivity
+import com.archos.mediacenter.video.leanback.movies.MoviesByGenreActivity
+import com.archos.mediacenter.video.leanback.movies.MoviesByRatingActivity
+import com.archos.mediacenter.video.leanback.movies.MoviesByYearActivity
 import com.archos.mediacenter.video.leanback.network.NetworkRootActivity
 import com.archos.mediacenter.video.leanback.nonscraped.NonScrapedVideosActivity
 import com.archos.mediacenter.video.leanback.search.VideoSearchActivity
+import com.archos.mediacenter.video.leanback.tvshow.AllAnimeShowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllTvshowsGridActivity
+import com.archos.mediacenter.video.leanback.tvshow.EpisodesByDateActivity
+import com.archos.mediacenter.video.leanback.tvshow.TvshowsByAlphaActivity
+import com.archos.mediacenter.video.leanback.tvshow.TvshowsByGenreActivity
+import com.archos.mediacenter.video.leanback.tvshow.TvshowsByRatingActivity
+import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.mobile.MobileHomeScreen
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
@@ -43,6 +57,7 @@ import com.archos.mediacenter.video.ui.tv.TvHomeScreen
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
 import com.archos.mediacenter.video.utils.ThemeManager
 import com.archos.mediacenter.video.utils.VideoPreferencesActivity
+import com.archos.mediaprovider.video.NetworkAutoRefresh
 
 class ModernMainActivity : ComponentActivity() {
 
@@ -103,20 +118,46 @@ class ModernMainActivity : ComponentActivity() {
 
     private fun handleNavigation(destination: HomeDestination) {
         when (destination) {
-            HomeDestination.MOVIES ->
+            HomeDestination.ALL_MOVIES ->
                 startActivity(Intent(this, AllMoviesGridActivity::class.java))
-            HomeDestination.TV_SHOWS ->
-                startActivity(Intent(this, AllTvshowsGridActivity::class.java))
-            HomeDestination.ANIMES ->
-                startActivity(Intent(this, AllAnimesGridActivity::class.java))
+            HomeDestination.MOVIES_BY_GENRE ->
+                startActivity(Intent(this, MoviesByGenreActivity::class.java))
+            HomeDestination.MOVIES_BY_YEAR ->
+                startActivity(Intent(this, MoviesByYearActivity::class.java))
+            HomeDestination.MOVIES_BY_RATING ->
+                startActivity(Intent(this, MoviesByRatingActivity::class.java))
+            HomeDestination.MOVIES_BY_ALPHA ->
+                startActivity(Intent(this, MoviesByAlphaActivity::class.java))
             HomeDestination.COLLECTIONS ->
                 startActivity(Intent(this, AllCollectionsGridActivity::class.java))
-            HomeDestination.NON_SCRAPED ->
-                startActivity(Intent(this, NonScrapedVideosActivity::class.java))
-            HomeDestination.FILES ->
-                startActivity(Intent(this, LocalListingActivity::class.java))
+            HomeDestination.ALL_TV_SHOWS ->
+                startActivity(Intent(this, AllTvshowsGridActivity::class.java))
+            HomeDestination.TVSHOWS_BY_GENRE ->
+                startActivity(Intent(this, TvshowsByGenreActivity::class.java))
+            HomeDestination.TVSHOWS_BY_RATING ->
+                startActivity(Intent(this, TvshowsByRatingActivity::class.java))
+            HomeDestination.EPISODES_BY_DATE ->
+                startActivity(Intent(this, EpisodesByDateActivity::class.java))
+            HomeDestination.TVSHOWS_BY_ALPHA ->
+                startActivity(Intent(this, TvshowsByAlphaActivity::class.java))
+            HomeDestination.ALL_ANIMES ->
+                startActivity(Intent(this, AllAnimesGridActivity::class.java))
+            HomeDestination.ALL_ANIME_SHOWS ->
+                startActivity(Intent(this, AllAnimeShowsGridActivity::class.java))
+            HomeDestination.ANIMES_BY_GENRE ->
+                startActivity(Intent(this, AnimesByGenreActivity::class.java))
+            HomeDestination.ANIMES_BY_YEAR ->
+                startActivity(Intent(this, AnimesByYearActivity::class.java))
+            HomeDestination.ANIME_COLLECTIONS ->
+                startActivity(Intent(this, AllAnimeCollectionsGridActivity::class.java))
             HomeDestination.NETWORK ->
                 startActivity(Intent(this, NetworkRootActivity::class.java))
+            HomeDestination.FILES ->
+                startActivity(Intent(this, LocalListingActivity::class.java))
+            HomeDestination.VIDEO_LISTS ->
+                startActivity(Intent(this, VideosByListActivity::class.java))
+            HomeDestination.NON_SCRAPED ->
+                startActivity(Intent(this, NonScrapedVideosActivity::class.java))
             HomeDestination.SEARCH -> {
                 val intent = Intent(this, VideoSearchActivity::class.java).apply {
                     putExtra(VideoSearchActivity.EXTRA_SEARCH_MODE, VideoSearchActivity.SEARCH_MODE_ALL)
@@ -125,6 +166,15 @@ class ModernMainActivity : ComponentActivity() {
             }
             HomeDestination.SETTINGS ->
                 startActivity(Intent(this, VideoPreferencesActivity::class.java))
+            HomeDestination.RESCAN ->
+                NetworkAutoRefresh.forceRescan(this)
+            HomeDestination.PRIVATE_MODE -> {
+                if (!PrivateMode.isActive() && PrivateMode.canShowDialog(this)) {
+                    PrivateMode.showDialog(this)
+                }
+                PrivateMode.toggle(this)
+                homeViewModel.refresh()
+            }
             HomeDestination.CLASSIC_UI -> switchToClassicUi()
         }
     }
