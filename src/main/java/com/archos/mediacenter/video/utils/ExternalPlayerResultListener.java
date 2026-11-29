@@ -167,11 +167,10 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
                 if (log.isDebugEnabled()) log.debug("onActivityResult: position={}, duration={}", position, mDuration);
                 mVideoDbInfo.lastTimePlayed = Long.valueOf(System.currentTimeMillis() / 1000L);
                 if (isFinished || position >= 0) {
-                    boolean sameDuration = mDuration <= 0 || mVideoDbInfo.duration == mDuration;
                     if (mDuration > 0) mVideoDbInfo.duration = mDuration;
                     boolean useCredits = PreferenceManager.getDefaultSharedPreferences(mContext)
                             .getBoolean(PlayerService.KEY_INTRODB_ENABLED, PlayerService.DEFAULT_INTRODB_ENABLED);
-                    mVideoDbInfo.creditsStartMs = useCredits && sameDuration ? Math.max(0, mVideoDbInfo.creditsStartMs) : 0;
+                    mVideoDbInfo.creditsStartMs = useCredits ? mVideoDbInfo.cachedCredits(mVideoDbInfo.duration) : 0;
                     mVideoDbInfo.resume = isFinished ? PlayerService.LAST_POSITION_END : position;
                     String account = Trakt.playbackAccount(PreferenceManager.getDefaultSharedPreferences(mContext));
                     if (PlaybackWatched.reached(position, mVideoDbInfo.duration, mVideoDbInfo.creditsStartMs, isFinished)) {

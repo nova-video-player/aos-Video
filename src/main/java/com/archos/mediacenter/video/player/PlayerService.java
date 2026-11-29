@@ -1406,12 +1406,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     public long getCreditsStartMs() {
         if (mVideoInfo == null || !mPreferences.getBoolean(KEY_INTRODB_ENABLED, DEFAULT_INTRODB_ENABLED)) return 0;
-        if (mIntroSegments != null && Objects.equals(mVideoInfo.uri, mIntroDbFetchedUri))
-            return PlaybackWatched.creditsStart(mIntroSegments, mVideoInfo.isShow, getEffectiveDurationMs());
-        // The persisted marker belongs to this file. It remains usable offline for the same cut.
         long duration = getEffectiveDurationMs();
-        return mVideoInfo.creditsStartMs > 0 && (duration <= 0 || mVideoInfo.duration == duration)
-                ? mVideoInfo.creditsStartMs : 0;
+        if (mIntroSegments != null && Objects.equals(mVideoInfo.uri, mIntroDbFetchedUri)) {
+            long start = PlaybackWatched.creditsStart(mIntroSegments, mVideoInfo.isShow, duration);
+            if (start > 0) return start;
+        }
+        return mVideoInfo.cachedCredits(duration);
     }
 
     public boolean hasRecordedWatch() {
@@ -1802,29 +1802,44 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mIntroLookupPending = true;
         new Thread(() -> {
             IntroSegments segments = IntroDbManager.fetch(query);
-            mHandler.post(() -> {
-                if (generation != mIntroLookupGeneration || mDestroyed || mVideoInfo == null
-                        || !uri.equals(mIntroDbFetchedUri) || !uri.equals(mVideoInfo.uri)) return;
-                mIntroLookupPending = false;
-                mIntroSegments = segments;
-                evaluateWatched(false);
-                if (segments != null) {
-                    if (!PrivateMode.isActive() && mVideoInfo != null && mVideoInfo.id >= 0) {
-                        long marker = getCreditsStartMs();
-                        if (mVideoInfo.creditsStartMs != marker) {
-                            mVideoInfo.creditsStartMs = marker;
-                            ContentValues values = new ContentValues();
-                            values.put(VideoStore.Video.VideoColumns.CREDITS_START_MS, marker);
-                            getContentResolver().update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
-                                    values, "_id=? AND watch_revision=?", new String[]{Long.toString(mVideoInfo.id),
-                                            Long.toString(mVideoInfo.watchRevision)});
-                        }
-                    }
-                    showIntroDbDebugToast(segments.toDebugString(introLabels(getApplicationContext())));
-                    if (mPlayerFrontend != null) mPlayerFrontend.onIntroDbReady();
-                }
-            });
+            mHandler.post(() -> onIntroDbResult(generation, uri, segments));
         }, "IntroDbFetch").start();
+    }
+
+    void onIntroDbResult(int generation, Uri uri, IntroSegments segments) {
+        if (generation != mIntroLookupGeneration || mDestroyed || mVideoInfo == null
+                || !uri.equals(mIntroDbFetchedUri) || !uri.equals(mVideoInfo.uri)) return;
+        mIntroLookupPending = false;
+        mIntroSegments = segments;
+        evaluateWatched(false);
+        if (segments != null) {
+            if (!PrivateMode.isActive() && mVideoInfo.id >= 0
+                    && mPreferences.getBoolean(KEY_INTRODB_ENABLED, DEFAULT_INTRODB_ENABLED)) {
+                long duration = getEffectiveDurationMs();
+                long fetched = PlaybackWatched.creditsStart(segments, mVideoInfo.isShow, duration);
+                ContentValues values = new ContentValues();
+                // The other provider may have returned just an intro. Only a positive
+                // boundary can replace the cached marker and its associated duration.
+                if (fetched > 0 && (fetched != mVideoInfo.providerCreditsMs || duration != mVideoInfo.providerDurationMs)) {
+                    mVideoInfo.providerCreditsMs = fetched;
+                    mVideoInfo.providerDurationMs = duration;
+                    values.put(VideoStore.Video.VideoColumns.PROVIDER_CREDITS_MS, fetched);
+                    values.put(VideoStore.Video.VideoColumns.PROVIDER_DURATION_MS, duration);
+                }
+                long effective = mVideoInfo.cachedCredits(duration);
+                if (effective != mVideoInfo.creditsStartMs) {
+                    mVideoInfo.creditsStartMs = effective;
+                    values.put(VideoStore.Video.VideoColumns.CREDITS_START_MS, effective);
+                }
+                if (values.size() > 0) {
+                    getContentResolver().update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                            values, "_id=? AND watch_revision=?", new String[]{Long.toString(mVideoInfo.id),
+                                    Long.toString(mVideoInfo.watchRevision)});
+                }
+            }
+            showIntroDbDebugToast(segments.toDebugString(introLabels(getApplicationContext())));
+            if (mPlayerFrontend != null) mPlayerFrontend.onIntroDbReady();
+        }
     }
 
     /**
