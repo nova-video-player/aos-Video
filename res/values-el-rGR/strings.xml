@@ -214,7 +214,7 @@
     <string name="preference_display_all_files">Εμφάνιση όλων των αρχείων στον περιηγητή</string>
     <string name="preference_display_all_files_summary">Εμφάνιση επίσης και αρχείων που δεν είναι βίντεο</string>
     <string name="info_processing">Έλεγχος ιδιοτήτων πολυμέσων…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Ήχος</string>
+    <string name="info_audio">Ήχος</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Υπότιτλος</string>
     <string name="info_file">Πληροφορίες αρχείου</string>

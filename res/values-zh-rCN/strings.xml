@@ -213,7 +213,7 @@
     <string name="preference_display_all_files">在浏览器中显示所有文件</string>
     <string name="preference_display_all_files_summary">同时显示非视频文件</string>
     <string name="info_processing">正在检查媒体属性…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">音频</string>
+    <string name="info_audio">音频</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">字幕</string>
     <string name="info_file">文件信息</string>

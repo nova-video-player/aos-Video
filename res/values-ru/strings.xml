@@ -216,7 +216,7 @@
     <string name="preference_display_all_files">Показывать все файлы в браузере</string>
     <string name="preference_display_all_files_summary">Показывать не видеофайлы также</string>
     <string name="info_processing">Проверка свойств медиа…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Аудио</string>
+    <string name="info_audio">Аудио</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Субтитры</string>
     <string name="info_file">Информация о файле</string>

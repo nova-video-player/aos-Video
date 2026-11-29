@@ -168,7 +168,7 @@
     <string name="preference_display_all_files">ᱵᱽᱨᱟᱣᱩᱡᱟᱨ ᱨᱮ ᱥᱟᱱᱟᱢ ᱨᱮᱫ ᱠᱚ ᱩᱫᱩᱜ ᱢᱮ</string>
     <string name="preference_display_all_files_summary">ᱱᱚᱱ-ᱵᱷᱤᱰᱤᱭᱳ ᱨᱮᱫ ᱠᱚ ᱦᱚᱸ ᱩᱫᱩᱜ ᱢᱮ</string>
     <string name="info_processing">ᱢᱤᱰᱤᱭᱟ ᱜᱩᱱ ᱠᱚ ᱧᱮᱞ ᱵᱤᱰᱟᱹᱣ&#8230;</string>
-    <string name="info_audio" tools:ignore="UnusedResources">ᱚᱰᱤᱭᱚ</string>
+    <string name="info_audio">ᱚᱰᱤᱭᱚ</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">ᱥᱟᱵᱽᱴᱟᱭᱤᱴᱟᱞ</string>
     <string name="info_file">ᱨᱮᱫ ᱵᱤᱵᱨᱚᱬ</string>

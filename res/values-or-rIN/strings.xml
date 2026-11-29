@@ -106,7 +106,7 @@
     <string name="scraper_no_movie_text">ଆପଣଙ୍କ ପାଖରେ ଵର୍ତ୍ତମାନ ଆପଣଙ୍କ ଚଳଚ୍ଚିତ୍ର ପାଇଁ କୌଣସି ପୋଷ୍ଟର୍ ଏଵଂ ଵର୍ଣ୍ଣନା ନାହିଁ</string>
     <string name="scraper_no_tv_show_text">ଆପଣଙ୍କ ପାଖରେ ଵର୍ତ୍ତମାନ ଆପଣଙ୍କ ଟିଵି ଶୋ\' ପାଇଁ କୌଣସି ପୋଷ୍ଟର୍ ଏଵଂ ଵର୍ଣ୍ଣନା ନାହିଁ</string>
     <!-- To be translated only in case there is a localized IMDB -->
-    <string name="info_audio" tools:ignore="UnusedResources">ଅଡ଼ିଓ</string>
+    <string name="info_audio">ଅଡ଼ିଓ</string>
     <string name="info_file">ଫାଇଲ୍ ସୂଚନା</string>
     <!-- VIDEO COVER ROLL -->
     <plurals name="Nseasons">

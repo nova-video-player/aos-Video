@@ -214,7 +214,7 @@
     <string name="preference_display_all_files">Tüm dosyaları tarayıcıda göster</string>
     <string name="preference_display_all_files_summary">Video olmayan dosyaları da görüntüle</string>
     <string name="info_processing">Medya özellikleri kontrol ediliyor…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Ses</string>
+    <string name="info_audio">Ses</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Alt yazı</string>
     <string name="info_file">Dosya bilgisi</string>

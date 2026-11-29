@@ -161,7 +161,7 @@
     <string name="scraper_suggest_message">\'يمكنك البحث على الإنترنت عن المعلومات والملصقات الاعلانية للفيديو الخاص بك عن طريق قائمة\'بحث عن المعلومات على الإنترنت.</string>
     <!-- To be translated only in case there is a localized IMDB -->
     <string name="info_processing">التحقق من خصائص الوسائط…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">صوت:</string>
+    <string name="info_audio">صوت:</string>
     <string name="info_subtitle">ترجمة الفيلم:</string>
     <!-- VIDEO COVER ROLL -->
     <string name="you_have_no_recently_added_video">لا يوجد فيديو تمت اضافتة موخراً</string>

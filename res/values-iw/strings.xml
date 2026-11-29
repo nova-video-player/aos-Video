@@ -210,7 +210,7 @@
     <string name="preference_display_all_files">הצג כל הקבצים בדפדפן</string>
     <string name="preference_display_all_files_summary">הצג גם קבצים שאינם וידאו</string>
     <string name="info_processing">בודק מאפייני מדיה…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">אודיו</string>
+    <string name="info_audio">אודיו</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">כתוביות</string>
     <string name="info_file">מידע קובץ</string>

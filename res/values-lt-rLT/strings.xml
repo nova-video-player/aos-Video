@@ -206,7 +206,7 @@
     <string name="preference_display_all_files">Rodyti visus failus naršyklėje</string>
     <string name="preference_display_all_files_summary">Taip pat rodyti ne video failus</string>
     <string name="info_processing">Tikrinamos media savybės…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Audio</string>
+    <string name="info_audio">Audio</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Subtitrai</string>
     <string name="info_file">Failo info</string>

@@ -198,7 +198,7 @@
     <string name="preference_display_all_files">Alle bestanden in browser weergeven</string>
     <string name="preference_display_all_files_summary">Toon ook niet-videobestanden</string>
     <string name="info_processing">Media-eigenschappen controleren…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Audio</string>
+    <string name="info_audio">Audio</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Ondertiteling</string>
     <string name="info_file">Bestandsinformatie</string>

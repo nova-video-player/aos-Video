@@ -205,7 +205,7 @@
     <string name="preference_display_all_files">Zobrazit všechny soubory v prohlížeči</string>
     <string name="preference_display_all_files_summary">Zobrazit i ostatní soubory (které neobsahují video)</string>
     <string name="info_processing">Kontrola vlastností médií…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Audio</string>
+    <string name="info_audio">Audio</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Titulky</string>
     <string name="info_file">Informace o souboru</string>

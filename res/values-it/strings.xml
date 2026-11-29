@@ -198,7 +198,7 @@ Copertina (rotolo di copertina)</string>
     <string name="preference_display_all_files">Mostra tutti i file</string>
     <string name="preference_display_all_files_summary">Visualizza anche i file non video</string>
     <string name="info_processing">Controllo delle proprietà multimediali&#8230;</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Audio</string>
+    <string name="info_audio">Audio</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Sottotitolo</string>
     <string name="info_file">Informazioni del file</string>

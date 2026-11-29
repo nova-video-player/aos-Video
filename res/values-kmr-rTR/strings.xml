@@ -156,7 +156,7 @@
     <string name="episode_name">Xelek</string>
     <string name="episode_season">Demsal</string>
     <!-- To be translated only in case there is a localized IMDB -->
-    <string name="info_audio" tools:ignore="UnusedResources">Deng</string>
+    <string name="info_audio">Deng</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Binnivîs</string>
     <string name="info_file">Agahdariya pelê</string>

@@ -214,7 +214,7 @@
     <string name="preference_display_all_files">Exibir todos os arquivos no explorador</string>
     <string name="preference_display_all_files_summary">Exibe também arquivos que não são de vídeo.</string>
     <string name="info_processing">Verificando propriedades de mídia&#8230;</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Áudio</string>
+    <string name="info_audio">Áudio</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Legendas</string>
     <string name="info_file">Informações do arquivo</string>

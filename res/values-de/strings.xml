@@ -214,7 +214,7 @@
     <string name="preference_display_all_files">Alle Dateien im Browser anzeigen</string>
     <string name="preference_display_all_files_summary">Auch nicht-Video-Dateien anzeigen</string>
     <string name="info_processing">Überprüfung der Medieneigenschaften…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Audio</string>
+    <string name="info_audio">Audio</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Untertitel</string>
     <string name="info_file">Datei-Info</string>

@@ -77,7 +77,7 @@
     <string name="imdb_title_url">https://www.imdb.com/title/</string>
     <!-- To be translated only in case there is a localized IMDB -->
     <string name="preference_display_all_files">Barlıq fayllardı brauzerde kórsetiw</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Audio</string>
+    <string name="info_audio">Audio</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_file">Fayl haqqında maǵlıwmat</string>
     <!-- VIDEO COVER ROLL -->

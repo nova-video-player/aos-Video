@@ -208,7 +208,7 @@
     <string name="preference_display_all_files">在瀏覽器中顯示所有檔案</string>
     <string name="preference_display_all_files_summary">同時顯示非影片檔案</string>
     <string name="info_processing">正在確認媒體的內容&#8230;</string>
-    <string name="info_audio" tools:ignore="UnusedResources">音訊</string>
+    <string name="info_audio">音訊</string>
     <string name="info_audio_vbr">VBR (可變位元率)</string>
     <string name="info_subtitle">字幕</string>
     <string name="info_file">檔案資訊</string>

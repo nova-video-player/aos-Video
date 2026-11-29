@@ -210,7 +210,7 @@
     <string name="preference_display_all_files">نمایش تمامی فایل ها در مرورگر</string>
     <string name="preference_display_all_files_summary">نمایش فایل های غیر ویدئویی</string>
     <string name="info_processing">بررسی ویژگی های رسانه…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">صدا</string>
+    <string name="info_audio">صدا</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">زیرنویس</string>
     <string name="info_file">اطلاعات فایل</string>

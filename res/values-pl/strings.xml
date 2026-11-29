@@ -216,7 +216,7 @@
     <string name="preference_display_all_files">Wyświetl wszystkie pliki w przeglądarce</string>
     <string name="preference_display_all_files_summary">Wyświetl również pliki niebędące filmami</string>
     <string name="info_processing">Sprawdzanie właściwości mediów…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Dźwięk</string>
+    <string name="info_audio">Dźwięk</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Napisy</string>
     <string name="info_file">Informacje o pliku</string>

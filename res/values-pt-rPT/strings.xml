@@ -134,7 +134,7 @@
     <string name="scrap_status_unknown">Desconhecido</string>
     <string name="scraper_notification_progress" tools:ignore="PluralsCandidate">%1$d de %2$d ficheiros processados</string>
     <!-- To be translated only in case there is a localized IMDB -->
-    <string name="info_audio" tools:ignore="UnusedResources">Áudio</string>
+    <string name="info_audio">Áudio</string>
     <string name="info_audio_vbr">VBR</string>
     <!-- VIDEO COVER ROLL -->
     <plurals name="Nmovies">

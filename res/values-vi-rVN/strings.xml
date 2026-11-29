@@ -208,7 +208,7 @@
     <string name="preference_display_all_files">Hiện mọi tệp trong trình duyệt</string>
     <string name="preference_display_all_files_summary">Cũng hiện những tệp không phải băng hình</string>
     <string name="info_processing">Đang kiểm tra thuộc tính phương tiện…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Âm thanh</string>
+    <string name="info_audio">Âm thanh</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Phụ đề</string>
     <string name="info_file">Thông tin tệp</string>

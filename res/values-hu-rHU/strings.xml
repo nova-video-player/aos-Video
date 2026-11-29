@@ -213,7 +213,7 @@
     <string name="preference_display_all_files">Az összes fájl megjelenítése a böngészőben</string>
     <string name="preference_display_all_files_summary">Nem csak videó fájlok mutatása</string>
     <string name="info_processing">Médiatulajdonságok ellenőrzése…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Audió</string>
+    <string name="info_audio">Audió</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Felirat</string>
     <string name="info_file">Fájlinfó</string>
