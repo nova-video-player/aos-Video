@@ -266,6 +266,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
     }
     private VideoInfoTask mVideoInfoTask;
     private FullScraperTagsTask mFullScraperTagsTask;
+    private NextEpisodeLookupTask mNextEpisodeLookupTask;
     private SubtitleFilesListerTask mSubtitleFilesListerTask;
     private PosterSaverTask mPosterSaverTask;
     private BackdropSaverTask mBackdropSaverTask;
@@ -619,6 +620,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         mBackdropController.onStop(!mLaunchedFromPlayer && mVideo != null, mVideo);
         if (mVideoInfoTask != null) mVideoInfoTask.cancel();
         if (mFullScraperTagsTask != null) mFullScraperTagsTask.cancel();
+        if (mNextEpisodeLookupTask != null) mNextEpisodeLookupTask.cancel();
         if (mSubtitleFilesListerTask != null) mSubtitleFilesListerTask.cancel();
         if (mPosterSaverTask != null) mPosterSaverTask.cancel();
         if (mBackdropSaverTask != null) mBackdropSaverTask.cancel();
@@ -668,6 +670,10 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 mVideo = findPlayedVideoInCursor(c, playerVideoId, playerVideoUri);
                 if (mVideo != null) {
                     if (log.isDebugEnabled()) log.debug("onResume: yay we get a new video {}", mVideo.getFilePath());
+                    // The successor belongs to the episode that was displayed before playback.
+                    // Do not let Next reopen that episode while the new episode is loading.
+                    mNextEpisode = null;
+                    updateNextEpisodeActions();
                     mRepeatModeDetected = true; // to signal smoothUpdateVideo that it should all details since video is different from initial one
                 }
             } else {
@@ -734,6 +740,22 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         Uri videoUri = video.getFileUri();
         return playerVideoUri != null && videoUri != null
                 && (playerVideoUri.equals(videoUri) || playerVideoUri.toString().equals(videoUri.toString()));
+    }
+
+    private static boolean isSameVideo(Video first, Video second) {
+        if (first == null || second == null) {
+            return false;
+        }
+        if (first == second) {
+            return true;
+        }
+        if (first.getId() >= 0 && first.getId() == second.getId()) {
+            return true;
+        }
+        Uri firstUri = first.getFileUri();
+        Uri secondUri = second.getFileUri();
+        return firstUri != null && secondUri != null
+                && firstUri.toString().equals(secondUri.toString());
     }
 
     @Override
@@ -1075,6 +1097,31 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         }
 
         giveOldVideo = true;
+        refreshNextEpisode(mVideo);
+    }
+
+
+    private void refreshNextEpisode(Video video) {
+        if (mNextEpisodeLookupTask != null) {
+            mNextEpisodeLookupTask.cancel();
+            mNextEpisodeLookupTask = null;
+        }
+        if (!(video instanceof Episode)) {
+            mNextEpisode = null;
+            updateNextEpisodeActions();
+            return;
+        }
+        mNextEpisodeLookupTask = new NextEpisodeLookupTask();
+        mNextEpisodeLookupTask.execute(video);
+    }
+
+    private void updateNextEpisodeActions() {
+        if (mDetailsOverviewRow != null
+                && mDetailsOverviewRow.getActionsAdapter() instanceof VideoActionAdapter) {
+            VideoActionAdapter actionAdapter = (VideoActionAdapter) mDetailsOverviewRow.getActionsAdapter();
+            actionAdapter.setNextEpisodeStatus(mNextEpisode != null);
+            actionAdapter.setListEpisodesStatus(mVideo instanceof Episode);
+        }
     }
 
 
@@ -1284,6 +1331,10 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         if (mFullScraperTagsTask != null) {
             mFullScraperTagsTask.cancel();
             mFullScraperTagsTask = null;
+        }
+        if (mNextEpisodeLookupTask != null) {
+            mNextEpisodeLookupTask.cancel();
+            mNextEpisodeLookupTask = null;
         }
     }
 
@@ -1737,6 +1788,64 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         }
     }
 
+    private class NextEpisodeLookupTask {
+        private final ExecutorService executor = Executors.newSingleThreadExecutor();
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private volatile boolean isCancelled = false;
+
+        void execute(Video video) {
+            final Video taskVideo = video;
+            executor.execute(() -> {
+                Episode nextEpisode = null;
+                boolean lookupCompleted = false;
+                try {
+                    if (isCancelled || Thread.currentThread().isInterrupted()) return;
+                    BaseTags tags = taskVideo.getFullScraperTags(getActivity());
+                    if (tags instanceof EpisodeTags) {
+                        // Using a CursorLoader outside of the LoaderManager: make sure the Looper is ready.
+                        if (Looper.myLooper() == null) Looper.prepare();
+                        CursorLoader loader = new NextEpisodeLoader(getActivity(), (EpisodeTags) tags);
+                        Cursor c = loader.loadInBackground();
+                        if (c != null) {
+                            if (c.getCount() > 0) {
+                                c.moveToFirst();
+                                nextEpisode = (Episode) new CompatibleCursorMapperConverter(new VideoCursorMapper()).convert(c);
+                            }
+                            c.close();
+                            lookupCompleted = true;
+                        }
+                    } else {
+                        lookupCompleted = true;
+                    }
+                } catch (Exception e) {
+                    log.error("NextEpisodeLookupTask failed", e);
+                } finally {
+                    executor.shutdown();
+                }
+                if (isCancelled) return;
+                final Episode finalNextEpisode = nextEpisode;
+                final boolean finalLookupCompleted = lookupCompleted;
+                handler.post(() -> {
+                    if (isCancelled) return;
+                    if (getActivity() == null || getActivity().isDestroyed()) return;
+                    if (!isSameVideo(mVideo, taskVideo)) {
+                        if (log.isDebugEnabled()) log.debug("NextEpisodeLookupTask: ignoring result for a previous video");
+                        return;
+                    }
+                    if (finalLookupCompleted) {
+                        mNextEpisode = finalNextEpisode;
+                    }
+                    updateNextEpisodeActions();
+                });
+            });
+        }
+
+        void cancel() {
+            isCancelled = true;
+            executor.shutdownNow();
+        }
+    }
+
     private class FullScraperTagsTask {
         private final Activity mActivity;
         private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -1754,11 +1863,12 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         }
 
         void execute(Video video) {
+            final Video taskVideo = video;
             executor.execute(() -> {
                 BaseTags result = null;
                 try {
                     if (isCancelled || Thread.currentThread().isInterrupted()) return;
-                    BaseTags tags = video.getFullScraperTags(getActivity());
+                    BaseTags tags = taskVideo.getFullScraperTags(getActivity());
 
                     // Posters
                     if (tags!=null && !isCancelled) {
@@ -1776,18 +1886,6 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                         mTrailers = tags.getAllTrailersInDb(getActivity());
                     else
                         mTrailers = null;
-                    // Check if we have the next episode
-                    if (tags instanceof EpisodeTags) {
-                        // Using a CursorLoader but outside of the LoaderManager : need to make sure the Looper is ready
-                        if (Looper.myLooper()==null) Looper.prepare();
-                        CursorLoader loader = new NextEpisodeLoader(getActivity(), (EpisodeTags)tags);
-                        Cursor c = loader.loadInBackground();
-                        if (c.getCount()>0) {
-                            c.moveToFirst();
-                            mNextEpisode = (Episode)new CompatibleCursorMapperConverter(new VideoCursorMapper()).convert(c);
-                        }
-                        c.close();
-                    }
                     result = tags;
                 } catch (Exception e) {
                     log.error("FullScraperTagsTask failed", e);
@@ -1802,11 +1900,13 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 handler.post(() -> {
                     if (isCancelled) return;
                     if (log.isDebugEnabled()) log.debug("onPostExecute");
-                    if(getActivity().isDestroyed())
+                    if(getActivity()==null || getActivity().isDestroyed())
                         return;
-                    // Update the action adapter if there is a next episode
-                    ((VideoActionAdapter) mDetailsOverviewRow.getActionsAdapter()).setNextEpisodeStatus(mNextEpisode != null);
-                    ((VideoActionAdapter) mDetailsOverviewRow.getActionsAdapter()).setListEpisodesStatus(mIsTvEpisode);
+                    if (!isSameVideo(mVideo, taskVideo)) {
+                        if (log.isDebugEnabled()) log.debug("onPostExecute: ignoring result for a previous video");
+                        return;
+                    }
+                    updateNextEpisodeActions();
                     // Launch backdrop task in BaseTags-as-arguments mode.  A later scraper callback
                     // may decide that the backdrop is already loading; it must not cancel that
                     // in-flight request and then leave the details screen without a backdrop.
