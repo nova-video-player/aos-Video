@@ -207,6 +207,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         private boolean played;
         private boolean seeking;
         private boolean watched;
+        private boolean watchSuperseded;
 
         private void reset(Uri newUri, String newLaunchGeneration) {
             uri = newUri;
@@ -214,6 +215,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             played = false;
             seeking = false;
             watched = false;
+            watchSuperseded = false;
             launchGeneration = newLaunchGeneration;
             resumeCandidates.clear();
             eligibleCandidates.clear();
@@ -1418,7 +1420,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     private void evaluateWatched(boolean exiting) {
         if (PrivateMode.isActive() || mVideoInfo == null || mPlaybackSession.watched
-                || mPlaybackSession.watchSession == null
+                || mVideoInfo.id < 0 || mPlaybackSession.watchSuperseded || mPlaybackSession.watchSession == null
                 || !Objects.equals(FileUtils.getMediaDbPath(mVideoInfo.uri),
                         FileUtils.getMediaDbPath(mPlaybackSession.uri))) return;
         if (mPlaybackSession.watchSession.equals(mVideoInfo.watchSession)) {
@@ -1439,11 +1441,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 mPlaybackSession.watchSession, position, account);
         if (mPlaybackSession.watched) {
             mHandler.removeCallbacks(mTraktWatchingRunnable);
-            if (mTraktWatching && account != null && mTraktClient != null) {
-                mTraktClient.endLiveWatching(mVideoInfo, getPlayerProgress(), account);
-            }
             mTraktWatching = false;
             if (account != null) TraktService.playbackWatched(this);
+        } else {
+            VideoDbInfo latest = VideoDbInfo.fromId(getContentResolver(), mVideoInfo.id);
+            mPlaybackSession.watchSuperseded = latest == null || latest.watchRevision != mVideoInfo.watchRevision
+                    || !Objects.equals(latest.watchSession, mVideoInfo.watchSession);
         }
     }
 
