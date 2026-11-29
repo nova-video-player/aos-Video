@@ -1249,7 +1249,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     @Override
     protected void onPause() {
         // Also cover framework-driven finishing paths which bypass our finish() override.
-        if (isFinishing() && !mLaunchFloatingPlayer && mPlayer != null) mPlayer.beginPlaybackExit();
+        if (isFinishing() && !mLaunchFloatingPlayer && mPlayer != null) {
+            cachePlaybackExitInfo();
+            mPlayer.beginPlaybackExit();
+        }
         super.onPause();
         if (log.isDebugEnabled()) log.debug("onPause");
 
@@ -3376,6 +3379,18 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         intent.putExtra(VideoInfoActivity.EXTRA_PLAYER_TYPE, mPlayer.getType());
         intent.putExtra(VideoInfoActivity.EXTRA_VIDEO_ID, mVideoId);
         intent.putExtra(VideoInfoActivity.EXTRA_LAUNCHED_FROM_PLAYER, true);
+        if (PlayerService.sPlayerService != null) {
+            PlayerService.PlaybackSnapshot snapshot = PlayerService.sPlayerService.getPlaybackSnapshot();
+            intent.putExtra(PlaybackExitInfo.EXTRA, new PlaybackExitInfo(mVideoId, mUri,
+                    snapshot.getPositionMs(), snapshot.getDurationMs(), snapshot.isCompleted()));
+        }
+        PlaybackOriginCache.Origin origin = PlaybackOriginCache.take(mVideoId, mUri);
+        if (origin != null && infoActivity != VideoInfoActivity.class) {
+            intent.putExtra(VideoInfoActivity.EXTRA_VIDEO, origin.getVideo());
+            if (origin.getNextEpisode() != null) {
+                intent.putExtra(VideoInfoActivity.EXTRA_NEXT_EPISODE, origin.getNextEpisode());
+            }
+        }
         // Forward HTTP headers so the info activity can probe the stream with the same headers
         if (mExtraMap != null && !mExtraMap.isEmpty()) {
             Bundle headersBundle = new Bundle();
@@ -4565,13 +4580,32 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     @Override
     public void finish() {
         // Home/PiP do not finish this activity. A floating-player handoff keeps its session.
-        if (!mLaunchFloatingPlayer && mPlayer != null) mPlayer.beginPlaybackExit();
+        if (!mLaunchFloatingPlayer) {
+            cachePlaybackExitInfo();
+            if (mPlayer != null) mPlayer.beginPlaybackExit();
+        }
         // Send result before finishing if we haven't already
         if (mIsExternalPlayer && !mResultSent) {
             if (log.isDebugEnabled()) log.debug("finish() called - sending result before finish");
             sendExternalPlayerResult();
         }
         super.finish();
+    }
+
+    private void cachePlaybackExitInfo() {
+        if (PrivateMode.isActive()) {
+            // Private mode disables resume points; do not leak this session's position to details.
+            PlaybackExitInfoCache.put(null);
+            return;
+        }
+        PlayerService service = PlayerService.sPlayerService;
+        if (service == null) {
+            return;
+        }
+        PlayerService.PlaybackSnapshot snapshot = service.getPlaybackSnapshot();
+        Uri uri = mUri != null ? mUri : (getIntent() != null ? getIntent().getData() : null);
+        PlaybackExitInfoCache.put(new PlaybackExitInfo(mVideoId, uri,
+                snapshot.getPositionMs(), snapshot.getDurationMs(), snapshot.isCompleted()));
     }
 
     /*

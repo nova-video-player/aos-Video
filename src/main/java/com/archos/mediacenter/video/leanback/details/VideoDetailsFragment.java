@@ -53,6 +53,7 @@ import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
+import androidx.core.os.BundleCompat;
 import androidx.fragment.app.DialogFragment;
 import androidx.leanback.app.DetailsFragmentWithLessTopOffset;
 import androidx.leanback.widget.Action;
@@ -125,6 +126,9 @@ import com.archos.mediacenter.video.leanback.tvshow.TvshowActivity;
 import com.archos.mediacenter.video.leanback.tvshow.TvshowFragment;
 import com.archos.mediacenter.video.leanback.wizard.SubtitlesWizardActivity;
 import com.archos.mediacenter.video.picasso.ThumbnailRequestHandler;
+import com.archos.mediacenter.video.player.PlaybackExitInfo;
+import com.archos.mediacenter.video.player.PlaybackExitInfoCache;
+import com.archos.mediacenter.video.player.PlaybackOriginCache;
 import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediacenter.video.player.PrivateMode;
 import com.archos.mediacenter.video.ui.NovaProgressDialog;
@@ -171,6 +175,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
 
     /** A serialized com.archos.mediacenter.video.leanback.adapter.object.Video */
     public static final String EXTRA_VIDEO = "VIDEO";
+    public static final String EXTRA_NEXT_EPISODE = VideoInfoActivity.EXTRA_NEXT_EPISODE;
     public static final String EXTRA_LIST_ID = "list_id";
     public static final String EXTRA_FORCE_VIDEO_SELECTION = "force_video_selection";
     /** The id of the video in the MediaDB (long) */
@@ -204,7 +209,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
     private static boolean mIsVideoWatched = false; // TOFIX: adding internal state since trakt sync can occur much later
 
     /** DB id of the video to display (in case we do not get the video object directly)*/
-    private long mVideoIdFromPlayer;
+    private long mVideoIdFromPlayer = -1;
 
     /** If we don't have the video object and we don't have the video ID, we must at least have the file path (non indexed case)*/
     private String mVideoPathFromPlayer;
@@ -228,6 +233,9 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
      * In that case we did not get the update from the Loader because we were in background
      */
     private boolean mResumeFromPlayer;
+
+    /** Prefer the exact source that just played on the first loader pass after returning from the player. */
+    private boolean mPreferPlaybackMatch;
 
     private boolean mFirstOnResume = true;
 
@@ -277,6 +285,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
 
     /** the next episode, if there is one */
     Episode mNextEpisode;
+    private PlaybackExitInfo mPlaybackExitInfo;
     private boolean mIsTvEpisode = false;
     private boolean mHasRetrievedDetails;
     private Handler mHandler;
@@ -366,7 +375,11 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         if (log.isDebugEnabled()) log.debug("onCreate");
         // pass the right deleteLauncher linked to activity
         FileUtilsQ.setDeleteLauncher(deleteLauncher);
-        CustomApplication.resetLastVideoPlayed();
+        // Keep the player identity across a configuration/process recreation; only a fresh
+        // details launch should discard it.
+        if (savedInstanceState == null) {
+            CustomApplication.resetLastVideoPlayed();
+        }
 
         mSubtitleListCache = new HashMap<>();
         mVideoMetadateCache = new HashMap<>();
@@ -461,10 +474,14 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         Intent intent = getActivity().getIntent();
         mSelectCurrentVideo = intent.getBooleanExtra(EXTRA_FORCE_VIDEO_SELECTION, false) ;
 
-        // Easiest case when called from the leanback browser
-        mVideo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                ? intent.getSerializableExtra(EXTRA_VIDEO, Video.class)
-                : (Video) intent.getSerializableExtra(EXTRA_VIDEO);
+        Bundle videoExtras = intent.getExtras();
+        mVideo = videoExtras == null ? null : BundleCompat.getSerializable(videoExtras, EXTRA_VIDEO, Video.class);
+
+        mPlaybackExitInfo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? intent.getSerializableExtra(PlaybackExitInfo.EXTRA, PlaybackExitInfo.class)
+                : (PlaybackExitInfo) intent.getSerializableExtra(PlaybackExitInfo.EXTRA);
+        mPreferPlaybackMatch = mPlaybackExitInfo != null;
+        mNextEpisode = videoExtras == null ? null : BundleCompat.getSerializable(videoExtras, EXTRA_NEXT_EPISODE, Episode.class);
 
         // When called from the player we don't have the Video object, but we may have the video id if it is indexed
         if (mVideo==null) {
@@ -474,6 +491,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
             }
         } else { // initialization of watched state
             mIsVideoWatched = mVideo.isWatched();
+            applyPlaybackExitInfo(mVideo);
             if (log.isDebugEnabled()) log.debug("onCreate: init mIsVideoWatched={}", mIsVideoWatched);
         }
 
@@ -653,6 +671,23 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         if (log.isDebugEnabled()) log.debug("onResume: mFirstOnResume {}, mResumeFromPlayer {}", mFirstOnResume, mResumeFromPlayer);
         long playerVideoId = CustomApplication.getLastVideoPlayedId();
         Uri playerVideoUri = CustomApplication.getLastVideoPlayedUri();
+        // A fresh details launch must never let an old snapshot override a known player identity.
+        // The displayed source is only a fallback for a return from playback when that identity
+        // has been lost (for example after a fragment recreation).
+        long fallbackVideoId = -1;
+        Uri fallbackVideoUri = null;
+        if (mResumeFromPlayer && playerVideoId < 0 && playerVideoUri == null) {
+            fallbackVideoId = mVideo != null ? mVideo.getId() : mVideoIdFromPlayer;
+            fallbackVideoUri = mVideo != null ? mVideo.getFileUri()
+                    : (mVideoPathFromPlayer != null ? Uri.parse(mVideoPathFromPlayer) : null);
+        }
+        PlaybackExitInfo exitInfo = PlaybackExitInfoCache.take(playerVideoId, playerVideoUri,
+                fallbackVideoId, fallbackVideoUri);
+        if (exitInfo != null) {
+            mPlaybackExitInfo = exitInfo;
+            mPreferPlaybackMatch = true;
+            applyPlaybackExitInfoToCurrentVideo();
+        }
         if (mVideo != null) if (log.isDebugEnabled()) log.debug("onResume: current mVideo {}({}), playerVideo {}({}), mVideoIdFromPlayer {}, mVideoFromPlayer {}({})", mVideo.getFileUri(), mVideo.getId(), playerVideoUri, playerVideoId, mVideoIdFromPlayer, mVideoPathFromPlayer, mVideoIdFromPlayer);
         else if (log.isDebugEnabled()) log.debug("onResume: current mVideo is null");
         if (mVideo != null && ((playerVideoId >= 0 && mVideo.getId() != playerVideoId) ||
@@ -740,6 +775,24 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         Uri videoUri = video.getFileUri();
         return playerVideoUri != null && videoUri != null
                 && (playerVideoUri.equals(videoUri) || playerVideoUri.toString().equals(videoUri.toString()));
+    }
+
+    private boolean matchesPlaybackVideo(Video video) {
+        if (mPlaybackExitInfo != null && mPlaybackExitInfo.matches(video)) {
+            return true;
+        }
+        if (mVideoIdFromPlayer >= 0 && video.getId() == mVideoIdFromPlayer) {
+            return true;
+        }
+        if (mVideoPathFromPlayer == null) {
+            return false;
+        }
+        Uri playedUri = Uri.parse(mVideoPathFromPlayer);
+        if (isPlayedVideo(video, -1, playedUri)) {
+            return true;
+        }
+        Uri streamingUri = video.getStreamingUri();
+        return streamingUri != null && mVideoPathFromPlayer.equals(streamingUri.toString());
     }
 
     private static boolean isSameVideo(Video first, Video second) {
@@ -1024,6 +1077,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 mVideo = new NonIndexedVideo(mVideoPathFromPlayer); // TODO corner case BUG: gte only cryptic name from url for non-indexed UPnP when Details are opened from player
             }
 
+            mPreferPlaybackMatch = false;
             //TODO remove sources list
         }
         else {
@@ -1033,6 +1087,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
             mVideoBadgePresenter.setDisplay3dBadge(false);
             cursor.moveToFirst();
             mVideo = null;
+            Video playbackMatch = null;
             VideoCursorMapper cursorMapper = new VideoCursorMapper();
             cursorMapper.publicBindColumns(cursor);
             do {
@@ -1045,6 +1100,9 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 if (log.isDebugEnabled()) log.debug("onLoadFinished: online id {}", mOnlineId);
                 mVideoList.add(video);
                 if (log.isDebugEnabled()) log.debug("onLoadFinished: found video : {}", video.getFileUri());
+                if (playbackMatch == null && matchesPlaybackVideo(video)) {
+                    playbackMatch = video;
+                }
                 if(!mSelectCurrentVideo){ // get most advanced video
                     if(video.getLastPlayed()>0&&mVideo==null||mVideo!=null&&video.getLastPlayed()>mVideo.getLastPlayed()){
                         mVideo = video;
@@ -1056,6 +1114,10 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
             }while (cursor.moveToNext());
             Collections.sort(mVideoList, new SortByFavoriteSources(oldVideoList));
 
+            if (playbackMatch != null && (!mSelectCurrentVideo || mPreferPlaybackMatch)) {
+                mVideo = playbackMatch;
+            }
+            mPreferPlaybackMatch = false;
             mSelectCurrentVideo = true;
             if(mVideo == null)
                 mVideo = mVideoList.get(0);
@@ -1075,6 +1137,9 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
 
 
         }
+
+        applyPlaybackExitInfo(mVideo);
+        mPlaybackExitInfo = null;
 
         // Keep the video decoder metadata if we already have it (we don't want to compute it again, it can be long)
         VideoMetadata alreadyComputedVideoMetadata = mVideoMetadateCache.get(mVideo.getFilePath());
@@ -1414,6 +1479,34 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
      * will reload every row with video params EXCEPT poster
      * @param video
      */
+
+    private void applyPlaybackExitInfo(Video video) {
+        if (mPlaybackExitInfo == null || !mPlaybackExitInfo.matches(video)) {
+            return;
+        }
+        if (mPlaybackExitInfo.getDurationMs() > 0) {
+            video.setDuration(mPlaybackExitInfo.getDurationMs());
+        }
+        if (mPlaybackExitInfo.isCompleted()) {
+            video.setResumeMs(PlayerActivity.LAST_POSITION_END);
+            mIsVideoWatched = true;
+        } else if (mPlaybackExitInfo.getPositionMs() > 0) {
+            video.setResumeMs(mPlaybackExitInfo.getPositionMs());
+        }
+    }
+
+    private void applyPlaybackExitInfoToCurrentVideo() {
+        if (mVideo == null || mPlaybackExitInfo == null || !mPlaybackExitInfo.matches(mVideo)) {
+            return;
+        }
+        applyPlaybackExitInfo(mVideo);
+        if (mDetailsOverviewRow != null
+                && mDetailsOverviewRow.getActionsAdapter() instanceof VideoActionAdapter) {
+            ((VideoActionAdapter) mDetailsOverviewRow.getActionsAdapter()).update(
+                    mVideo, mLaunchedFromPlayer, mShouldDisplayRemoveFromList,
+                    mShouldDisplayConfirmDelete, mNextEpisode, mIsTvEpisode);
+        }
+    }
 
     private void fullyReloadVideo(Video video, Bitmap poster) {
         fullyReloadVideo(video, poster, true);
@@ -2154,6 +2247,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 break;
         }
         mResumeFromPlayer = true;
+        PlaybackOriginCache.put(mVideo, mNextEpisode);
         PlayUtils.startVideo(getActivity(), mVideo, resume, false,resumePos, this, getActivity().getIntent().getLongExtra(EXTRA_LIST_ID, -1));
     }
 

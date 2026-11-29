@@ -54,6 +54,7 @@ public class VideoInfoActivity extends AppCompatActivity {
     private View mGlobalBackdrop;
     private ViewPager mViewPager;
     public static final String EXTRA_VIDEO = "VIDEO";
+    public static final String EXTRA_NEXT_EPISODE = "next_episode";
     public static final String EXTRA_VIDEO_ID = "video_id";
     public static final String EXTRA_PLAYLIST_ID = "playlist_id";
     public static final String EXTRA_LAUNCHED_FROM_PLAYER = "launchedFromPlayer";
