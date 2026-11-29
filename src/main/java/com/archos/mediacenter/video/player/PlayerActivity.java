@@ -3381,7 +3381,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         intent.putExtra(VideoInfoActivity.EXTRA_VIDEO_ID, mVideoId);
         intent.putExtra(VideoInfoActivity.EXTRA_LAUNCHED_FROM_PLAYER, true);
         if (!PrivateMode.isActive() && PlayerService.sPlayerService != null) {
-            PlayerService.PlaybackSnapshot snapshot = PlayerService.sPlayerService.getPlaybackDetailsSnapshot();
+            PlayerService.PlaybackSnapshot snapshot = PlayerService.sPlayerService.getPlaybackSnapshot();
             intent.putExtra(PlaybackExitInfo.EXTRA, new PlaybackExitInfo(mVideoId, mUri,
                     snapshot.getPositionMs(), snapshot.getDurationMs(), snapshot.isCompleted(),
                     PlayerService.sPlayerService.getCreditsStartMs(), PlayerService.sPlayerService.hasRecordedWatch()));
