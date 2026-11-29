@@ -43,6 +43,33 @@ Run a specific test method:
 
 ---
 
+## HDMI refresh-rate recovery
+
+`PlaybackRouteRecoveryTest` covers Nova-initiated and externally initiated display
+mode changes, both orderings of display/noisy notifications, slow HDMI return,
+bounded unplug recovery, private-output disconnections, explicit pause/exit,
+focus suspension and observer cleanup. It also exercises the external-switch
+path on API 23.
+
+The player observes the playback window's display and remembers preceding audio
+outputs. A noisy event from a known HDMI-only configuration gets up to two
+seconds to correlate with a display-mode change. Without that evidence it still
+pauses, even if HDMI has returned. A confirmed switch can wait up to five seconds
+from the original event/request; repeated notifications do not renew that
+deadline. Headphone, Bluetooth, USB and unknown outputs retain conservative
+unplug handling. Recovery never calls `start()` or overrides an explicit pause.
+
+Device validation must compare Nova's own refresh matching with an external
+refresh-rate app (one enabled at a time), capture logcat before opening Nova,
+and verify startup, a real HDMI unplug, headphone/Bluetooth removal, and a user
+pause during switching. A `display_switch_confirmed=false` deferral followed by
+an observed mode change and `HDMI audio returned` is the noisy-before-display
+case. Unit tests cannot establish vendor HDMI broadcast ordering or handshake
+duration. An external switch that finishes before the player can observe its
+initial display/output state is not assumed to be a recoverable switch.
+
+---
+
 ## Existing Tests
 
 ### 1. Audio Track Selection Policy (`AudioTrackSelectionPolicyTest`)

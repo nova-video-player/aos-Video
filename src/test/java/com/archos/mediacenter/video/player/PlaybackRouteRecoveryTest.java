@@ -15,6 +15,11 @@
 package com.archos.mediacenter.video.player;
 
 import android.app.Application;
+import android.content.Context;
+import android.hardware.display.DisplayManager;
+import android.media.AudioDeviceCallback;
+import android.view.WindowManager;
+import org.mockito.ArgumentCaptor;
 import android.net.Uri;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -160,6 +165,8 @@ public class PlaybackRouteRecoveryTest {
         when(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(new AudioDeviceInfo[0]);
         player.onAudioBecomingNoisy();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        verify(media, never()).pause();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
         verify(media).pause();
         assertEquals(6, get("mTargetState"));
     }
@@ -202,11 +209,12 @@ public class PlaybackRouteRecoveryTest {
     }
 
     @Test
-    public void noisyEventAfterSwitchWindowPausesImmediately() throws Exception {
+    public void expiredSwitchCannotExcuseANewNoisyEvent() throws Exception {
         hdmiOutputs();
         player.beginHdmiSwitch();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
         player.onAudioBecomingNoisy();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
         verify(media).pause();
     }
 
@@ -229,6 +237,204 @@ public class PlaybackRouteRecoveryTest {
             assertEquals(3, get("mCurrentState")); // REFRESH_PREPARED
             toasts.verifyNoInteractions();
         }
+    }
+
+    @Test
+    public void externalDisplayChangeBeforeNoisyPreservesPlayback() throws Exception {
+        AudioManager audio = hdmiOutputs();
+        Display display = observeDisplay();
+        changeMode(display, 2, 24f);
+        player.observePlaybackDisplay();
+        doReturn(outputs()).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        player.onAudioBecomingNoisy();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        doReturn(outputs(AudioDeviceInfo.TYPE_HDMI)).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        verify(media, never()).pause();
+        verify(media, never()).start();
+        assertEquals(5, get("mTargetState"));
+    }
+
+    @Test
+    public void noisyBeforeExternalDisplayChangeWaitsForSlowHdmiReturn() throws Exception {
+        AudioManager audio = hdmiOutputs();
+        Display display = observeDisplay();
+        doReturn(outputs()).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        player.updateHdmiOutputs(); // Device callback can precede the broadcast too.
+        player.onAudioBecomingNoisy();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        changeMode(display, 2, 24f);
+        player.observePlaybackDisplay();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        verify(media, never()).pause();
+        doReturn(outputs(AudioDeviceInfo.TYPE_HDMI)).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250));
+        verify(media, never()).pause();
+        assertEquals(5, get("mTargetState"));
+    }
+
+    @Test
+    public void hdmiReturnWithoutDisplayChangeStillPauses() throws Exception {
+        AudioManager audio = hdmiOutputs();
+        observeDisplay();
+        doReturn(outputs()).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        player.onAudioBecomingNoisy();
+        doReturn(outputs(AudioDeviceInfo.TYPE_HDMI)).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        verify(media).pause();
+    }
+
+    @Test
+    public void unrelatedDisplayNotificationDoesNotConfirmSwitch() throws Exception {
+        hdmiOutputs();
+        observeDisplay();
+        player.onAudioBecomingNoisy();
+        player.observePlaybackDisplay(); // Brightness/state changed, mode did not.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        verify(media).pause();
+    }
+
+    @Test
+    public void repeatedExternalChangesCannotExtendPendingDeadline() throws Exception {
+        AudioManager audio = hdmiOutputs();
+        Display display = observeDisplay();
+        player.onAudioBecomingNoisy();
+        long started = android.os.SystemClock.uptimeMillis();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        changeMode(display, 2, 24f);
+        player.observePlaybackDisplay();
+        doReturn(outputs()).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        player.updateHdmiOutputs();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        changeMode(display, 3, 25f);
+        player.observePlaybackDisplay();
+        player.onAudioBecomingNoisy();
+        assertEquals(started + 5000, get("mHdmiSwitchDeadline"));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+        verify(media).pause();
+    }
+
+    @Test
+    public void privateOutputDisconnectDuringProtectedSwitchPausesImmediately() throws Exception {
+        AudioManager audio = hdmiOutputs();
+        player.beginHdmiSwitch();
+        doReturn(outputs(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
+                .when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        player.updateHdmiOutputs();
+        doReturn(outputs(AudioDeviceInfo.TYPE_HDMI)).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        player.updateHdmiOutputs();
+        player.onAudioBecomingNoisy();
+        verify(media).pause();
+    }
+
+    @Test
+    public void delayedModeChangeAfterExplicitPauseCannotResumeOrArmRecovery() throws Exception {
+        hdmiOutputs();
+        Display display = observeDisplay();
+        player.onAudioBecomingNoisy();
+        player.pause(PlayerController.STATE_NORMAL);
+        changeMode(display, 2, 24f);
+        player.observePlaybackDisplay();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6));
+        verify(media).pause();
+        verify(media, never()).start();
+        assertEquals(0L, get("mHdmiSwitchDeadline"));
+    }
+
+    @Test
+    public void focusSuspensionIsNotUndoneByHdmiRecovery() throws Exception {
+        hdmiOutputs();
+        player.beginHdmiSwitch();
+        player.onAudioBecomingNoisy();
+        set("mFocusSuspended", true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6));
+        verifyNoInteractions(media);
+        assertEquals(0L, get("mHdmiSwitchDeadline"));
+    }
+
+    @Test
+    public void silentVideoIgnoresNoisyEvent() throws Exception {
+        hdmiOutputs();
+        set("mHasAudio", false);
+        player.onAudioBecomingNoisy();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6));
+        verifyNoInteractions(media);
+    }
+
+    @Test
+    @Config(sdk = 23)
+    public void externalSwitchWorksOnApi23() throws Exception {
+        externalDisplayChangeBeforeNoisyPreservesPlayback();
+    }
+
+    @Test
+    public void windowDisplayIsObservedBeforeDecorAttachment() throws Exception {
+        hdmiOutputs();
+        Window window = mock(Window.class);
+        WindowManager manager = mock(WindowManager.class);
+        View decor = mock(View.class);
+        Display display = mock(Display.class);
+        when(window.getDecorView()).thenReturn(decor);
+        when(window.getWindowManager()).thenReturn(manager);
+        when(manager.getDefaultDisplay()).thenReturn(display);
+        changeMode(display, 1, 60f);
+        player.setWindow(window);
+        changeMode(display, 2, 24f);
+        player.onAudioBecomingNoisy();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        verify(media, never()).pause();
+        assertEquals(true, get("mHdmiSwitchConfirmed"));
+    }
+
+    @Test
+    public void callbacksFollowOnlyPlaybackDisplayAndAreUnregisteredOnRelease() throws Exception {
+        AudioManager audio = hdmiOutputs();
+        Display display = observeDisplay();
+        Context context = mock(Context.class);
+        DisplayManager manager = mock(DisplayManager.class);
+        when(context.getSystemService(Context.DISPLAY_SERVICE)).thenReturn(manager);
+        set("mContext", context);
+        java.lang.reflect.Method start = Player.class.getDeclaredMethod("startHdmiObservation");
+        start.setAccessible(true);
+        start.invoke(player);
+        ArgumentCaptor<DisplayManager.DisplayListener> displayListener =
+                ArgumentCaptor.forClass(DisplayManager.DisplayListener.class);
+        ArgumentCaptor<AudioDeviceCallback> audioListener = ArgumentCaptor.forClass(AudioDeviceCallback.class);
+        verify(manager).registerDisplayListener(displayListener.capture(), same(handler));
+        verify(audio).registerAudioDeviceCallback(audioListener.capture(), same(handler));
+        changeMode(display, 2, 24f);
+        displayListener.getValue().onDisplayChanged(99);
+        assertEquals(0L, get("mHdmiSwitchDeadline"));
+        displayListener.getValue().onDisplayChanged(0);
+        assertEquals(true, get("mHdmiSwitchConfirmed"));
+        doReturn(outputs()).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        audioListener.getValue().onAudioDevicesRemoved(outputs(AudioDeviceInfo.TYPE_HDMI));
+        assertEquals(false, get("mHdmiOnlyOutput"));
+        doNothing().when(player).stopPlayback(); // Avoid unrelated native teardown in this harness.
+        player.releasePlayer();
+        player.releasePlayer();
+        verify(manager).unregisterDisplayListener(displayListener.getValue());
+        verify(audio).unregisterAudioDeviceCallback(audioListener.getValue());
+    }
+
+    private Display observeDisplay() throws Exception {
+        Window window = mock(Window.class);
+        View decor = mock(View.class);
+        Display display = mock(Display.class);
+        when(window.getDecorView()).thenReturn(decor);
+        when(decor.getDisplay()).thenReturn(display);
+        when(display.getDisplayId()).thenReturn(0);
+        changeMode(display, 1, 60f);
+        set("mWindow", window);
+        player.observePlaybackDisplay();
+        return display;
+    }
+
+    private void changeMode(Display display, int modeId, float rate) throws Exception {
+        Display.Mode mode = Display.Mode.class.getDeclaredConstructor(int.class, int.class, int.class, float.class)
+                .newInstance(modeId, 1920, 1080, rate);
+        when(display.getMode()).thenReturn(mode);
+        when(display.getRefreshRate()).thenReturn(rate);
     }
 
     private void configureRefreshCheck(int modeId, int retries) throws Exception {
@@ -256,6 +462,7 @@ public class PlaybackRouteRecoveryTest {
         AudioManager audio = mock(AudioManager.class);
         doReturn(outputs(AudioDeviceInfo.TYPE_HDMI)).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
         set("mAudioManager", audio);
+        player.updateHdmiOutputs();
         return audio;
     }
 

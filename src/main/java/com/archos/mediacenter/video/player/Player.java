@@ -28,6 +28,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.SurfaceTexture;
+import android.hardware.display.DisplayManager;
+import android.media.AudioDeviceCallback;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
@@ -169,6 +171,19 @@ public class Player implements IPlayerControl,
     private static final long HDMI_SWITCH_WINDOW_MS = 5000;
     private static final long HDMI_AUDIO_SETTLE_MS = 2000;
     private long mHdmiSwitchDeadline;
+    private long mHdmiSwitchStartedAt;
+    private boolean mHdmiSwitchConfirmed;
+    private boolean mHdmiNoisyPending;
+    private boolean mHdmiOnlyOutput;
+    private boolean mPrivateAudioOutput;
+    private long mHdmiDisconnectedUntil;
+    private long mPrivateDisconnectedUntil;
+    private DisplayManager mDisplayManager;
+    private DisplayManager.DisplayListener mPlaybackDisplayListener;
+    private AudioDeviceCallback mPlaybackAudioDeviceCallback;
+    private int mObservedDisplayId = -1;
+    private int mObservedModeId;
+    private float mObservedRefreshRate;
     private Runnable mDeferredNoisyCheck;
     private static final float REFRESH_RATE_EPSILON = 0.01f;
     private static final float EPSILON = 0.00001f;
@@ -297,6 +312,7 @@ public class Player implements IPlayerControl,
     public void releasePlayer() {
         if (mIsReleased) return;
         mIsReleased = true;
+        stopHdmiObservation();
         stopPlayback();
 
         // stopPlayback() above only pauses mEffectRenderer -- its SurfaceTexture frame
@@ -435,6 +451,7 @@ public class Player implements IPlayerControl,
         mContext = context;
         mWindow = window;
         mAudioManager = (AudioManager) mContext.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
+        startHdmiObservation();
         mEffectRenderer = new VideoEffectRenderer(mContext, VideoEffect.getDefaultType());
         // nativeCreate() lives in libavos, loaded asynchronously by CustomApplication: wait for it,
         // otherwise a cold start straight into PlayerActivity throws UnsatisfiedLinkError
@@ -444,6 +461,7 @@ public class Player implements IPlayerControl,
     }
     public void setWindow(Window window){
         mWindow = window;
+        observePlaybackDisplay();
     }
     public void setSurfaceController(SurfaceController surfaceController){
         if(surfaceController == mSurfaceController)
@@ -673,60 +691,173 @@ public class Player implements IPlayerControl,
         pausePlayback(PlayerController.STATE_OTHER);
     }
 
+    private void startHdmiObservation() {
+        updateHdmiOutputs();
+        observePlaybackDisplay();
+        mDisplayManager = (DisplayManager) mContext.getSystemService(Context.DISPLAY_SERVICE);
+        if (mDisplayManager != null) {
+            mPlaybackDisplayListener = new DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int id) { }
+                @Override public void onDisplayRemoved(int id) { }
+                @Override public void onDisplayChanged(int id) {
+                    if (id == mObservedDisplayId) observePlaybackDisplay();
+                }
+            };
+            mDisplayManager.registerDisplayListener(mPlaybackDisplayListener, mHandler);
+        }
+        if (mAudioManager != null) {
+            mPlaybackAudioDeviceCallback = new AudioDeviceCallback() {
+                @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices) { updateHdmiOutputs(); }
+                @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) { updateHdmiOutputs(); }
+            };
+            mAudioManager.registerAudioDeviceCallback(mPlaybackAudioDeviceCallback, mHandler);
+        }
+    }
+
+    private void stopHdmiObservation() {
+        if (mPlaybackDisplayListener != null) {
+            mDisplayManager.unregisterDisplayListener(mPlaybackDisplayListener);
+            mPlaybackDisplayListener = null;
+        }
+        if (mPlaybackAudioDeviceCallback != null) {
+            mAudioManager.unregisterAudioDeviceCallback(mPlaybackAudioDeviceCallback);
+            mPlaybackAudioDeviceCallback = null;
+        }
+    }
+
+    // Display and audio callbacks use the main handler, like noisy broadcasts.
+    // Remember the preceding output because HDMI may already be absent when
+    // the noisy broadcast or the display-change notification arrives.
+    void updateHdmiOutputs() {
+        boolean hdmi = false;
+        boolean privateOutput = false;
+        if (mAudioManager != null) {
+            for (AudioDeviceInfo device : mAudioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                int type = device.getType();
+                if (type == AudioDeviceInfo.TYPE_HDMI || type == AudioDeviceInfo.TYPE_HDMI_ARC
+                        || (Build.VERSION.SDK_INT >= 31 && type == AudioDeviceInfo.TYPE_HDMI_EARC)) {
+                    hdmi = true;
+                } else if (type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                        && type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                        && type != AudioDeviceInfo.TYPE_BUS && type != AudioDeviceInfo.TYPE_LINE_DIGITAL) {
+                    privateOutput = true;
+                }
+            }
+        }
+        long now = SystemClock.uptimeMillis();
+        if (mPrivateAudioOutput && !privateOutput)
+            mPrivateDisconnectedUntil = now + HDMI_AUDIO_SETTLE_MS;
+        if (mHdmiOnlyOutput && !hdmi && !privateOutput)
+            mHdmiDisconnectedUntil = now + HDMI_AUDIO_SETTLE_MS;
+        if (hdmi || privateOutput) mHdmiDisconnectedUntil = 0;
+        mHdmiOnlyOutput = hdmi && !privateOutput;
+        mPrivateAudioOutput = privateOutput;
+    }
+
+    private boolean privateOutputMayHaveDisconnected() {
+        return mPrivateAudioOutput || SystemClock.uptimeMillis() < mPrivateDisconnectedUntil;
+    }
+
+    private boolean hasRecentHdmiOutput() {
+        return !privateOutputMayHaveDisconnected()
+                && (mHdmiOnlyOutput || SystemClock.uptimeMillis() < mHdmiDisconnectedUntil);
+    }
+
+    @SuppressWarnings("deprecation") // Window's display is also available before decor attachment, on API 23+.
+    void observePlaybackDisplay() {
+        Display display = mWindow == null ? null : mWindow.getDecorView().getDisplay();
+        if (display == null && mWindow != null && mWindow.getWindowManager() != null)
+            display = mWindow.getWindowManager().getDefaultDisplay();
+        if (display == null) return;
+        int id = display.getDisplayId();
+        int modeId = display.getMode().getModeId();
+        float refreshRate = display.getRefreshRate();
+        boolean changed = id == mObservedDisplayId && mObservedModeId != 0
+                && (modeId != mObservedModeId
+                    || Math.abs(refreshRate - mObservedRefreshRate) > REFRESH_RATE_EPSILON);
+        mObservedDisplayId = id;
+        mObservedModeId = modeId;
+        mObservedRefreshRate = refreshRate;
+        if (!changed || mPlaybackEnding || mIsReleased || mTargetState != STATE_PLAYING
+                || mFocusSuspended) return;
+        updateHdmiOutputs();
+        if (hasRecentHdmiOutput()) {
+            armHdmiSwitch(true);
+            log.debug("Observed playback display-mode change: mode={} rate={}; protecting HDMI audio recovery",
+                    modeId, refreshRate);
+        }
+    }
+
     public void onAudioBecomingNoisy() {
         if (mPlaybackEnding || (mMetadataReady && !mHasAudio) || mTargetState != STATE_PLAYING)
             return;
-        long remaining = mHdmiSwitchDeadline - SystemClock.uptimeMillis();
-        if (remaining > 0) {
-            // Do not turn a disconnect caused by our display request into a user pause.
-            // Recheck the physical outputs: a real unplug must still pause within a bound.
-            if (mDeferredNoisyCheck == null) mDeferredNoisyCheck = this::checkHdmiAudioAfterSwitch;
-            mHandler.removeCallbacks(mDeferredNoisyCheck);
-            mHandler.postDelayed(mDeferredNoisyCheck, Math.min(HDMI_AUDIO_SETTLE_MS, remaining));
-            log.debug("Deferring noisy audio event during refresh-rate switch");
-            return;
+        updateHdmiOutputs();
+        observePlaybackDisplay(); // Also catches a mode change before its queued callback.
+        if (!privateOutputMayHaveDisconnected()) {
+            if (mHdmiSwitchDeadline <= SystemClock.uptimeMillis() && hasRecentHdmiOutput())
+                armHdmiSwitch(false);
+            long remaining = mHdmiSwitchDeadline - SystemClock.uptimeMillis();
+            if (remaining > 0) {
+                if (!mHdmiNoisyPending) {
+                    mHdmiNoisyPending = true;
+                    if (mDeferredNoisyCheck == null) mDeferredNoisyCheck = this::checkHdmiAudioAfterSwitch;
+                    mHandler.postDelayed(mDeferredNoisyCheck, Math.min(HDMI_AUDIO_SETTLE_MS, remaining));
+                }
+                log.debug("Deferring HDMI noisy event; display_switch_confirmed={}", mHdmiSwitchConfirmed);
+                return;
+            }
         }
         pause(PlayerController.STATE_NORMAL);
     }
 
     void beginHdmiSwitch() {
-        // A route reopen may repeat the request; it must not extend the recovery window.
-        if (mHdmiSwitchDeadline > SystemClock.uptimeMillis() || !hasHdmiAudioWithoutPrivateOutput())
-            return;
-        mHdmiSwitchDeadline = SystemClock.uptimeMillis() + HDMI_SWITCH_WINDOW_MS;
+        updateHdmiOutputs();
+        if (mHdmiOnlyOutput && !privateOutputMayHaveDisconnected()) armHdmiSwitch(true);
     }
 
-    private boolean hasHdmiAudioWithoutPrivateOutput() {
-        if (mAudioManager == null) return false;
-        boolean hdmi = false;
-        for (AudioDeviceInfo device : mAudioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-            int type = device.getType();
-            if (type == AudioDeviceInfo.TYPE_HDMI || type == AudioDeviceInfo.TYPE_HDMI_ARC
-                    || (Build.VERSION.SDK_INT >= 31 && type == AudioDeviceInfo.TYPE_HDMI_EARC)) {
-                hdmi = true;
-            } else if (type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                    && type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-                    && type != AudioDeviceInfo.TYPE_BUS && type != AudioDeviceInfo.TYPE_LINE_DIGITAL) {
-                // Headphones, Bluetooth, USB and unknown routes retain ordinary unplug handling.
-                return false;
-            }
+    private void armHdmiSwitch(boolean confirmed) {
+        long now = SystemClock.uptimeMillis();
+        if (mHdmiSwitchDeadline <= now) {
+            // Never renew an outstanding noisy event, even at the deadline.
+            if (mHdmiNoisyPending) return;
+            mHdmiSwitchStartedAt = now;
+            mHdmiSwitchConfirmed = confirmed;
+            mHdmiSwitchDeadline = now + (confirmed ? HDMI_SWITCH_WINDOW_MS : HDMI_AUDIO_SETTLE_MS);
+        } else if (confirmed && !mHdmiSwitchConfirmed) {
+            // A noisy event may precede an external mode-change callback. Confirm
+            // it without moving the start of the bounded recovery window.
+            mHdmiSwitchConfirmed = true;
+            mHdmiSwitchDeadline = mHdmiSwitchStartedAt + HDMI_SWITCH_WINDOW_MS;
         }
-        return hdmi;
     }
 
     private void checkHdmiAudioAfterSwitch() {
-        if (mPlaybackEnding || mTargetState != STATE_PLAYING || (mMetadataReady && !mHasAudio))
+        if (mPlaybackEnding || mTargetState != STATE_PLAYING || (mMetadataReady && !mHasAudio)
+                || mFocusSuspended) {
+            clearHdmiSwitch();
             return;
-        if (hasHdmiAudioWithoutPrivateOutput()) {
+        }
+        observePlaybackDisplay();
+        updateHdmiOutputs();
+        if (privateOutputMayHaveDisconnected()) {
+            pause(PlayerController.STATE_NORMAL);
+        } else if (mHdmiSwitchConfirmed && mHdmiOnlyOutput) {
+            mHdmiNoisyPending = false;
             log.debug("HDMI audio returned after refresh-rate switch; preserving playback");
+        } else if (mHdmiSwitchConfirmed && mHdmiSwitchDeadline > SystemClock.uptimeMillis()) {
+            mHandler.postDelayed(mDeferredNoisyCheck,
+                    Math.min(250, mHdmiSwitchDeadline - SystemClock.uptimeMillis()));
         } else {
-            log.debug("HDMI audio absent after refresh-rate switch; pausing playback");
+            log.debug("HDMI noisy event unresolved; display_switch_confirmed={}; pausing playback",
+                    mHdmiSwitchConfirmed);
             pause(PlayerController.STATE_NORMAL);
         }
     }
 
     private void clearHdmiSwitch() {
         mHdmiSwitchDeadline = 0;
+        mHdmiSwitchConfirmed = false;
+        mHdmiNoisyPending = false;
         if (mDeferredNoisyCheck != null) mHandler.removeCallbacks(mDeferredNoisyCheck);
     }
 
