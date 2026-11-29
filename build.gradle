@@ -14,7 +14,7 @@ buildscript {
 plugins {
     id "com.github.triplet.play" version "4.1.2" apply false
     id "io.sentry.android.gradle" version "6.28.0" apply false
-    id "org.jetbrains.kotlin.plugin.compose" version "2.2.20"
+    id "org.jetbrains.kotlin.plugin.compose" version "2.4.10"
     //id "app.brant.amazonappstorepublisher" version "0.1.0"
 }
 
@@ -398,6 +398,8 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'io.coil-kt.coil3:coil-compose:3.6.3'
+    implementation 'io.coil-kt.coil3:coil-network-okhttp:3.6.3'
     implementation 'com.squareup.okhttp3:logging-interceptor:5.5.1'
     implementation 'com.github.tony19:logback-android:3.0.0'
     implementation 'io.sentry:sentry-android:8.67.0'
