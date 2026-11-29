@@ -414,7 +414,12 @@ public class SurfaceController {
      */
     public void restoreVideoState(int fmt, int zoom) {
         if (log.isDebugEnabled()) log.debug("restoreVideoState: fmt={} zoom={}", fmt, zoom);
-        getVideoFormat().setFmt(fmt);
+        // Both format sets: the restore runs before the new video's size is known, so the set
+        // that getVideoFormat() picks now may not be the one used once the size arrives (e.g. in
+        // portrait almost every video uses mAutoVideoFormat). AUTO only exists in
+        // mAutoVideoFormat and falls back to ORIGINAL in mVideoFormat.
+        mVideoFormat.setFmt(fmt);
+        mAutoVideoFormat.setFmt(fmt);
         mZoomPercent = Math.max(ZOOM_MIN_PERCENT, Math.min(ZOOM_MAX_PERCENT, zoom));
         updateSurface();
         if (mSurfaceListener != null) mSurfaceListener.onZoomChanged(mZoomPercent);
