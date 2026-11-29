@@ -56,11 +56,12 @@ public class Video extends Base implements Serializable {
     /** Duration in milliseconds. May equals PlayerActivity.LAST_POSITION_UNKNOWN or PlayerActivity.LAST_POSITION_END */
     int mDurationMs;
     int mResumeMs;
+    private long mCreditsStartMs = -1;
     int mRemoteResume =-1;
 
     final int mVideo3dMode; // one of ARCHOS_STEREO_2D, ARCHOS_STEREO_3D_UNKNOWN, ARCHOS_STEREO_3D_SBS, ARCHOS_STEREO_3D_TB, ARCHOS_STEREO_3D_ANAGLYPH
     final int mGuessedDefinition; // one of ARCHOS_DEFINITION_UNKNOWN, ARCHOS_DEFINITION_720P, ARCHOS_DEFINITION_1080P
-    final boolean mIsTraktSeen;
+    boolean mIsTraktSeen;
     final boolean mIsUserHidden;
 
     /** Optional metadata obtained by actually reading/decoding the file */
@@ -155,6 +156,15 @@ public class Video extends Base implements Serializable {
     }
 
     public int getDurationMs() { return mDurationMs; }
+
+    public long getCreditsStartMs() { return mCreditsStartMs; }
+    public void setCreditsStartMs(long credits) { mCreditsStartMs = credits; }
+    public void markPlaybackWatched() { mIsTraktSeen = true; }
+
+    public boolean reachedWatchBoundary() {
+        return com.archos.mediacenter.utils.videodb.PlaybackWatched.reached(mResumeMs, mDurationMs,
+                mCreditsStartMs, mResumeMs == -2);
+    }
 
     public int getResumeMs() { return mResumeMs; }
 

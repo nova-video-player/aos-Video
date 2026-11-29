@@ -29,8 +29,17 @@ public final class PlaybackExitInfo implements Serializable {
     private final int mPositionMs;
     private final int mDurationMs;
     private final boolean mCompleted;
+    private final long mCreditsStartMs;
+    private final boolean mWatched;
 
     public PlaybackExitInfo(long videoId, Uri uri, int positionMs, int durationMs, boolean completed) {
+        this(videoId, uri, positionMs, durationMs, completed, -1, completed);
+    }
+
+    public PlaybackExitInfo(long videoId, Uri uri, int positionMs, int durationMs, boolean completed,
+                            long creditsStartMs, boolean watched) {
+        mCreditsStartMs = creditsStartMs;
+        mWatched = watched;
         mVideoId = videoId;
         mUri = uri != null ? uri.toString() : null;
         mPositionMs = positionMs;
@@ -53,6 +62,9 @@ public final class PlaybackExitInfo implements Serializable {
     public int getDurationMs() {
         return mDurationMs;
     }
+
+    public long getCreditsStartMs() { return mCreditsStartMs; }
+    public boolean isWatched() { return mWatched; }
 
     public boolean isCompleted() {
         return mCompleted;

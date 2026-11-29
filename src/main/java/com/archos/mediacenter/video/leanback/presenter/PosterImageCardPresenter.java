@@ -39,7 +39,6 @@ import android.widget.TextView;
 
 import com.archos.filecorelibrary.MetaFile2;
 import com.archos.filecorelibrary.FileUtils;
-import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.adapters.object.Collection;
 import com.archos.mediacenter.video.utils.ThemeManager;
@@ -259,7 +258,7 @@ public class PosterImageCardPresenter extends Presenter {
         if (DBG) Log.d(TAG, "bindVideo: resumeMs " + resumeMs + ", durationMs " +
                 durationMs + ", progess " + progress + "%");
         // setup the trakt flag BEFORE the poster because it is handled in a strange way in the ImageCardViewTarget
-        vh.mImageCardViewTarget.setWatchedFlag(video.isWatched() || video.getResumeMs() == PlayerActivity.LAST_POSITION_END || progress >= Trakt.SCROBBLE_THRESHOLD);
+        vh.mImageCardViewTarget.setWatchedFlag(video.isWatched() || video.getResumeMs() == PlayerActivity.LAST_POSITION_END || (video.getCreditsStartMs() < 0 && video.reachedWatchBoundary()));
 
         Uri posterUri = video.getPosterUri();
         boolean isLarge= false;

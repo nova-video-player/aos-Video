@@ -3379,10 +3379,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         intent.putExtra(VideoInfoActivity.EXTRA_PLAYER_TYPE, mPlayer.getType());
         intent.putExtra(VideoInfoActivity.EXTRA_VIDEO_ID, mVideoId);
         intent.putExtra(VideoInfoActivity.EXTRA_LAUNCHED_FROM_PLAYER, true);
-        if (PlayerService.sPlayerService != null) {
+        if (!PrivateMode.isActive() && PlayerService.sPlayerService != null) {
             PlayerService.PlaybackSnapshot snapshot = PlayerService.sPlayerService.getPlaybackSnapshot();
             intent.putExtra(PlaybackExitInfo.EXTRA, new PlaybackExitInfo(mVideoId, mUri,
-                    snapshot.getPositionMs(), snapshot.getDurationMs(), snapshot.isCompleted()));
+                    snapshot.getPositionMs(), snapshot.getDurationMs(), snapshot.isCompleted(),
+                    PlayerService.sPlayerService.getCreditsStartMs(), PlayerService.sPlayerService.hasRecordedWatch()));
         }
         PlaybackOriginCache.Origin origin = PlaybackOriginCache.take(mVideoId, mUri);
         if (origin != null && infoActivity != VideoInfoActivity.class) {
@@ -4602,10 +4603,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         if (service == null) {
             return;
         }
-        PlayerService.PlaybackSnapshot snapshot = service.getPlaybackSnapshot();
+        PlayerService.PlaybackSnapshot snapshot = service.getPlaybackExitSnapshot();
         Uri uri = mUri != null ? mUri : (getIntent() != null ? getIntent().getData() : null);
         PlaybackExitInfoCache.put(new PlaybackExitInfo(mVideoId, uri,
-                snapshot.getPositionMs(), snapshot.getDurationMs(), snapshot.isCompleted()));
+                snapshot.getPositionMs(), snapshot.getDurationMs(), snapshot.isCompleted(),
+                service.getCreditsStartMs(), service.hasRecordedWatch()));
     }
 
     /*

@@ -1503,6 +1503,11 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         if (mPlaybackExitInfo.getDurationMs() > 0) {
             video.setDuration(mPlaybackExitInfo.getDurationMs());
         }
+        video.setCreditsStartMs(mPlaybackExitInfo.getCreditsStartMs());
+        if (mPlaybackExitInfo.isWatched()) {
+            video.markPlaybackWatched();
+            mIsVideoWatched = true;
+        }
         if (mPlaybackExitInfo.isCompleted()) {
             video.setResumeMs(PlayerActivity.LAST_POSITION_END);
             mIsVideoWatched = true;

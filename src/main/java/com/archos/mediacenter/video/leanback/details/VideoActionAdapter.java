@@ -49,7 +49,6 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
 
     // Key used to place next episode before resume/play when the current episode is at/near its end.
     private static final int KEY_NEXT_EPISODE_FIRST = 0;
-    private static final int NEAR_END_PERCENT = 90;
     public static final int ACTION_MARK_AS_WATCHED = 10;
     public static final int ACTION_MARK_AS_NOT_WATCHED = 11;
     public static final int ACTION_INDEX = 20;
@@ -67,6 +66,7 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
     private Video mCurrentVideo;
     private boolean mHasNextEpisode;
     private boolean mNextEpisodeFirst;
+    private boolean mLastRenderedWatched;
     private int mCurrentRemoteResume; //remote resume is directly changed inside video object so we need to keep a copy
     private int mCurrentLocalResume; //rendered resume is also mutated in place, so compare against the last rendered value
 
@@ -90,9 +90,13 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         mCurrentRemoteResume = video.getRemoteResumeMs();
         int oldLocalResume = mCurrentLocalResume;
         boolean hasNextEpisode = nextEpisode != null && isTvEpisode;
-        boolean nextEpisodeFirst = hasNextEpisode && isAtOrNearEnd(video);
-        if(!foundDifferencesRequiringDetailsUpdate(oldVideo, video,oldRemoteResume)&&oldLocalResume==video.getResumeMs()&&mHasNextEpisode==hasNextEpisode&&mNextEpisodeFirst==nextEpisodeFirst  && (indexOf(ACTION_CONFIRM_DELETE) >= 0) == displayConfirmDelete)
+        boolean nextEpisodeFirst = hasNextEpisode && video.reachedWatchBoundary();
+        if (!foundDifferencesRequiringDetailsUpdate(oldVideo, video, oldRemoteResume)
+                && oldLocalResume == video.getResumeMs() && mLastRenderedWatched == video.isWatched()
+                && mHasNextEpisode == hasNextEpisode && mNextEpisodeFirst == nextEpisodeFirst
+                && (indexOf(ACTION_CONFIRM_DELETE) >= 0) == displayConfirmDelete)
             return;
+        mLastRenderedWatched = video.isWatched();
         mHasNextEpisode = hasNextEpisode;
         mNextEpisodeFirst = nextEpisodeFirst;
         setNextEpisodeAction(hasNextEpisode, nextEpisodeFirst);
@@ -209,16 +213,6 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         return false;
     }
 
-    private static boolean isAtOrNearEnd(Video video) {
-        int resumeMs = video.getResumeMs();
-        if (resumeMs == PlayerActivity.LAST_POSITION_END) {
-            return true;
-        }
-        int durationMs = video.getDurationMs();
-        return resumeMs > 0 && durationMs > 0
-                && (long) resumeMs * 100 >= (long) durationMs * NEAR_END_PERCENT;
-    }
-
     private boolean hasNextEpisodeAction() {
         return indexOf(ACTION_NEXT_EPISODE) >= 0 || indexOf(KEY_NEXT_EPISODE_FIRST) >= 0;
     }
@@ -235,7 +229,7 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
     }
 
     public void setNextEpisodeStatus(boolean visible) {
-        boolean first = visible && mCurrentVideo != null && isAtOrNearEnd(mCurrentVideo);
+        boolean first = visible && mCurrentVideo != null && mCurrentVideo.reachedWatchBoundary();
         if (hasNextEpisodeAction() == visible && (!visible || mNextEpisodeFirst == first)) {
             mHasNextEpisode = visible;
             mNextEpisodeFirst = first;
@@ -292,7 +286,7 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
             set(ACTION_PLAY, new Action(ACTION_PLAY, mContext.getString(R.string.play_selection)));
             clear(ACTION_PLAY_FROM_BEGIN);
         }
-        boolean nextEpisodeFirst = mHasNextEpisode && isAtOrNearEnd(video);
+        boolean nextEpisodeFirst = mHasNextEpisode && video.reachedWatchBoundary();
         mNextEpisodeFirst = nextEpisodeFirst;
         setNextEpisodeAction(mHasNextEpisode, nextEpisodeFirst);
         mCurrentLocalResume = video.getResumeMs();

@@ -90,6 +90,23 @@ public class VideoDetailsPlaybackReturnTest {
         }
     }
 
+    @Test
+    public void nextActionFollowsThisViewingEvenWhenEpisodeAlreadyWatched() {
+        first.setDuration(100_000);
+        first.setCreditsStartMs(96_000);
+        first.setResumeMs(92_000);
+        VideoActionAdapter adapter = new VideoActionAdapter(RuntimeEnvironment.getApplication(),
+                first, false, false, false, second, true);
+        assertEquals(VideoActionAdapter.ACTION_RESUME, ((Action) adapter.get(0)).getId());
+        first.setResumeMs(96_000);
+        adapter.update(first, false, false, false, second, true);
+        assertEquals(VideoActionAdapter.ACTION_NEXT_EPISODE, ((Action) adapter.get(0)).getId());
+        first.markPlaybackWatched();
+        first.setResumeMs(10_000);
+        adapter.update(first, false, false, false, second, true);
+        assertEquals(VideoActionAdapter.ACTION_RESUME, ((Action) adapter.get(0)).getId());
+    }
+
     private void cacheEarlyExit(Episode episode) {
         CustomApplication.resetLastVideoPlayed();
         PlaybackExitInfoCache.put(new PlaybackExitInfo(episode.getId(), episode.getFileUri(), 20_000, 100_000, false));

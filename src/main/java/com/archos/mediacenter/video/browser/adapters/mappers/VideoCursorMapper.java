@@ -37,6 +37,7 @@ public class VideoCursorMapper implements CompatibleCursorMapper {
     private static final boolean DBG = false;
 
     int mIdColumn, mScraperTypeColumn, mPathColumn, mNameColumn, mPosterPathColumn, mDateColumn, mRatingColumn, mContentRatingColumn, mPlotColumn;
+    private int mCreditsColumn;
     int mDurationColumn, mResumeColumn, mBookmarkColumn, m3dColumn, mGuessedDefinitionColumn;
     int mMovieIdColumn;
     int mCollectionIdColumn;
@@ -93,6 +94,7 @@ public class VideoCursorMapper implements CompatibleCursorMapper {
         mPosterPathColumn = c.getColumnIndex(VideoLoader.COLUMN_COVER_PATH);
         mDurationColumn = c.getColumnIndex(VideoStore.Video.VideoColumns.DURATION);
         mLastTimePlayedColumn = c.getColumnIndex(VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED);
+        mCreditsColumn = c.getColumnIndex(VideoStore.Video.VideoColumns.CREDITS_START_MS);
         mResumeColumn = c.getColumnIndex(VideoStore.Video.VideoColumns.BOOKMARK);
         mBookmarkColumn = c.getColumnIndex(VideoStore.Video.VideoColumns.ARCHOS_BOOKMARK);
         mSubsColumn = c.getColumnIndex(VideoStore.Video.VideoColumns.SUBTITLE_COUNT_EXTERNAL);
@@ -169,8 +171,9 @@ public class VideoCursorMapper implements CompatibleCursorMapper {
             count = c.getInt(mCountColumn);
         }
 
+        Video video;
         if (scraperType == BaseTags.TV_SHOW) {
-            return new Episode(c.getLong(mIdColumn),
+            video = new Episode(c.getLong(mIdColumn),
                     c.getLong(mEpisodeIdColumn),
                     c.getInt(mEpisodeSeasonColumn),
                     c.getInt(mEpisodeNumberColumn),
@@ -202,7 +205,7 @@ public class VideoCursorMapper implements CompatibleCursorMapper {
                     calculatedBestAudiotrack,
                     count, c.getLong(mSizeColumn));
         } else if (scraperType==BaseTags.MOVIE) {
-            return new Movie(
+            video = new Movie(
                     c.getLong(mIdColumn),
                     filePath,
                     c.getString(mNameColumn),
@@ -232,7 +235,7 @@ public class VideoCursorMapper implements CompatibleCursorMapper {
                     count, c.getLong(mSizeColumn),
                     c.getLong(mPinnedColumn));
         } else {
-            return new Video(
+            video = new Video(
                     c.getLong(mIdColumn),
                     filePath,
                     c.getString(mNameColumn),
@@ -247,6 +250,8 @@ public class VideoCursorMapper implements CompatibleCursorMapper {
                     isUserHidden(c),
                     c.getLong(mLastTimePlayedColumn), c.getInt(mSizeColumn));
         }
+        if (mCreditsColumn >= 0) video.setCreditsStartMs(c.getLong(mCreditsColumn));
+        return video;
     }
 
     private Uri getPosterUri(String path) {
