@@ -63,6 +63,7 @@ import com.archos.mediacenter.utils.introdb.IntroSegments;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
+import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
@@ -202,9 +203,17 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         private int lastKnownPositionMs = LAST_POSITION_UNKNOWN;
         private boolean completed;
         private boolean startPositionApplied;
+        private String watchSession;
+        private boolean played;
+        private boolean seeking;
+        private boolean watched;
 
         private void reset(Uri newUri, String newLaunchGeneration) {
             uri = newUri;
+            watchSession = newLaunchGeneration != null ? newLaunchGeneration : UUID.randomUUID().toString();
+            played = false;
+            seeking = false;
+            watched = false;
             launchGeneration = newLaunchGeneration;
             resumeCandidates.clear();
             eligibleCandidates.clear();
@@ -544,6 +553,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mAutoSkipTask = new Runnable() {
             @Override
             public void run() {
+                evaluateWatched(false);
                 autoSkipIfNeeded();
                 mHandler.postDelayed(mAutoSkipTask, AUTO_SKIP_INTERVAL);
             }
@@ -654,6 +664,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (!continuingSession) {
             ++mSourceRequestGeneration;
             mPlaybackSession.reset(mUri, launchGeneration);
+            resetIntroLookup();
         }
         PlaybackResumePolicy.StartupSource startupSource = PlaybackResumePolicy.chooseStartupSource(
                 continuingSession, sessionPosition, explicitPosition,
@@ -1137,10 +1148,20 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (!capturedFromPlayer && mPlayer != null && mPlayer.hasSuspendedPosition())
             position = mPlayer.getCurrentPosition();
         if (position < 0) position = 0;
-        if (capturedFromPlayer && rewindForResume && position > 3000) position -= 1000;
+        if (capturedFromPlayer && rewindForResume && position > 3000) {
+            long marker = getCreditsStartMs();
+            long duration = getEffectiveDurationMs();
+            if (!PlaybackWatched.reached(position, duration, marker, false)
+                    || PlaybackWatched.reached(position - 1000, duration, marker, false)) position -= 1000;
+        }
         mPlaybackSession.lastKnownPositionMs = position;
         mPlaybackSession.setCandidate(ResumeSource.LIVE, position);
         return position;
+    }
+
+    public PlaybackSnapshot getPlaybackExitSnapshot() {
+        evaluateWatched(true);
+        return getPlaybackSnapshot();
     }
 
     public PlaybackSnapshot getPlaybackSnapshot() {
@@ -1196,12 +1217,13 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     public void persistVideoInfoFromFrontend(VideoDbInfo videoInfo) {
-        if (videoInfo == null || mIndexHelper == null) return;
+        if (videoInfo == null || mIndexHelper == null || PrivateMode.isActive()) return;
         if (Objects.equals(mPlaybackSession.uri, videoInfo.uri)) {
             int position = mPlaybackSession.completed
                     ? LAST_POSITION_END
                     : captureCurrentPosition(mPlayer != null && !mPlayer.isPaused());
             videoInfo.resume = position;
+            videoInfo.creditsStartMs = getCreditsStartMs();
         }
         mIndexHelper.writeVideoInfo(videoInfo, mNetworkBookmarksEnabled);
     }
@@ -1217,6 +1239,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         mPlaybackSession.selectedSource, resumePosition, mPlaybackSession.completed);
                 if (mVideoInfo != null && !PrivateMode.isActive()) {
                     mVideoInfo.resume = resumePosition;
+                    mVideoInfo.creditsStartMs = getCreditsStartMs();
                     int duration = mPlayer.getDuration();
                     if (duration > 0)
                         mVideoInfo.duration = duration;
@@ -1230,12 +1253,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         if (log.isDebugEnabled()) log.debug("saveVideoStateIfReady: saved last video played UTC timestamp {}", utcSeconds);
                     }
                     // saving seconds since the Unix epoch (January 1, 1970, 00:00:00 UTC) and this value is in UTC
-                    // traktResume is set to -resume unless synced
                     mVideoInfo.lastTimePlayed = utcSeconds;
                     log.info("saveVideoStateIfReady: save bookmark at {} for videoId {}", mVideoInfo.lastTimePlayed, mVideoInfo.id);
                     mIndexHelper.writeVideoInfo(mVideoInfo, mNetworkBookmarksEnabled);
-                    // disable periodic trakt save this should be done with pauseTrakt() anyway
-                    //stopTrakt(); //this writes mVideoInfo.traktResume
                     // BootupRecommendationService is for before Android O otherwise TV channels are used
                     if (ArchosFeatures.isAndroidTV(this))
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -1254,13 +1274,17 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (log.isDebugEnabled()) log.debug("stopAndSaveVideoState");
         if(mIndexHelper!=null) {
             mIndexHelper.abort(); //too late : do not retrieve db info
-            // stopTrakt() must run before saveVideoStateIfReady() so that it sets
-            // mVideoInfo.traktResume = -progress synchronously before the async DB write captures it
+            // Resolve the viewing before queuing the bookmark snapshot.
             if ((mPlayerState != PlayerState.INIT && mPlayerState != PlayerState.PREPARING)) {
                 if (log.isDebugEnabled()) log.debug("stopAndSaveVideoState: stopTrakt");
                 stopTrakt();
             }
             saveVideoStateIfReady();
+            if (!mIsChangingSurface) {
+                ++mIntroLookupGeneration;
+                mIntroLookupPending = false;
+                if (mIntroSegments == null) mIntroDbFetchedUri = null;
+            }
             if (mUpdateNextTask != null) {
                 mUpdateNextTask.cancel(false);
                 mUpdateNextTask.setListener(null);
@@ -1322,11 +1346,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             return 100;
         int progress = 0;
         int position = Player.sPlayer.getCurrentPosition();
-        int duration = mVideoInfo.duration;
-        if (duration <= 0) {
-            duration = Player.sPlayer.getDuration();
-        }
-        if (position >= 0 && duration >= 0)
+        long duration = getEffectiveDurationMs();
+        if (position >= 0 && duration > 0)
             progress = (int) (position / (double) duration * 100);
 
         return progress;
@@ -1342,7 +1363,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         @Override
         public void run() {
             if (log.isDebugEnabled()) log.debug("mTraktWatchingRunnable");
-            if (Player.sPlayer != null) {
+            if (Player.sPlayer != null && !mPlaybackSession.watched && !PrivateMode.isActive()) {
                 mTraktClient.watching(mVideoInfo, getPlayerProgress());
                 mHandler.postDelayed(mTraktWatchingRunnable, Trakt.WATCHING_DELAY_MS);
             }
@@ -1350,20 +1371,18 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     };
 
     /**
-     * Returns the best available video duration in milliseconds: prefers mVideoInfo.duration (set at
-     * startTrakt()), falls back to the live player value so threshold calculations are accurate even
-     * when mVideoInfo has a stale or zero duration.
+     * The opened file gives the most accurate duration for this cut.
      */
     private long getEffectiveDurationMs() {
-        if (mVideoInfo != null && mVideoInfo.duration > 0) return mVideoInfo.duration;
-        if (Player.sPlayer != null) return Player.sPlayer.getDuration();
-        return 0;
+        int duration = mPlayer != null ? mPlayer.getDuration() : 0;
+        return duration > 0 ? duration : (mVideoInfo != null ? mVideoInfo.duration : 0);
     }
 
     private void startTrakt() {
         if (log.isDebugEnabled()) log.debug("startTrakt");
         if (mTraktClient != null) {
-            mTraktError = false;
+            if (mPlaybackSession.watched || PrivateMode.isActive() || (mVideoInfo != null
+                    && Objects.equals(mPlaybackSession.watchSession, mVideoInfo.watchSession))) return;
             mTraktLiveScrobblingEnabled = Trakt.isLiveScrobblingEnabled(mPreferences);
             if (mTraktLiveScrobblingEnabled) {
                 if (mVideoInfo == null) {
@@ -1374,7 +1393,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 // Do not set traktResume here: the pending DB marker is set by pauseTrakt()/stopTrakt()
                 // after threshold validation. Setting it at start (typically 0%) would leave a stale
                 // negative value if the video is closed below threshold.
-                mVideoInfo.duration = Player.sPlayer.getDuration();
+
                 if (log.isDebugEnabled()) log.debug("startTrakt: trakt watching progress={}", progress);
                 mTraktClient.watching(mVideoInfo, progress);
                 mHandler.postDelayed(mTraktWatchingRunnable, Trakt.WATCHING_DELAY_MS);
@@ -1383,86 +1402,76 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
     }
 
-    private void stopTrakt() {
-        if (log.isDebugEnabled()) log.debug("stopTrakt");
-        if (mTraktClient != null) {
-            if (log.isDebugEnabled()) log.debug("stopTrakt: mTraktClient != null, mTraktWatching={}", mTraktWatching);
-            if (mTraktWatching) {
-                mHandler.removeCallbacks(mTraktWatchingRunnable);
-                int progress = getPlayerProgress();
-                if (progress >= 0){
-                    // Only record traktResume if progress meets the minimum threshold: max(30s, 1%).
-                    // Still call watchingStop so Trakt closes the session cleanly.
-                    final long effectiveDuration = getEffectiveDurationMs();
-                    final float minPercent = effectiveDuration > 0
-                            ? Math.max(Trakt.RESUME_THRESHOLD_PERCENT, Trakt.RESUME_THRESHOLD_MS * 100.0f / effectiveDuration)
-                            : Trakt.RESUME_THRESHOLD_PERCENT;
-                    if (progress >= minPercent) {
-                        mVideoInfo.traktResume = -progress; // traktResume is set to -resume unless synced with trakt
-                    } else {
-                        // Below threshold: clear any stale pending marker so saveVideoStateIfReady()
-                        // does not persist a negative (pending-sync) value from an earlier state.
-                        if (mVideoInfo.traktResume < 0) mVideoInfo.traktResume = 0;
-                        if (log.isDebugEnabled()) log.debug("stopTrakt: progress {}% below threshold {}%, clearing pending traktResume", progress, minPercent);
-                    }
-                    if (log.isDebugEnabled()) log.debug("stopTrakt: watchingStop progress={}", progress);
-                    mTraktClient.watchingStop(mVideoInfo, progress);
-                }
-                if (log.isDebugEnabled()) log.debug("stopTrakt: progress negative not doing anything, progress={}", progress);
-                mTraktWatching = false;
-            } else if (!mTraktError && Trakt.shouldMarkAsSeen(getPlayerProgress())) {
-                if (log.isDebugEnabled()) log.debug("stopTrakt: Trakt.ACTION_SEEN");
-                mTraktClient.markAs(mVideoInfo, Trakt.ACTION_SEEN);
-            } else {
-                if (log.isDebugEnabled()) log.debug("stopTrakt: mTraktWatching=false and should not mark as seend, doing nothing!!!");
-            }
+    public long getCreditsStartMs() {
+        if (mVideoInfo == null || !mPreferences.getBoolean(KEY_INTRODB_ENABLED, DEFAULT_INTRODB_ENABLED)) return 0;
+        if (mIntroSegments != null && Objects.equals(mVideoInfo.uri, mIntroDbFetchedUri))
+            return PlaybackWatched.creditsStart(mIntroSegments, mVideoInfo.isShow, getEffectiveDurationMs());
+        // The persisted marker belongs to this file. It remains usable offline for the same cut.
+        long duration = getEffectiveDurationMs();
+        return mVideoInfo.creditsStartMs > 0 && (duration <= 0 || mVideoInfo.duration == duration)
+                ? mVideoInfo.creditsStartMs : 0;
+    }
+
+    public boolean hasRecordedWatch() {
+        return mPlaybackSession.watched;
+    }
+
+    private void evaluateWatched(boolean exiting) {
+        if (PrivateMode.isActive() || mVideoInfo == null || mPlaybackSession.watched
+                || mPlaybackSession.watchSession == null
+                || !Objects.equals(FileUtils.getMediaDbPath(mVideoInfo.uri),
+                        FileUtils.getMediaDbPath(mPlaybackSession.uri))) return;
+        if (mPlaybackSession.watchSession.equals(mVideoInfo.watchSession)) {
+            mPlaybackSession.watched = true;
+            return;
         }
-        // We now use the DB flag ARCHOS_TRAKT_SEEN even if there is no sync with trakt
-        else {
-            if (log.isDebugEnabled()) log.debug("stopTrakt: mTraktClient == null, not sending watchStop");
-            if (mVideoInfo != null) {
-                if (mVideoInfo.id >= 0 && Trakt.shouldMarkAsSeen(getPlayerProgress()) && !PrivateMode.isActive()) {
-                    if (log.isDebugEnabled()) log.debug("stopTrakt: marking video {} as seen in VideoStore", mVideoInfo.id);
-                    final ContentValues cv = new ContentValues(1);
-                    cv.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_MARKED);
-                    String where = VideoStore.Video.VideoColumns._ID + " = ?";
-                    String[] whereArgs = new String[]{Long.toString(mVideoInfo.id)};
-                    getContentResolver().update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, cv, where, whereArgs);
-                } else {
-                    if (log.isDebugEnabled()) log.debug("stopTrakt: not marking video mVideoInfo.id={} any resume", mVideoInfo.id);
-                }
-            } else {
-                log.warn("stopTrakt: mVideoInfo is null");
+        boolean completed = mPlaybackSession.completed;
+        if (!completed && (!mPlaybackSession.played || mPlaybackSession.seeking || mPlayer == null
+                || !mPlayer.isInPlaybackState() && !mPlayer.hasSuspendedPosition()
+                || mIntroLookupPending && !exiting && getCreditsStartMs() <= 0
+                        && mPreferences.getBoolean(KEY_INTRODB_ENABLED, DEFAULT_INTRODB_ENABLED))) return;
+        int position = completed ? LAST_POSITION_END : mPlayer.getCurrentPosition();
+        long marker = getCreditsStartMs();
+        if (!PlaybackWatched.reached(position, getEffectiveDurationMs(), marker, completed)) return;
+        mVideoInfo.creditsStartMs = marker;
+        String account = Trakt.playbackAccount(mPreferences);
+        mPlaybackSession.watched = PlaybackWatched.record(getContentResolver(), mVideoInfo,
+                mPlaybackSession.watchSession, position, account);
+        if (mPlaybackSession.watched) {
+            mHandler.removeCallbacks(mTraktWatchingRunnable);
+            if (mTraktWatching && account != null && mTraktClient != null) {
+                mTraktClient.endLiveWatching(mVideoInfo, getPlayerProgress(), account);
             }
+            mTraktWatching = false;
+            if (account != null) TraktService.playbackWatched(this);
         }
     }
 
+    private void stopTrakt() {
+        evaluateWatched(!mIsChangingSurface);
+        saveTraktProgress();
+        mHandler.removeCallbacks(mTraktWatchingRunnable);
+        mTraktWatching = false;
+    }
+
     private void pauseTrakt() {
-        if (log.isDebugEnabled()) log.debug("pauseTrakt");
-        if (mTraktClient != null) {
-            if (mTraktWatching) {
-                int progress = getPlayerProgress();
-                if (progress > 0) {
-                    // Only record traktResume if progress meets the minimum threshold: max(30s, 1%).
-                    // Still call watchingPause so Trakt closes the session cleanly.
-                    final long effectiveDuration = getEffectiveDurationMs();
-                    final float minPercent = effectiveDuration > 0
-                            ? Math.max(Trakt.RESUME_THRESHOLD_PERCENT, Trakt.RESUME_THRESHOLD_MS * 100.0f / effectiveDuration)
-                            : Trakt.RESUME_THRESHOLD_PERCENT;
-                    if (progress >= minPercent) {
-                        mVideoInfo.traktResume = -progress; // traktResume is set to -resume unless synced with trakt
-                    } else {
-                        // Below threshold: clear any stale pending marker so saveVideoStateIfReady()
-                        // does not persist a negative (pending-sync) value from an earlier state.
-                        if (mVideoInfo.traktResume < 0) mVideoInfo.traktResume = 0;
-                        if (log.isDebugEnabled()) log.debug("pauseTrakt: progress {}% below threshold {}%, clearing pending traktResume", progress, minPercent);
-                    }
-                    if (log.isDebugEnabled()) log.debug("pauseTrakt: watchingPause progress={}", progress);
-                    mTraktClient.watchingPause(mVideoInfo, progress);
-                }
-                // consider that in pause we are still watching it is only on stop that it is the end
-                //mTraktWatching = false;
-            }
+        evaluateWatched(false);
+        saveTraktProgress();
+    }
+
+    private void saveTraktProgress() {
+        if (!mTraktWatching || mPlaybackSession.watched || !mPlaybackSession.played
+                || PrivateMode.isActive() || mVideoInfo == null) return;
+        int progress = getPlayerProgress();
+        if (progress <= 0) return;
+        long duration = getEffectiveDurationMs();
+        float minimum = duration > 0 ? Math.max(Trakt.RESUME_THRESHOLD_PERCENT,
+                Trakt.RESUME_THRESHOLD_MS * 100f / duration) : Trakt.RESUME_THRESHOLD_PERCENT;
+        mVideoInfo.creditsStartMs = getCreditsStartMs();
+        mVideoInfo.lastTimePlayed = System.currentTimeMillis() / 1000L;
+        if (PlaybackWatched.saveProgress(getContentResolver(), mVideoInfo, progress >= minimum ? progress : 0,
+                Trakt.playbackAccount(mPreferences))) {
+            mTraktClient.watchingPause(mVideoInfo, progress);
         }
     }
 
@@ -1475,7 +1484,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     : (Trakt.Status) bundle.getSerializable("status");
             if (status == Trakt.Status.ERROR) {
                 mTraktWatching = false;
-                mTraktError = true;
                 mHandler.removeCallbacks(mTraktWatchingRunnable);
             }
         }
@@ -1512,7 +1520,20 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     // read from the player tick for auto-skip
     private volatile IntroSegments mIntroSegments;
     // uri the cached result (or in-flight fetch) belongs to, guards against duplicate/stale fetches
-    private volatile Uri mIntroDbFetchedUri;
+    private Uri mIntroDbFetchedUri;
+    private boolean mIntroLookupPending;
+    private int mIntroLookupGeneration;
+
+    private void resetIntroLookup() {
+        ++mIntroLookupGeneration;
+        mIntroLookupPending = false;
+        mIntroSegments = null;
+        mIntroDbFetchedUri = null;
+        mLastAutoSkippedEndMs = -1;
+        mLastPromptedEndMs = -1;
+        mIsSkipPromptShowing = false;
+        if (mPlayerFrontend != null) mPlayerFrontend.onHideSkipPrompt();
+    }
     // periodic task that auto-skips intro/recap segments during playback
     private Runnable mAutoSkipTask;
     // end (ms) of the last segment we auto-skipped, so we don't fight a user who seeks back into it
@@ -1528,7 +1549,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private TraktService.Client mTraktClient = null;
     private boolean mTraktLiveScrobblingEnabled = false;
     private boolean mTraktWatching = false;
-    private boolean mTraktError = false;
 
     /**
      * if new uri, retrieve its database info
@@ -1650,6 +1670,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (log.isDebugEnabled()) log.debug("onDestroy");
         if (mAutoSkipTask != null)
             mHandler.removeCallbacks(mAutoSkipTask);
+        evaluateWatched(true);
         saveVideoStateIfReady();
         if (log.isDebugEnabled()) log.debug("onDestroy: release mediaSessionCompat");
         if (mSession != null) {
@@ -1755,7 +1776,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         final Uri uri = mVideoInfo.uri;
         if (uri == null) return;
         // If already fetched and cached, simply notify the frontend so the UI updates
-        if (mIntroSegments != null) {
+        if (mIntroSegments != null && uri.equals(mIntroDbFetchedUri)) {
             if (mPlayerFrontend != null) mPlayerFrontend.onIntroDbReady();
             return;
         }
@@ -1774,21 +1795,33 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (query == null) return;
 
         if (log.isDebugEnabled()) log.debug("fetchIntroDbIfNeeded: querying {}", query);
-        new Thread("IntroDbFetch") {
-            public void run() {
-                IntroSegments segments = IntroDbManager.fetch(query);
-                if (uri.equals(mIntroDbFetchedUri)) {
-                    mIntroSegments = segments;
-                    if (log.isDebugEnabled()) log.debug("fetchIntroDbIfNeeded: stored {}", segments);
-                    if (segments != null) {
-                        showIntroDbDebugToast(segments.toDebugString(introLabels(getApplicationContext())));
-                        mHandler.post(() -> { if (mPlayerFrontend != null) mPlayerFrontend.onIntroDbReady(); });
+        int generation = ++mIntroLookupGeneration;
+        mIntroLookupPending = true;
+        new Thread(() -> {
+            IntroSegments segments = IntroDbManager.fetch(query);
+            mHandler.post(() -> {
+                if (generation != mIntroLookupGeneration || mDestroyed || mVideoInfo == null
+                        || !uri.equals(mIntroDbFetchedUri) || !uri.equals(mVideoInfo.uri)) return;
+                mIntroLookupPending = false;
+                mIntroSegments = segments;
+                evaluateWatched(false);
+                if (segments != null) {
+                    if (!PrivateMode.isActive() && mVideoInfo != null && mVideoInfo.id >= 0) {
+                        long marker = getCreditsStartMs();
+                        if (mVideoInfo.creditsStartMs != marker) {
+                            mVideoInfo.creditsStartMs = marker;
+                            ContentValues values = new ContentValues();
+                            values.put(VideoStore.Video.VideoColumns.CREDITS_START_MS, marker);
+                            getContentResolver().update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                                    values, "_id=? AND watch_revision=?", new String[]{Long.toString(mVideoInfo.id),
+                                            Long.toString(mVideoInfo.watchRevision)});
+                        }
                     }
-                } else {
-                    if (log.isDebugEnabled()) log.debug("fetchIntroDbIfNeeded: video changed, dropping result");
+                    showIntroDbDebugToast(segments.toDebugString(introLabels(getApplicationContext())));
+                    if (mPlayerFrontend != null) mPlayerFrontend.onIntroDbReady();
                 }
-            }
-        }.start();
+            });
+        }, "IntroDbFetch").start();
     }
 
     /**
@@ -1999,6 +2032,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             updateNowPlayingState();
         }
         mPlaybackSession.completed = true;
+        evaluateWatched(true);
         if (mNextUri != null) {
             if (log.isDebugEnabled()) log.debug("onCompletion: we have a new video {}", mNextUri);
             stopAndSaveVideoState();
@@ -2052,6 +2086,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
         // Error teardown clears the player's source before onError reaches us.
         // Keep the requested target as the fallback if that seek fails.
+        mPlaybackSession.seeking = true;
         mPlaybackSession.lastKnownPositionMs = Math.max(pos, 0);
         if(mPlayerFrontend!=null) {
             mPlayerFrontend.onSeekStart(pos);
@@ -2060,6 +2095,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     @Override
     public void onSeekComplete() {
+        mPlaybackSession.seeking = false;
         if(mPlayerFrontend!=null) {
             mPlayerFrontend.onSeekComplete();
         }
@@ -2068,6 +2104,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     @Override
     public void onAllSeekComplete() {
+        mPlaybackSession.seeking = false;
         if(mPlayerFrontend!=null) {
             mPlayerFrontend.onAllSeekComplete();
         }
@@ -2080,6 +2117,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mPlayOnResume = true;
         if (state == PlayerController.STATE_NORMAL) {
             if (log.isDebugEnabled()) log.debug("onPlay: PlayerController.STATE_NORMAL -> startTrakt()");
+            mPlaybackSession.played = true;
             startTrakt();
         } else {
             if (log.isDebugEnabled()) log.debug("onPlay: !PlayerController.STATE_NORMAL -> not startTrakt()!");
@@ -2097,8 +2135,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (log.isDebugEnabled()) log.debug("onPause");
         mPlayerState = PlayerState.PAUSED;
         if (mPlayer != null && mPlayer.isPauseRequested()) mPlayOnResume = false;
-        // pauseTrakt() must run before saveVideoStateIfReady() so that it sets
-        // mVideoInfo.traktResume = -progress synchronously before the async DB write captures it
+        // Resolve the viewing before queuing the bookmark snapshot.
         if (state == PlayerController.STATE_NORMAL) {
             if (log.isDebugEnabled()) log.debug("onPause: normal state thus pauseTrakt()!");
             pauseTrakt();

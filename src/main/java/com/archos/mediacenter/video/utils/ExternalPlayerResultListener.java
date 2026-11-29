@@ -17,7 +17,6 @@ package com.archos.mediacenter.video.utils;
 import android.annotation.SuppressLint;
 
 import android.app.Activity;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -29,11 +28,12 @@ import com.archos.environment.ArchosUtils;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
+import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
 import com.archos.mediacenter.video.browser.TorrentObserverService;
 import com.archos.mediacenter.video.player.ExternalPlayerService;
 import com.archos.mediacenter.video.player.PrivateMode;
-import com.archos.mediaprovider.video.VideoStore;
+import com.archos.mediacenter.video.player.PlayerService;
 import com.archos.mediascraper.ScrapeDetailResult;
 
 import static com.archos.filecorelibrary.FileUtils.removeFileSlashSlash;
@@ -84,10 +84,14 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
         return sExternalPlayerResultListener;
     }
 
+    private String mWatchSession;
+
     public void init(Context context, Uri contentUri, Uri playerUri, VideoDbInfo videoDbInfo){
         mContext = context != null ? context.getApplicationContext() : ArchosUtils.getGlobalContext();
         mContentUri = contentUri;
         mPlayerUri = playerUri;
+        mDuration = -1;
+        mWatchSession = java.util.UUID.randomUUID().toString();
         if (log.isDebugEnabled()) log.debug("init: playerUri={}, contentUri={}", playerUri, contentUri);
         mContentUri = Uri.parse(removeFileSlashSlash(mContentUri.toString())); // we need to remove "file://"
         if (mContext != null && !PrivateMode.isActive() && Trakt.isTraktV2Enabled(mContext, PreferenceManager.getDefaultSharedPreferences(mContext)))
@@ -96,10 +100,8 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
             mTraktClient = null;
         //get video info, useful to save video state
         mIndexHelper = new IndexHelper(mContext, null, 0);
-        if(videoDbInfo!=null){
-            mVideoDbInfo = videoDbInfo;
-        }
-        else {
+        mVideoDbInfo = videoDbInfo;
+        if (videoDbInfo == null) {
             mIndexHelper.requestVideoDb(mContentUri, -1,
                     null,
                     this, false, true);
@@ -136,7 +138,7 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
             return;
         }
         if (!PrivateMode.isActive() && resultCode == Activity.RESULT_OK && mVideoDbInfo != null) {
-            int position = 0;
+            int position = -1;
             boolean isFinished = false;
             if (data != null) {
                 if (data.getExtras() != null) {
@@ -164,16 +166,30 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
                 }
                 if (log.isDebugEnabled()) log.debug("onActivityResult: position={}, duration={}", position, mDuration);
                 mVideoDbInfo.lastTimePlayed = Long.valueOf(System.currentTimeMillis() / 1000L);
-                if (position != -1) {
-                    mVideoDbInfo.resume = position;
-                    if (mDuration > 0)
-                        mVideoDbInfo.duration = mDuration;
+                if (isFinished || position >= 0) {
+                    boolean sameDuration = mDuration <= 0 || mVideoDbInfo.duration == mDuration;
+                    if (mDuration > 0) mVideoDbInfo.duration = mDuration;
+                    boolean useCredits = PreferenceManager.getDefaultSharedPreferences(mContext)
+                            .getBoolean(PlayerService.KEY_INTRODB_ENABLED, PlayerService.DEFAULT_INTRODB_ENABLED);
+                    mVideoDbInfo.creditsStartMs = useCredits && sameDuration ? Math.max(0, mVideoDbInfo.creditsStartMs) : 0;
+                    mVideoDbInfo.resume = isFinished ? PlayerService.LAST_POSITION_END : position;
+                    String account = Trakt.playbackAccount(PreferenceManager.getDefaultSharedPreferences(mContext));
+                    if (PlaybackWatched.reached(position, mVideoDbInfo.duration, mVideoDbInfo.creditsStartMs, isFinished)) {
+                        if (PlaybackWatched.record(mContext.getContentResolver(), mVideoDbInfo, mWatchSession,
+                                mVideoDbInfo.resume, account) && account != null)
+                            TraktService.playbackWatched(mContext);
+                    } else if (mTraktClient != null && account != null) {
+                        int progress = getPercentProgress(position);
+                        boolean eligible = position >= Trakt.RESUME_THRESHOLD_MS && progress >= Trakt.RESUME_THRESHOLD_PERCENT;
+                        if (PlaybackWatched.saveProgress(mContext.getContentResolver(), mVideoDbInfo,
+                                eligible ? progress : 0, account)) {
+                            mTraktClient.watchingPause(mVideoDbInfo, progress);
+                        }
+                    }
                     mIndexHelper.writeVideoInfo(mVideoDbInfo, true);
                 }
                 TorrentObserverService.staticExitProcess();
                 TorrentObserverService.killProcess();
-                if (isFinished) stopTrakt(100);
-                else stopTrakt(getPercentProgress(position));
             } else { // case already treated by return
                 // data = null, could be vlc (not following its spec) or hitting back before selecting external player
                 if (log.isDebugEnabled()) log.debug("onActivityResult: data is null!");
@@ -187,27 +203,6 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
         if (position >= 0 && duration > 0 && position <= duration)
             progress = (int) (position / (double) duration * 100);
         return progress;
-    }
-
-    private void stopTrakt(int percentProgress) {
-        if (mTraktClient != null) {
-            if (percentProgress >= 0&&!Trakt.shouldMarkAsSeen(percentProgress)) {
-                mVideoDbInfo.traktResume = -percentProgress;
-                mTraktClient.watchingStop(mVideoDbInfo, percentProgress);
-            } else if (Trakt.shouldMarkAsSeen(percentProgress)) {
-                mTraktClient.markAs(mVideoDbInfo, Trakt.ACTION_SEEN);
-            }
-        }
-        // We now use the DB flag ARCHOS_TRAKT_SEEN even if there is no sync with trakt
-        else {
-            if (mVideoDbInfo.id>=0 && Trakt.shouldMarkAsSeen(percentProgress) && !PrivateMode.isActive()) {
-                final ContentValues cv = new ContentValues(1);
-                cv.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_MARKED);
-                String where = VideoStore.Video.VideoColumns._ID + " = ?";
-                String[] whereArgs = new String[] {Long.toString(mVideoDbInfo.id)};
-                mContext.getContentResolver().update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, cv, where, whereArgs);
-            }
-        }
     }
 
     @Override

@@ -35,9 +35,9 @@ import com.archos.mediacenter.video.browser.adapters.object.Movie;
 import com.archos.mediacenter.video.browser.adapters.object.Season;
 import com.archos.mediacenter.video.browser.adapters.object.Tvshow;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
-import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediaprovider.video.ScraperStore;
 import com.archos.mediaprovider.video.VideoStore;
+import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 
 import java.util.ArrayList;
 
@@ -62,14 +62,7 @@ public class DbUtils {
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
 
-        final ContentValues values = new ContentValues();
-        values.put(VideoStore.Video.VideoColumns.BOOKMARK, PlayerActivity.LAST_POSITION_END);
-
-        // TRAKT_DB_MARKED must not be marked here or TraktService would think it is already synchronized
-        // But if there uis not trakt sync we want to have the flag in the UI as well, hence we write it here ourselves!
-        if (!traktSync) {
-            values.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_MARKED);
-        }
+        final ContentValues values = PlaybackWatched.manualChange(true, traktSync);
 
         cr.update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, values,
                 VideoStore.Video.VideoColumns._ID + " =?",
@@ -92,10 +85,7 @@ public class DbUtils {
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
 
-        final ContentValues values = new ContentValues();
-        values.put(VideoStore.Video.VideoColumns.BOOKMARK, PlayerActivity.LAST_POSITION_UNKNOWN);
-        // In the TRAKT_DB_UNMARK case we must write it ourselves to the DB (unlike for TRAKT_DB_MARKED)
-        values.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_UNMARK);
+        final ContentValues values = PlaybackWatched.manualChange(false, traktSync);
         values.put(VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED, 0);
 
         cr.update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, values,
@@ -177,14 +167,7 @@ public class DbUtils {
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
 
-        final ContentValues values = new ContentValues();
-        values.put(VideoStore.Video.VideoColumns.BOOKMARK, PlayerActivity.LAST_POSITION_END);
-
-        // TRAKT_DB_MARKED must not be marked here or TraktService would think it is already synchronized
-        // But if there uis not trakt sync we want to have the flag in the UI as well, hence we write it here ourselves!
-        if (!traktSync) {
-            values.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_MARKED);
-        }
+        final ContentValues values = PlaybackWatched.manualChange(true, traktSync);
 
         final String where = "_id IN (SELECT video_id FROM episode e JOIN show s ON e.show_episode=s._id WHERE s._id=? AND e.season_episode=?)";
         final String[] selectionArgs = new String[]{Long.toString(season.getShowId()), Integer.toString(season.getSeasonNumber())};
@@ -208,10 +191,7 @@ public class DbUtils {
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
 
-        final ContentValues values = new ContentValues();
-        values.put(VideoStore.Video.VideoColumns.BOOKMARK, PlayerActivity.LAST_POSITION_UNKNOWN);
-        // In the TRAKT_DB_UNMARK case we must write it ourselves to the DB (unlike for TRAKT_DB_MARKED)
-        values.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_UNMARK);
+        final ContentValues values = PlaybackWatched.manualChange(false, traktSync);
         values.put(VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED, 0);
 
         final String where = "_id IN (SELECT video_id FROM episode e JOIN show s ON e.show_episode=s._id WHERE s._id=? AND e.season_episode=?)";
@@ -236,14 +216,7 @@ public class DbUtils {
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
 
-        final ContentValues values = new ContentValues();
-        values.put(VideoStore.Video.VideoColumns.BOOKMARK, PlayerActivity.LAST_POSITION_END);
-
-        // TRAKT_DB_MARKED must not be marked here or TraktService would think it is already synchronized
-        // But if there uis not trakt sync we want to have the flag in the UI as well, hence we write it here ourselves!
-        if (!traktSync) {
-            values.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_MARKED);
-        }
+        final ContentValues values = PlaybackWatched.manualChange(true, traktSync);
 
         final String where = "_id IN (SELECT video_id FROM movie m WHERE m.m_coll_id=?)";
         final String[] selectionArgs = new String[]{Long.toString(collection.getCollectionId())};
@@ -267,10 +240,7 @@ public class DbUtils {
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
 
-        final ContentValues values = new ContentValues();
-        values.put(VideoStore.Video.VideoColumns.BOOKMARK, PlayerActivity.LAST_POSITION_UNKNOWN);
-        // In the TRAKT_DB_UNMARK case we must write it ourselves to the DB (unlike for TRAKT_DB_MARKED)
-        values.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_UNMARK);
+        final ContentValues values = PlaybackWatched.manualChange(false, traktSync);
         values.put(VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED, 0);
 
         final String where = "_id IN (SELECT video_id FROM movie m WHERE m.m_coll_id=?)";
@@ -360,10 +330,7 @@ public class DbUtils {
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
 
-        final ContentValues values = new ContentValues();
-        values.put(VideoStore.Video.VideoColumns.BOOKMARK, PlayerActivity.LAST_POSITION_UNKNOWN);
-        // In the TRAKT_DB_UNMARK case we must write it ourselves to the DB (unlike for TRAKT_DB_MARKED)
-        values.put(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN, Trakt.TRAKT_DB_UNMARK);
+        final ContentValues values = PlaybackWatched.manualChange(false, traktSync);
         values.put(VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED, 0);
 
         cr.update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, values, null, null);
