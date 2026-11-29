@@ -122,7 +122,12 @@ public class SurfaceController {
     private int         mZoomPercent = ZOOM_DEFAULT_PERCENT;
     private int         mSurfaceWidth = 0;
     private int         mSurfaceHeight = 0;
+    // Fullscreen (STRETCH_XY) prediction: the video is wider than the screen, so Fullscreen fills
+    // the height (sides cropped, ↕ icon) instead of the width (↔ icon). Read by the format icon.
     public boolean willStretchY;
+    // The final picture still has top/bottom bars (dch < dchMax): used by the subtitle canvas.
+    // Kept apart from willStretchY, which it used to overwrite, giving Fullscreen a wrong icon.
+    private boolean mHasVerticalBars;
     private int mEffectMode = VideoEffect.getDefaultMode();
     private int mEffectType = VideoEffect.getDefaultType();
 
@@ -498,7 +503,7 @@ public class SurfaceController {
         }
         // Cutout-adjusted MAX available height, before any format-specific shrink/stretch
         // below -- i.e. what dch would still be if this format produced no vertical bars at
-        // all. Compared against dch's FINAL value further down to recompute willStretchY for
+        // all. Compared against dch's FINAL value further down to compute mHasVerticalBars for
         // real (see that comment for why -- item #9). Needs the same HDMI remap dch/dh get
         // below so the later comparison stays in one consistent coordinate space.
         int dchMax = dch;
@@ -528,7 +533,7 @@ public class SurfaceController {
             default -> par * sar;
         };
 
-        //Is the STRETCH_XY doing Y? 
+        //Is the STRETCH_XY doing Y? (also selects the Fullscreen icon, see willStretchY)
         willStretchY = (dcar < ar) ;
 
         if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: sar={}, ar={}, dar={}, dcar={}", sar, ar, dar, dcar);
@@ -638,7 +643,7 @@ public class SurfaceController {
                 // one; dh needs the identical remap on the same axis, or (dh - dch) silently
                 // mixes HDMI-space pixels with LCD-space pixels and produces a garbage vertical
                 // box offset whenever the two displays' resolutions differ. dchMax gets the
-                // same treatment so the willStretchY recompute below stays in this same space.
+                // same treatment so the mHasVerticalBars computation below stays in this same space.
                 dh = mapDimension(dh, mHdmiHeight, mLcdHeight);
                 dchMax = mapDimension(dchMax, mHdmiHeight, mLcdHeight);
                 dcwMax = mapDimension(dcwMax, mHdmiWidth, mLcdWidth);
@@ -650,7 +655,7 @@ public class SurfaceController {
             }
         }
 
-        // Recompute willStretchY now that dch has reached its FINAL value (post format-switch,
+        // Compute mHasVerticalBars now that dch has reached its FINAL value (post format-switch,
         // post TB/SBS effect doubling, post crop rounding, post HDMI remap) -- see item #9. The
         // pre-switch value set above (still needed, unchanged, by the STRETCH_XY case itself --
         // it wants the naive aspect-vs-screen prediction regardless of which format ends up
@@ -663,7 +668,7 @@ public class SurfaceController {
         // display cutout the (dh - dch) difference that extension is built from would be pure
         // cutout margin, not real bar height, double-counting the cutout offset against
         // mMarginTop.
-        willStretchY = dch < dchMax;
+        mHasVerticalBars = dch < dchMax;
 
         if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: setLayoutParams({},{})", dcw, dch);
 
@@ -699,10 +704,10 @@ public class SurfaceController {
         //   mUseSubMargins=true: WIDTH stays exactly dcw (matches the video view's own width,
         //   same horizontal margin) -- left/right bars are intentionally NEVER used, regardless
         //   of this preference. HEIGHT extends to fill the full available vertical space
-        //   (letterbox bars included) ONLY when willStretchY is true, i.e. only when top/bottom
-        //   bars actually exist for this content/screen combination (see the ar/dcar comparison
-        //   above -- willStretchY is recomputed fresh every call, so this generalizes correctly
-        //   across any screen aspect ratio, not just 16:9). When willStretchY is false (bars are
+        //   (letterbox bars included) ONLY when mHasVerticalBars is true, i.e. only when top/bottom
+        //   bars actually exist for this content/screen combination (computed from the final
+        //   box every call, so this generalizes correctly across any screen aspect ratio, not
+        //   just 16:9). When mHasVerticalBars is false (bars are
         //   left/right instead, or there are none at all), there's nothing vertical to gain, so
         //   it falls back to the same tethered sizing as the non-margins case.
         //
@@ -712,7 +717,7 @@ public class SurfaceController {
         //   against the old, smaller video-only canvas while actually being drawn into the
         //   larger one, distorting text size/position. That native-side change is separate from
         //   this Java layout change; both are needed together.
-        boolean extendVertically = mUseSubMargins && willStretchY;
+        boolean extendVertically = mUseSubMargins && mHasVerticalBars;
 
         // Vertical offset of the video's own on-screen box within the subtitle canvas'
         // own coordinate space, cached for getVideoBoxTop() below.
