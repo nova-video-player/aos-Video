@@ -24,10 +24,12 @@ import android.app.Application;
 import android.content.SharedPreferences;
 
 import androidx.preference.PreferenceManager;
+import androidx.preference.PreferenceScreen;
 import androidx.test.core.app.ApplicationProvider;
 
 import com.archos.environment.ArchosUtils;
 import com.archos.mediacenter.video.CustomApplication;
+import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 
@@ -56,7 +58,14 @@ public class TraktSettingsTest {
              ActivityController<VideoPreferencesActivity> activity = Robolectric.buildActivity(VideoPreferencesActivity.class)) {
             application.when(CustomApplication::getAppContext).thenReturn(app);
             activity.setup();
-            // Opening Settings requests an initial sync. Observe only work added by rotation.
+            // Navigate into the Trakt sub-screen, which requests an initial sync.
+            VideoPreferencesActivity prefActivity = activity.get();
+            VideoPreferencesFragment rootFragment = (VideoPreferencesFragment) prefActivity
+                    .getSupportFragmentManager().findFragmentById(R.id.preferencesFragment);
+            PreferenceScreen traktScreen = rootFragment.findPreference(VideoPreferencesCommon.KEY_TRAKT_CATEGORY);
+            prefActivity.onPreferenceStartScreen(rootFragment, traktScreen);
+            prefActivity.getSupportFragmentManager().executePendingTransactions();
+            // Observe only work added by rotation.
             assertTrue(shadowOf(app).getNextStartedService().getAction().endsWith(".SYNC"));
             assertNull(shadowOf(app).getNextStartedService());
             pref.edit().putString(Trakt.KEY_TRAKT_ACCESS_TOKEN, "rotated")

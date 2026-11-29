@@ -144,6 +144,13 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
     public static final String KEY_ADVANCED_VIDEO_ENABLED = "preferences_advanced_video_enabled";
     public static final String KEY_ADVANCED_VIDEO_CATEGORY = "preferences_category_advanced_video";
+    public static final String KEY_VIDEO_CATEGORY = "preferences_category_video";
+    public static final String KEY_AUDIO_CATEGORY = "preferences_category_audio";
+    public static final String KEY_SUBTITLES_CATEGORY = "category_subtitles";
+    public static final String KEY_USER_INTERFACE_CATEGORY = "category_user_interface";
+    public static final String KEY_LEANBACK_UI_CATEGORY = "category_leanback_user_interface";
+    public static final String KEY_STORAGE_CATEGORY = "storage_category";
+    public static final String KEY_TORRENT_CATEGORY = "torrent_category";
     public static final String KEY_ABOUT_CATEGORY = "about_category";
     public static final String KEY_NETSHARE_CATEGORY = "netshare_category";
     public static final String KEY_ADVANCED_3D_TV_SWITCH_SUPPORTED = "preferences_tv_switch_supported";
@@ -252,9 +259,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private static final boolean ACTIVATE_EMAIL_MEDIA_DB = true;
     private static final String KEY_RESCAN_STORAGE = "rescan_storage" ;
     private static final String KEY_DISPLAY_ALL_FILE = "preference_display_all_files" ;
-    private final static String KEY_SCRAPER_CATEGORY = "scraper_category";
+    public static final String KEY_SCRAPER_CATEGORY = "scraper_category";
 
     private SharedPreferences mSharedPreferences = null;
+    private String mRootKey = null;
     private int mAdvancedPrefsClickCount = 0;
     private long mAdvancedPrefsClickLastTime = 0;
     private int mEmailMediaDBPrefsClickCount = 0;
@@ -276,8 +284,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private CheckBoxPreference mEnableCutoutModeShortEdge = null;
     private CheckBoxPreference mEnableCutBothSidesX = null;
     private CheckBoxPreference mActivate3DTVSwitch = null;
-    private PreferenceCategory mAdvancedPreferences = null;
-    private PreferenceCategory mScraperCategory = null;
+    private Preference mAdvancedQuitPreference = null;
+    private Preference mLeanbackUiScreen = null;
     private ListPreference mSubtitlesFavLangPreferences = null;
     private CheckBoxPreference mSubtitlesShowFullForLocalAudioPreference = null;
     private ListPreference mUiLang = null;
@@ -286,7 +294,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private ListPreference mAudioTrackFavoriteLanguage = null;
     private CheckBoxPreference mEnableSponsor = null;
     private CheckBoxPreference mWatchingUpNext = null;
-    private PreferenceCategory mAboutPreferences = null;
     private Preference mVersionPreference = null;
     private CheckBoxPreference mAdultScrape = null;
     private EditTextPreference mStreamBufferSize = null;
@@ -309,11 +316,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private CheckBoxPreference mSeparateAnimeMoviePreference = null;
     private CheckBoxPreference mShowAllAnimesRowPreference = null;
     private ListPreference mAnimesSortOrderPreference = null;
-    private ListPreference mDefaultVideoSortOrderPreference = null;
 
     private Handler mHanlder = null;
-
-    private Preference mTraktFull;
 
     private CheckBoxPreference mSmb2 = null;
     private CheckBoxPreference mSmbResolver = null;
@@ -595,8 +599,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mPreferencesFragment.startActivity(intent);
     }
 
-    private void addPreferencesFromResource(int preferencesResId) {
-        mPreferencesFragment.addPreferencesFromResource(preferencesResId);
+    private void setPreferencesFromResource(int preferencesResId, String key) {
+        mPreferencesFragment.setPreferencesFromResource(preferencesResId, key);
     }
 
     private Preference findPreference(CharSequence key) {
@@ -611,86 +615,30 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         return mPreferencesFragment.getPreferenceScreen();
     }
 
-    private void switchAdvancedPreferences() {
-        PreferenceCategory prefCategory = (PreferenceCategory) findPreference("preferences_category_video");
-        PreferenceCategory aboutCategory = (PreferenceCategory) findPreference(KEY_ABOUT_CATEGORY);
-        PreferenceCategory netShareCategory = (PreferenceCategory) findPreference(KEY_NETSHARE_CATEGORY);
-        if (!ArchosFeatures.isAndroidTV(getActivity())) { // not a TV
-            prefCategory.removePreference(mActivate3DTVSwitch);
-            prefCategory.removePreference(mEnableDownmixATV); // on TV downmix is disabled: show the option to enable it for harmonyOS
-            if (REFRESHRATE_FORALL) prefCategory.addPreference(mActivateRefreshrateTVSwitch);
-            else prefCategory.removePreference(mActivateRefreshrateTVSwitch);
-            prefCategory.addPreference(mActivateRefreshrateTVSwitch);
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N)
-                prefCategory.removePreference(mDisableDownmix); // on old Android downmix is forced: do not show the option
-            else
-                prefCategory.addPreference(mDisableDownmix);
-            if (MiscUtils.hasCutout) {
-                prefCategory.addPreference(mEnableCutoutModeShortEdge);
-                prefCategory.addPreference(mEnableCutBothSidesX);
-            }
-            else {
-                prefCategory.removePreference(mEnableCutoutModeShortEdge);
-                prefCategory.removePreference(mEnableCutBothSidesX);
-            }
-        } else {
-            // note enable_downmix_androidtv and disable_downmix are the opposite same settings but only one applies to androidTV
-            // this is done on purpose to respect logic of presentation and default value
-            // on huawei harmonyOS seems that you need downmix otherwise you loose front channels
-            prefCategory.removePreference(mDisableDownmix); // on TV downmix for phone/tablet is disabled: do not show the option
-            prefCategory.addPreference(mEnableDownmixATV); // on TV downmix is disabled: show the option to enable it for harmonyOS
-            prefCategory.addPreference(mActivate3DTVSwitch);
-            prefCategory.addPreference(mActivateRefreshrateTVSwitch);
-            prefCategory.removePreference(mEnableCutoutModeShortEdge);
-            prefCategory.removePreference(mEnableCutBothSidesX);
+    private boolean isAdvancedEnabled() {
+        return mSharedPreferences != null && mSharedPreferences.getBoolean(KEY_ADVANCED_VIDEO_ENABLED, false);
+    }
+
+    private void updateRootDynamicVisibility() {
+        if (mLeanbackUiScreen != null && getActivity() != null) {
+            mLeanbackUiScreen.setVisible(UiChoiceDialog.applicationIsInLeanbackMode(getActivity()));
         }
-        PreferenceCategory prefScraperCategory = (PreferenceCategory) findPreference(KEY_SCRAPER_CATEGORY);
-        if (mSharedPreferences.getBoolean(KEY_ADVANCED_VIDEO_ENABLED, false)) {
-            // advanced preferences
+        if (mAdvancedQuitPreference != null) {
+            mAdvancedQuitPreference.setVisible(isAdvancedEnabled());
+        }
+    }
+
+    private void updateVideoAdvancedPreferences() {
+        boolean advanced = isAdvancedEnabled();
+        if (advanced) {
             Editor editor = mSharedPreferences.edit();
             editor.remove(KEY_FORCE_SW);
             editor.apply();
-            // no need of the enable sponsor link if not installed from ggplay
-            if (! ArchosUtils.isInstalledfromPlayStore(getContext())) {
-                aboutCategory.removePreference(mEnableSponsor);
-            } else {
-                if (BuildConfig.ENABLE_SPONSOR)
-                    aboutCategory.addPreference(mEnableSponsor);
-                else aboutCategory.removePreference(mEnableSponsor);
-            }
-            prefCategory.removePreference(mForceSwDecPreferences);
-            prefCategory.addPreference(mStreamBufferSize);
-            prefCategory.addPreference(mStreamMaxIFrameSize);
-            prefCategory.addPreference(mDecChoicePreferences);
-            prefCategory.addPreference(mAudioInterfaceChoicePreferences);
-            prefCategory.addPreference(mParserSyncMode);
-            prefScraperCategory.addPreference(mDbExportManualPreference);
-            // more smb discovery disabling options in advanced mode
-            netShareCategory.addPreference(mSmbDisableTcpDiscovery);
-            netShareCategory.addPreference(mSmbDisableMdnsDiscovery);
-            getPreferenceScreen().addPreference(mAdvancedPreferences);
-            if (BuildConfig.ADULT_SCRAPE) prefScraperCategory.addPreference(mAdultScrape);
-        } else {
-            // normal preferences
-            //Editor editor = mDecChoicePreferences.getEditor();
-            Editor editor = mSharedPreferences.edit();
-            editor.remove(KEY_DEC_CHOICE);
-            editor.remove(KEY_AUDIO_INTERFACE_CHOICE);
-            editor.apply();
-            aboutCategory.removePreference(mEnableSponsor);
-            prefCategory.removePreference(mDecChoicePreferences);
-            prefCategory.removePreference(mAudioInterfaceChoicePreferences);
-            prefCategory.removePreference(mParserSyncMode);
-            prefCategory.addPreference(mForceSwDecPreferences);
-            prefScraperCategory.removePreference(mDbExportManualPreference);
-            getPreferenceScreen().removePreference(mAdvancedPreferences);
-            prefScraperCategory.removePreference(mAdultScrape);
-            prefCategory.removePreference(mStreamBufferSize);
-            prefCategory.removePreference(mStreamMaxIFrameSize);
-            // not needed since for fire10hd only UDP discovery is upsetting wifi drivers
-            netShareCategory.removePreference(mSmbDisableTcpDiscovery);
-            netShareCategory.removePreference(mSmbDisableMdnsDiscovery);
         }
+        if (mForceSwDecPreferences != null) mForceSwDecPreferences.setVisible(!advanced);
+        if (mDecChoicePreferences != null) mDecChoicePreferences.setVisible(advanced);
+        if (mStreamBufferSize != null) mStreamBufferSize.setVisible(advanced);
+        if (mStreamMaxIFrameSize != null) mStreamMaxIFrameSize.setVisible(advanced);
     }
 
     public static void resetPassthroughPref(SharedPreferences preferences){
@@ -714,6 +662,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
      * @param frameTimingEnabled true if Android frame timing is enabled (unused but kept for compatibility)
      */
     private void updateDynamicAudioDelayState(boolean passthroughEnabled, boolean frameTimingEnabled) {
+        if (mEnableDynamicAudioDelay == null) {
+            return;
+        }
         if (passthroughEnabled) {
             // Passthrough takes precedence - disable dynamic audio delay in UI
             // but keep its state so it's restored when passthrough is disabled
@@ -878,82 +829,200 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     }
 
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
+        mRootKey = rootKey;
         CustomApplication.loadLocale(getResources());
         mSharedPreferences = getPreferenceManager().getSharedPreferences();
-        // Load the preferences from an XML resource
+        // Load the preferences for the requested rootKey (null = top-level screen)
+        setPreferencesFromResource(R.xml.preferences_video, rootKey);
+
+        mSharedPreferences = getPreferenceManager().getSharedPreferences();
+        mSharedPreferences.registerOnSharedPreferenceChangeListener(this);
+
+        if (rootKey == null) {
+            setupRootPreferences();
+        } else if (KEY_VIDEO_CATEGORY.equals(rootKey)) {
+            setupVideoPreferences();
+        } else if (KEY_AUDIO_CATEGORY.equals(rootKey)) {
+            setupAudioPreferences();
+        } else if (KEY_SUBTITLES_CATEGORY.equals(rootKey)) {
+            setupSubtitlesPreferences();
+        } else if (KEY_USER_INTERFACE_CATEGORY.equals(rootKey)) {
+            setupUserInterfacePreferences();
+        } else if (KEY_LEANBACK_UI_CATEGORY.equals(rootKey)) {
+            setupLeanbackUiPreferences();
+        } else if (KEY_TRAKT_CATEGORY.equals(rootKey)) {
+            setupTraktPreferences();
+        } else if (KEY_NETSHARE_CATEGORY.equals(rootKey)) {
+            setupNetSharePreferences();
+        } else if (KEY_SCRAPER_CATEGORY.equals(rootKey)) {
+            setupScraperPreferences();
+        } else if (KEY_STORAGE_CATEGORY.equals(rootKey)) {
+            setupStoragePreferences();
+        } else if (KEY_TORRENT_CATEGORY.equals(rootKey)) {
+            setupTorrentPreferences();
+        } else if (KEY_ABOUT_CATEGORY.equals(rootKey)) {
+            setupAboutPreferences();
+        }
+    }
+
+    private void setupRootPreferences() {
         resetPassthroughPref(mSharedPreferences);
+        migrateDolbyVisionPreference(mSharedPreferences);
 
-        addPreferencesFromResource(R.xml.preferences_video);
+        mVersionPreference = findPreference("preferences_version");
+        if (mVersionPreference != null) {
+            mVersionPreference.setTitle(mSharedPreferences.getString("nova_version", "@string/APP_INFO"));
+            mVersionPreference.setSummary(R.string.version_open_store_summary);
+            mVersionPreference.setSelectable(true);
+            mVersionPreference.setOnPreferenceClickListener(preference -> {
+                openStoreListing();
+                return true;
+            });
+        }
 
-        TorrentPathDialogPreference torrentPref =
-                (TorrentPathDialogPreference) findPreference(KEY_TORRENT_PATH);
-        if (torrentPref != null) torrentPref.setFolderPickerLauncher(mFolderPickerLauncher);
+        mUiLang = (ListPreference) findPreference(KEY_UI_LANG);
+        if (mUiLang != null) {
+            UiLanguageListEntries.clear();
+            UiLanguageListEntryValues.clear();
+            buildUILanguageList(UI_LANGUAGES, UiLanguageListEntries, UiLanguageListEntryValues);
+            mUiLang.setEntries(UiLanguageListEntries.toArray(new CharSequence[0]));
+            mUiLang.setEntryValues(UiLanguageListEntryValues.toArray(new CharSequence[0]));
 
-        FontsFolderSafPreference fontsFolderPref =
-                (FontsFolderSafPreference) findPreference(KEY_SUBTITLE_FONTS_FOLDER_URI);
-        if (fontsFolderPref != null) {
-            fontsFolderPref.setTreePickerLauncher(mFontsFolderTreeLauncher);
-            Context context = getActivity();
-            // Some Android TV / Google TV builds expose no real ACTION_OPEN_DOCUMENT_TREE
-            // handler (only the FrameworkPackageStubs placeholder), so tapping the option
-            // only produced "You don't have an app that can do this". Gray it out with an
-            // explanatory summary instead of letting the launch fail. Re-checked on resume
-            // so that installing a picker while Settings stays in the background re-enables it.
-            refreshFontsFolderPickerAvailability();
-            String savedUriString = mSharedPreferences.getString(KEY_SUBTITLE_FONTS_FOLDER_URI, null);
-            if (savedUriString != null) {
-                Uri savedTreeUri = Uri.parse(savedUriString);
-                // Re-sync opportunistically when the Settings screen is reopened: SAF trees
-                // can change (fonts added/removed via a file manager) without this app ever
-                // being told, unlike a live filesystem watch. The whole check-and-maybe-sync
-                // (SubtitleFontsFolderSync.syncIfNeeded(), one SAF query total either way) and
-                // the list refresh run off the UI thread -- see refreshFontsFolderAsync()'s
-                // doc comment for why that's needed here.
-                if (context != null) {
-                    refreshFontsFolderAsync(context, savedTreeUri);
+            UiSystemLanguageIndex = findLanguageIndex(UiLanguageListEntryValues,
+                    mSharedPreferences.getString(KEY_UI_LANG, KEY_UI_LANG_SYSTEM));
+            if (UiSystemLanguageIndex >= 0) mUiLang.setValueIndex(UiSystemLanguageIndex);
+            if (log.isDebugEnabled()) log.debug("setupRootPreferences: mUiLang UiSystemLanguageIndex {}", UiSystemLanguageIndex);
+
+            String selectedLocale = mSharedPreferences.getString(KEY_UI_LANG, KEY_UI_LANG_SYSTEM);
+            if (log.isDebugEnabled()) log.debug("setupRootPreferences: mUiLang selectedLocale {}", selectedLocale);
+            mUiLang.setSummary(getLocaleDisplayName(selectedLocale));
+            mUiLang.setOnPreferenceChangeListener((preference, newValue) -> {
+                String newLocale = (String) newValue;
+                mUiLang.setSummary(getLocaleDisplayName(newLocale));
+                if (log.isDebugEnabled()) log.debug("setupRootPreferences: mUiLang newLocale {}", newLocale);
+                CustomApplication.setLocale(newLocale, getResources());
+                SharedPreferences.Editor editor = PreferenceManager.getDefaultSharedPreferences(getContext()).edit();
+                editor.putString(KEY_UI_LANG, newLocale);
+                editor.apply();
+                restartActivity();
+                return true;
+            });
+        }
+
+        mLeanbackUiScreen = findPreference(KEY_LEANBACK_UI_CATEGORY);
+        mAdvancedQuitPreference = findPreference(KEY_ADVANCED_VIDEO_QUIT);
+        if (mAdvancedQuitPreference != null) {
+            mAdvancedQuitPreference.setOnPreferenceClickListener(preference -> {
+                Editor editor = mSharedPreferences.edit();
+                editor.putBoolean(KEY_ADVANCED_VIDEO_ENABLED, false);
+                editor.remove(KEY_DEC_CHOICE);
+                editor.remove(KEY_AUDIO_INTERFACE_CHOICE);
+                editor.apply();
+                mAdvancedQuitPreference.setVisible(false);
+                return true;
+            });
+        }
+
+        updateRootDynamicVisibility();
+    }
+
+    private void setupVideoPreferences() {
+        migrateDolbyVisionPreference(mSharedPreferences);
+
+        mDecChoicePreferences = (ListPreference) findPreference(KEY_DEC_CHOICE);
+        mForceSwDecPreferences = (CheckBoxPreference) findPreference(KEY_FORCE_SW);
+        mStreamBufferSize = (EditTextPreference) findPreference(KEY_STREAM_BUFFER_SIZE);
+        mStreamMaxIFrameSize = (EditTextPreference) findPreference(KEY_STREAM_MAX_IFRAME_SIZE);
+        mActivate3DTVSwitch = (CheckBoxPreference) findPreference(KEY_ACTIVATE_3D_SWITCH);
+        mEnableCutoutModeShortEdge = (CheckBoxPreference) findPreference("enable_cutout_mode_short_edges");
+        mEnableCutBothSidesX = (CheckBoxPreference) findPreference("enable_cutout_both_sidesx");
+        mActivateRefreshrateTVSwitch = (ListPreference) findPreference(KEY_ACTIVATE_REFRESHRATE_SWITCH);
+
+        if (mActivateRefreshrateTVSwitch != null && Build.VERSION.SDK_INT < 31) {
+            // last option "match frame rate" is only available for android 12+, remove it on old android versions
+            CharSequence[] entries = mActivateRefreshrateTVSwitch.getEntries();
+            CharSequence[] entryValues = mActivateRefreshrateTVSwitch.getEntryValues();
+            if (entries != null && entryValues != null && entries.length > 1) {
+                CharSequence[] newEntries = new CharSequence[entries.length - 1];
+                CharSequence[] newEntryValues = new CharSequence[entryValues.length - 1];
+                for (int i = 0; i < entries.length - 1; i++) {
+                    newEntries[i] = entries[i];
+                    newEntryValues[i] = entryValues[i];
                 }
+                mActivateRefreshrateTVSwitch.setEntries(newEntries);
+                mActivateRefreshrateTVSwitch.setEntryValues(newEntryValues);
             }
         }
 
-        mSharedPreferences = getPreferenceManager().getSharedPreferences();
-        migrateDolbyVisionPreference(mSharedPreferences);
-        mSharedPreferences.registerOnSharedPreferenceChangeListener(this);
-        final Preference pref = (Preference) findPreference(KEY_VIDEO_OS);
-        pref.setEnabled(true);
-        pref.setOnPreferenceClickListener(preference -> {
-            videoPreferenceOsClick();
-            return false;
-        });
+        boolean isTv = ArchosFeatures.isAndroidTV(getActivity());
+        if (mActivate3DTVSwitch != null) mActivate3DTVSwitch.setVisible(isTv);
+        if (mActivateRefreshrateTVSwitch != null) mActivateRefreshrateTVSwitch.setVisible(isTv || REFRESHRATE_FORALL);
+        boolean showCutout = !isTv && MiscUtils.hasCutout;
+        if (mEnableCutoutModeShortEdge != null) mEnableCutoutModeShortEdge.setVisible(showCutout);
+        if (mEnableCutBothSidesX != null) mEnableCutBothSidesX.setVisible(showCutout);
 
-        findPreference(KEY_TMDB).setOnPreferenceClickListener(preference -> {
-            videoPreferenceTmdbClick();
-            return false;
-        });
-        findPreference(KEY_TRAKT).setOnPreferenceClickListener(preference -> {
-            videoPreferenceTraktClick();
-            return false;
-        });
-        findPreference(KEY_LICENCES).setOnPreferenceClickListener(preference -> {
-            if (!UiChoiceDialog.applicationIsInLeanbackMode(getActivity()))
-                startActivity(new Intent(getActivity(), VideoPreferencesLicencesActivity.class));
-            else
-                startActivity(new Intent(getActivity(), VideoSettingsLicencesActivity.class));
-            return false;
-        });
+        if (mForceSwDecPreferences != null) {
+            mForceSwDecPreferences.setOnPreferenceClickListener(preference -> {
+                long currentTime = System.currentTimeMillis();
+                if (currentTime - mAdvancedPrefsClickLastTime > 1000)
+                    mAdvancedPrefsClickCount = 1;
 
-        mDecChoicePreferences = (ListPreference) findPreference(KEY_DEC_CHOICE);
+                mAdvancedPrefsClickCount++;
+
+                mAdvancedPrefsClickLastTime = currentTime;
+
+                if (mAdvancedPrefsClickCount > 8) {
+                    Editor editor = mSharedPreferences.edit();
+                    editor.putBoolean(KEY_ADVANCED_VIDEO_ENABLED, true);
+                    editor.apply();
+                    updateVideoAdvancedPreferences();
+                    if (getActivity() != null) {
+                        Toast.makeText(getActivity(), R.string.preferences_video_advanced, Toast.LENGTH_SHORT).show();
+                    }
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        updateVideoAdvancedPreferences();
+    }
+
+    private void ensureOpensubtitlesLanguageList() {
+        if (OpensubtitlesLanguageListEntries.isEmpty()) {
+            buildLanguageList(OPENSUBTITLES_LANGUAGES, OpensubtitlesLanguageListEntries, OpensubtitlesLanguageListEntryValues);
+        }
+    }
+
+    private void setupAudioPreferences() {
+        resetPassthroughPref(mSharedPreferences);
+
         mAudioInterfaceChoicePreferences = (ListPreference) findPreference(KEY_AUDIO_INTERFACE_CHOICE);
         mAudioDecoderChoicePreferences = (ListPreference) findPreference(KEY_AUDIO_DECODER_CHOICE);
         mParserSyncMode = (ListPreference) findPreference(KEY_PARSER_SYNC_MODE);
-        mForceSwDecPreferences = (CheckBoxPreference) findPreference(KEY_FORCE_SW);
-        mEnableSponsor = (CheckBoxPreference) findPreference(KEY_ENABLE_SPONSOR);
-        mWatchingUpNext = (CheckBoxPreference) findPreference(KEY_SHOW_WATCHING_UP_NEXT_ROW);
         mForceAudioPassthrough = (CheckBoxPreference) findPreference(KEY_FORCE_AUDIO_PASSTHROUGH);
         mAudioSpeedMode = (ListPreference) findPreference(KEY_AUDIO_SPEED_MODE);
         mEnableDynamicAudioDelay = (CheckBoxPreference) findPreference(KEY_ENABLE_DYNAMIC_AUDIO_DELAY);
         mEnableSpatialization = (CheckBoxPreference) findPreference("player_spatialization_enabled");
         mDisableDownmix = (CheckBoxPreference) findPreference("disable_downmix");
         mEnableDownmixATV = (CheckBoxPreference) findPreference("enable_downmix_androidtv");
+
+        boolean isTv = ArchosFeatures.isAndroidTV(getActivity());
+        if (!isTv) {
+            if (mEnableDownmixATV != null) mEnableDownmixATV.setVisible(false);
+            if (mDisableDownmix != null) mDisableDownmix.setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N);
+        } else {
+            // note enable_downmix_androidtv and disable_downmix are the opposite same settings but only one applies to androidTV
+            // this is done on purpose to respect logic of presentation and default value
+            // on huawei harmonyOS seems that you need downmix otherwise you loose front channels
+            if (mDisableDownmix != null) mDisableDownmix.setVisible(false);
+            if (mEnableDownmixATV != null) mEnableDownmixATV.setVisible(true);
+        }
+
+        boolean advanced = isAdvancedEnabled();
+        if (mAudioInterfaceChoicePreferences != null) mAudioInterfaceChoicePreferences.setVisible(advanced);
+        if (mParserSyncMode != null) mParserSyncMode.setVisible(advanced);
+
         CustomApplication application = CustomApplication.getApplication();
         if (application != null && Build.VERSION.SDK_INT == Build.VERSION_CODES.M) {
             application.refreshLegacyPassthroughCapabilities();
@@ -975,422 +1044,318 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             });
         }
 
-        mStreamBufferSize = (EditTextPreference) findPreference(KEY_STREAM_BUFFER_SIZE);
-        mStreamMaxIFrameSize = (EditTextPreference) findPreference(KEY_STREAM_MAX_IFRAME_SIZE);
-        mActivate3DTVSwitch = (CheckBoxPreference) findPreference(KEY_ACTIVATE_3D_SWITCH);
-        mEnableCutoutModeShortEdge = (CheckBoxPreference) findPreference("enable_cutout_mode_short_edges");
-        mEnableCutBothSidesX = (CheckBoxPreference) findPreference("enable_cutout_both_sidesx");
+        mAudioTrackFavoriteLanguage = (ListPreference) findPreference(KEY_AUDIO_TRACK_FAV_LANG);
+        if (mAudioTrackFavoriteLanguage != null) {
+            ensureOpensubtitlesLanguageList();
+            CharSequence[] listEntries = OpensubtitlesLanguageListEntries.toArray(new CharSequence[0]);
+            CharSequence[] listEntriesValues = OpensubtitlesLanguageListEntryValues.toArray(new CharSequence[0]);
+            mAudioTrackFavoriteLanguage.setEntries(listEntries);
+            mAudioTrackFavoriteLanguage.setEntryValues(listEntriesValues);
+            systemAudioLanguageIndex = findLanguageIndex(OpensubtitlesLanguageListEntryValues,
+                    mSharedPreferences.getString(KEY_AUDIO_TRACK_FAV_LANG, Locale.getDefault().getLanguage()));
+            if (systemAudioLanguageIndex >= 0) mAudioTrackFavoriteLanguage.setValueIndex(systemAudioLanguageIndex);
+        }
+    }
 
-        mActivateRefreshrateTVSwitch = (ListPreference) findPreference(KEY_ACTIVATE_REFRESHRATE_SWITCH);
-        // last option "match frame rate" is only available for android 12+, remove it on old android versions
-        if (Build.VERSION.SDK_INT < 31) {
-            CharSequence[] entries = mActivateRefreshrateTVSwitch.getEntries();
-            CharSequence[] entryValues = mActivateRefreshrateTVSwitch.getEntryValues();
-            CharSequence[] newEntries = new CharSequence[entries.length - 1];
-            CharSequence[] newEntryValues = new CharSequence[entryValues.length - 1];
-            for (int i = 0; i < entries.length - 1; i++) {
-                newEntries[i] = entries[i];
-                newEntryValues[i] = entryValues[i];
+    private void setupSubtitlesPreferences() {
+        FontsFolderSafPreference fontsFolderPref =
+                (FontsFolderSafPreference) findPreference(KEY_SUBTITLE_FONTS_FOLDER_URI);
+        if (fontsFolderPref != null) {
+            fontsFolderPref.setTreePickerLauncher(mFontsFolderTreeLauncher);
+            Context context = getActivity();
+            // Some Android TV / Google TV builds expose no real ACTION_OPEN_DOCUMENT_TREE
+            // handler (only the FrameworkPackageStubs placeholder), so tapping the option
+            // only produced "You don't have an app that can do this". Gray it out with an
+            // explanatory summary instead of letting the launch fail. Re-checked on resume
+            // so that installing a picker while Settings stays in the background re-enables it.
+            refreshFontsFolderPickerAvailability();
+            String savedUriString = mSharedPreferences.getString(KEY_SUBTITLE_FONTS_FOLDER_URI, null);
+            if (savedUriString != null) {
+                Uri savedTreeUri = Uri.parse(savedUriString);
+                if (context != null) {
+                    refreshFontsFolderAsync(context, savedTreeUri);
+                }
             }
-            mActivateRefreshrateTVSwitch.setEntries(newEntries);
-            mActivateRefreshrateTVSwitch.setEntryValues(newEntryValues);
         }
 
-        mAdultScrape = (CheckBoxPreference) findPreference(KEY_ADULT_SCRAPE);
-        mTraktSyncProgressPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_SYNC_PROGRESS);
-        mAdvancedPreferences = (PreferenceCategory) findPreference(KEY_ADVANCED_VIDEO_CATEGORY);
+        Preference subtitlesCredentialsButton = findPreference(KEY_SUBTITILES_CREDENTIALS);
+        if (subtitlesCredentialsButton != null) {
+            subtitlesCredentialsButton.setOnPreferenceClickListener(preference -> {
+                String tag = OpenSubtitlesCredentialsDialog.class.getCanonicalName();
+                OpenSubtitlesCredentialsDialog dialog = (OpenSubtitlesCredentialsDialog) getParentFragmentManager().findFragmentByTag(tag);
+                if (dialog == null) {
+                    dialog = new OpenSubtitlesCredentialsDialog();
+                    dialog.show(getParentFragmentManager(), tag);
+                }
+                return true;
+            });
+            mSubtitlesCredentialsPreference = subtitlesCredentialsButton;
+            mOsPreferences = getActivity().getApplicationContext()
+                    .getSharedPreferences(OpenSubtitlesApiHelper.OS_PREFS_NAME, Context.MODE_PRIVATE);
+            mOsPrefsListener = (sharedPreferences, key) -> updateOsStatus();
+            mOsPreferences.registerOnSharedPreferenceChangeListener(mOsPrefsListener);
+            updateOsStatus();
+        }
+
+        boolean doHide = mSharedPreferences.getBoolean(KEY_SUBTITLES_HIDE, false);
+        mSubtitlesFavLangPreferences = (ListPreference) findPreference(KEY_SUBTITLES_FAV_LANG);
+        if (mSubtitlesFavLangPreferences != null) {
+            mSubtitlesFavLangPreferences.setEnabled(!doHide);
+            mSubtitlesFavLangPreferences.setSelectable(!doHide);
+        }
+
+        mSubtitlesShowFullForLocalAudioPreference = (CheckBoxPreference) findPreference(KEY_SUBTITLES_SHOW_FULL_FOR_LOCAL_AUDIO);
+        if (mSubtitlesShowFullForLocalAudioPreference != null) {
+            mSubtitlesShowFullForLocalAudioPreference.setEnabled(!doHide);
+            mSubtitlesShowFullForLocalAudioPreference.setSelectable(!doHide);
+        }
+
+        CheckBoxPreference cbp = (CheckBoxPreference) findPreference(KEY_SUBTITLES_HIDE);
+        if (cbp != null) {
+            cbp.setOnPreferenceChangeListener((preference, newValue) -> {
+                boolean hide = ((Boolean) newValue);
+                if (mSubtitlesFavLangPreferences != null) {
+                    mSubtitlesFavLangPreferences.setEnabled(!hide);
+                    mSubtitlesFavLangPreferences.setSelectable(!hide);
+                }
+                // has no effect while subtitles are hidden by default: the hide policy is evaluated first
+                if (mSubtitlesShowFullForLocalAudioPreference != null) {
+                    mSubtitlesShowFullForLocalAudioPreference.setEnabled(!hide);
+                    mSubtitlesShowFullForLocalAudioPreference.setSelectable(!hide);
+                }
+                return true;
+            });
+        }
+
+        ensureOpensubtitlesLanguageList();
+        CharSequence[] listEntries = OpensubtitlesLanguageListEntries.toArray(new CharSequence[0]);
+        CharSequence[] listEntriesValues = OpensubtitlesLanguageListEntryValues.toArray(new CharSequence[0]);
+
+        mSubtitlesDownloadLanguagePreferences = (MultiSelectListPreference) findPreference("languages_list");
+        if (mSubtitlesDownloadLanguagePreferences != null) {
+            mSubtitlesDownloadLanguagePreferences.setEntries(listEntries);
+            mSubtitlesDownloadLanguagePreferences.setEntryValues(listEntriesValues);
+            mSubtitlesDownloadLanguagePreferences.setDefaultValue(new HashSet<>(List.of(Locale.getDefault().getLanguage())));
+            Set<String> currentValues = mSubtitlesDownloadLanguagePreferences.getValues();
+            if (currentValues.isEmpty()) { // enforce at least locale on subtitles download
+                Set<String> newValues = new HashSet<>(currentValues);
+                newValues.add(Locale.getDefault().getLanguage());
+                mSubtitlesDownloadLanguagePreferences.setValues(newValues);
+                if (log.isDebugEnabled()) log.debug("setupSubtitlesPreferences: getValues {}", mSubtitlesDownloadLanguagePreferences.getValues());
+            }
+        }
+
+        if (mSubtitlesFavLangPreferences != null) {
+            mSubtitlesFavLangPreferences.setEntries(listEntries);
+            mSubtitlesFavLangPreferences.setEntryValues(listEntriesValues);
+            OpensubtitlesSystemLanguageIndex = findLanguageIndex(OpensubtitlesLanguageListEntryValues,
+                    mSharedPreferences.getString(KEY_SUBTITLES_FAV_LANG, Locale.getDefault().getLanguage()));
+            if (OpensubtitlesSystemLanguageIndex >= 0) mSubtitlesFavLangPreferences.setValueIndex(OpensubtitlesSystemLanguageIndex);
+        }
+
+        ListPreference lp = (ListPreference) findPreference("codepage");
+        if (lp != null) {
+            int cp = MediaFactory.getCodepage();
+            int cpStringID = getCodepageStringId(cp);
+            CharSequence[] entryArray = lp.getEntries();
+            if (entryArray != null && entryArray.length > 0) {
+                entryArray[0] = getResources().getString(R.string.codepage_default, getResources().getString(cpStringID));
+                lp.setEntries(entryArray);
+            }
+        }
+    }
+
+    private void setupUserInterfacePreferences() {
+        Preference hideWatchedPref = findPreference("hide_watched");
+        if (hideWatchedPref != null) {
+            hideWatchedPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                LoaderUtils.mMustHideWatchedVideo = (boolean) newValue;
+                getActivity().setResult(ACTIVITY_RESULT_UI_MODE_CHANGED);
+                getActivity().finish();
+                return true;
+            });
+        }
+
+        Preference uimodeLeanbackPref = findPreference("uimode_leanback");
+        Preference uiZoomPref = findPreference("ui_zoom");
+        Preference displayResumeBoxPref = findPreference("display_resume_box");
+        Preference resetBrightnessPref = findPreference(getString(R.string.reset_brightness_on_start_key));
+
+        if (getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
+            // Leanback device case: keep category but hide phone-specific UI preferences
+            if (uimodeLeanbackPref != null) {
+                if (UiChoiceDialog.applicationIsInLeanbackMode(getActivity())) {
+                    // In TV mode: hide the selector, user can use "Always Start in TV Interface" instead
+                    uimodeLeanbackPref.setVisible(false);
+                } else {
+                    // In Classic mode: show selector so user can switch back to TV mode
+                    uimodeLeanbackPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                        String uiMode = (String) newValue;
+                        boolean isLeanbackMode = UiChoiceDialog.UI_CHOICE_LEANBACK_TV_VALUE.equals(uiMode);
+                        String uimodeValue = isLeanbackMode ? "2" : "1";
+                        mSharedPreferences.edit()
+                                .putBoolean("always_leanback_on_tv_key", isLeanbackMode)
+                                .putString("uimode", uimodeValue)
+                                .apply();
+                        getActivity().setResult(ACTIVITY_RESULT_UI_MODE_CHANGED);
+                        getActivity().finish();
+                        return true;
+                    });
+                }
+            }
+            if (uiZoomPref != null) uiZoomPref.setVisible(false);
+            if (displayResumeBoxPref != null) displayResumeBoxPref.setVisible(false);
+            if (resetBrightnessPref != null) resetBrightnessPref.setVisible(false);
+        } else {
+            // Not a leanback device, user can choose TV or Tablet/Phone UI
+            if (uimodeLeanbackPref != null) {
+                uimodeLeanbackPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                    String uiMode = (String) newValue;
+                    boolean isLeanbackMode = UiChoiceDialog.UI_CHOICE_LEANBACK_TV_VALUE.equals(uiMode);
+                    String uimodeValue = isLeanbackMode ? "2" : "1";
+                    mSharedPreferences.edit()
+                            .putString("uimode", uimodeValue)
+                            .apply();
+                    getActivity().setResult(ACTIVITY_RESULT_UI_MODE_CHANGED);
+                    getActivity().finish();
+                    return true;
+                });
+            }
+            if (uiZoomPref != null) {
+                uiZoomPref.setOnPreferenceClickListener(preference -> {
+                    getActivity().setResult(ACTIVITY_RESULT_UI_ZOOM_CHANGED);
+                    getActivity().finish();
+                    return true;
+                });
+                // Do not show the zoom preference if user is not in TV mode UI
+                String currentUiMode = mSharedPreferences.getString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, "-");
+                if (!currentUiMode.equals(UiChoiceDialog.UI_CHOICE_LEANBACK_TV_VALUE)) {
+                    uiZoomPref.setVisible(false);
+                }
+            }
+        }
+    }
+
+    private void setupLeanbackUiPreferences() {
+        mWatchingUpNext = (CheckBoxPreference) findPreference(KEY_SHOW_WATCHING_UP_NEXT_ROW);
         mSeparateAnimeMoviePreference = (CheckBoxPreference) findPreference(KEY_SEPARATE_ANIME_MOVIE_SHOW);
         mShowAllAnimesRowPreference = (CheckBoxPreference) findPreference(KEY_SHOW_ALL_ANIMES_ROW);
         mAnimesSortOrderPreference = (ListPreference) findPreference(KEY_ANIMES_SORT_ORDER);
 
+        // Hide "Always Start in TV Interface" on non-TV devices (it's only relevant on Android TV)
+        Preference alwaysLeanbackPref = findPreference("always_leanback_on_tv_key");
+        if (alwaysLeanbackPref != null) {
+            if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
+                alwaysLeanbackPref.setVisible(false);
+            } else {
+                alwaysLeanbackPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                    boolean enabled = (Boolean) newValue;
+                    String modeValue = enabled ? UiChoiceDialog.UI_CHOICE_LEANBACK_TV_VALUE : UiChoiceDialog.UI_CHOICE_LEANBACK_TABLET_VALUE;
+                    String uimodeValue = enabled ? "2" : "1";
+                    mSharedPreferences.edit()
+                            .putString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, modeValue)
+                            .putString("uimode", uimodeValue)
+                            .apply();
+                    return true;
+                });
+            }
+        }
+
         boolean separateAnime = mSharedPreferences.getBoolean(KEY_SEPARATE_ANIME_MOVIE_SHOW, SEPARATE_ANIME_MOVIE_SHOW_DEFAULT);
-        PreferenceCategory leanbackCategory = (PreferenceCategory) findPreference("category_leanback_user_interface");
-        if (!separateAnime && leanbackCategory != null) {
-            if (mShowAllAnimesRowPreference != null) leanbackCategory.removePreference(mShowAllAnimesRowPreference);
-            if (mAnimesSortOrderPreference != null) leanbackCategory.removePreference(mAnimesSortOrderPreference);
-        }
-        mAboutPreferences = (PreferenceCategory) findPreference(KEY_ABOUT_PREFERENCES);
-        mVersionPreference = (Preference) findPreference("preferences_version");
-        mVersionPreference.setTitle(mSharedPreferences.getString("nova_version", "@string/APP_INFO"));
-        mVersionPreference.setSummary(R.string.version_open_store_summary);
-        mVersionPreference.setSelectable(true);
-        mVersionPreference.setOnPreferenceClickListener(preference -> {
-            openStoreListing();
-            return true;
-        });
+        if (mShowAllAnimesRowPreference != null) mShowAllAnimesRowPreference.setVisible(separateAnime);
+        if (mAnimesSortOrderPreference != null) mAnimesSortOrderPreference.setVisible(separateAnime);
 
-        mSmb2 = (CheckBoxPreference) findPreference(KEY_SMB2);
-        mSmbResolver = (CheckBoxPreference) findPreference(KEY_SMB_RESOLV);
-        mSmbDisableTcpDiscovery = (CheckBoxPreference) findPreference(KEY_SMB_DISABLE_TCP_DISCOVERY);
-        mSmbDisableUdpDiscovery = (CheckBoxPreference) findPreference(KEY_SMB_DISABLE_UDP_DISCOVERY);
-        mSmbDisableMdnsDiscovery = (CheckBoxPreference) findPreference(KEY_SMB_DISABLE_MDNS_DISCOVERY);
-        mSmbj = (CheckBoxPreference) findPreference(KEY_SMBJ);
-
-        mScraperCategory = (PreferenceCategory) findPreference(KEY_SCRAPER_CATEGORY);
-        mExportManualPreference = findPreference(getString(R.string.nfo_export_manual_prefkey));
-        mExportManualPreference.setOnPreferenceClickListener(preference -> {
-            Intent intent = new Intent(AutoScrapeService.EXPORT_EVERYTHING, null, getActivity(), AutoScrapeService.class);
-            getContext().startService(intent);
-            Toast.makeText(getActivity(), R.string.nfo_export_in_progress, Toast.LENGTH_SHORT).show();
-            return true;
-        });
-
-        findPreference("hide_watched").setOnPreferenceChangeListener((preference, newValue) -> {
-            LoaderUtils.mMustHideWatchedVideo =  (boolean) newValue;
-            getActivity().setResult(ACTIVITY_RESULT_UI_MODE_CHANGED); // way to tell the MainActivity that an important preference has been changed
-            getActivity().finish();
-            return true;
-        });
-
-        findPreference(getString(R.string.rescrap_all_prefkey)).setOnPreferenceClickListener(preference -> {
-            Intent intent = new Intent(AutoScrapeService.RESCAN_EVERYTHING, null, getActivity(), AutoScrapeService.class);
-            intent.putExtra(AutoScrapeService.RESCAN_EVERYTHING, true);
-            intent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, false);
-            getContext().startService(intent);
-            Toast.makeText(getActivity(), R.string.rescrap_in_progress, Toast.LENGTH_SHORT).show();
-            return true;
-        });
-
-        findPreference(getString(R.string.rescrap_all_movies_prefkey)).setOnPreferenceClickListener(preference -> {
-            Intent intent = new Intent(AutoScrapeService.RESCAN_MOVIES, null, getActivity(), AutoScrapeService.class);
-            intent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, false);
-            getContext().startService(intent);
-            Toast.makeText(getActivity(), R.string.rescrap_movies_in_progress, Toast.LENGTH_SHORT).show();
-            return true;
-        });
-
-        findPreference(getString(R.string.rescrap_all_collections_prefkey)).setOnPreferenceClickListener(preference -> {
-            Intent intent = new Intent(AllCollectionScrapeService.INTENT_RESCRAPE_ALL_COLLECTIONS, null, getActivity(), AllCollectionScrapeService.class);
-            getContext().startService(intent);
-            Toast.makeText(getActivity(), R.string.rescrap_collections_in_progress, Toast.LENGTH_SHORT).show();
-            return true;
-        });
-
-        findPreference(getString(R.string.recreate_sort_titles_prefkey)).setOnPreferenceClickListener(preference -> {
-            Toast.makeText(getActivity(), R.string.recreate_sort_titles_in_progress, Toast.LENGTH_SHORT).show();
-            new Thread(() -> {
-                try {
-                    android.database.sqlite.SQLiteDatabase db = com.archos.mediaprovider.VideoDb.get(getContext());
-                    com.archos.mediaprovider.video.ScraperTables.recreateSortNames(db);
-                    if (getActivity() != null) {
-                        getActivity().runOnUiThread(() -> {
-                            if (getActivity() != null) {
-                                Toast.makeText(getActivity(), R.string.recreate_sort_titles_done, Toast.LENGTH_SHORT).show();
-                            }
-                        });
-                    }
-                } catch (Exception e) {
-                    log.error("recreateSortNames failed", e);
-                }
-            }).start();
-            return true;
-        });
-
-        // recretate contexts in case of smb pref change
-        mSmb2.setOnPreferenceChangeListener((preference, newValue) -> {
-            Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-            JcifsUtils.notifyPrefChange();
-            return true;
-        });
-
-        mSmbResolver.setOnPreferenceChangeListener((preference, newValue) -> {
-            Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-            JcifsUtils.notifyPrefChange();
-            return true;
-        });
-
-        mSmbDisableTcpDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
-            Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-            SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
-            if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
-            return true;
-        });
-
-        mSmbDisableUdpDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
-            Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-            SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
-            if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
-            return true;
-        });
-
-        mSmbDisableMdnsDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
-            Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-            SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
-            if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
-            return true;
-        });
-
-        // disable jcifs-ng options if smbj SMB implementation is selected
-        boolean smbjChecked = mSmbj.isChecked();
-        mSmb2.setEnabled(!smbjChecked);
-        mSmb2.setSelectable(!smbjChecked);
-        mSmbj.setOnPreferenceChangeListener((preference, newValue) -> {
-            boolean newSmbjChecked = (boolean)newValue;
-            mSmb2.setEnabled(!newSmbjChecked);
-            mSmb2.setSelectable(!newSmbjChecked);
-            // do not disable SMB resolver since jcifs-ng is used for address resolution even with smbj
-            //mSmbResolver.setEnabled(!(boolean)newValue);
-            return true;
-        });
-
-        mDbExportManualPreference = findPreference(getString(R.string.db_export_manual_prefkey));
-        mDbExportManualPreference.setOnPreferenceClickListener(preference -> {
-            if (LoaderUtils.getScrapeInProgress()) {
-                //Stop the scrape.
-                LoaderUtils.setScrapeInProgress(false);
-            }
-
-            backupDatabase(getContext(),"media.db");
-            Toast.makeText(getActivity(), R.string.db_export_in_progress, Toast.LENGTH_SHORT).show();
-             return true;
-        });
-
-        Preference exportLibraryPreference = findPreference(getString(R.string.media_library_export_prefkey));
-        exportLibraryPreference.setOnPreferenceClickListener(preference -> {
-            if (LoaderUtils.getScrapeInProgress()) {
-                //Stop the scrape.
-                LoaderUtils.setScrapeInProgress(false);
-            }
-            Toast.makeText(getActivity(), R.string.media_library_export_in_progress, Toast.LENGTH_SHORT).show();
-            Intent intent = new Intent(MediaLibraryBackupService.ACTION_EXPORT, null, getActivity(), MediaLibraryBackupService.class);           
-            getContext().startService(intent);
-            return true;
-        });
-
-        Preference importLibraryPreference = findPreference(getString(R.string.media_library_import_prefkey));
-        importLibraryPreference.setOnPreferenceClickListener(preference -> {
-            showImportDialog();
-            return true;
-        });
-
-        findPreference(KEY_RESCAN_STORAGE).setOnPreferenceClickListener(preference -> {
-            if (LoaderUtils.getScrapeInProgress()) {
-                //Stop the scrape.
-                LoaderUtils.setScrapeInProgress(false);
-            }
-
-            rescanPath(Environment.getExternalStorageDirectory().getAbsolutePath());
-            ExtStorageManager storageManager = ExtStorageManager.getExtStorageManager();
-            final boolean hasExternal = storageManager.hasExtStorage();
-            if (hasExternal) {
-                for(String s : storageManager.getExtSdcards()) {
-                    rescanPath(s);
-                }
-                for(String s : storageManager.getExtUsbStorages()) {
-                    rescanPath(s);
-                }
-                for(String s : storageManager.getExtOtherStorages()) {
-                    rescanPath(s);
-                }
-            }
-            // Explicitly also retry files the auto-scraper previously could not match (but not
-            // already-matched content), unlike the generic incremental scrape that scanFile() above
-            // triggers via the ContentObserver, which only looks at never-scraped files. Scoped to
-            // this user-triggered action so permanently-unmatchable content isn't retried on every
-            // silent automatic trigger.
-            Intent rescanNotFoundIntent = new Intent(AutoScrapeService.RESCAN_EVERYTHING, null, getActivity(), AutoScrapeService.class);
-            rescanNotFoundIntent.putExtra(AutoScrapeService.RESCAN_EVERYTHING, false);
-            rescanNotFoundIntent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, true);
-            getContext().startService(rescanNotFoundIntent);
-            Toast.makeText(getActivity(), R.string.rescanning,Toast.LENGTH_SHORT).show();
-            return true;
-        });
-        mAutoScrapPreference = (CheckBoxPreference) findPreference(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP);
-
-        //manage change manually to set pref before starting service
-        mAutoScrapPreference.setOnPreferenceChangeListener((preference, newValue) -> {
-            boolean oldValue = getPreferenceManager().getSharedPreferences().getBoolean(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP, true);
-            getPreferenceManager().getSharedPreferences().edit().putBoolean(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP, !oldValue).apply();
-
-            mAutoScrapPreference.setChecked(!oldValue);
-            if (!oldValue)
-                AutoScrapeService.startService(getActivity());
-            return false;
-        });
-
-        mTraktFull = findPreference(KEY_TRAKT_GETFULL);
-        findPreference(KEY_SHARED_FOLDERS).setOnPreferenceClickListener(preference -> {
-            startActivity(new Intent(getActivity(), CredentialsManagerPreferenceActivity.class));
-            return false;
-        });
-
-        mForceSwDecPreferences.setOnPreferenceClickListener(preference -> {
-            long currentTime = System.currentTimeMillis();
-            if (currentTime - mAdvancedPrefsClickLastTime > 1000)
-                mAdvancedPrefsClickCount = 1;
-
-            mAdvancedPrefsClickCount++;
-
-            mAdvancedPrefsClickLastTime = currentTime;
-
-            if (mAdvancedPrefsClickCount > 8) {
-                Editor editor = mSharedPreferences.edit();
-                editor.putBoolean(KEY_ADVANCED_VIDEO_ENABLED, true);
-                editor.apply();
-                switchAdvancedPreferences();
+        if (mSeparateAnimeMoviePreference != null) {
+            mSeparateAnimeMoviePreference.setOnPreferenceChangeListener((preference, newValue) -> {
+                boolean separate = (Boolean) newValue;
+                if (mShowAllAnimesRowPreference != null) mShowAllAnimesRowPreference.setVisible(separate);
+                if (mAnimesSortOrderPreference != null) mAnimesSortOrderPreference.setVisible(separate);
                 return true;
-            }
-            return false;
-        });
-
-        mSeparateAnimeMoviePreference.setOnPreferenceChangeListener((preference, newValue) -> {
-            boolean separate = (Boolean) newValue;
-            PreferenceCategory prefCategory = (PreferenceCategory) findPreference("category_leanback_user_interface");
-            if (prefCategory != null) {
-                if (separate) {
-                    if (mShowAllAnimesRowPreference != null) prefCategory.addPreference(mShowAllAnimesRowPreference);
-                    if (mAnimesSortOrderPreference != null) prefCategory.addPreference(mAnimesSortOrderPreference);
-                } else {
-                    if (mShowAllAnimesRowPreference != null) prefCategory.removePreference(mShowAllAnimesRowPreference);
-                    if (mAnimesSortOrderPreference != null) prefCategory.removePreference(mAnimesSortOrderPreference);
-                }
-            }
-            return true;
-        });
-
-        Preference p = findPreference(KEY_ADVANCED_VIDEO_QUIT);
-        p.setOnPreferenceClickListener(preference -> {
-            Editor editor = mSharedPreferences.edit();
-            editor.putBoolean(KEY_ADVANCED_VIDEO_ENABLED, false);
-            editor.apply();
-            switchAdvancedPreferences();
-            return true;
-        });
-
-        switchAdvancedPreferences();
-
-        Preference subtitlesCredentialsButton = findPreference(KEY_SUBTITILES_CREDENTIALS);
-        subtitlesCredentialsButton.setOnPreferenceClickListener(preference -> {
-            String tag = OpenSubtitlesCredentialsDialog.class.getCanonicalName();
-            OpenSubtitlesCredentialsDialog dialog = (OpenSubtitlesCredentialsDialog)getParentFragmentManager().findFragmentByTag(tag);
-            if (dialog == null) {
-                dialog = new OpenSubtitlesCredentialsDialog();
-                dialog.show(getParentFragmentManager(), tag);
-            }
-            return true;
-        });
-        mSubtitlesCredentialsPreference = subtitlesCredentialsButton;
-        mOsPreferences = getActivity().getApplicationContext()
-                .getSharedPreferences(OpenSubtitlesApiHelper.OS_PREFS_NAME, Context.MODE_PRIVATE);
-        mOsPrefsListener = (sharedPreferences, key) -> updateOsStatus();
-        mOsPreferences.registerOnSharedPreferenceChangeListener(mOsPrefsListener);
-        updateOsStatus();
-
-        CheckBoxPreference cbp = (CheckBoxPreference)findPreference(KEY_SUBTITLES_HIDE);
-        cbp.setOnPreferenceChangeListener((preference, newValue) -> {
-            boolean doHide = ((Boolean) newValue);
-            mSubtitlesFavLangPreferences.setEnabled(!doHide);
-            mSubtitlesFavLangPreferences.setSelectable(!doHide);
-            // has no effect while subtitles are hidden by default: the hide policy is evaluated first
-            mSubtitlesShowFullForLocalAudioPreference.setEnabled(!doHide);
-            mSubtitlesShowFullForLocalAudioPreference.setSelectable(!doHide);
-            return true;
-        });
-        boolean doHide = mSharedPreferences.getBoolean(KEY_SUBTITLES_HIDE, false);
-
-        mSubtitlesFavLangPreferences = (ListPreference) findPreference(KEY_SUBTITLES_FAV_LANG);
-        mSubtitlesFavLangPreferences.setEnabled(!doHide);
-        mSubtitlesFavLangPreferences.setSelectable(!doHide);
-
-        mSubtitlesShowFullForLocalAudioPreference = (CheckBoxPreference) findPreference(KEY_SUBTITLES_SHOW_FULL_FOR_LOCAL_AUDIO);
-        mSubtitlesShowFullForLocalAudioPreference.setEnabled(!doHide);
-        mSubtitlesShowFullForLocalAudioPreference.setSelectable(!doHide);
-
-        buildLanguageList(OPENSUBTITLES_LANGUAGES, OpensubtitlesLanguageListEntries, OpensubtitlesLanguageListEntryValues);
-        OpensubtitlesSystemLanguageIndex = findLanguageIndex(OpensubtitlesLanguageListEntryValues, getPreferenceManager().getSharedPreferences().getString(KEY_SUBTITLES_FAV_LANG, Locale.getDefault().getLanguage()));
-        mSubtitlesDownloadLanguagePreferences = (MultiSelectListPreference) findPreference("languages_list");
-        CharSequence[] listEntries = OpensubtitlesLanguageListEntries.toArray(new CharSequence[0]);
-        CharSequence[] listEntriesValues = OpensubtitlesLanguageListEntryValues.toArray(new CharSequence[0]);
-        mSubtitlesDownloadLanguagePreferences.setEntries(listEntries);
-        mSubtitlesDownloadLanguagePreferences.setEntryValues(listEntriesValues);
-        mSubtitlesDownloadLanguagePreferences.setDefaultValue(new HashSet<>(List.of(Locale.getDefault().getLanguage())));
-        Set<String> currentValues = mSubtitlesDownloadLanguagePreferences.getValues();
-        if (currentValues.isEmpty()) { // enforce at least locale on subtitles download
-            Set<String> newValues = new HashSet<>(currentValues);
-            newValues.add(Locale.getDefault().getLanguage());
-            mSubtitlesDownloadLanguagePreferences.setValues(newValues);
-            if (log.isDebugEnabled()) log.debug("onCreatePreferences: getValues {}", mSubtitlesDownloadLanguagePreferences.getValues());
+            });
         }
-        mSubtitlesFavLangPreferences.setEntries(listEntries);
-        mSubtitlesFavLangPreferences.setEntryValues(listEntriesValues);
-        if (OpensubtitlesSystemLanguageIndex>=0) mSubtitlesFavLangPreferences.setValueIndex(OpensubtitlesSystemLanguageIndex);
 
-        buildLanguageList(TMDB_LANGUAGES, TMDbLanguageListEntries, TMDbLanguageListEntryValues);
-        mTMDbScraperLanguagePreferences = (ListPreference) findPreference(KEY_SCRAPER_FAV_LANG);
-        listEntries = TMDbLanguageListEntries.toArray(new CharSequence[0]);
-        listEntriesValues = TMDbLanguageListEntryValues.toArray(new CharSequence[0]);
-        mTMDbScraperLanguagePreferences.setEntries(listEntries);
-        mTMDbScraperLanguagePreferences.setEntryValues(listEntriesValues);
-        TMDbSystemLanguageIndex = findLanguageIndex(TMDbLanguageListEntryValues, getPreferenceManager().getSharedPreferences().getString(KEY_SCRAPER_FAV_LANG, Locale.getDefault().getLanguage()));
-        if (TMDbSystemLanguageIndex>=0) mTMDbScraperLanguagePreferences.setValueIndex(TMDbSystemLanguageIndex);
+        Preference resetLastPlayedRowPref = findPreference("reset_last_played_row");
+        if (resetLastPlayedRowPref != null) {
+            resetLastPlayedRowPref.setOnPreferenceClickListener(preference -> {
+                Toast.makeText(getActivity(), R.string.reset_last_played_row_in_progress, Toast.LENGTH_SHORT).show();
+                DbUtils.markAsNotRead(getActivity());
+                return true;
+            });
+        }
 
-        // TOFIX: reuse the OpensubtitlesLanguageList for mAudioTrackFavoriteLanguage
-        mAudioTrackFavoriteLanguage = (ListPreference) findPreference(KEY_AUDIO_TRACK_FAV_LANG);
-        listEntries = OpensubtitlesLanguageListEntries.toArray(new CharSequence[0]);
-        listEntriesValues = OpensubtitlesLanguageListEntryValues.toArray(new CharSequence[0]);
-        mAudioTrackFavoriteLanguage.setEntries(listEntries);
-        mAudioTrackFavoriteLanguage.setEntryValues(listEntriesValues);
-        systemAudioLanguageIndex = findLanguageIndex(OpensubtitlesLanguageListEntryValues, getPreferenceManager().getSharedPreferences().getString(KEY_AUDIO_TRACK_FAV_LANG, Locale.getDefault().getLanguage()));
-        if (systemAudioLanguageIndex>=0) mAudioTrackFavoriteLanguage.setValueIndex(systemAudioLanguageIndex);
+        // FIXME: for now feature watch up next is disabled because makes the interface crash
+        if (mWatchingUpNext != null && !MainFragment.FEATURE_WATCH_UP_NEXT) {
+            mWatchingUpNext.setVisible(false);
+        }
 
-        mUiLang = (ListPreference) findPreference(KEY_UI_LANG);
-        buildUILanguageList(UI_LANGUAGES, UiLanguageListEntries, UiLanguageListEntryValues);
-        // Set entries and entry values for the ListPreference
-        mUiLang.setEntries(UiLanguageListEntries.toArray(new CharSequence[0]));
-        mUiLang.setEntryValues(UiLanguageListEntryValues.toArray(new CharSequence[0]));
+        ListPreference movieSortOrderPref = (ListPreference) findPreference(KEY_MOVIE_SORT_ORDER);
+        if (movieSortOrderPref != null) {
+            movieSortOrderPref.setEntries(MoviesSortOrderEntry.getSortOrderEntries(getActivity(), AllMoviesGridFragment.sortOrderIndexer));
+            movieSortOrderPref.setEntryValues(MoviesSortOrderEntry.getSortOrderEntryValues(getActivity(), AllMoviesGridFragment.sortOrderIndexer));
+            if (movieSortOrderPref.getValue() == null)
+                movieSortOrderPref.setValue(MoviesLoader.DEFAULT_SORT);
+        }
 
-        // set default value of the ListPreference to the System first entry
-        UiSystemLanguageIndex = findLanguageIndex(UiLanguageListEntryValues, getPreferenceManager().getSharedPreferences().getString(KEY_UI_LANG, KEY_UI_LANG_SYSTEM));
-        if (UiSystemLanguageIndex>=0) mUiLang.setValueIndex(UiSystemLanguageIndex);
-        if (log.isDebugEnabled()) log.debug("onCreatePreferences: mUiLang UiSystemLanguageIndex {}", UiSystemLanguageIndex);
+        ListPreference tvshowSortOrderPref = (ListPreference) findPreference(KEY_TV_SHOW_SORT_ORDER);
+        if (tvshowSortOrderPref != null) {
+            tvshowSortOrderPref.setEntries(TvshowsSortOrderEntry.getSortOrderEntries(getActivity(), AllTvshowsGridFragment.sortOrderIndexer));
+            tvshowSortOrderPref.setEntryValues(TvshowsSortOrderEntry.getSortOrderEntryValues(getActivity(), AllTvshowsGridFragment.sortOrderIndexer));
+            if (tvshowSortOrderPref.getValue() == null)
+                tvshowSortOrderPref.setValue(TvshowSortOrderEntries.DEFAULT_SORT);
+        }
 
-        // Update summary to reflect the current setting
-        String selectedLocale = getPreferenceManager().getSharedPreferences().getString(KEY_UI_LANG, KEY_UI_LANG_SYSTEM);
-        if (log.isDebugEnabled()) log.debug("onCreatePreferences: mUiLang selectedLocale {}", selectedLocale);
-        mUiLang.setSummary(getLocaleDisplayName(selectedLocale));
-        mUiLang.setOnPreferenceChangeListener((preference, newValue) -> {
-            String newLocale = (String) newValue;
-            // modify mUiLang summary to concatenate getLocaleDisplayName(newLocale)
-            mUiLang.setSummary(getLocaleDisplayName(newLocale));
-            if (log.isDebugEnabled()) log.debug("onCreatePreferences: mUiLang newLocale {}", newLocale);
-            CustomApplication.setLocale(newLocale, getResources());
-            // commit all the settings changes before restarting the activity
-            SharedPreferences.Editor editor = PreferenceManager.getDefaultSharedPreferences(getContext()).edit();
-            editor.putString(KEY_UI_LANG, newLocale);
-            editor.apply();
-            // TODO MARC BUG: does not change the title string.preferences of preferences_video.xml but all the rest is ok
-            restartActivity(); // not enough to clear all the cached fragments
-            //restartApplication(); // not enough when returning to settings
-            //getActivity().recreate();
-            return true;
-        });
+        if (mAnimesSortOrderPreference != null) {
+            mAnimesSortOrderPreference.setEntries(AnimesSortOrderEntry.getSortOrderEntries(getActivity(), AllAnimesGridFragment.sortOrderIndexer));
+            mAnimesSortOrderPreference.setEntryValues(AnimesSortOrderEntry.getSortOrderEntryValues(getActivity(), AllAnimesGridFragment.sortOrderIndexer));
+            if (mAnimesSortOrderPreference.getValue() == null)
+                mAnimesSortOrderPreference.setValue(AnimeShowSortOrderEntries.DEFAULT_SORT);
+        }
 
-        ListPreference lp = (ListPreference) findPreference("codepage");
-        int cp = MediaFactory.getCodepage();
-        int cpStringID = getCodepageStringId(cp);
-        CharSequence [] entryArray = lp.getEntries();
-        entryArray[0] = getResources().getString(R.string.codepage_default,getResources().getString(cpStringID));
-        lp.setEntries(entryArray);
+        Preference showAllTvShowsPref = findPreference(KEY_SHOW_ALL_TV_SHOWS_ROW);
+        if (showAllTvShowsPref != null) {
+            showAllTvShowsPref.setOnPreferenceClickListener(preference -> {
+                long currentTime = System.currentTimeMillis();
+                if (currentTime - mMoreLeanbackPrefsClickLastTime < 1000) {
+                    mMoreLeanbackPrefsClickCount++;
+                } else {
+                    mMoreLeanbackPrefsClickCount = 0;
+                }
+                mMoreLeanbackPrefsClickLastTime = currentTime;
 
+                if (mMoreLeanbackPrefsClickCount > 4) {
+                    if (UiChoiceDialog.applicationIsInLeanbackMode(getActivity()))
+                        startActivity(new Intent(getActivity(), VideoSettingsMoreLeanbackActivity.class));
+                    mMoreLeanbackPrefsClickCount = 0;
+                }
+                return false;
+            });
+        }
+    }
+
+    private void setupTraktPreferences() {
         mHanlder = new Handler(Looper.getMainLooper());
         mTraktSigninPreference = (TraktSigninDialogPreference) findPreference(KEY_TRAKT_SIGNIN);
-        if (mTraktSigninPreference != null) mTraktSigninPreference.setLauncher(mTraktAuthLauncher);
+        if (mTraktSigninPreference != null) {
+            mTraktSigninPreference.setLauncher(mTraktAuthLauncher);
+            mTraktSigninPreference.setEnabled(true);
+        }
         mTraktWipePreference = findPreference(KEY_TRAKT_WIPE);
         mTraktLiveScrobblingPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_LIVE_SCROBBLING);
-        //trakt resume must be disabled when no scrobbling
-        mTraktSyncProgressPreference.setEnabled(mTraktLiveScrobblingPreference.isChecked() && mTraktLiveScrobblingPreference.isEnabled());
-        mTraktSyncProgressPreference.setSelectable(mTraktLiveScrobblingPreference.isChecked() && mTraktLiveScrobblingPreference.isEnabled());
-        mTraktLiveScrobblingPreference.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
-            @Override
-            public boolean onPreferenceChange(Preference preference, Object o) {
-                boolean enabled = (Boolean) o && mTraktLiveScrobblingPreference.isEnabled();
-                mTraktSyncProgressPreference.setEnabled(enabled);
-                mTraktSyncProgressPreference.setSelectable(enabled);
+        mTraktSyncProgressPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_SYNC_PROGRESS);
+        if (mTraktSyncProgressPreference != null && mTraktLiveScrobblingPreference != null) {
+            // trakt resume must be disabled when no scrobbling
+            boolean enabled = mTraktLiveScrobblingPreference.isChecked() && mTraktLiveScrobblingPreference.isEnabled();
+            mTraktSyncProgressPreference.setEnabled(enabled);
+            mTraktSyncProgressPreference.setSelectable(enabled);
+            mTraktLiveScrobblingPreference.setOnPreferenceChangeListener((preference, o) -> {
+                boolean isEnabled = (Boolean) o && mTraktLiveScrobblingPreference.isEnabled();
+                mTraktSyncProgressPreference.setEnabled(isEnabled);
+                mTraktSyncProgressPreference.setSelectable(isEnabled);
                 if (!(Boolean) o)
                     mTraktSyncProgressPreference.setChecked(false);
                 return true;
-            }
-        });
+            });
+        }
         mTraktSyncCollectionPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_SYNC_COLLECTION);
         mTraktForcePushPreference = findPreference("trakt_force_push");
         mTraktForcePullPreference = findPreference("trakt_force_pull");
@@ -1411,13 +1376,131 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
         mTraktStatus = Trakt.Status.SUCCESS;
 
+        if (updateTraktSignInState()) {
+            Trakt trakt = new Trakt(getActivity());
+            trakt.setListener(result -> {
+                mTraktStatus = result.status;
+                mHanlder.post(() -> {
+                    if (isVisible())
+                        updateTraktSignInState();
+                });
+            });
+        }
+    }
+
+    private void setupNetSharePreferences() {
+        Preference sharedFoldersPref = findPreference(KEY_SHARED_FOLDERS);
+        if (sharedFoldersPref != null) {
+            sharedFoldersPref.setOnPreferenceClickListener(preference -> {
+                startActivity(new Intent(getActivity(), CredentialsManagerPreferenceActivity.class));
+                return true;
+            });
+        }
+
+        mSmb2 = (CheckBoxPreference) findPreference(KEY_SMB2);
+        mSmbResolver = (CheckBoxPreference) findPreference(KEY_SMB_RESOLV);
+        mSmbDisableTcpDiscovery = (CheckBoxPreference) findPreference(KEY_SMB_DISABLE_TCP_DISCOVERY);
+        mSmbDisableUdpDiscovery = (CheckBoxPreference) findPreference(KEY_SMB_DISABLE_UDP_DISCOVERY);
+        mSmbDisableMdnsDiscovery = (CheckBoxPreference) findPreference(KEY_SMB_DISABLE_MDNS_DISCOVERY);
+        mSmbj = (CheckBoxPreference) findPreference(KEY_SMBJ);
+
+        boolean advanced = isAdvancedEnabled();
+        if (mSmbDisableTcpDiscovery != null) mSmbDisableTcpDiscovery.setVisible(advanced);
+        if (mSmbDisableMdnsDiscovery != null) mSmbDisableMdnsDiscovery.setVisible(advanced);
+
+        // recreate contexts in case of smb pref change
+        if (mSmb2 != null) {
+            mSmb2.setOnPreferenceChangeListener((preference, newValue) -> {
+                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
+                JcifsUtils.notifyPrefChange();
+                return true;
+            });
+        }
+        if (mSmbResolver != null) {
+            mSmbResolver.setOnPreferenceChangeListener((preference, newValue) -> {
+                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
+                JcifsUtils.notifyPrefChange();
+                return true;
+            });
+        }
+        if (mSmbDisableTcpDiscovery != null) {
+            mSmbDisableTcpDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
+                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
+                SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
+                if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
+                return true;
+            });
+        }
+        if (mSmbDisableUdpDiscovery != null) {
+            mSmbDisableUdpDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
+                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
+                SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
+                if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
+                return true;
+            });
+        }
+        if (mSmbDisableMdnsDiscovery != null) {
+            mSmbDisableMdnsDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
+                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
+                SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
+                if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
+                return true;
+            });
+        }
+
+        // disable jcifs-ng options if smbj SMB implementation is selected
+        if (mSmbj != null && mSmb2 != null) {
+            boolean smbjChecked = mSmbj.isChecked();
+            mSmb2.setEnabled(!smbjChecked);
+            mSmb2.setSelectable(!smbjChecked);
+            mSmbj.setOnPreferenceChangeListener((preference, newValue) -> {
+                boolean newSmbjChecked = (boolean) newValue;
+                mSmb2.setEnabled(!newSmbjChecked);
+                mSmb2.setSelectable(!newSmbjChecked);
+                return true;
+            });
+        }
+    }
+
+    private void setupScraperPreferences() {
+        TMDbLanguageListEntries.clear();
+        TMDbLanguageListEntryValues.clear();
+        buildLanguageList(TMDB_LANGUAGES, TMDbLanguageListEntries, TMDbLanguageListEntryValues);
+        mTMDbScraperLanguagePreferences = (ListPreference) findPreference(KEY_SCRAPER_FAV_LANG);
+        if (mTMDbScraperLanguagePreferences != null) {
+            mTMDbScraperLanguagePreferences.setEntries(TMDbLanguageListEntries.toArray(new CharSequence[0]));
+            mTMDbScraperLanguagePreferences.setEntryValues(TMDbLanguageListEntryValues.toArray(new CharSequence[0]));
+            TMDbSystemLanguageIndex = findLanguageIndex(TMDbLanguageListEntryValues,
+                    mSharedPreferences.getString(KEY_SCRAPER_FAV_LANG, Locale.getDefault().getLanguage()));
+            if (TMDbSystemLanguageIndex >= 0) mTMDbScraperLanguagePreferences.setValueIndex(TMDbSystemLanguageIndex);
+        }
+
+        mAutoScrapPreference = (CheckBoxPreference) findPreference(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP);
+        if (mAutoScrapPreference != null) {
+            // manage change manually to set pref before starting service
+            mAutoScrapPreference.setOnPreferenceChangeListener((preference, newValue) -> {
+                boolean oldValue = mSharedPreferences.getBoolean(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP, true);
+                mSharedPreferences.edit().putBoolean(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP, !oldValue).apply();
+
+                mAutoScrapPreference.setChecked(!oldValue);
+                if (!oldValue)
+                    AutoScrapeService.startService(getActivity());
+                return false;
+            });
+        }
+
+        boolean advanced = isAdvancedEnabled();
+        mAdultScrape = (CheckBoxPreference) findPreference(KEY_ADULT_SCRAPE);
+        if (mAdultScrape != null) {
+            mAdultScrape.setVisible(advanced && BuildConfig.ADULT_SCRAPE);
+        }
+
         CheckBoxPreference nfoExportAutoPreferences = (CheckBoxPreference) findPreference("nfo_export_auto");
         if (nfoExportAutoPreferences != null) {
             nfoExportAutoPreferences.setOnPreferenceClickListener(preference -> {
                 if (!ACTIVATE_EMAIL_MEDIA_DB) {
                     return false;
                 }
-                // Check click speed
                 long currentTime = System.currentTimeMillis();
                 if (currentTime - mEmailMediaDBPrefsClickLastTime < 1000) {
                     mEmailMediaDBPrefsClickCount++;
@@ -1429,226 +1512,211 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                 if (mEmailMediaDBPrefsClickCount > 4) {
                     new AlertDialog.Builder(getActivity())
                             .setMessage(R.string.ask_to_mail_media_DB)
-                            .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
-                                @Override
-                                public void onClick(DialogInterface dialog, int which) {
+                            .setPositiveButton(android.R.string.ok, (dialog, which) ->
                                     new DebugDbExportDialogFragment()
-                                            .show(getParentFragmentManager(), "DebugDbExportDialogFragment");
-                                }
-                            })
+                                            .show(getParentFragmentManager(), "DebugDbExportDialogFragment"))
                             .setNegativeButton(android.R.string.cancel, null)
                             .create().show();
-                    mEmailMediaDBPrefsClickCount = 0; // reset to not have several dialogs displayed if user continue to click very quickly
+                    mEmailMediaDBPrefsClickCount = 0;
                     return true;
                 }
                 return false;
             });
         }
 
-        PreferenceCategory userInterfaceCategory = (PreferenceCategory)findPreference("category_user_interface");
-        if (userInterfaceCategory!=null) {
-            // Leanback device case: keep category but remove phone-specific UI preferences
-            if (getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
-                // Remove phone-specific preferences on leanback devices
-                Preference uimodePref = findPreference("uimode");
-                if (uimodePref != null) userInterfaceCategory.removePreference(uimodePref);
-
-                // Show uimode_leanback selector ONLY when in Classic mode (so user can switch to TV mode)
-                // Hide it when in Leanback mode (user is already in TV mode)
-                Preference uimodeLeanbackPref = findPreference("uimode_leanback");
-                if (uimodeLeanbackPref != null) {
-                    if (UiChoiceDialog.applicationIsInLeanbackMode(getActivity())) {
-                        // In TV mode: hide the selector, user can use "Always Start in TV Interface" instead
-                        userInterfaceCategory.removePreference(uimodeLeanbackPref);
-                    } else {
-                        // In Classic mode: show selector so user can switch back to TV mode
-                        uimodeLeanbackPref.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
-                            public boolean onPreferenceChange(Preference preference, Object newValue) {
-                                // Sync with always_leanback_on_tv_key and uimode on Android TV devices
-                                String uiMode = (String) newValue;
-                                boolean isLeanbackMode = UiChoiceDialog.UI_CHOICE_LEANBACK_TV_VALUE.equals(uiMode);
-                                String uimodeValue = isLeanbackMode ? "2" : "1";
-                                getPreferenceManager().getSharedPreferences().edit()
-                                    .putBoolean("always_leanback_on_tv_key", isLeanbackMode)
-                                    .putString("uimode", uimodeValue)
-                                    .apply();
-                                getActivity().setResult(ACTIVITY_RESULT_UI_MODE_CHANGED);
-                                getActivity().finish();
-                                return true;
-                            }
-                        });
-                    }
-                }
-
-                Preference uiZoomPref = findPreference("ui_zoom");
-                if (uiZoomPref != null) userInterfaceCategory.removePreference(uiZoomPref);
-                Preference displayResumeBoxPref = findPreference("display_resume_box");
-                if (displayResumeBoxPref != null) userInterfaceCategory.removePreference(displayResumeBoxPref);
-                Preference resetBrightnessPref = findPreference(getString(R.string.reset_brightness_on_start_key));
-                if (resetBrightnessPref != null) userInterfaceCategory.removePreference(resetBrightnessPref);
-                // Note: smart_recently_rows is kept visible as it applies to both phone and leanback
-            }
-            // Not a leanback device, but if the APK integrates leanback the user can choose to use it
-            else {
-                Preference uimodePref = findPreference("uimode");
-                if (uimodePref != null) userInterfaceCategory.removePreference(uimodePref); // remove the old uimode settings
-                Preference uimodeLeanbackPref = findPreference("uimode_leanback");
-                if (uimodeLeanbackPref != null) {
-                    uimodeLeanbackPref.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
-                        public boolean onPreferenceChange(Preference preference, Object newValue) {
-                            // Sync with uimode preference (phones/tablets don't use always_leanback_on_tv_key)
-                            String uiMode = (String) newValue;
-                            boolean isLeanbackMode = UiChoiceDialog.UI_CHOICE_LEANBACK_TV_VALUE.equals(uiMode);
-                            String uimodeValue = isLeanbackMode ? "2" : "1";
-                            getPreferenceManager().getSharedPreferences().edit()
-                                .putString("uimode", uimodeValue)
-                                .apply();
-                            getActivity().setResult(ACTIVITY_RESULT_UI_MODE_CHANGED);
-                            getActivity().finish();
-                            return true;
-                        }
-                    });
-                }
-                Preference uiZoomPref = findPreference("ui_zoom");
-                if (uiZoomPref != null) {
-                    uiZoomPref.setOnPreferenceClickListener(preference -> {
-                        getActivity().setResult(ACTIVITY_RESULT_UI_ZOOM_CHANGED); // way to tell the MainActivity that an important preference has been changed
-                        getActivity().finish(); // close the preference activity right away
-                        return true;
-                    });
-                    // Do not show the zoom preference if user is not in TV more UI
-                    String currentUiMode = getPreferenceManager().getSharedPreferences().getString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, "-");
-                    if (!currentUiMode.equals(UiChoiceDialog.UI_CHOICE_LEANBACK_TV_VALUE)) {
-                        userInterfaceCategory.removePreference(uiZoomPref);
-                    }
-                }
-
-                 //Last Played Section on Phone UI
-                Preference resetLastPlayedPref = findPreference("reset_last_played_section");
-                if (resetLastPlayedPref != null) {
-                    resetLastPlayedPref.setOnPreferenceClickListener(preference -> {
-                        //Show the toast BEFORE starting the actions!
-                        Toast.makeText(getActivity(), R.string.reset_last_played_row_in_progress, Toast.LENGTH_SHORT).show();
-                        DbUtils.markAsNotRead(getActivity());
-                        return true;
-                    });
-                }
-            }
-        }
-        
-        PreferenceCategory leanbackUserInterfaceCategory = (PreferenceCategory)findPreference("category_leanback_user_interface");
-
-        if (leanbackUserInterfaceCategory != null) {
-            if (!UiChoiceDialog.applicationIsInLeanbackMode(getActivity())) {
-                getPreferenceScreen().removePreference(leanbackUserInterfaceCategory);
-            }
-            else {
-                // Hide "Always Start in TV Interface" on non-TV devices (it's only relevant on Android TV)
-                if (!getActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
-                    Preference alwaysLeanbackPref = findPreference("always_leanback_on_tv_key");
-                    if (alwaysLeanbackPref != null) leanbackUserInterfaceCategory.removePreference(alwaysLeanbackPref);
-                } else {
-                    // On Android TV: sync "Always Start in TV Interface" with uimode/uimode_leanback
-                    Preference alwaysLeanbackPref = findPreference("always_leanback_on_tv_key");
-                    if (alwaysLeanbackPref != null) {
-                        alwaysLeanbackPref.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
-                            public boolean onPreferenceChange(Preference preference, Object newValue) {
-                                boolean enabled = (Boolean) newValue;
-                                // Sync with uimode_leanback and uimode preferences
-                                String modeValue = enabled ? UiChoiceDialog.UI_CHOICE_LEANBACK_TV_VALUE : UiChoiceDialog.UI_CHOICE_LEANBACK_TABLET_VALUE;
-                                String uimodeValue = enabled ? "2" : "1";
-                                getPreferenceManager().getSharedPreferences().edit()
-                                    .putString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, modeValue)
-                                    .putString("uimode", uimodeValue)
-                                    .apply();
-                                // Don't restart - let change take effect on next app launch
-                                return true;
-                            }
-                        });
-                    }
-                }
-
-                //Last Played section on Leanback.
-                findPreference("reset_last_played_row").setOnPreferenceClickListener(preference -> {
-                    //Show the toast BEFORE starting the actions!
-                    Toast.makeText(getActivity(), R.string.reset_last_played_row_in_progress, Toast.LENGTH_SHORT).show();
-                    DbUtils.markAsNotRead(getActivity());
-                    return true;
-                });
-
-                // FIXME: for now feature watch up next is disabled because makes the interface crash
-                if (! MainFragment.FEATURE_WATCH_UP_NEXT)
-                    leanbackUserInterfaceCategory.removePreference(mWatchingUpNext);
-
-                ListPreference movieSortOrderPref = (ListPreference)findPreference(KEY_MOVIE_SORT_ORDER);
-                
-                movieSortOrderPref.setEntries(MoviesSortOrderEntry.getSortOrderEntries(getActivity(), AllMoviesGridFragment.sortOrderIndexer));
-                movieSortOrderPref.setEntryValues(MoviesSortOrderEntry.getSortOrderEntryValues(getActivity(), AllMoviesGridFragment.sortOrderIndexer));
-                
-                if (movieSortOrderPref.getValue() == null)
-                    movieSortOrderPref.setValue(MoviesLoader.DEFAULT_SORT);
-
-                ListPreference tvshowSortOrderPref = (ListPreference)findPreference(KEY_TV_SHOW_SORT_ORDER);
-
-                tvshowSortOrderPref.setEntries(TvshowsSortOrderEntry.getSortOrderEntries(getActivity(), AllTvshowsGridFragment.sortOrderIndexer));
-                tvshowSortOrderPref.setEntryValues(TvshowsSortOrderEntry.getSortOrderEntryValues(getActivity(), AllTvshowsGridFragment.sortOrderIndexer));
-                
-                if (tvshowSortOrderPref.getValue() == null)
-                    tvshowSortOrderPref.setValue(TvshowSortOrderEntries.DEFAULT_SORT);
-
-                ListPreference animesSortOrderPref = (ListPreference)findPreference(KEY_ANIMES_SORT_ORDER);
-
-                // animesSortOrderPref can be null when "separate anime/movie/show" is disabled
-                // since it gets removed from the leanback category earlier
-                if (animesSortOrderPref != null) {
-                    animesSortOrderPref.setEntries(AnimesSortOrderEntry.getSortOrderEntries(getActivity(), AllAnimesGridFragment.sortOrderIndexer));
-                    animesSortOrderPref.setEntryValues(AnimesSortOrderEntry.getSortOrderEntryValues(getActivity(), AllAnimesGridFragment.sortOrderIndexer));
-
-                    if (animesSortOrderPref.getValue() == null)
-                        animesSortOrderPref.setValue(AnimeShowSortOrderEntries.DEFAULT_SORT);
-                }
-
-                findPreference(KEY_SHOW_ALL_TV_SHOWS_ROW).setOnPreferenceClickListener(preference -> {
-                    // Check click speed
-                    long currentTime = System.currentTimeMillis();
-                    if (currentTime - mMoreLeanbackPrefsClickLastTime < 1000) {
-                        mMoreLeanbackPrefsClickCount++;
-                    } else {
-                        mMoreLeanbackPrefsClickCount = 0;
-                    }
-                    mMoreLeanbackPrefsClickLastTime = currentTime;
-
-                    if (mMoreLeanbackPrefsClickCount > 4) {
-                        if (UiChoiceDialog.applicationIsInLeanbackMode(getActivity()))
-                            startActivity(new Intent(getActivity(), VideoSettingsMoreLeanbackActivity.class));
-                        mMoreLeanbackPrefsClickCount = 0; // reset
-                    }
-                    return false;
-                });
-            }
+        mExportManualPreference = findPreference(getString(R.string.nfo_export_manual_prefkey));
+        if (mExportManualPreference != null) {
+            mExportManualPreference.setOnPreferenceClickListener(preference -> {
+                Intent intent = new Intent(AutoScrapeService.EXPORT_EVERYTHING, null, getActivity(), AutoScrapeService.class);
+                getContext().startService(intent);
+                Toast.makeText(getActivity(), R.string.nfo_export_in_progress, Toast.LENGTH_SHORT).show();
+                return true;
+            });
         }
 
-        // Free / Paid below was before in setPaidStatus();
-        PreferenceCategory prefCategorty = (PreferenceCategory) findPreference(KEY_TRAKT_CATEGORY);
-        prefCategorty.removePreference(mTraktFull);
-        mTraktSigninPreference.setEnabled(true);
-        findPreference(KEY_TORRENT_BLOCKLIST).setOnPreferenceClickListener(null);
-        findPreference(KEY_TORRENT_PATH).setOnPreferenceClickListener(null);
+        Preference rescrapeAllPref = findPreference(getString(R.string.rescrap_all_prefkey));
+        if (rescrapeAllPref != null) {
+            rescrapeAllPref.setOnPreferenceClickListener(preference -> {
+                Intent intent = new Intent(AutoScrapeService.RESCAN_EVERYTHING, null, getActivity(), AutoScrapeService.class);
+                intent.putExtra(AutoScrapeService.RESCAN_EVERYTHING, true);
+                intent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, false);
+                getContext().startService(intent);
+                Toast.makeText(getActivity(), R.string.rescrap_in_progress, Toast.LENGTH_SHORT).show();
+                return true;
+            });
+        }
 
-        if (updateTraktSignInState()) {
-            Trakt trakt = new Trakt(getActivity());
-            trakt.setListener(new Trakt.Listener() {
-                @Override
-                public void onResult(Trakt.Result result) {
-                    mTraktStatus = result.status;
-                    mHanlder.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (isVisible())
-                                updateTraktSignInState();
+        Preference rescrapeMoviesPref = findPreference(getString(R.string.rescrap_all_movies_prefkey));
+        if (rescrapeMoviesPref != null) {
+            rescrapeMoviesPref.setOnPreferenceClickListener(preference -> {
+                Intent intent = new Intent(AutoScrapeService.RESCAN_MOVIES, null, getActivity(), AutoScrapeService.class);
+                intent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, false);
+                getContext().startService(intent);
+                Toast.makeText(getActivity(), R.string.rescrap_movies_in_progress, Toast.LENGTH_SHORT).show();
+                return true;
+            });
+        }
+
+        Preference rescrapeCollectionsPref = findPreference(getString(R.string.rescrap_all_collections_prefkey));
+        if (rescrapeCollectionsPref != null) {
+            rescrapeCollectionsPref.setOnPreferenceClickListener(preference -> {
+                Intent intent = new Intent(AllCollectionScrapeService.INTENT_RESCRAPE_ALL_COLLECTIONS, null, getActivity(), AllCollectionScrapeService.class);
+                getContext().startService(intent);
+                Toast.makeText(getActivity(), R.string.rescrap_collections_in_progress, Toast.LENGTH_SHORT).show();
+                return true;
+            });
+        }
+
+        Preference recreateSortTitlesPref = findPreference(getString(R.string.recreate_sort_titles_prefkey));
+        if (recreateSortTitlesPref != null) {
+            recreateSortTitlesPref.setOnPreferenceClickListener(preference -> {
+                Toast.makeText(getActivity(), R.string.recreate_sort_titles_in_progress, Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    try {
+                        android.database.sqlite.SQLiteDatabase db = com.archos.mediaprovider.VideoDb.get(getContext());
+                        com.archos.mediaprovider.video.ScraperTables.recreateSortNames(db);
+                        if (getActivity() != null) {
+                            getActivity().runOnUiThread(() -> {
+                                if (getActivity() != null) {
+                                    Toast.makeText(getActivity(), R.string.recreate_sort_titles_done, Toast.LENGTH_SHORT).show();
+                                }
+                            });
                         }
-                    });
+                    } catch (Exception e) {
+                        log.error("recreateSortNames failed", e);
+                    }
+                }).start();
+                return true;
+            });
+        }
+
+        Preference exportLibraryPreference = findPreference(getString(R.string.media_library_export_prefkey));
+        if (exportLibraryPreference != null) {
+            exportLibraryPreference.setOnPreferenceClickListener(preference -> {
+                if (LoaderUtils.getScrapeInProgress()) {
+                    LoaderUtils.setScrapeInProgress(false);
                 }
+                Toast.makeText(getActivity(), R.string.media_library_export_in_progress, Toast.LENGTH_SHORT).show();
+                Intent intent = new Intent(MediaLibraryBackupService.ACTION_EXPORT, null, getActivity(), MediaLibraryBackupService.class);
+                getContext().startService(intent);
+                return true;
+            });
+        }
+
+        Preference importLibraryPreference = findPreference(getString(R.string.media_library_import_prefkey));
+        if (importLibraryPreference != null) {
+            importLibraryPreference.setOnPreferenceClickListener(preference -> {
+                showImportDialog();
+                return true;
+            });
+        }
+
+        mDbExportManualPreference = findPreference(getString(R.string.db_export_manual_prefkey));
+        if (mDbExportManualPreference != null) {
+            mDbExportManualPreference.setVisible(advanced);
+            mDbExportManualPreference.setOnPreferenceClickListener(preference -> {
+                if (LoaderUtils.getScrapeInProgress()) {
+                    LoaderUtils.setScrapeInProgress(false);
+                }
+                backupDatabase(getContext(), "media.db");
+                Toast.makeText(getActivity(), R.string.db_export_in_progress, Toast.LENGTH_SHORT).show();
+                return true;
+            });
+        }
+    }
+
+    private void setupStoragePreferences() {
+        Preference rescanStoragePref = findPreference(KEY_RESCAN_STORAGE);
+        if (rescanStoragePref != null) {
+            rescanStoragePref.setOnPreferenceClickListener(preference -> {
+                if (LoaderUtils.getScrapeInProgress()) {
+                    LoaderUtils.setScrapeInProgress(false);
+                }
+
+                rescanPath(Environment.getExternalStorageDirectory().getAbsolutePath());
+                ExtStorageManager storageManager = ExtStorageManager.getExtStorageManager();
+                final boolean hasExternal = storageManager.hasExtStorage();
+                if (hasExternal) {
+                    for (String s : storageManager.getExtSdcards()) {
+                        rescanPath(s);
+                    }
+                    for (String s : storageManager.getExtUsbStorages()) {
+                        rescanPath(s);
+                    }
+                    for (String s : storageManager.getExtOtherStorages()) {
+                        rescanPath(s);
+                    }
+                }
+                // Explicitly also retry files the auto-scraper previously could not match (but not
+                // already-matched content), unlike the generic incremental scrape that scanFile() above
+                // triggers via the ContentObserver, which only looks at never-scraped files. Scoped to
+                // this user-triggered action so permanently-unmatchable content isn't retried on every
+                // silent automatic trigger.
+                Intent rescanNotFoundIntent = new Intent(AutoScrapeService.RESCAN_EVERYTHING, null, getActivity(), AutoScrapeService.class);
+                rescanNotFoundIntent.putExtra(AutoScrapeService.RESCAN_EVERYTHING, false);
+                rescanNotFoundIntent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, true);
+                getContext().startService(rescanNotFoundIntent);
+                Toast.makeText(getActivity(), R.string.rescanning, Toast.LENGTH_SHORT).show();
+                return true;
+            });
+        }
+    }
+
+    private void setupTorrentPreferences() {
+        TorrentPathDialogPreference torrentPref =
+                (TorrentPathDialogPreference) findPreference(KEY_TORRENT_PATH);
+        if (torrentPref != null) {
+            torrentPref.setFolderPickerLauncher(mFolderPickerLauncher);
+            torrentPref.setOnPreferenceClickListener(null);
+        }
+        Preference blocklistPref = findPreference(KEY_TORRENT_BLOCKLIST);
+        if (blocklistPref != null) {
+            blocklistPref.setOnPreferenceClickListener(null);
+        }
+    }
+
+    private void setupAboutPreferences() {
+        mEnableSponsor = (CheckBoxPreference) findPreference(KEY_ENABLE_SPONSOR);
+        if (mEnableSponsor != null) {
+            boolean showSponsor = isAdvancedEnabled()
+                    && ArchosUtils.isInstalledfromPlayStore(getContext())
+                    && BuildConfig.ENABLE_SPONSOR;
+            mEnableSponsor.setVisible(showSponsor);
+        }
+
+        Preference osPref = findPreference(KEY_VIDEO_OS);
+        if (osPref != null) {
+            osPref.setEnabled(true);
+            osPref.setOnPreferenceClickListener(preference -> {
+                videoPreferenceOsClick();
+                return false;
+            });
+        }
+
+        Preference tmdbPref = findPreference(KEY_TMDB);
+        if (tmdbPref != null) {
+            tmdbPref.setOnPreferenceClickListener(preference -> {
+                videoPreferenceTmdbClick();
+                return false;
+            });
+        }
+
+        Preference traktPref = findPreference(KEY_TRAKT);
+        if (traktPref != null) {
+            traktPref.setOnPreferenceClickListener(preference -> {
+                videoPreferenceTraktClick();
+                return false;
+            });
+        }
+
+        Preference licencesPref = findPreference(KEY_LICENCES);
+        if (licencesPref != null) {
+            licencesPref.setOnPreferenceClickListener(preference -> {
+                if (!UiChoiceDialog.applicationIsInLeanbackMode(getActivity()))
+                    startActivity(new Intent(getActivity(), VideoPreferencesLicencesActivity.class));
+                else
+                    startActivity(new Intent(getActivity(), VideoSettingsLicencesActivity.class));
+                return true;
             });
         }
     }
@@ -1819,18 +1887,24 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     }
 
     private void setTraktPreferencesEnabled(boolean enabled) {
-        mTraktWipePreference.setEnabled(enabled);
-        mTraktWipePreference.setSelectable(enabled);
-        mTraktLiveScrobblingPreference.setEnabled(enabled);
-        mTraktLiveScrobblingPreference.setSelectable(enabled);
+        if (mTraktWipePreference != null) {
+            mTraktWipePreference.setEnabled(enabled);
+            mTraktWipePreference.setSelectable(enabled);
+        }
+        if (mTraktLiveScrobblingPreference != null) {
+            mTraktLiveScrobblingPreference.setEnabled(enabled);
+            mTraktLiveScrobblingPreference.setSelectable(enabled);
+        }
         if (mTraktSyncCollectionPreference != null) {
             mTraktSyncCollectionPreference.setEnabled(false);
             mTraktSyncCollectionPreference.setSelectable(false);
             mTraktSyncCollectionPreference.setVisible(false);
         }
-        // Keep bookmark/resume sync available even if live scrobbling is disabled
-        mTraktSyncProgressPreference.setEnabled(enabled);
-        mTraktSyncProgressPreference.setSelectable(enabled);
+        if (mTraktSyncProgressPreference != null) {
+            // Keep bookmark/resume sync available even if live scrobbling is disabled
+            mTraktSyncProgressPreference.setEnabled(enabled);
+            mTraktSyncProgressPreference.setSelectable(enabled);
+        }
         if (mTraktForcePushPreference != null) {
             mTraktForcePushPreference.setEnabled(enabled);
             mTraktForcePushPreference.setSelectable(enabled);
@@ -1839,8 +1913,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             mTraktForcePullPreference.setEnabled(enabled);
             mTraktForcePullPreference.setSelectable(enabled);
         }
-        mTraktSigninPreference.setEnabled(!enabled);
-        mTraktSigninPreference.setSelectable(!enabled);
+        if (mTraktSigninPreference != null) {
+            mTraktSigninPreference.setEnabled(!enabled);
+            mTraktSigninPreference.setSelectable(!enabled);
+        }
     }
 
     private void updateTraktSyncStatus() {
@@ -2036,18 +2112,24 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     }
 
     public void onResume() {
-        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.M) {
-            CustomApplication application = CustomApplication.getApplication();
-            if (application != null) application.refreshLegacyPassthroughCapabilities();
-            updateAudioOutputPreferences(false);
+        if (mRootKey == null) {
+            updateRootDynamicVisibility();
+        } else if (KEY_AUDIO_CATEGORY.equals(mRootKey)) {
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.M) {
+                CustomApplication application = CustomApplication.getApplication();
+                if (application != null) application.refreshLegacyPassthroughCapabilities();
+                updateAudioOutputPreferences(false);
+            }
+        } else if (KEY_SUBTITLES_CATEGORY.equals(mRootKey)) {
+            updateOsStatus();
+            refreshFontsFolderPickerAvailability();
         }
-        updateOsStatus();
-        refreshFontsFolderPickerAvailability();
     }
 
     public void onSaveInstanceState(Bundle outState) {
     }
     private boolean updateTraktSignInState() {
+        if (mTraktSigninPreference == null) return false;
         boolean wasSignedIn = mTraktSignedIn;
         mTraktSignedIn = Trakt.isTraktV2Enabled(getActivity(), mSharedPreferences);
         if (mTraktSignedIn) {
@@ -2120,7 +2202,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences,
                                           String key) {
+        if (key == null) return;
         if (Trakt.KEY_TRAKT_ACCESS_TOKEN.equals(key)) {
+            if (mTraktSigninPreference == null) return;
             if (mTraktSignedIn == Trakt.isTraktV2Enabled(getActivity(), sharedPreferences)) return;
             mTraktStatus = Trakt.Status.SUCCESS;
             updateTraktSignInState();

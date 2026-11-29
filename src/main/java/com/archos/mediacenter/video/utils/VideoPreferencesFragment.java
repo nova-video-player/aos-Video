@@ -40,14 +40,24 @@ public class VideoPreferencesFragment extends PreferenceFragmentCompat {
     @Override
     public void onViewCreated(View view, Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        // Adjust padding for edge-to-edge
-        MiscUtils.applySystemWindowInsets(view);
+        // VideoPreferencesActivity applies insets (including ActionBar clearance) on its container.
+        // Keep fragment-level insets for other hosts such as VideoPreferencesLicencesActivity.
+        if (!(getActivity() instanceof VideoPreferencesActivity)) {
+            MiscUtils.applySystemWindowInsets(view);
+        }
+        if (!view.isInTouchMode() && getListView() != null) {
+            getListView().requestFocus();
+        }
     }
 
     @Override
     public void onResume() {
         super.onResume();
         mPreferencesCommon.onResume();
+        PreferenceScreen screen = getPreferenceScreen();
+        if (screen != null && screen.getTitle() != null && getActivity() != null) {
+            getActivity().setTitle(screen.getTitle());
+        }
     }
 
     @Override

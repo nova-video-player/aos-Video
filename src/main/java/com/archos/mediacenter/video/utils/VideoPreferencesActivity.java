@@ -18,12 +18,15 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Environment;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.PreferenceScreen;
 import android.view.MenuItem;
 import android.view.View;
 
 import com.archos.mediacenter.video.R;
 
-public class VideoPreferencesActivity extends AppCompatActivity {
+public class VideoPreferencesActivity extends AppCompatActivity
+        implements PreferenceFragmentCompat.OnPreferenceStartScreenCallback {
 
 	final public static String ALLOW_3RD_PARTY_PLAYER = "allow_3rd_party_player";
 	final public static boolean ALLOW_3RD_PARTY_PLAYER_DEFAULT = false;
@@ -45,6 +48,45 @@ public class VideoPreferencesActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         themeManager.applyWindowTheme(this);
         setContentView(R.layout.preferences_video);
+        final View container = findViewById(R.id.preferencesFragment);
+        final View actionBarContainer = getWindow().getDecorView().findViewById(androidx.appcompat.R.id.action_bar_container);
+        final int[] lastInsets = new int[4];
+        final Runnable updateContainerPadding = () -> {
+            if (container == null) return;
+            int actionBarOverlap = 0;
+            if (actionBarContainer != null && actionBarContainer.getVisibility() == View.VISIBLE) {
+                int[] abLoc = new int[2];
+                int[] containerLoc = new int[2];
+                actionBarContainer.getLocationInWindow(abLoc);
+                container.getLocationInWindow(containerLoc);
+                actionBarOverlap = Math.max(0, (abLoc[1] + actionBarContainer.getHeight()) - containerLoc[1]);
+            }
+            int paddingTop = Math.max(lastInsets[1], actionBarOverlap);
+            if (container.getPaddingLeft() != lastInsets[0]
+                    || container.getPaddingTop() != paddingTop
+                    || container.getPaddingRight() != lastInsets[2]
+                    || container.getPaddingBottom() != lastInsets[3]) {
+                container.setPadding(lastInsets[0], paddingTop, lastInsets[2], lastInsets[3]);
+            }
+        };
+        if (container != null) {
+            MiscUtils.applySystemWindowInsets(container, true, (v, left, top, right, bottom) -> {
+                lastInsets[0] = left;
+                lastInsets[1] = top;
+                lastInsets[2] = right;
+                lastInsets[3] = bottom;
+                updateContainerPadding.run();
+            });
+        }
+        if (actionBarContainer != null) {
+            actionBarContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                    updateContainerPadding.run());
+        }
+        if (savedInstanceState == null) {
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.preferencesFragment, new VideoPreferencesFragment())
+                    .commit();
+        }
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setHomeButtonEnabled(true);
@@ -77,9 +119,26 @@ public class VideoPreferencesActivity extends AppCompatActivity {
         WebUtils.openWebLink(this,"https://trakt.tv/");
     }
     @Override
+    public boolean onPreferenceStartScreen(PreferenceFragmentCompat caller, PreferenceScreen pref) {
+        VideoPreferencesFragment fragment = new VideoPreferencesFragment();
+        Bundle args = new Bundle(1);
+        args.putString(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, pref.getKey());
+        fragment.setArguments(args);
+        getSupportFragmentManager().beginTransaction()
+                .replace(R.id.preferencesFragment, fragment)
+                .addToBackStack(pref.getKey())
+                .commit();
+        return true;
+    }
+
+    @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == android.R.id.home) {
-            finish();
+            if (getSupportFragmentManager().getBackStackEntryCount() > 0) {
+                getSupportFragmentManager().popBackStack();
+            } else {
+                finish();
+            }
             return true;
         }
         return super.onOptionsItemSelected(item);

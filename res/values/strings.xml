@@ -238,7 +238,7 @@
     <string name="preference_display_all_files">Display all files in browser</string>
     <string name="preference_display_all_files_summary">Display non-video files too</string>
     <string name="info_processing">Checking media properties…</string>
-    <string name="info_audio" tools:ignore="UnusedResources">Audio</string>
+    <string name="info_audio">Audio</string>
     <string name="info_audio_vbr">VBR</string>
     <string name="info_subtitle">Subtitle</string>
     <string name="info_file">File info</string>
@@ -607,6 +607,7 @@
 
     <string name="preferences_network_prefer_vpn_summary">Use VPN over local network interfaces.</string>
     <string name="preferences_network_prefer_vpn_title">Prefer VPN network</string>
+    <string name="preferences_network_shares">Network shares</string>
 
     <string name="preferences_video_advanced">Advanced</string>
     <string name="preferences_video_advanced_quit_title">Regular preferences</string>
