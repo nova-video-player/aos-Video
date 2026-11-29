@@ -15,7 +15,6 @@ package com.archos.mediacenter.video.ui
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,7 +27,6 @@ import com.archos.mediacenter.video.EntryActivity
 import com.archos.mediacenter.video.UiChoiceDialog
 import com.archos.mediacenter.video.leanback.animes.AllAnimesGridActivity
 import com.archos.mediacenter.video.leanback.collections.AllCollectionsGridActivity
-import com.archos.mediacenter.video.leanback.details.VideoDetailsActivity
 import com.archos.mediacenter.video.leanback.details.VideoDetailsFragment
 import com.archos.mediacenter.video.leanback.filebrowsing.LocalListingActivity
 import com.archos.mediacenter.video.leanback.movies.AllMoviesGridActivity
@@ -97,15 +95,8 @@ class ModernMainActivity : ComponentActivity() {
     }
 
     private fun openVideoDetails(item: HomeVideoItem) {
-        val intent = Intent(this, VideoDetailsActivity::class.java).apply {
+        val intent = Intent(this, ModernVideoDetailsActivity::class.java).apply {
             putExtra(VideoDetailsFragment.EXTRA_VIDEO, item.video)
-            putExtra(VideoDetailsFragment.EXTRA_LIST_ID, -1L)
-            putExtra(VideoDetailsFragment.EXTRA_FORCE_VIDEO_SELECTION, true)
-            putExtra(VideoDetailsFragment.EXTRA_SHOULD_LOAD_BACKDROP, true)
-            putExtra(
-                VideoDetailsFragment.EXTRA_DETAILS_LAUNCH_UPTIME_MS,
-                SystemClock.elapsedRealtime()
-            )
         }
         startActivity(intent)
     }

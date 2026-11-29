@@ -150,19 +150,20 @@ private fun TvSidebarRail(
 ) {
     Column(
         modifier = Modifier
-            .width(204.dp)
+            .width(228.dp)
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 14.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            text = stringResource(R.string.nova),
+            text = "NOVA",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -238,11 +239,11 @@ private fun TvRailItem(
     ) {
         Text(
             text = label,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
     }
 }
@@ -253,10 +254,16 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
     val bgColor = MaterialTheme.colorScheme.background
     val context = LocalContext.current
 
+    val heroHeight = if (item?.backdropModel != null || !item?.plot.isNullOrBlank()) {
+        210.dp
+    } else {
+        110.dp
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(210.dp)
+            .height(heroHeight)
     ) {
         if (item?.backdropModel != null) {
             AsyncImage(
