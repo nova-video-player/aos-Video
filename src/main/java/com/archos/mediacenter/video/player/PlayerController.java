@@ -2609,6 +2609,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             return true; // do nothing
                         case KeyEvent.KEYCODE_F:
                         case KeyEvent.KEYCODE_PROG_GREEN:
+                        case KeyEvent.KEYCODE_BUTTON_X: // gamepad X: unused by Android TV (#1678)
                             // Short press (on key up) switches the format, long press opens the
                             // Zoom dialog, like the format button. The dialog takes the focus, so
                             // the matching key up may never come back here: reset on a new press.
@@ -2746,6 +2747,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             return true;
                         case KeyEvent.KEYCODE_F:
                         case KeyEvent.KEYCODE_PROG_GREEN:
+                        case KeyEvent.KEYCODE_BUTTON_X: // gamepad X: unused by Android TV (#1678)
                             if (mFormatKeyLongPressed) {
                                 mFormatKeyLongPressed = false; // long press opened the Zoom dialog
                                 return true;
