@@ -87,13 +87,15 @@ public class PlayerBrightnessManager implements DefaultLifecycleObserver {
         float curBrightness = getBrightness(window);
         if (log.isDebugEnabled()) log.debug("setLinearBrightness: level={}, direction={}, curBrightness={}, newBrightness={}", level, direction, curBrightness, newBrightness);
         WindowManager.LayoutParams layoutParams = window.getAttributes();
+        // setAttributes() is enough to apply the new brightness. Do not addFlags(FLAGS_CHANGED):
+        // FLAGS_CHANGED is a LayoutParams change mask, not a window flag, and its value (4) is
+        // FLAG_BLUR_BEHIND, which blurs the video on devices honouring it (MIUI, Android 12+).
         // only apply change is it goes into the right increase/decrease direction to avoid glitch
         if (direction) {
             if (newBrightness > curBrightness) {
                 //window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 layoutParams.screenBrightness = newBrightness;
                 window.setAttributes(layoutParams);
-                window.addFlags(WindowManager.LayoutParams.FLAGS_CHANGED);
                 saveCurrentBrightness((Activity) window.getContext(),(int) (newBrightness * 255f));
                 mBrightness = level;
             } else {
@@ -103,7 +105,6 @@ public class PlayerBrightnessManager implements DefaultLifecycleObserver {
             if (newBrightness < curBrightness) {
                 layoutParams.screenBrightness = newBrightness;
                 window.setAttributes(layoutParams);
-                window.addFlags(WindowManager.LayoutParams.FLAGS_CHANGED);
                 saveCurrentBrightness((Activity) window.getContext(),(int) (newBrightness * 255f));
                 mBrightness = level;
             } else {
