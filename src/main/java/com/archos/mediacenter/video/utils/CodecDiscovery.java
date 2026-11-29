@@ -311,20 +311,30 @@ public class CodecDiscovery {
         Display display = playbackDisplay;
         if (Build.VERSION.SDK_INT < 24 || display == null || !display.isValid()) return -1;
         try {
-            Display.HdrCapabilities caps = display.getHdrCapabilities();
-            if (caps == null) return -1;
-            int mask = 0;
-            for (int type : caps.getSupportedHdrTypes()) {
-                if (type == Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) mask |= 8;
-                if (type == Display.HdrCapabilities.HDR_TYPE_HDR10) mask |= 1;
-                if (type == Display.HdrCapabilities.HDR_TYPE_HLG) mask |= 2;
-                if (type == Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS) mask |= 4;
-            }
-            return mask;
+            return getDisplayHdrMask(display);
         } catch (RuntimeException e) {
             log.warn("Cannot query playback display HDR capabilities", e);
             return -1;
         }
+    }
+
+    // Display.getHdrCapabilities()/HdrCapabilities are deprecated since API 34 in
+    // favour of Display.Mode#getSupportedHdrTypes(), but that one is per-mode and
+    // under-reports a display that can switch to an HDR mode. Keep the display-wide
+    // union for consistent capability reporting across API levels.
+    @androidx.annotation.RequiresApi(24)
+    @SuppressWarnings("deprecation")
+    private static int getDisplayHdrMask(Display display) {
+        Display.HdrCapabilities caps = display.getHdrCapabilities();
+        if (caps == null) return -1;
+        int mask = 0;
+        for (int type : caps.getSupportedHdrTypes()) {
+            if (type == Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) mask |= 8;
+            if (type == Display.HdrCapabilities.HDR_TYPE_HDR10) mask |= 1;
+            if (type == Display.HdrCapabilities.HDR_TYPE_HLG) mask |= 2;
+            if (type == Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS) mask |= 4;
+        }
+        return mask;
     }
 
     private static String getCodecForProfile(String mimeType, int profile) {
