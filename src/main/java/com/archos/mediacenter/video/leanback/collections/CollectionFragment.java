@@ -72,7 +72,6 @@ import com.archos.filecorelibrary.FileUtilsQ;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.Delete;
 import com.archos.mediacenter.video.utils.ThemeManager;
-import com.archos.mediacenter.video.browser.adapters.MovieCollectionAdapter;
 import com.archos.mediacenter.video.browser.adapters.mappers.CollectionCursorMapper;
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper;
 import com.archos.mediacenter.video.browser.adapters.object.Collection;
@@ -130,7 +129,7 @@ public class CollectionFragment extends DetailsFragmentWithLessTopOffset impleme
 
     private DetailsOverviewRow mDetailsOverviewRow;
     private ArrayObjectAdapter mRowsAdapter;
-    private MovieCollectionAdapter mMovieCollectionAdapter;
+    private CursorObjectAdapter mMoviesAdapter;
 
     private DetailsBackdropController mBackdropController;
     private DetailRowBuilderTask mDetailRowBuilderTask;
@@ -299,6 +298,11 @@ public class CollectionFragment extends DetailsFragmentWithLessTopOffset impleme
         ps.addClassPresenter(ListRow.class, new ListRowPresenter());
 
         mRowsAdapter = new ArrayObjectAdapter(ps);
+        // Keep the horizontal grid attached when the loader refreshes on return from details.
+        mMoviesAdapter = new CursorObjectAdapter(new PosterImageCardPresenter(getActivity(),
+                PosterImageCardPresenter.EpisodeDisplayMode.FOR_SEASON_LIST));
+        mMoviesAdapter.setMapper(new CompatibleCursorMapperConverter(new VideoCursorMapper()));
+        mRowsAdapter.add(new ListRow(1, new HeaderItem(1, getString(R.string.movies)), mMoviesAdapter));
         mHasDetailRow = false;
 
         mBackdropController = new DetailsBackdropController(getActivity(), R.id.details_backdrop,
@@ -377,23 +381,17 @@ public class CollectionFragment extends DetailsFragmentWithLessTopOffset impleme
 
     private void playMovie() {
         if (log.isDebugEnabled()) log.debug("playMovie");
-        if (mMovieCollectionAdapter != null) {
-            Movie resumeMovie = null;
-            Movie firstMovie = null;
-            int i = 0;
-            while(i < mMovieCollectionAdapter.getCount() && resumeMovie == null) {
-                Movie movie = (Movie)mMovieCollectionAdapter.getItem(i);
-                if (movie.getResumeMs() != PlayerActivity.LAST_POSITION_END && resumeMovie == null) {
-                    resumeMovie = movie;
-                }
-                if (firstMovie == null)
-                    firstMovie = movie;
-                i++;
+        Movie firstMovie = null;
+        for (int i = 0; i < mMoviesAdapter.size(); i++) {
+            Movie movie = (Movie) mMoviesAdapter.get(i);
+            if (movie.getResumeMs() != PlayerActivity.LAST_POSITION_END) {
+                PlayUtils.startVideo(getActivity(), movie, PlayerActivity.RESUME_FROM_LAST_POS, false, -1, null, -1);
+                return;
             }
-            if (resumeMovie != null)
-                PlayUtils.startVideo(getActivity(), (Video)resumeMovie, PlayerActivity.RESUME_FROM_LAST_POS, false, -1, null, -1);
-            else if (firstMovie != null)
-                PlayUtils.startVideo(getActivity(), (Video)firstMovie, PlayerActivity.RESUME_FROM_LAST_POS, false, -1, null, -1);
+            if (i == 0) firstMovie = movie;
+        }
+        if (firstMovie != null) {
+            PlayUtils.startVideo(getActivity(), firstMovie, PlayerActivity.RESUME_FROM_LAST_POS, false, -1, null, -1);
         }
     }
 
@@ -467,7 +465,7 @@ public class CollectionFragment extends DetailsFragmentWithLessTopOffset impleme
 
         mBackdropController.loadIfIdle(mCollection);
 
-        // Start loading the list of seasons
+        // Refresh the movies in this collection.
         LoaderManager.getInstance(CollectionFragment.this).restartLoader(COLLECTION_LOADER_ID, null, CollectionFragment.this);
     }
 
@@ -488,28 +486,15 @@ public class CollectionFragment extends DetailsFragmentWithLessTopOffset impleme
     @Override
     public void onLoadFinished(Loader<Cursor> cursorLoader, Cursor cursor) {
         if (getActivity() == null) return;
-        if (log.isDebugEnabled()) log.debug("onLoadFinished: mRowsAdapter size {}", mRowsAdapter.size());
-
-        CursorObjectAdapter movieCollectionAdapter = new CursorObjectAdapter(new PosterImageCardPresenter(getActivity(), PosterImageCardPresenter.EpisodeDisplayMode.FOR_SEASON_LIST));
-        movieCollectionAdapter.setMapper(new CompatibleCursorMapperConverter(new VideoCursorMapper()));
-        ListRow row = new ListRow(1,
-                new HeaderItem(1, getString(R.string.movies)),
-                movieCollectionAdapter);
-
-        // replace row if exists
-        if (mRowsAdapter.size() <2 ) mRowsAdapter.add(row);
-        else mRowsAdapter.replace(1, row);
-
-        if (movieCollectionAdapter != null) movieCollectionAdapter.changeCursor(cursor);
-
-        mMovieCollectionAdapter = new MovieCollectionAdapter(getContext(), cursor);
-        if (log.isDebugEnabled()) log.debug("onLoadFinished: movie collection cursor size {}", cursor.getCount());
-        if (cursor.getCount() == 0) // no more movies in collection
+        mMoviesAdapter.swapCursor(cursor);
+        if (log.isDebugEnabled()) log.debug("onLoadFinished: movie collection cursor size {}", mMoviesAdapter.size());
+        if (mMoviesAdapter.size() == 0) // no more movies in collection
             getActivity().finish();
     }
 
     @Override
     public void onLoaderReset(Loader<Cursor> cursorLoader) {
+        mMoviesAdapter.swapCursor(null);
     }
 
     private class DetailRowBuilderTask {
