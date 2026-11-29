@@ -260,4 +260,24 @@
         <item>blue</item>
         <item>black</item>
     </string-array>
+
+    <string-array name="modern_ui_theme_entries" translatable="false">
+        <item>@string/modern_theme_follow</item>
+        <item>@string/theme_blue</item>
+        <item>@string/theme_black</item>
+        <item>@string/modern_theme_yellow</item>
+        <item>@string/modern_theme_emerald</item>
+        <item>@string/modern_theme_crimson</item>
+        <item>@string/modern_theme_purple</item>
+    </string-array>
+
+    <string-array name="modern_ui_theme_entryvalues" translatable="false">
+        <item>follow</item>
+        <item>blue</item>
+        <item>black</item>
+        <item>yellow</item>
+        <item>emerald</item>
+        <item>crimson</item>
+        <item>purple</item>
+    </string-array>
 </resources>

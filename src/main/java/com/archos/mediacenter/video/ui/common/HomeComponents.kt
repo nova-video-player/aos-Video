@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +35,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 enum class HomeDestination {
     MOVIES,
@@ -53,15 +53,15 @@ enum class HomeDestination {
 @Composable
 fun PosterArtwork(
     item: HomeVideoItem,
-    surfaceColor: Color,
-    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = NovaTheme.colors
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(surfaceColor)
+            .background(colors.surfaceVariant)
     ) {
         if (item.posterModel != null) {
             AsyncImage(
@@ -82,7 +82,7 @@ fun PosterArtwork(
             ) {
                 Text(
                     text = item.title.ifBlank { "?" },
-                    color = Color(0xFFD0D8E4),
+                    color = colors.textSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 3,
@@ -97,12 +97,12 @@ fun PosterArtwork(
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xB3000000))
+                    .background(colors.badgeBackground)
                     .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = badge,
-                    color = Color.White,
+                    color = colors.badgeText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -115,12 +115,12 @@ fun PosterArtwork(
                     .align(Alignment.TopStart)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xCC1E7E34))
+                    .background(colors.watchedBadgeBackground)
                     .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = "✓",
-                    color = Color.White,
+                    color = colors.watchedBadgeText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -133,13 +133,13 @@ fun PosterArtwork(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .height(4.dp)
-                    .background(Color(0x99000000))
+                    .background(colors.progressTrack)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(item.progressFraction)
                         .height(4.dp)
-                        .background(accentColor)
+                        .background(colors.primary)
                 )
             }
         }

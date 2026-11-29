@@ -57,6 +57,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
+import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -181,12 +182,12 @@ fun MobileVideoDetailsScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(MaterialTheme.colorScheme.primary)
+                                            .background(NovaTheme.colors.primary)
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = badge,
-                                            color = Color.White,
+                                            color = NovaTheme.colors.onPrimary,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
                                         )

@@ -328,6 +328,16 @@
             android:summary="@string/pref_use_modern_ui_summary"
             android:title="@string/pref_use_modern_ui_title"
             app:iconSpaceReserved="false"/>
+        <ListPreference
+            android:defaultValue="follow"
+            android:dialogTitle="@string/pref_modern_ui_theme_title"
+            android:entries="@array/modern_ui_theme_entries"
+            android:entryValues="@array/modern_ui_theme_entryvalues"
+            android:key="modern_ui_theme"
+            android:persistent="true"
+            android:title="@string/pref_modern_ui_theme_title"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false"/>
         <CheckBoxPreference
             android:defaultValue="false"
             android:key="smart_recently_rows"

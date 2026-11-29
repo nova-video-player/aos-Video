@@ -47,6 +47,7 @@ import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -244,15 +245,13 @@ private fun MobileVideoRow(
                 ) {
                     PosterArtwork(
                         item = item,
-                        surfaceColor = MaterialTheme.colorScheme.surfaceVariant,
-                        accentColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(2f / 3f)
                     )
                     Text(
                         text = item.title,
-                        color = MaterialTheme.colorScheme.onBackground,
+                        color = NovaTheme.colors.onBackground,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -261,7 +260,7 @@ private fun MobileVideoRow(
                     if (item.subtitle.isNotBlank()) {
                         Text(
                             text = item.subtitle,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                            color = NovaTheme.colors.textSecondary,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

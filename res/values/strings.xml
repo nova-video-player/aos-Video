@@ -1152,4 +1152,11 @@
     <!-- Modern UI prototype -->
     <string name="pref_use_modern_ui_title">Modern UI (Beta)</string>
     <string name="pref_use_modern_ui_summary">Use the experimental Jetpack Compose interface</string>
+    <string name="pref_modern_ui_theme_title">Modern UI Color Palette</string>
+    <string name="pref_modern_ui_theme_summary">Choose the color theme for the Compose interface</string>
+    <string name="modern_theme_follow">Follow App Theme</string>
+    <string name="modern_theme_yellow">Gold / Yellow</string>
+    <string name="modern_theme_emerald">Emerald</string>
+    <string name="modern_theme_crimson">Crimson</string>
+    <string name="modern_theme_purple">Purple</string>
 </resources>

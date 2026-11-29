@@ -55,6 +55,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
+import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -66,7 +67,8 @@ fun TvVideoDetailsScreen(
     onDownloadSubtitles: () -> Unit,
     onOpenClassicDetails: () -> Unit
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
+    val colors = NovaTheme.colors
+    val scrim = colors.scrim
     val context = LocalContext.current
     val primaryFocus = remember { FocusRequester() }
 
@@ -79,7 +81,7 @@ fun TvVideoDetailsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(bgColor)
+            .background(colors.background)
     ) {
         if (uiState.backdropModel != null) {
             AsyncImage(
@@ -97,9 +99,9 @@ fun TvVideoDetailsScreen(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                bgColor.copy(alpha = 0.96f),
-                                bgColor.copy(alpha = 0.82f),
-                                bgColor.copy(alpha = 0.48f)
+                                scrim.copy(alpha = 0.96f),
+                                scrim.copy(alpha = 0.82f),
+                                scrim.copy(alpha = 0.48f)
                             )
                         )
                     )
@@ -110,9 +112,9 @@ fun TvVideoDetailsScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                bgColor.copy(alpha = 0.30f),
-                                bgColor.copy(alpha = 0.75f),
-                                bgColor
+                                scrim.copy(alpha = 0.30f),
+                                scrim.copy(alpha = 0.75f),
+                                scrim
                             )
                         )
                     )
@@ -167,12 +169,12 @@ fun TvVideoDetailsScreen(
                             .align(Alignment.TopStart)
                             .padding(10.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xCC1E7E34))
+                            .background(colors.watchedBadgeBackground)
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = "✓",
-                            color = Color.White,
+                            color = colors.watchedBadgeText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -185,13 +187,13 @@ fun TvVideoDetailsScreen(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .height(5.dp)
-                            .background(Color(0x99000000))
+                            .background(colors.progressTrack)
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(uiState.progressFraction)
                                 .height(5.dp)
-                                .background(MaterialTheme.colorScheme.primary)
+                                .background(colors.primary)
                         )
                     }
                 }
@@ -208,7 +210,7 @@ fun TvVideoDetailsScreen(
                     text = uiState.title,
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = colors.onBackground,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -221,19 +223,19 @@ fun TvVideoDetailsScreen(
                         Text(
                             text = uiState.subtitle,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Color(0xFFD4DFEE)
+                            color = colors.textSecondary
                         )
                     }
                     uiState.badges.forEach { badge ->
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.primary)
+                                .background(colors.primary)
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = badge,
-                                color = Color.White,
+                                color = colors.onPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -245,7 +247,7 @@ fun TvVideoDetailsScreen(
                     Text(
                         text = uiState.genres,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFB5C4D8)
+                        color = colors.textSecondary
                     )
                 }
 
@@ -253,7 +255,7 @@ fun TvVideoDetailsScreen(
                     Text(
                         text = uiState.plot,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFE3EAF3),
+                        color = colors.onSurface,
                         maxLines = 5,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -318,7 +320,7 @@ fun TvVideoDetailsScreen(
                         Text(
                             text = "${stringResource(R.string.scrap_director)} ${uiState.director}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFB5C4D8),
+                            color = colors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -327,7 +329,7 @@ fun TvVideoDetailsScreen(
                         Text(
                             text = "${stringResource(R.string.scrap_cast)} ${uiState.actors}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFB5C4D8),
+                            color = colors.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -343,7 +345,7 @@ fun TvVideoDetailsScreen(
                     Text(
                         text = fileInfo,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF8FA3BC),
+                        color = colors.textMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )

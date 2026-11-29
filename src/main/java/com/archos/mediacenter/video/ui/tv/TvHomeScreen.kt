@@ -68,6 +68,7 @@ import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -225,14 +226,15 @@ private fun TvRailItem(
     label: String,
     onClick: () -> Unit
 ) {
+    val colors = NovaTheme.colors
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-            focusedContainerColor = MaterialTheme.colorScheme.secondary,
-            focusedContentColor = Color.White
+            contentColor = colors.onSurface.copy(alpha = 0.85f),
+            focusedContainerColor = colors.secondary,
+            focusedContentColor = colors.onSecondary
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
         modifier = Modifier.fillMaxWidth()
@@ -251,7 +253,8 @@ private fun TvRailItem(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvHeroHeader(item: HomeVideoItem?) {
-    val bgColor = MaterialTheme.colorScheme.background
+    val colors = NovaTheme.colors
+    val scrim = colors.scrim
     val context = LocalContext.current
 
     val heroHeight = if (item?.backdropModel != null || !item?.plot.isNullOrBlank()) {
@@ -281,9 +284,9 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                bgColor.copy(alpha = 0.96f),
-                                bgColor.copy(alpha = 0.70f),
-                                bgColor.copy(alpha = 0.25f)
+                                scrim.copy(alpha = 0.96f),
+                                scrim.copy(alpha = 0.70f),
+                                scrim.copy(alpha = 0.25f)
                             )
                         )
                     )
@@ -295,8 +298,8 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                bgColor.copy(alpha = 0.45f),
-                                bgColor
+                                scrim.copy(alpha = 0.45f),
+                                scrim
                             )
                         )
                     )
@@ -319,7 +322,7 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
                         text = item.title,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = colors.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -328,12 +331,12 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.primary)
+                                .background(colors.primary)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = badge,
-                                color = Color.White,
+                                color = colors.onPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -344,7 +347,7 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
                     Text(
                         text = item.subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFD0DAE8),
+                        color = colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -353,7 +356,7 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
                     Text(
                         text = item.plot,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFB4C0D0),
+                        color = colors.textMuted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -363,7 +366,7 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
                     text = stringResource(R.string.nova),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = colors.onBackground
                 )
             }
         }
@@ -409,6 +412,7 @@ private fun TvPosterCard(
     onFocus: () -> Unit,
     onClick: () -> Unit
 ) {
+    val colors = NovaTheme.colors
     Column(
         modifier = Modifier.width(132.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -419,7 +423,7 @@ private fun TvPosterCard(
             scale = CardDefaults.scale(focusedScale = 1.07f),
             border = CardDefaults.border(
                 focusedBorder = Border(
-                    border = BorderStroke(2.dp, Color.White),
+                    border = BorderStroke(2.dp, colors.focusBorder),
                     shape = RoundedCornerShape(8.dp)
                 )
             ),
@@ -432,15 +436,13 @@ private fun TvPosterCard(
         ) {
             PosterArtwork(
                 item = item,
-                surfaceColor = MaterialTheme.colorScheme.surfaceVariant,
-                accentColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxSize()
             )
         }
 
         Text(
             text = item.title,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = colors.onBackground,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -449,7 +451,7 @@ private fun TvPosterCard(
         if (item.subtitle.isNotBlank()) {
             Text(
                 text = item.subtitle,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                color = colors.textSecondary,
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
