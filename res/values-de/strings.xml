@@ -38,7 +38,7 @@
     <!-- Context menu item -->
     <string name="multiple_selection">Mehrfachauswahl</string>
     <!-- Context menu item -->
-    <string name="play_from_beginning">Vom Anfang abspielen</string>
+    <string name="play_from_beginning">Von Anfang an abspielen</string>
     <!-- Dialog box button -->
     <!--The fast scroll thumb will show one character from this string depending on the position in the list -->
     <string name="fast_scroll_alphabet">\u0020ABCDEFGHIJKLMNOPQRSTUVWXYZ</string>
@@ -491,7 +491,7 @@
     <string name="preferences_enable_downmix_androidtv_title">Audio-Stereo-Downmix erzwingen</string>
     <string name="preferences_enable_downmix_androidtv_summary">Immer mehrere Audiokanäle zu Stereo downmixen. (Auswählen, wenn Sprachkanäle nicht hörbar sind)</string>
     <string name="preferences_allow_3rd_party_player">Videos mit anderen Apps abspielen</string>
-    <string name="preferences_allow_3rd_party_player_summary">Kompatible Apps werden zum Abspielen vorgeschlagen. Einige Features wie Fortsetzungspunkte und Lesezeichen werden allerdings nicht funktionieren.</string>
+    <string name="preferences_allow_3rd_party_player_summary">Beim Starten der Videowiedergabe schlägt Android weitere kompatible Video-Player-Anwendungen vor. Bitte beachten Sie, dass einige Funktionen (wie die Fortsetzung der Wiedergabe, Lesezeichen usw.) möglicherweise nicht funktionieren.</string>
     <string name="preference_tv_3d_automatic_switch">Automatische 3D-Umschaltung</string>
     <string name="preference_tv_3d_automatic_switch_summary">Nur für TV-Geräte mit 3D-Wiedergabe</string>
     <string name="hide_watched_videos">Gesehene Videos ausblenden</string>
@@ -777,7 +777,7 @@
     <string name="trakt_getfull_summary">Trakt-Scrobbler ist nur in der bezahlten Vollversion erhältlich</string>
     <string name="trakt_sync_collection_title" tools:ignore="UnusedResources">Serien- und Filmsammlungen synchronisieren</string>
     <string name="trakt_sync_trakt_resume_title">Wiedergabeposition mit Trakt synchronisieren</string>
-    <string name="trakt_sync_trakt_resume">Verwende Trakt-Abspielposition wenn weiter fortgeschtrittener als lokal</string>
+    <string name="trakt_sync_trakt_resume">Verwende Trakt-Abspielposition, wenn weiter fortgeschtrittener als lokal</string>
     <string name="trakt_force_push_title">Erneutes Hochladen auf Trakt erzwingen</string>
     <string name="trakt_force_push_summary">Einmaliges Hochladen des Gesehen-Status und der Fortsetzungspunkte auf Trakt</string>
     <string name="trakt_force_pull_title">Erneutes Importieren von Trakt erzwingen</string>
