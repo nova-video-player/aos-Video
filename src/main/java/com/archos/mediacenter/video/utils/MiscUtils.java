@@ -84,6 +84,8 @@ public class MiscUtils {
 
     private static int mCutoutLeft, mCutoutTop, mCutoutRight, mCutoutBottom;
     private static int mCutoutRightBottom = -1;
+    // Same for a cutout on the left half (e.g. a punch-hole camera at the top-left in landscape).
+    private static int mCutoutLeftBottom = -1;
     private static int mCutoutPathLeft = -1, mCutoutPathRight = -1;
     private static int mCutoutPathCacheWidth = -1, mCutoutPathCacheHeight = -1, mCutoutPathCacheRotation = -1;
     private static int mVideoWidth, mVideoHeight, mVideoAspect;
@@ -679,9 +681,16 @@ public class MiscUtils {
         if (mCutoutPathRight >= 0 && mCutoutPathRight < right) {
             controlBarRight = Math.max(mCutoutPathRight, systemBarRight);
         }
+        // A cutout that ends above the control bar does not need to be avoided by it: let the bar
+        // (seek bar included) reach the screen edge on that side, on the left as on the right.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mCutoutRightBottom >= 0
                 && !cutoutOverlapsBottomBand(rootView, controlBar, bottom, mCutoutRightBottom)) {
             controlBarRight = Math.max(systemBarRight, 0);
+        }
+        int controlBarLeft = left;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mCutoutLeftBottom >= 0
+                && !cutoutOverlapsBottomBand(rootView, controlBar, bottom, mCutoutLeftBottom)) {
+            controlBarLeft = Math.max(systemBarLeft, 0);
         }
         contentInsets.set(left, top, right, bottom);
         int controlBarEndPadding = getControlBarEndPadding(insets, rootView, controlBar,
@@ -696,7 +705,7 @@ public class MiscUtils {
                 controllerView.setLayoutParams(margins);
             }
         }
-        applyPlayerBarInsets(controllerView, controlBar, volumeBar, left, volumeBarLeft, top,
+        applyPlayerBarInsets(controllerView, controlBar, volumeBar, controlBarLeft, volumeBarLeft, top,
                 controlBarRight, bottom, controlBarEndPadding);
         return contentInsets;
     }
@@ -745,7 +754,7 @@ public class MiscUtils {
     }
 
     private static void applyPlayerBarInsets(View controllerView, View controlBar, View volumeBar,
-                                             int left, int volumeBarLeft, int top, int controlBarRight,
+                                             int controlBarLeft, int volumeBarLeft, int top, int controlBarRight,
                                              int bottom, int controlBarEndPadding) {
         int width = controllerView.getWidth();
         int height = controllerView.getHeight();
@@ -756,7 +765,7 @@ public class MiscUtils {
             RelativeLayout.LayoutParams params = (RelativeLayout.LayoutParams) controlBar.getLayoutParams();
             if (landscape) {
                 boolean volumeBarGone = volumeBar == null || volumeBar.getVisibility() == View.GONE;
-                params.leftMargin = volumeBarGone ? left : 0;
+                params.leftMargin = volumeBarGone ? controlBarLeft : 0;
                 params.rightMargin = controlBarRight;
             } else {
                 params.leftMargin = 0;
@@ -820,13 +829,13 @@ public class MiscUtils {
             mCutoutRight = cutout.getSafeInsetRight();
             mCutoutBottom = cutout.getSafeInsetBottom();
             setCutoutPathInsets(cutout, rootView);
-            setCutoutRightBottomEdge(cutout, rootView);
+            setCutoutBottomEdges(cutout, rootView);
             if (setter != null) {
                 setter.setCutoutMetrics(mCutoutLeft, mCutoutTop, mCutoutRight, mCutoutBottom);
             }
         } else {
             mCutoutLeft = mCutoutTop = mCutoutRight = mCutoutBottom = 0;
-            mCutoutRightBottom = -1;
+            mCutoutRightBottom = mCutoutLeftBottom = -1;
             mCutoutPathLeft = mCutoutPathRight = -1;
             if (setter != null) {
                 setter.setCutoutMetrics(0, 0, 0, 0);
@@ -834,8 +843,9 @@ public class MiscUtils {
         }
     }
 
-    private static void setCutoutRightBottomEdge(DisplayCutout cutout, View rootView) {
-        mCutoutRightBottom = -1;
+    // Bottom edge (root view coordinates) of the cutouts on each half of the screen, -1 if none.
+    private static void setCutoutBottomEdges(DisplayCutout cutout, View rootView) {
+        mCutoutRightBottom = mCutoutLeftBottom = -1;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || rootView == null) return;
         int width = rootView.getWidth();
         if (width <= 0) return;
@@ -843,9 +853,10 @@ public class MiscUtils {
         rootView.getLocationOnScreen(rootLocation);
         int centerX = rootLocation[0] + width / 2;
         for (Rect rect : cutout.getBoundingRects()) {
-            if (rect.isEmpty() || rect.centerX() < centerX) continue;
+            if (rect.isEmpty()) continue;
             int bottom = rect.bottom - rootLocation[1];
-            mCutoutRightBottom = Math.max(mCutoutRightBottom, bottom);
+            if (rect.centerX() < centerX) mCutoutLeftBottom = Math.max(mCutoutLeftBottom, bottom);
+            else mCutoutRightBottom = Math.max(mCutoutRightBottom, bottom);
         }
     }
 
