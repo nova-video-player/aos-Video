@@ -1161,6 +1161,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         return position;
     }
 
+    public PlaybackSnapshot getPlaybackDetailsSnapshot() {
+        evaluateWatched(false);
+        return getPlaybackSnapshot();
+    }
+
     public PlaybackSnapshot getPlaybackExitSnapshot() {
         evaluateWatched(true);
         return getPlaybackSnapshot();
