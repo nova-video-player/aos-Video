@@ -13,7 +13,7 @@ buildscript {
 
 plugins {
     id "com.github.triplet.play" version "4.1.2" apply false
-    id "io.sentry.android.gradle" version "6.26.0" apply false
+    id "io.sentry.android.gradle" version "6.28.0" apply false
     //id "app.brant.amazonappstorepublisher" version "0.1.0"
 }
 
@@ -360,7 +360,7 @@ androidComponents {
 dependencies {
     implementation project(':FileCoreLibrary')
     implementation project(':MediaLib')
-    implementation 'androidx.lifecycle:lifecycle-process:2.11.0'
+    implementation 'androidx.lifecycle:lifecycle-process:2.11.1'
     // needed for old Android versions when using java 17
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     //debugImplementation 'com.squareup.leakcanary:leakcanary-android:2.14'
@@ -387,18 +387,17 @@ dependencies {
     implementation 'com.google.android.material:material:1.14.0'
     implementation 'androidx.leanback:leanback:1.2.0'
     implementation 'androidx.leanback:leanback-preference:1.2.0'
-    implementation 'androidx.tvprovider:tvprovider:1.1.0'
     implementation 'com.squareup.okhttp3:logging-interceptor:5.5.1'
     implementation 'com.github.tony19:logback-android:3.0.0'
-    implementation 'io.sentry:sentry-android:8.61.1'
-    implementation 'io.sentry:sentry:8.64.0'
+    implementation 'io.sentry:sentry-android:8.66.0'
+    implementation 'io.sentry:sentry:8.66.0'
 
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.mockito:mockito-core:5.24.0'
-    testImplementation 'org.robolectric:robolectric:4.17'
+    testImplementation 'org.mockito:mockito-core:5.25.0'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
     testImplementation 'androidx.test:core:1.7.0'
     testImplementation 'org.slf4j:slf4j-api:2.0.20'
-    testImplementation 'ch.qos.logback:logback-classic:1.6.6'
+    testImplementation 'ch.qos.logback:logback-classic:1.6.8'
 }
 
 configurations { // try to exclude device specific libraries interfering
