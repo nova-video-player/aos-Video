@@ -43,6 +43,7 @@ import android.text.format.DateFormat;
 import android.util.DisplayMetrics;
 import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -283,7 +284,6 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     private GestureDetector gestureDetector;
     // Two-finger pinch zooms the picture proportionally (SurfaceController.setZoomPercent()).
     private ScaleGestureDetector mScaleDetector;
-    private static final int PINCH_SNAP_PERCENT = 3;
     private float mPinchStartSpan;
     private int mPinchStartZoom;
     // True from the moment a second finger lands until every finger is lifted: the one-finger
@@ -2092,11 +2092,16 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
 
         @Override
         public boolean onScale(ScaleGestureDetector detector) {
-            int zoom = Math.round(mPinchStartZoom * detector.getCurrentSpan() / mPinchStartSpan);
-            // Makes 100% easy to reach again with a pinch.
-            if (Math.abs(zoom - SurfaceController.ZOOM_DEFAULT_PERCENT) <= PINCH_SNAP_PERCENT)
-                zoom = SurfaceController.ZOOM_DEFAULT_PERCENT;
-            mSurfaceController.setZoomPercent(zoom);
+            int previous = mSurfaceController.getZoomPercent();
+            // Every 1% value is reachable (101-103% is what removes thin black bars), so there is
+            // no snap zone around 100%: a haptic tick marks reaching or crossing it instead.
+            mSurfaceController.setZoomPercent(
+                    Math.round(mPinchStartZoom * detector.getCurrentSpan() / mPinchStartSpan));
+            int zoom = mSurfaceController.getZoomPercent();
+            int def = SurfaceController.ZOOM_DEFAULT_PERCENT;
+            if ((previous < def && zoom >= def) || (previous > def && zoom <= def)) {
+                if (mRootView != null) mRootView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            }
             showFormatOSD();
             // The span is compared to the pinch start, not to the previous event.
             return false;
