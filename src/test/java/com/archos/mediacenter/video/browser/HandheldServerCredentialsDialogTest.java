@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.browser;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 import android.content.DialogInterface;
 import android.net.Uri;
@@ -36,6 +37,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowToast;
 
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -70,6 +72,55 @@ public class HandheldServerCredentialsDialogTest {
         ShadowLooper.idleMainLooper();
         assertNotNull(connected.get());
         assertEquals("webdav://[::1]:8080/media/", connected.get().toString());
+    }
+
+    @Test
+    public void explainsThatScopedIPv6IsNotSupported() {
+        AtomicReference<Uri> connected = new AtomicReference<>();
+        AlertDialog alertDialog = show("webdav://[::1]:8080/media/", connected);
+        ((EditText) alertDialog.findViewById(R.id.remote)).setText("fe80::1%wlan0");
+        alertDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertNull(connected.get());
+        // one actionable message, not followed by the generic remote address error
+        assertEquals(1, ShadowToast.shownToastCount());
+        assertEquals(alertDialog.getContext().getString(R.string.invalid_host_scoped_ipv6), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void unparsablePortBlocksSubmission() {
+        AtomicReference<Uri> connected = new AtomicReference<>();
+        AlertDialog alertDialog = show("webdav://nas:8080/media/", connected);
+        ((EditText) alertDialog.findViewById(R.id.port)).setText("2147483648");
+        alertDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertNull(connected.get());
+        assertEquals(1, ShadowToast.shownToastCount());
+        assertEquals(alertDialog.getContext().getString(R.string.invalid_port), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void scopedHostWithUnparsablePortShowsOneMessage() {
+        AtomicReference<Uri> connected = new AtomicReference<>();
+        AlertDialog alertDialog = show("webdav://nas:8080/media/", connected);
+        ((EditText) alertDialog.findViewById(R.id.remote)).setText("fe80::1%wlan0");
+        ((EditText) alertDialog.findViewById(R.id.port)).setText("2147483648");
+        alertDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertNull(connected.get());
+        assertEquals(1, ShadowToast.shownToastCount());
+        assertEquals(alertDialog.getContext().getString(R.string.invalid_host_scoped_ipv6), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test
+    public void acceptsLongSingleLabelHostName() {
+        AtomicReference<Uri> connected = new AtomicReference<>();
+        AlertDialog alertDialog = show("webdav://nas:8080/media/", connected);
+        ((EditText) alertDialog.findViewById(R.id.remote)).setText("synology-ds920plus");
+        alertDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertNotNull(connected.get());
+        assertEquals("webdav://synology-ds920plus:8080/media/", connected.get().toString());
     }
 
     @Test

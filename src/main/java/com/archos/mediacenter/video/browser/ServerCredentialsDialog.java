@@ -216,7 +216,8 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
                     try {
                         port = Integer.parseInt(mPortEt.getText().toString());
                     } catch (NumberFormatException e) {
-                        Toast.makeText(getActivity(), getString(R.string.invalid_port), Toast.LENGTH_SHORT).show();
+                        // rejected by the port validation below, which reports it
+                        port = Integer.MIN_VALUE;
                     }
                 }
 
@@ -228,6 +229,8 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
                     username = "anonymous";
 
                 boolean validUri = true;
+                // one message per submission: the specific reason when known, else the generic one
+                int errorRes = R.string.ssh_remote_address_error;
 
                 // username can be empty with samba guest shares (UriUtils.requiresDomain(type))
                 if (username.equals("") && ! UriUtils.requiresDomain(type)) {
@@ -240,15 +243,15 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
                     path = "/"+path;
 
                 if (! UriUtils.isValidHost(address)) {
-                    Toast.makeText(getActivity(), getString(R.string.invalid_host), Toast.LENGTH_SHORT).show();
+                    errorRes = NetworkHost.isScopedIPv6(address) ? R.string.invalid_host_scoped_ipv6 : R.string.invalid_host;
                     log.warn("onClick: invalid host: {}", address);
                     validUri = false;
                 } else if (! UriUtils.isValidPort(port)) {
-                    Toast.makeText(getActivity(), getString(R.string.invalid_port), Toast.LENGTH_SHORT).show();
+                    errorRes = R.string.invalid_port;
                     log.warn("onClick: invalid port: {}", port);
                     validUri = false;
                 } else if (! UriUtils.isValidPath(path)) {
-                    Toast.makeText(getActivity(), getString(R.string.invalid_path), Toast.LENGTH_SHORT).show();
+                    errorRes = R.string.invalid_path;
                     log.warn("onClick: invalid path: {}", path);
                     validUri = false;
                 }
@@ -270,7 +273,7 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
 
                 }
                 else
-                    Toast.makeText(getActivity(), getString(R.string.ssh_remote_address_error), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(getActivity(), getString(errorRes), Toast.LENGTH_SHORT).show();
             }});
         mDialog = builder.create();
 

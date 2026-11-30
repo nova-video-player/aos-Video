@@ -89,7 +89,8 @@ public class CreateShareDialog extends DialogFragment implements DialogInterface
             if (mOnShortcutCreatedListener != null)
                 mOnShortcutCreatedListener.onShortcutCreated(path);
         } else {
-            Toast.makeText(getActivity(), R.string.ssh_remote_address_error, Toast.LENGTH_SHORT).show();
+            Toast.makeText(getActivity(), NetworkHost.isScopedIPv6Uri(path)
+                    ? R.string.invalid_host_scoped_ipv6 : R.string.ssh_remote_address_error, Toast.LENGTH_SHORT).show();
         }
         dismiss();
     }
