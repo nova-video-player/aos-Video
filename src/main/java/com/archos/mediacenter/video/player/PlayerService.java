@@ -83,7 +83,9 @@ import com.archos.mediascraper.BaseTags;
 import com.archos.mediascraper.ScrapeDetailResult;
 import com.archos.environment.ArchosUtils;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -283,8 +285,20 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     public PlayerState  mPlayerState = PlayerState.INIT;
     private MediaSession mSession;
     private UpdateNextTask mUpdateNextTask;
-    private Uri mNextUri;
-    private long mNextVideoId;
+    private volatile Uri mNextUri;
+    private volatile long mNextVideoId;
+    private static final int MAX_PREVIOUS_HISTORY = 20;
+    private final Deque<PlaybackHistoryEntry> mPreviousStack = new ArrayDeque<>();
+
+    private static final class PlaybackHistoryEntry {
+        final Uri uri;
+        final long videoId;
+
+        PlaybackHistoryEntry(Uri uri, long videoId) {
+            this.uri = uri;
+            this.videoId = videoId;
+        }
+    }
     // keep in sync with res/values/arrays.xml - pref_play_mode_entries
     private static final int PLAYMODE_SINGLE = 0;
     private static final int PLAYMODE_FOLDER = 1;
@@ -440,15 +454,20 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
      *              </ul>
      */
     @SuppressWarnings("deprecation") // getSerializableExtra: API 33+ branch uses typed form; else branch cast suppressed
+    private void cancelNextLookup() {
+        if (mUpdateNextTask != null) {
+            mUpdateNextTask.cancel(false);
+            mUpdateNextTask.setListener(null);
+            mUpdateNextTask = null;
+        }
+    }
+
     private void updateNextVideo(boolean repeatFolder, boolean binge, boolean sync) {
         if (log.isDebugEnabled()) log.debug("updateNextVideo: repeatfolder {}, binge {}, sync {}", repeatFolder, binge, sync);
         // reset to nothing
         mNextUri = null;
         mNextVideoId = -1;
-        if (mUpdateNextTask != null) {
-            mUpdateNextTask.cancel(false);
-            mUpdateNextTask.setListener(null);
-        }
+        cancelNextLookup();
         mUpdateNextTask = new UpdateNextTask(getContentResolver(),
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                         ? mIntent.getSerializableExtra(VIDEO, Video.class)
@@ -462,6 +481,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     mNextUri = uri;
                     mNextVideoId = id;
                     mUpdateNextTask = null;
+                    if (!PrivateMode.isActive()) {
+                        updateNowPlayingState();
+                    }
                 }
             });
             mUpdateNextTask.execute(repeatFolder, binge);
@@ -481,6 +503,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 mNextVideoId = -1;
             }
             mUpdateNextTask = null;
+            if (!PrivateMode.isActive()) {
+                updateNowPlayingState();
+            }
         }
     }
     public void menuChangePlayMode(int which) {
@@ -497,6 +522,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     public void setPlayMode(int newPlaymode, boolean wait) {
         mPlayMode = newPlaymode;
         if (log.isDebugEnabled()) log.debug("setPlaymode: new Playmode {}", newPlaymode);
+        cancelNextLookup();
+        mNextUri = null;
+        mNextVideoId = -1;
         if (PLAYMODE_REPEAT_SINGLE == newPlaymode || mForceSingleRepeatMode) {
             mPlayer.setLooping(true);
             // just in Case we drop out to OnCompletion
@@ -521,6 +549,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             } else {
                 if (log.isDebugEnabled()) log.debug("unknown Playmode: {}", newPlaymode);
             }
+        }
+        if (!PrivateMode.isActive()) {
+            updateNowPlayingState();
         }
     }
 
@@ -594,6 +625,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (intent == null || intent.getData() == null) {
             return;
         }
+        Uri previousUri = mUri;
+        long previousVideoId = mVideoId;
         firstTimeAudioCalled = true;
         firstTimeSubCalled = true;
         if (log.isDebugEnabled()) log.debug("onStart() ");
@@ -666,6 +699,14 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
         if (!continuingSession) {
             ++mSourceRequestGeneration;
+            cancelNextLookup();
+            mNextUri = null;
+            mNextVideoId = -1;
+            Uri normalizedPreviousUri = previousUri == null ? null
+                    : Uri.parse(removeFileSlashSlash(previousUri.toString()));
+            if (normalizedPreviousUri != null && !normalizedPreviousUri.equals(mUri)) {
+                pushPrevious(normalizedPreviousUri, previousVideoId);
+            }
             mPlaybackSession.reset(mUri, launchGeneration);
             resetIntroLookup();
         }
@@ -1690,6 +1731,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mHandler.removeCallbacks(mAutoSkipTask);
         evaluateWatched(true);
         saveVideoStateIfReady();
+        cancelNextLookup();
+        mNextUri = null;
+        mNextVideoId = -1;
         if (log.isDebugEnabled()) log.debug("onDestroy: release mediaSessionCompat");
         if (mSession != null) {
             stopNowPlayingCard();
@@ -2066,36 +2110,100 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
         mPlaybackSession.completed = true;
         evaluateWatched(true);
-        if (mNextUri != null) {
-            if (log.isDebugEnabled()) log.debug("onCompletion: we have a new video {}", mNextUri);
-            stopAndSaveVideoState();
-            if(mPlayerFrontend!=null) {
-                mPlayerFrontend.onCompletion();
-            }
-            mUri = mNextUri;
-            mStreamingUri=mUri;
-            mIntent.setData(mUri);
-            mIntent.putExtra(KEY_STREAMING_URI, mStreamingUri);
-            mIntent.putExtra(RESUME, RESUME_NO);
-            clearPositionExtras(mIntent); // Never carry a resume point into the next playback.
-            // Auto-next and repeat are new playback sessions too. Rotate the generation so a
-            // delayed checkpoint from the completed item cannot reattach to the new session.
-            mIntent.putExtra(LAUNCH_GENERATION, UUID.randomUUID().toString());
-            mVideoId = mNextVideoId;
-            mNextUri = null;
-            mNextVideoId = -1;
-            // Repeat-single legitimately starts the same URI, but it is still a new playback.
-            mPlaybackSession.reset(null, null);
-            onStart(mIntent);
-            // onStart() cleared the flag; mark that this episode was auto-advanced into, so recap
-            // auto-skip may apply (it additionally requires PLAYMODE_BINGE).
-            mArrivedViaBingeTransition = true;
+        if (playNextInternal(true)) {
+            if (log.isDebugEnabled()) log.debug("onCompletion: we have a new video");
         } else {
             if (log.isDebugEnabled()) log.debug("onCompletion: we have no new video after {} mVideoInfo.id {}", mVideoId, mVideoInfo.id);
             if(mPlayerFrontend!=null) {
                 mPlayerFrontend.onEnd();
             }
         }
+    }
+
+    private void pushPrevious(Uri uri, long videoId) {
+        if (uri == null) {
+            return;
+        }
+        if (!mPreviousStack.isEmpty() && uri.equals(mPreviousStack.peekFirst().uri)) {
+            return;
+        }
+        mPreviousStack.addFirst(new PlaybackHistoryEntry(uri, videoId));
+        while (mPreviousStack.size() > MAX_PREVIOUS_HISTORY) {
+            mPreviousStack.removeLast();
+        }
+    }
+
+    /**
+     * Start the URI prepared by {@link UpdateNextTask}, if any.
+     */
+    public void playNext() {
+        if (!playNextInternal(false) && log.isDebugEnabled()) {
+            log.debug("playNext: no next video");
+        }
+    }
+
+    /**
+     * Return to the previously played video, if any.
+     */
+    public void playPrevious() {
+        PlaybackHistoryEntry previous = mPreviousStack.pollFirst();
+        if (previous == null) {
+            if (log.isDebugEnabled()) log.debug("playPrevious: no previous video");
+            return;
+        }
+        if (log.isDebugEnabled()) log.debug("playPrevious: {}", previous.uri);
+        stopAndSaveVideoState();
+        mUri = previous.uri;
+        mStreamingUri = mUri;
+        mIntent.setData(mUri);
+        mIntent.putExtra(KEY_STREAMING_URI, mStreamingUri);
+        mIntent.putExtra(RESUME, RESUME_FROM_LAST_POS);
+        mIntent.putExtra("id", (int) previous.videoId);
+        clearPositionExtras(mIntent);
+        mIntent.putExtra(LAUNCH_GENERATION, UUID.randomUUID().toString());
+        mIntent.removeExtra(KEY_ORIGINAL_TORRENT_URL);
+        mIntent.removeExtra(PlayerActivity.KEY_TORRENT_URL);
+        mIntent.removeExtra(PlayerActivity.KEY_TORRENT);
+        mNextUri = null;
+        mNextVideoId = -1;
+        mPlaybackSession.reset(null, null);
+        onStart(mIntent);
+    }
+
+    private boolean playNextInternal(boolean fromCompletion) {
+        Uri nextUri = mNextUri;
+        long nextVideoId = mNextVideoId;
+        if (nextUri == null) {
+            return false;
+        }
+        if (log.isDebugEnabled()) log.debug("playNextInternal: {}", nextUri);
+        stopAndSaveVideoState();
+        if (fromCompletion && mPlayerFrontend != null) {
+            mPlayerFrontend.onCompletion();
+        }
+        mStreamingUri = nextUri;
+        mIntent.setData(nextUri);
+        mIntent.putExtra(KEY_STREAMING_URI, nextUri);
+        mIntent.putExtra(RESUME, RESUME_NO);
+        mIntent.putExtra("id", (int) nextVideoId);
+        clearPositionExtras(mIntent); // Never carry a resume point into the next playback.
+        // Auto-next, repeat and manual skip are new playback sessions too. Rotate the generation
+        // so a delayed checkpoint from the completed item cannot reattach to the new session.
+        mIntent.putExtra(LAUNCH_GENERATION, UUID.randomUUID().toString());
+        mIntent.removeExtra(KEY_ORIGINAL_TORRENT_URL);
+        mIntent.removeExtra(PlayerActivity.KEY_TORRENT_URL);
+        mIntent.removeExtra(PlayerActivity.KEY_TORRENT);
+        mNextUri = null;
+        mNextVideoId = -1;
+        // Repeat-single legitimately starts the same URI, but it is still a new playback.
+        mPlaybackSession.reset(null, null);
+        onStart(mIntent);
+        if (fromCompletion) {
+            // onStart() cleared the flag; mark that this episode was auto-advanced into, so recap
+            // auto-skip may apply (it additionally requires PLAYMODE_BINGE).
+            mArrivedViaBingeTransition = true;
+        }
+        return true;
     }
 
     @Override
@@ -2813,11 +2921,32 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 }
 
                 @Override
+                public void onSkipToNext() {
+                    super.onSkipToNext();
+                    playNext();
+                }
+
+                @Override
+                public void onSkipToPrevious() {
+                    super.onSkipToPrevious();
+                    playPrevious();
+                }
+
+                @Override
+                public void onStop() {
+                    super.onStop();
+                    pausePlayer();
+                    updateNowPlayingState();
+                }
+
+                @Override
                 public boolean onMediaButtonEvent(Intent mediaButtonIntent) {
                     if (handleMediaButton(mediaButtonIntent)) return true;
                     return super.onMediaButtonEvent(mediaButtonIntent);
                 }
             };
+            mSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
+                    | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
             mSession.setCallback(mediaSessionCallback);
             // Set initial stopped state to avoid reporting undefined/playing state
             PlaybackState.Builder initialStateBuilder = new PlaybackState.Builder()
@@ -2922,10 +3051,17 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     public long getAvailableActions() {
-        long availableActions = PlaybackState.ACTION_PLAY;
-        if(mPlayer!=null){
-            if(mPlayer.isPlaying())
-                availableActions =PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_STOP;
+        long availableActions = PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP;
+        if (mPlayer != null && mPlayer.isPlaying()) {
+            availableActions |= PlaybackState.ACTION_PAUSE;
+        } else {
+            availableActions |= PlaybackState.ACTION_PLAY;
+        }
+        if (mNextUri != null) {
+            availableActions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+        }
+        if (!mPreviousStack.isEmpty()) {
+            availableActions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
         }
         return availableActions;
     }
@@ -3062,12 +3198,34 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (Player.sPlayer != null && Player.sPlayer.isPaused()) Player.sPlayer.start(PlayerController.STATE_NORMAL);
     }
 
+    private static boolean isHandledMediaKey(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_HEADSETHOOK:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private boolean handleMediaButton(Intent mediaButtonIntent) {
         if (mediaButtonIntent == null || !Intent.ACTION_MEDIA_BUTTON.equals(mediaButtonIntent.getAction()))
             return false;
         KeyEvent event = IntentCompat.getParcelableExtra(mediaButtonIntent, Intent.EXTRA_KEY_EVENT, KeyEvent.class);
-        if (event == null || event.getAction() != KeyEvent.ACTION_DOWN)
+        if (event == null)
             return false;
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            return isHandledMediaKey(event.getKeyCode());
+        }
+        if (event.getAction() != KeyEvent.ACTION_DOWN)
+            return false;
+        if (event.getRepeatCount() > 0)
+            return isHandledMediaKey(event.getKeyCode());
         if (log.isDebugEnabled()) log.debug("handleMediaButton: keyCode {}", event.getKeyCode());
         switch (event.getKeyCode()) {
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
@@ -3079,6 +3237,16 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PAUSE:
                 pausePlayer();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+                playNext();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                playPrevious();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+                pausePlayer();
+                updateNowPlayingState();
                 return true;
             default:
                 return false;

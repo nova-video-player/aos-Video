@@ -243,6 +243,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     private static int           sControlBarMaxHeight = 0;
 
     private boolean             mVolumeBarEnabled = false;
+    private int                 mLastNonZeroVolume = -1;
 
     private boolean             mSeekWasPlaying;
     private boolean             mIsStopped = true;
@@ -1967,6 +1968,23 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
         } catch (SecurityException ignored) {}
     }
 
+    private void toggleMute() {
+        if (mAudioManager == null) {
+            return;
+        }
+        int current = mAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (current > 0) {
+            mLastNonZeroVolume = current;
+            setMusicVolume(0);
+        } else {
+            int max = mAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int restore = mLastNonZeroVolume > 0 ? mLastNonZeroVolume : Math.max(1, max / 2);
+            setMusicVolume(Math.min(restore, max));
+        }
+        show(FLAG_SIDE_VOLUME_BAR,
+                Player.sPlayer != null && Player.sPlayer.isPlaying() ? SHOW_TIMEOUT : 0);
+    }
+
     private void changeVolumeBy(int amount) {
         if (mIsStopped || mVolumeLevel == null)
             return;
@@ -2575,10 +2593,8 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                         if (passThroughHardwareVolumeKeys) return false;
                         // fall through
                     case KeyEvent.KEYCODE_M: // MPlayer/mpv mute key
-                        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                            setMusicVolume(0);
-                            // Show volume slider
-                            show(FLAG_SIDE_VOLUME_BAR, Player.sPlayer.isPlaying() ? SHOW_TIMEOUT : 0);
+                        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                            toggleMute();
                             return true;
                         }
                         return true;
@@ -2602,9 +2618,39 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             return true;
 
                         case KeyEvent.KEYCODE_MEDIA_PLAY:
+                            if (event.getRepeatCount() > 0) {
+                                return true;
+                            }
+                            if (!Player.sPlayer.isPlaying()) {
+                                Player.sPlayer.start(PlayerController.STATE_NORMAL);
+                                updatePausePlay();
+                                show();
+                            }
+                            return true;
                         case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                            if (event.getRepeatCount() > 0) {
+                                return true;
+                            }
+                            if (Player.sPlayer.isPlaying()) {
+                                Player.sPlayer.pause(PlayerController.STATE_NORMAL);
+                                updatePausePlay();
+                                show();
+                            }
+                            return true;
+                        case KeyEvent.KEYCODE_HEADSETHOOK:
                         case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                            // Don't want to start music if the VideoPlayer is running
+                            if (event.getRepeatCount() > 0) {
+                                return true;
+                            }
+                            if (Player.sPlayer.isPlaying()) {
+                                Player.sPlayer.pause(PlayerController.STATE_NORMAL);
+                                updatePausePlay();
+                                show(FLAG_SIDE_CONTROL_BAR|FLAG_SIDE_ACTION_BAR|FLAG_SIDE_SYSTEM_BAR, pauseTimeout);
+                            } else {
+                                Player.sPlayer.start(PlayerController.STATE_NORMAL);
+                                updatePausePlay();
+                                hide();
+                            }
                             return true;
                         case KeyEvent.KEYCODE_DPAD_DOWN:
                             showControlBar();
@@ -2629,8 +2675,21 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             }
                             return true;
                         case KeyEvent.KEYCODE_MEDIA_NEXT:
+                            if (event.getRepeatCount() > 0) {
+                                return true;
+                            }
+                            if (PlayerService.sPlayerService != null) {
+                                PlayerService.sPlayerService.playNext();
+                            }
+                            return true;
                         case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-                            return true; // do nothing
+                            if (event.getRepeatCount() > 0) {
+                                return true;
+                            }
+                            if (PlayerService.sPlayerService != null) {
+                                PlayerService.sPlayerService.playPrevious();
+                            }
+                            return true;
                         case KeyEvent.KEYCODE_F:
                         case KeyEvent.KEYCODE_PROG_GREEN:
                         case KeyEvent.KEYCODE_BUTTON_X: // gamepad X: unused by Android TV (#1678)
@@ -2713,25 +2772,15 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             }
                             break;
                         case KeyEvent.KEYCODE_MEDIA_PLAY:
-                            if (log.isDebugEnabled()) log.debug("onKey: play");
-                            if (!Player.sPlayer.isPlaying()) {
-                                Player.sPlayer.start(PlayerController.STATE_NORMAL);
-                                updatePausePlay();
-                                show();
-                            }
-                            return true;
                         case KeyEvent.KEYCODE_MEDIA_PAUSE:
-                            if (Player.sPlayer.isPlaying()) {
-                                if (log.isDebugEnabled()) log.debug("onKey: pause");
-                                Player.sPlayer.pause(PlayerController.STATE_NORMAL);
-                                updatePausePlay();
-                                show();
-                            }
+                        case KeyEvent.KEYCODE_HEADSETHOOK:
+                        case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                        case KeyEvent.KEYCODE_MEDIA_NEXT:
+                        case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                            // Handled on ACTION_DOWN so remotes that only report key-down work
                             return true;
                         case KeyEvent.KEYCODE_DPAD_CENTER:
                         case KeyEvent.KEYCODE_ENTER:
-                        case KeyEvent.KEYCODE_HEADSETHOOK:
-                        case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                         case KeyEvent.KEYCODE_P:
                         case KeyEvent.KEYCODE_SPACE:
                             if (Player.sPlayer.isPlaying()) {
@@ -2791,7 +2840,6 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             mSettings.switchAudioTrack();
                             return true;
                         case KeyEvent.KEYCODE_CHANNEL_DOWN:
-                        case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
                         case KeyEvent.KEYCODE_G:
                         case KeyEvent.KEYCODE_LEFT_BRACKET: // mpv speed keys
                             if (VideoPreferencesCommon.isAudioSpeedEnabled(mContext)) {
@@ -2800,7 +2848,6 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
                             }
                             return true;
                         case KeyEvent.KEYCODE_CHANNEL_UP:
-                        case KeyEvent.KEYCODE_MEDIA_NEXT:
                         case KeyEvent.KEYCODE_H:
                         case KeyEvent.KEYCODE_RIGHT_BRACKET:
                             if (VideoPreferencesCommon.isAudioSpeedEnabled(mContext)) {
