@@ -110,21 +110,19 @@ public class TVMenu extends LinearLayout implements FocusableTVCardView, TVSlave
         updateCurrentFocusIndex();
         if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
             int nextIndex = current + 1;
-            while (nextIndex < ti.size() && (!ti.get(nextIndex).isEnabled() || !ti.get(nextIndex).isFocusable() || isSeparator(ti.get(nextIndex)))) {
+            while (nextIndex < ti.size() && !isNavigable(ti.get(nextIndex))) {
                 nextIndex++;
             }
-            if (nextIndex < ti.size()) {
-                ti.get(nextIndex).requestFocus();
+            if (nextIndex < ti.size() && ti.get(nextIndex).requestFocus()) {
                 current = nextIndex;
                 return true;
             }
         } else if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             int prevIndex = current - 1;
-            while (prevIndex >= 0 && (!ti.get(prevIndex).isEnabled() || !ti.get(prevIndex).isFocusable() || isSeparator(ti.get(prevIndex)))) {
+            while (prevIndex >= 0 && !isNavigable(ti.get(prevIndex))) {
                 prevIndex--;
             }
-            if (prevIndex >= 0) {
-                ti.get(prevIndex).requestFocus();
+            if (prevIndex >= 0 && ti.get(prevIndex).requestFocus()) {
                 current = prevIndex;
                 return true;
             }
@@ -141,6 +139,14 @@ public class TVMenu extends LinearLayout implements FocusableTVCardView, TVSlave
                 return;
             }
         }
+    }
+
+    // An item the up/down keys can move to. Hidden items are skipped too: the Format menu hides
+    // the formats the current format set does not offer (e.g. "Optimized" right after "2.39:1"),
+    // and requestFocus() on a GONE view fails, which left the menu without any highlight.
+    private boolean isNavigable(View view) {
+        return view.getVisibility() == View.VISIBLE && view.isEnabled() && view.isFocusable()
+                && !isSeparator(view);
     }
 
     private boolean isSeparator(View view) {
@@ -292,8 +298,16 @@ public class TVMenu extends LinearLayout implements FocusableTVCardView, TVSlave
     public void restoreFocus(final ScrollView sv) {
         if(ti.size()>current) {
             sv.setScrollY(lastScroll);
-            ti.get(current).requestFocus();
-
+            if (!ti.get(current).requestFocus()) {
+                // The saved item was hidden since (e.g. the Format menu's "Optimized" when the
+                // format set changes): fall back to the first item the keys can reach.
+                for (int i = 0; i < ti.size(); i++) {
+                    if (isNavigable(ti.get(i)) && ti.get(i).requestFocus()) {
+                        current = i;
+                        break;
+                    }
+                }
+            }
         }
     }
     
