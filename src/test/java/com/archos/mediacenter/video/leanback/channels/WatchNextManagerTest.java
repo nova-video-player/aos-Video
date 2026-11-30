@@ -106,20 +106,28 @@ public class WatchNextManagerTest {
     }
 
     @Test
-    public void resolveArtwork_prefersBackdropThenPosterThenFallback() {
-        Artwork movieBackdrop = WatchNextManager.resolveArtwork(false, 10L, 20L, 30L);
-        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, movieBackdrop.aspectRatio);
-        assertEquals(Uri.parse(ScraperStore.MovieBackdrops.URI.BASE + "/30"), movieBackdrop.uri);
+    public void resolveArtwork_prefersEpisodeStillThenBackdropThenPosterThenThumbnailThenFallback() {
+        Artwork episodeStill = WatchNextManager.resolveArtwork(true, 99L, true, 10L, 20L, 40L, 50L);
+        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, episodeStill.aspectRatio);
+        assertEquals(Uri.parse(ScraperStore.Episode.URI.ID.toString() + "99"), episodeStill.uri);
 
-        Artwork showBackdrop = WatchNextManager.resolveArtwork(true, 10L, 20L, 40L);
+        Artwork showBackdrop = WatchNextManager.resolveArtwork(true, 99L, false, 10L, 20L, 40L, 50L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, showBackdrop.aspectRatio);
         assertEquals(Uri.parse(ScraperStore.ShowBackdrops.URI.BASE + "/40"), showBackdrop.uri);
 
-        Artwork moviePoster = WatchNextManager.resolveArtwork(false, 10L, 20L, 0L);
+        Artwork movieBackdrop = WatchNextManager.resolveArtwork(false, -1L, false, 10L, 20L, 30L, 50L);
+        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, movieBackdrop.aspectRatio);
+        assertEquals(Uri.parse(ScraperStore.MovieBackdrops.URI.BASE + "/30"), movieBackdrop.uri);
+
+        Artwork moviePoster = WatchNextManager.resolveArtwork(false, -1L, false, 10L, 20L, 0L, 50L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER, moviePoster.aspectRatio);
         assertEquals(Uri.parse(ScraperStore.MoviePosters.URI.BASE + "/10/20"), moviePoster.uri);
 
-        Artwork fallback = WatchNextManager.resolveArtwork(false, 0L, 0L, 0L);
+        Artwork videoThumbnail = WatchNextManager.resolveArtwork(false, -1L, false, 0L, 0L, 0L, 77L);
+        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, videoThumbnail.aspectRatio);
+        assertEquals(Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI + "/77"), videoThumbnail.uri);
+
+        Artwork fallback = WatchNextManager.resolveArtwork(false, -1L, false, 0L, 0L, 0L, -1L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER, fallback.aspectRatio);
         assertEquals(Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI + "/0"), fallback.uri);
     }
@@ -139,19 +147,24 @@ public class WatchNextManagerTest {
 
         ExistingProgram existingUnchanged = new ExistingProgram(
                 10L, "video:1", true, 1000L, 120_000,
-                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://1");
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://1",
+                "content://example/backdrop/1");
         ExistingProgram existingStalePos = new ExistingProgram(
                 20L, "video:2", true, 1500L, 100_000,
-                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://2");
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://2",
+                "content://example/backdrop/2");
         ExistingProgram existingRemoved = new ExistingProgram(
                 99L, "video:99", true, 900L, 60_000,
-                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://99");
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://99",
+                "content://example/backdrop/99");
         ExistingProgram existingDismissed = new ExistingProgram(
                 40L, "video:4", false, 4000L, 120_000,
-                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://4");
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://4",
+                "content://example/backdrop/4");
         ExistingProgram existingDismissedOld = new ExistingProgram(
                 50L, "video:5", false, 5000L, 120_000,
-                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://5");
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://5",
+                "content://example/backdrop/5");
 
         DiffPlan plan = WatchNextManager.computeDiff(
                 Arrays.asList(existingUnchanged, existingStalePos, existingRemoved,
@@ -168,15 +181,36 @@ public class WatchNextManagerTest {
     }
 
     @Test
+    public void computeDiff_updatesWhenArtworkChanges() {
+        WatchNextItem desired = item(1L, "show:7", 2000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1");
+        ExistingProgram existingOldArt = new ExistingProgram(
+                10L, "show:7", true, 2000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1",
+                "content://example/old-backdrop/7");
+
+        DiffPlan plan = WatchNextManager.computeDiff(
+                Collections.singletonList(existingOldArt),
+                Collections.singletonList(desired));
+
+        assertTrue(plan.toDelete.isEmpty());
+        assertTrue(plan.toInsert.isEmpty());
+        assertEquals(1, plan.toUpdate.size());
+        assertEquals(10L, plan.toUpdate.get(0).programId);
+    }
+
+    @Test
     public void computeDiff_deletesDuplicateExistingRows() {
         WatchNextItem desired = item(1L, "show:7", 2000L, 120_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1");
         ExistingProgram first = new ExistingProgram(
                 10L, "show:7", true, 2000L, 120_000,
-                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1");
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1",
+                "content://example/backdrop/1");
         ExistingProgram dup = new ExistingProgram(
                 11L, "show:7", true, 1500L, 60_000,
-                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1");
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1",
+                "content://example/backdrop/1");
 
         DiffPlan plan = WatchNextManager.computeDiff(
                 Arrays.asList(first, dup),

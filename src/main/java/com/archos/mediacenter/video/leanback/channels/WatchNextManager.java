@@ -40,6 +40,7 @@ import com.archos.mediascraper.BaseTags;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -93,6 +94,8 @@ public final class WatchNextManager {
             VideoStore.Video.VideoColumns.SCRAPER_POSTER_ID,
             VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_ID,
             VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID,
+            VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID,
+            VideoStore.Video.VideoColumns.SCRAPER_E_PICTURE,
             VideoStore.Video.VideoColumns.SCRAPER_E_NAME,
             VideoStore.Video.VideoColumns.SCRAPER_E_SEASON,
             VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE,
@@ -358,6 +361,13 @@ public final class WatchNextManager {
         long posterId = cursor.getLong(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_POSTER_ID));
         long backdropId = cursor.getLong(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_ID));
         long showId = cursor.getLong(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID));
+        long episodeId = isEpisode
+                ? cursor.getLong(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID))
+                : -1L;
+        String episodePicture = isEpisode
+                ? cursor.getString(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_E_PICTURE))
+                : null;
+        boolean hasEpisodePicture = isEpisode && episodeId > 0 && hasExistingFile(episodePicture);
 
         String episodeTitle = isEpisode
                 ? cursor.getString(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_E_NAME))
@@ -401,7 +411,12 @@ public final class WatchNextManager {
             programType = TvContractCompat.WatchNextPrograms.TYPE_CLIP;
         }
 
-        Artwork artwork = resolveArtwork(isEpisode, onlineId, posterId, backdropId);
+        long thumbnailId = -1L;
+        if (!hasEpisodePicture && backdropId <= 0 && posterId <= 0) {
+            thumbnailId = queryVideoThumbnailId(context.getContentResolver(), videoId);
+        }
+        Artwork artwork = resolveArtwork(
+                isEpisode, episodeId, hasEpisodePicture, onlineId, posterId, backdropId, thumbnailId);
         String internalProviderId = buildInternalProviderId(videoId, isEpisode, showId);
         Intent launchIntent = buildLaunchIntent(context, videoId, watchNextType);
         String intentUri = launchIntent.toUri(Intent.URI_INTENT_SCHEME);
@@ -443,7 +458,8 @@ public final class WatchNextManager {
                 TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS,
                 TvContractCompat.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS,
                 TvContractCompat.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE,
-                TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI
+                TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI,
+                TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI
         };
         try (Cursor cursor = resolver.query(
                 TvContractCompat.WatchNextPrograms.CONTENT_URI,
@@ -459,6 +475,7 @@ public final class WatchNextManager {
                 int positionCol = cursor.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS);
                 int typeCol = cursor.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE);
                 int intentUriCol = cursor.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI);
+                int posterArtUriCol = cursor.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI);
                 while (cursor.moveToNext()) {
                     long id = cursor.getLong(idCol);
                     String providerId = providerIdCol >= 0 ? cursor.getString(providerIdCol) : null;
@@ -467,8 +484,9 @@ public final class WatchNextManager {
                     int positionMs = positionCol >= 0 ? cursor.getInt(positionCol) : 0;
                     int watchNextType = typeCol >= 0 ? cursor.getInt(typeCol) : -1;
                     String intentUri = intentUriCol >= 0 ? cursor.getString(intentUriCol) : null;
+                    String posterArtUri = posterArtUriCol >= 0 ? cursor.getString(posterArtUriCol) : null;
                     result.add(new ExistingProgram(
-                            id, providerId, browsable, engagementMs, positionMs, watchNextType, intentUri));
+                            id, providerId, browsable, engagementMs, positionMs, watchNextType, intentUri, posterArtUri));
                 }
             }
         }
@@ -573,9 +591,47 @@ public final class WatchNextManager {
         return "video:" + videoId;
     }
 
+    private static boolean hasExistingFile(@Nullable String path) {
+        return path != null && !path.isEmpty() && new File(path).exists();
+    }
+
+    private static long queryVideoThumbnailId(@NonNull ContentResolver resolver, long videoId) {
+        if (videoId <= 0) {
+            return -1L;
+        }
+        Uri thumbQueryUri = VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI.buildUpon()
+                .appendQueryParameter("orig_id", Long.toString(videoId))
+                .build();
+        try (Cursor cursor = resolver.query(
+                thumbQueryUri,
+                new String[] { VideoStore.Video.Thumbnails._ID, VideoStore.Video.Thumbnails.DATA },
+                null,
+                null,
+                null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                long thumbId = cursor.getLong(0);
+                String data = cursor.getString(1);
+                if (thumbId > 0 && hasExistingFile(data)) {
+                    return thumbId;
+                }
+            }
+        } catch (Exception e) {
+            if (log.isDebugEnabled()) {
+                log.debug("queryVideoThumbnailId: failed for videoId {}", videoId, e);
+            }
+        }
+        return -1L;
+    }
+
     @VisibleForTesting
     @NonNull
-    static Artwork resolveArtwork(boolean isEpisode, long onlineId, long posterId, long backdropId) {
+    static Artwork resolveArtwork(boolean isEpisode, long episodeId, boolean hasEpisodePicture,
+                                  long onlineId, long posterId, long backdropId, long thumbnailId) {
+        if (isEpisode && episodeId > 0 && hasEpisodePicture) {
+            return new Artwork(
+                    ContentUris.withAppendedId(ScraperStore.Episode.URI.ID, episodeId),
+                    TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
+        }
         if (backdropId > 0) {
             Uri base = isEpisode ? ScraperStore.ShowBackdrops.URI.BASE : ScraperStore.MovieBackdrops.URI.BASE;
             return new Artwork(
@@ -587,6 +643,11 @@ public final class WatchNextManager {
             return new Artwork(
                     Uri.parse(base.toString() + "/" + onlineId + "/" + posterId),
                     TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER);
+        }
+        if (thumbnailId > 0) {
+            return new Artwork(
+                    ContentUris.withAppendedId(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI, thumbnailId),
+                    TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
         }
         return new Artwork(
                 Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI.toString() + "/0"),
@@ -629,7 +690,8 @@ public final class WatchNextManager {
                 boolean changed = current.lastEngagementTimeUtcMillis != item.lastEngagementTimeUtcMillis
                         || current.lastPlaybackPositionMillis != item.playbackPositionMs
                         || current.watchNextType != item.watchNextType
-                        || !Objects.equals(current.intentUri, item.intentUri);
+                        || !Objects.equals(current.intentUri, item.intentUri)
+                        || !Objects.equals(current.posterArtUri, item.artworkUri.toString());
                 if (changed) {
                     plan.toUpdate.add(new UpdateAction(current.programId, item));
                 }
@@ -659,10 +721,11 @@ public final class WatchNextManager {
         final int lastPlaybackPositionMillis;
         final int watchNextType;
         final String intentUri;
+        final String posterArtUri;
 
         ExistingProgram(long programId, @Nullable String internalProviderId, boolean browsable,
                         long lastEngagementTimeUtcMillis, int lastPlaybackPositionMillis,
-                        int watchNextType, @Nullable String intentUri) {
+                        int watchNextType, @Nullable String intentUri, @Nullable String posterArtUri) {
             this.programId = programId;
             this.internalProviderId = internalProviderId;
             this.browsable = browsable;
@@ -670,6 +733,7 @@ public final class WatchNextManager {
             this.lastPlaybackPositionMillis = lastPlaybackPositionMillis;
             this.watchNextType = watchNextType;
             this.intentUri = intentUri;
+            this.posterArtUri = posterArtUri;
         }
     }
 
