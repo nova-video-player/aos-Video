@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.leanback.network.ftp;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -129,8 +131,8 @@ public class FtpListingFragment extends NetworkListingFragment {
                 }
 
                 args.putString(FtpServerCredentialsDialog.PATH, mUri.getPath());
-                args.putInt(FtpServerCredentialsDialog.PORT, mUri.getPort());
-                args.putString(FtpServerCredentialsDialog.REMOTE, mUri.getHost());
+                args.putInt(FtpServerCredentialsDialog.PORT, NetworkHost.port(mUri));
+                args.putString(FtpServerCredentialsDialog.REMOTE, NetworkHost.host(mUri));
                 int type = 0;
                 if("sftp".equals(mUri.getScheme())) {
                     type = 1;
@@ -160,7 +162,7 @@ public class FtpListingFragment extends NetworkListingFragment {
                     //path needs to start by a "/"
                     if (path.isEmpty() || !path.startsWith("/"))
                         path = "/" + path;
-                    uriToBuild += "://" + (!remote.isEmpty() ? remote + (port != -1 ? ":" + port : "") : "") + path;
+                    uriToBuild += "://" + (!remote.isEmpty() ? NetworkHost.forUri(remote) + (port != -1 ? ":" + port : "") : "") + com.archos.filecorelibrary.FileUtils.escapeUriPathDelimiters(path);
                     mUri = Uri.parse(uriToBuild);
                     mCredentialsJustProvided = true;
                     setConnectionDescription();

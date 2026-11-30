@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser.filebrowsing.network;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import java.util.Locale;
 
 import android.content.Context;
@@ -307,7 +309,7 @@ public abstract class RootFragmentAdapter extends RecyclerView.Adapter<RecyclerV
 
             // Set shortcut availability
 
-            boolean available = (mAvailableShares==null||mAvailableShares.contains(Uri.parse(shortcut.getUri()).getHost().toLowerCase(Locale.ROOT))||mForcedEnabledShortcut.contains(shortcut.getUri()));
+            boolean available = (mAvailableShares==null||mAvailableShares.contains(NetworkHost.uriHost(Uri.parse(shortcut.getUri())).toLowerCase(Locale.ROOT))||mForcedEnabledShortcut.contains(shortcut.getUri()));
             sViewHolder.setAvailable(available);
             sViewHolder.setRefreshable(available && !NetworkScannerServiceVideo.isScannerAlive());
         }

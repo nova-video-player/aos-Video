@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser.filebrowsing.network;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.net.Uri;
@@ -67,9 +69,9 @@ public abstract class NewRootFragment extends Fragment implements WorkgroupShort
     @Override
     public void onShortcutTap(Uri uri) {
         // Build root Uri from shortcut Uri
-        String rootUriString = uri.getScheme() + "://" + uri.getHost();
-        if (uri.getPort() != -1) {
-            rootUriString += ":" + uri.getPort();
+        String rootUriString = uri.getScheme() + "://" + NetworkHost.uriHost(uri);
+        if (NetworkHost.port(uri) != -1) {
+            rootUriString += ":" + NetworkHost.port(uri);
         }
         rootUriString += "/";// important to end with "/"
         Uri rootUri = Uri.parse(rootUriString);

@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser.filebrowsing.network;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.database.Cursor;
@@ -163,7 +165,7 @@ public class ShortcutRootFragment extends NewRootFragment implements View.OnClic
                     //path needs to start with "/"
                     if (path.isEmpty() || !path.startsWith("/"))
                         path = "/" + path;
-                    uriToBuild += "://" + (!remote.isEmpty() ? remote + (port != -1 ? ":" + port : "") : "") + path;
+                    uriToBuild += "://" + (!remote.isEmpty() ? NetworkHost.forUri(remote) + (port != -1 ? ":" + port : "") : "") + com.archos.filecorelibrary.FileUtils.escapeUriPathDelimiters(path);
                     final Uri uri = Uri.parse(uriToBuild);
 
                     Bundle args = new Bundle();

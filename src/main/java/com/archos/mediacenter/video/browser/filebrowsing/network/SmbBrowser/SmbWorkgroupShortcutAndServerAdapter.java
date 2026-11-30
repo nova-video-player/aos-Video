@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser.filebrowsing.network.SmbBrowser;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import java.util.Locale;
 
 import android.content.Context;
@@ -53,7 +55,7 @@ public class SmbWorkgroupShortcutAndServerAdapter extends WorkgroupShortcutAndSe
                 GenericShare s = new GenericShare(share.getDisplayName(), share.getWorkgroup(), share.toUri().toString());
                 mShares.add(s);
                 mAvailableShares.add(s.getName().toLowerCase(Locale.ROOT));
-                mAvailableShares.add(Uri.parse(share.getAddress()).getHost()); // retrieve ip address from smb://ip/
+                mAvailableShares.add(NetworkHost.uriHost(Uri.parse(share.getAddress()))); // retrieve ip address from smb://ip/
             }
         }
 

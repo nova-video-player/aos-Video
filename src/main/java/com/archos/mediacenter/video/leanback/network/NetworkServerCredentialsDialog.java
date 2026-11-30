@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.leanback.network;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
@@ -84,7 +86,7 @@ public class NetworkServerCredentialsDialog extends DialogFragment {
         } else if (!normalizedPath.startsWith("/")) {
             normalizedPath = "/" + normalizedPath;
         }
-        return scheme + "://" + remote + (port != -1 ? ":" + port : "") + normalizedPath;
+        return scheme + "://" + NetworkHost.forUri(remote) + (port != -1 ? ":" + port : "") + com.archos.filecorelibrary.FileUtils.escapeUriPathDelimiters(normalizedPath);
     }
 
     public interface onConnectClickListener {

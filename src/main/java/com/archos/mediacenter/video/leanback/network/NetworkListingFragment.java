@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.leanback.network;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import android.net.Uri;
 import android.content.DialogInterface;
 import android.os.Bundle;
@@ -125,8 +127,8 @@ public class NetworkListingFragment extends ListingFragment {
                     args.putString(NetworkServerCredentialsDialog.PASSWORD, cred.getPassword());
                 }
                 args.putString(NetworkServerCredentialsDialog.PATH, mUri.getPath());
-                args.putInt(NetworkServerCredentialsDialog.PORT, mUri.getPort());
-                args.putString(NetworkServerCredentialsDialog.REMOTE, mUri.getHost());
+                args.putInt(NetworkServerCredentialsDialog.PORT, NetworkHost.port(mUri));
+                args.putString(NetworkServerCredentialsDialog.REMOTE, NetworkHost.host(mUri));
                 Integer type = UriUtils.getUriType(mUri);
                 if (type != null && type != -1) {
                     args.putInt(NetworkServerCredentialsDialog.TYPE, type);
@@ -140,7 +142,7 @@ public class NetworkListingFragment extends ListingFragment {
                     if (path.isEmpty() || !path.startsWith("/")) {
                         path = "/" + path;
                     }
-                    String uriToBuild = scheme + "://" + (!remote.isEmpty() ? remote + (port != -1 ? ":" + port : "") : "") + path;
+                    String uriToBuild = scheme + "://" + (!remote.isEmpty() ? NetworkHost.forUri(remote) + (port != -1 ? ":" + port : "") : "") + com.archos.filecorelibrary.FileUtils.escapeUriPathDelimiters(path);
                     mUri = Uri.parse(uriToBuild);
                     mCredentialsJustProvided = true;
                     setConnectionDescription();

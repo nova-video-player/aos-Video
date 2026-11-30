@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser.filebrowsing.network;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.content.DialogInterface;
@@ -80,6 +82,8 @@ public class CreateShareDialog extends DialogFragment implements DialogInterface
         }
         if (!path.endsWith("/"))
             path = path+"/";
+        // store, notify and scan the same canonical form the server forms use for credentials
+        path = NetworkHost.canonicalUri(path);
         if (UriUtils.isValidStringUri(path)) {
             createShortcut(path);
             if (mOnShortcutCreatedListener != null)

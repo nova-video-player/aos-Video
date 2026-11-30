@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser.filebrowsing.network.FtpBrowser;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import static com.archos.mediacenter.filecoreextension.UriUtils.getTypeUri;
 
 import android.net.Uri;
@@ -54,26 +56,18 @@ public class FTPServerCredentialsDialog extends ServerCredentialsDialog {
             port = Integer.parseInt(mPortEt.getText().toString());
         } catch(NumberFormatException e){ }
 
-        var uriB = new Uri.Builder();
-
         String scheme = "";
         scheme = getTypeUri(type);
-        uriB.scheme(scheme);
 
         //TODO: Do we need a default port or not...? URI could not have a port included
         if(port == -1) {
             port = MetaFile2Factory.defaultPortForProtocol(scheme);
         }
 
-        if (!address.isEmpty()) {
-            if(port == -1)
-                uriB.authority(address);
-            else
-                uriB.authority(address + ":" + port);
-        }
-
-        uriB.path(path);
-        if (log.isDebugEnabled()) log.debug("createUri: -> {}", uriB);
-        return uriB.toString();
+        // Uri.Builder.authority() would encode the ':' port separator and cannot bracket IPv6
+        String uriString = NetworkHost.buildUri(scheme, address.isEmpty() ? null : address,
+                address.isEmpty() ? -1 : port, Uri.encode(path, "/"));
+        if (log.isDebugEnabled()) log.debug("createUri: -> {}", uriString);
+        return uriString;
     }
 }

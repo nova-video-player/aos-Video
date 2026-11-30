@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.leanback.network;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
@@ -345,14 +347,14 @@ public class NetworkRootFragment extends BrowseSupportFragment {
                             //path needs to start with "/"
                             if (path.isEmpty() || !path.startsWith("/"))
                                 path = "/" + path;
-                            uriToBuild += "://" + (!remote.isEmpty() ? remote + (port != -1 ? ":" + port : "") : "") + path;
+                            uriToBuild += "://" + (!remote.isEmpty() ? NetworkHost.forUri(remote) + (port != -1 ? ":" + port : "") : "") + com.archos.filecorelibrary.FileUtils.escapeUriPathDelimiters(path);
                             final Uri uri = Uri.parse(uriToBuild);
 
                             Intent intent = new Intent(getActivity(), ListingActivity.getActivityForUri(uri));
                             if (log.isDebugEnabled()) log.debug("onItemClicked: NetworkBrowse ListingActivity root uri={}, root name={}", uri, uri.getHost());
                             intent.putExtra(ListingActivity.EXTRA_ROOT_URI, uri);
                             String shareName = FileUtils.getName(uri);
-                            intent.putExtra(ListingActivity.EXTRA_ROOT_NAME, (shareName==null || shareName.isEmpty())?uri.getHost():shareName);
+                            intent.putExtra(ListingActivity.EXTRA_ROOT_NAME, (shareName==null || shareName.isEmpty())?NetworkHost.uriHost(uri):shareName);
                             intent.putExtra(ListingActivity.EXTRA_CREDENTIALS_JUST_PROVIDED, true);
                             browsingLauncher.launch(intent);
                         }

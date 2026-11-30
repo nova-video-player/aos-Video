@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser;
 
+import com.archos.filecorelibrary.NetworkHost;
+
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
@@ -56,6 +58,8 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
     private int mType=-1;
     private String mRemote="";
     private onConnectClickListener mOnConnectClick;
+    // protocol shown in the spinner; -1 until the initial selection callback has run
+    private int mSelectedTypePosition = -1;
     final private static String FTP_LATEST_USERNAME = "FTP_LATEST_USERNAME";
     final private static String FTP_LATEST_URI = "FTP_LATEST_URI";
     final private static String FTP_LATEST_DOMAIN = "FTP_LATEST_DOMAIN";
@@ -100,10 +104,10 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
         }
 
         if(mUri!=null){
-            mPort = mUri.getPort();
+            mPort = NetworkHost.port(mUri);
             mType = UriUtils.getUriType(mUri);
             mPath = mUri.getPath();
-            mRemote = mUri.getHost();
+            mRemote = NetworkHost.host(mUri);
         }
         else{
             mPort=-1;
@@ -132,7 +136,10 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
                     ((EditText) v.findViewById(R.id.domain)).setText("");
                     v.findViewById(R.id.domain).setVisibility(View.GONE);
                 }
-                ((EditText) v.findViewById(R.id.port)).setText("");
+                // clear the port only when the user switches protocol, not on the initial callback
+                if (mSelectedTypePosition != -1 && position != mSelectedTypePosition)
+                    ((EditText) v.findViewById(R.id.port)).setText("");
+                mSelectedTypePosition = position;
             }
             @Override
             public void onNothingSelected(AdapterView<?> parentView) {
@@ -159,6 +166,7 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
         });
         int type = mType;
         if (UriUtils.isValidUriType(type)) { // better safe than sorry
+            mSelectedTypePosition = type;
             mTypeSp.setSelection(type);
         }
         mAddressEt.setText(mRemote);
