@@ -72,6 +72,7 @@ import com.archos.mediacenter.video.browser.TorrentObserverService;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
 import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager;
 import com.archos.mediacenter.video.leanback.channels.ChannelManager;
+import com.archos.mediacenter.video.leanback.channels.WatchNextManager;
 import com.archos.mediacenter.video.utils.MiscUtils;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
@@ -1262,15 +1263,24 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     // saving seconds since the Unix epoch (January 1, 1970, 00:00:00 UTC) and this value is in UTC
                     mVideoInfo.lastTimePlayed = utcSeconds;
                     log.info("saveVideoStateIfReady: save bookmark at {} for videoId {}", mVideoInfo.lastTimePlayed, mVideoInfo.id);
-                    mIndexHelper.writeVideoInfo(mVideoInfo, mNetworkBookmarksEnabled);
+                    Runnable afterDbWrite = null;
                     // BootupRecommendationService is for before Android O otherwise TV channels are used
-                    if (ArchosFeatures.isAndroidTV(this))
+                    if (ArchosFeatures.isAndroidTV(this)) {
+                        final Context appContext = getApplicationContext();
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-                            Intent intent = new Intent(BootupRecommandationService.UPDATE_ACTION);
-                            intent.setPackage(ArchosUtils.getGlobalContext().getPackageName());
-                            sendBroadcast(intent);
-                        } else
-                            ChannelManager.refreshChannels(this);
+                            afterDbWrite = () -> {
+                                Intent intent = new Intent(BootupRecommandationService.UPDATE_ACTION);
+                                intent.setPackage(ArchosUtils.getGlobalContext().getPackageName());
+                                appContext.sendBroadcast(intent);
+                            };
+                        } else {
+                            afterDbWrite = () -> {
+                                mHandler.post(() -> ChannelManager.refreshChannels(appContext));
+                                WatchNextManager.refreshWatchNext(appContext);
+                            };
+                        }
+                    }
+                    mIndexHelper.writeVideoInfo(mVideoInfo, mNetworkBookmarksEnabled, afterDbWrite);
                 }
             }
         }

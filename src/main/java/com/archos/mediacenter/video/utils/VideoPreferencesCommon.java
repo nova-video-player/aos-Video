@@ -68,6 +68,7 @@ import com.archos.mediacenter.video.UiChoiceDialog;
 import com.archos.mediacenter.video.browser.loader.MoviesLoader;
 import com.archos.mediacenter.video.leanback.LeanbackActivity;
 import com.archos.mediacenter.video.leanback.MainFragment;
+import com.archos.mediacenter.video.leanback.channels.WatchNextManager;
 import com.archos.mediacenter.video.leanback.animes.AllAnimesGridFragment;
 import com.archos.mediacenter.video.leanback.animes.AnimesSortOrderEntry;
 import com.archos.mediacenter.video.leanback.movies.AllMoviesGridFragment;
@@ -1256,6 +1257,26 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                             .putString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, modeValue)
                             .putString("uimode", uimodeValue)
                             .apply();
+                    return true;
+                });
+            }
+        }
+
+        // Hide "Continue Watching on home screen" on non-TV devices or pre-Android O
+        Preference watchNextPref = findPreference(WatchNextManager.KEY_ENABLE_WATCH_NEXT);
+        if (watchNextPref != null) {
+            if (!ArchosFeatures.isAndroidTV(getActivity()) || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                watchNextPref.setVisible(false);
+            } else {
+                watchNextPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                    boolean enabled = (Boolean) newValue;
+                    if (enabled) {
+                        mSharedPreferences.edit().putBoolean(WatchNextManager.KEY_ENABLE_WATCH_NEXT, true).apply();
+                        WatchNextManager.refreshWatchNext(getActivity());
+                    } else {
+                        mSharedPreferences.edit().putBoolean(WatchNextManager.KEY_ENABLE_WATCH_NEXT, false).apply();
+                        WatchNextManager.clearAll(getActivity());
+                    }
                     return true;
                 });
             }

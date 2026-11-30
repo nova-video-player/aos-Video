@@ -1,0 +1,215 @@
+// Copyright 2026 Courville Software
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package com.archos.mediacenter.video.leanback.channels;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import android.net.Uri;
+
+import androidx.tvprovider.media.tv.TvContractCompat;
+
+import com.archos.mediacenter.video.leanback.channels.WatchNextManager.Artwork;
+import com.archos.mediacenter.video.leanback.channels.WatchNextManager.DiffPlan;
+import com.archos.mediacenter.video.leanback.channels.WatchNextManager.ExistingProgram;
+import com.archos.mediacenter.video.leanback.channels.WatchNextManager.WatchNextItem;
+import com.archos.mediacenter.video.player.PlayerActivity;
+import com.archos.mediaprovider.video.ScraperStore;
+import com.archos.mediaprovider.video.VideoStore;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import java.util.Arrays;
+import java.util.Collections;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
+public class WatchNextManagerTest {
+
+    @Test
+    public void eligibleContinueWatching_acceptsInProgressMovie() {
+        assertTrue(WatchNextManager.isEligibleContinueWatching(
+                120_000, 7_200_000, 0, 0));
+    }
+
+    @Test
+    public void eligibleContinueWatching_acceptsShortClipAboveTwoPercent() {
+        // 15 seconds into a 5-minute clip (5%) passes the 2% floor even though < 60s.
+        assertTrue(WatchNextManager.isEligibleContinueWatching(
+                15_000, 300_000, 0, 0));
+    }
+
+    @Test
+    public void eligibleContinueWatching_rejectsBarelyStartedMovie() {
+        // 30 seconds into a 2-hour movie (0.4%) should not clutter Watch Next.
+        assertFalse(WatchNextManager.isEligibleContinueWatching(
+                30_000, 7_200_000, 0, 0));
+    }
+
+    @Test
+    public void eligibleContinueWatching_rejectsWatchedAndCompleted() {
+        assertFalse(WatchNextManager.isEligibleContinueWatching(
+                120_000, 7_200_000, 0, 1));
+        assertFalse(WatchNextManager.isEligibleContinueWatching(
+                PlayerActivity.LAST_POSITION_END, 7_200_000, 0, 0));
+        // >= 90% fallback threshold
+        assertFalse(WatchNextManager.isEligibleContinueWatching(
+                6_500_000, 7_200_000, 0, 0));
+        // Credits reached
+        assertFalse(WatchNextManager.isEligibleContinueWatching(
+                6_000_000, 7_200_000, 5_900_000, 0));
+    }
+
+    @Test
+    public void eligibleContinueWatching_acceptsTraktUnmarkState() {
+        // TRAKT_DB_UNMARK = 2 is set when a user manually marks a video unwatched while Trakt sync is pending.
+        assertTrue(WatchNextManager.isEligibleContinueWatching(
+                120_000, 7_200_000, 0, 2));
+    }
+
+    @Test
+    public void secondsToUtcMillis_convertsEpochSeconds() {
+        assertEquals(1_700_000_000_000L, WatchNextManager.secondsToUtcMillis(1_700_000_000L));
+        assertEquals(0L, WatchNextManager.secondsToUtcMillis(0L));
+        assertEquals(0L, WatchNextManager.secondsToUtcMillis(-1L));
+    }
+
+    @Test
+    public void computeNextEpisodeCutoffSeconds_appliesSixtyDayWindow() {
+        long now = 1_700_000_000L;
+        assertEquals(now - WatchNextManager.NEXT_EPISODE_MAX_AGE_SECONDS,
+                WatchNextManager.computeNextEpisodeCutoffSeconds(now));
+        assertEquals(1L, WatchNextManager.computeNextEpisodeCutoffSeconds(100L));
+    }
+
+    @Test
+    public void internalProviderId_groupsEpisodesByShowId() {
+        assertEquals("show:42", WatchNextManager.buildInternalProviderId(1001L, true, 42L));
+        assertEquals("video:1001", WatchNextManager.buildInternalProviderId(1001L, true, 0L));
+        assertEquals("video:55", WatchNextManager.buildInternalProviderId(55L, false, 0L));
+    }
+
+    @Test
+    public void resolveArtwork_prefersBackdropThenPosterThenFallback() {
+        Artwork movieBackdrop = WatchNextManager.resolveArtwork(false, 10L, 20L, 30L);
+        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, movieBackdrop.aspectRatio);
+        assertEquals(Uri.parse(ScraperStore.MovieBackdrops.URI.BASE + "/30"), movieBackdrop.uri);
+
+        Artwork showBackdrop = WatchNextManager.resolveArtwork(true, 10L, 20L, 40L);
+        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, showBackdrop.aspectRatio);
+        assertEquals(Uri.parse(ScraperStore.ShowBackdrops.URI.BASE + "/40"), showBackdrop.uri);
+
+        Artwork moviePoster = WatchNextManager.resolveArtwork(false, 10L, 20L, 0L);
+        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER, moviePoster.aspectRatio);
+        assertEquals(Uri.parse(ScraperStore.MoviePosters.URI.BASE + "/10/20"), moviePoster.uri);
+
+        Artwork fallback = WatchNextManager.resolveArtwork(false, 0L, 0L, 0L);
+        assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER, fallback.aspectRatio);
+        assertEquals(Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI + "/0"), fallback.uri);
+    }
+
+    @Test
+    public void computeDiff_insertsUpdatesDeletesAndRespectsDismissal() {
+        WatchNextItem unchangedItem = item(1L, "video:1", 1000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://1");
+        WatchNextItem updatedItem = item(2L, "video:2", 2000L, 240_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://2");
+        WatchNextItem newItem = item(3L, "video:3", 3000L, 180_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://3");
+        WatchNextItem dismissedUnchanged = item(4L, "video:4", 4000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://4");
+        WatchNextItem dismissedReplayed = item(5L, "video:5", 5500L, 300_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://5");
+
+        ExistingProgram existingUnchanged = new ExistingProgram(
+                10L, "video:1", true, 1000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://1");
+        ExistingProgram existingStalePos = new ExistingProgram(
+                20L, "video:2", true, 1500L, 100_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://2");
+        ExistingProgram existingRemoved = new ExistingProgram(
+                99L, "video:99", true, 900L, 60_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://99");
+        ExistingProgram existingDismissed = new ExistingProgram(
+                40L, "video:4", false, 4000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://4");
+        ExistingProgram existingDismissedOld = new ExistingProgram(
+                50L, "video:5", false, 5000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://5");
+
+        DiffPlan plan = WatchNextManager.computeDiff(
+                Arrays.asList(existingUnchanged, existingStalePos, existingRemoved,
+                        existingDismissed, existingDismissedOld),
+                Arrays.asList(unchangedItem, updatedItem, newItem, dismissedUnchanged, dismissedReplayed));
+
+        assertEquals(Arrays.asList(99L, 50L), plan.toDelete);
+        assertEquals(1, plan.toUpdate.size());
+        assertEquals(20L, plan.toUpdate.get(0).programId);
+        assertEquals("video:2", plan.toUpdate.get(0).item.internalProviderId);
+        assertEquals(2, plan.toInsert.size());
+        assertEquals("video:3", plan.toInsert.get(0).internalProviderId);
+        assertEquals("video:5", plan.toInsert.get(1).internalProviderId);
+    }
+
+    @Test
+    public void computeDiff_deletesDuplicateExistingRows() {
+        WatchNextItem desired = item(1L, "show:7", 2000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1");
+        ExistingProgram first = new ExistingProgram(
+                10L, "show:7", true, 2000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1");
+        ExistingProgram dup = new ExistingProgram(
+                11L, "show:7", true, 1500L, 60_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1");
+
+        DiffPlan plan = WatchNextManager.computeDiff(
+                Arrays.asList(first, dup),
+                Collections.singletonList(desired));
+
+        assertEquals(Collections.singletonList(11L), plan.toDelete);
+        assertTrue(plan.toUpdate.isEmpty());
+        assertTrue(plan.toInsert.isEmpty());
+    }
+
+    private static WatchNextItem item(long videoId, String providerId, long engagementMs,
+                                      int positionMs, int watchNextType, String intentUri) {
+        return new WatchNextItem(
+                videoId,
+                providerId,
+                TvContractCompat.WatchNextPrograms.TYPE_MOVIE,
+                watchNextType,
+                "Title " + videoId,
+                null,
+                -1,
+                -1,
+                "2024",
+                7.5f,
+                "Plot",
+                positionMs,
+                positionMs,
+                7_200_000,
+                0L,
+                engagementMs,
+                0,
+                Uri.parse("content://example/backdrop/" + videoId),
+                TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9,
+                intentUri
+        );
+    }
+}

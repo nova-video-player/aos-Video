@@ -1140,4 +1140,8 @@
     <!-- Accessibility -->
     <string name="subtitle_panel_decrease">Decrease</string>
     <string name="subtitle_panel_increase">Increase</string>
+
+    <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">Continue Watching on home screen</string>
+    <string name="preferences_enable_watch_next_summary">Show partially watched videos and next episodes in the Android TV / Google TV Continue Watching row</string>
 </resources>
