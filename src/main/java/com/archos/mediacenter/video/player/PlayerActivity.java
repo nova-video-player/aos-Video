@@ -3612,6 +3612,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private final static String SHOW_FORMAT = "%s  -  S%02dE%02d  -  %s";
 
     public void setVideoInfo(VideoDbInfo info){
+        if (mPlayer == null) {
+            log.warn("setVideoInfo: player is null, ignoring update");
+            return;
+        }
         mVideoInfo = info;
         int viewMode = VideoEffect.getDefaultMode();
         int viewType = VideoEffect.getDefaultType();
