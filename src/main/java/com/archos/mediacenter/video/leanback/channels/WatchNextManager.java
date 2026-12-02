@@ -135,16 +135,20 @@ public final class WatchNextManager {
         }
         final Context appContext = context.getApplicationContext();
         if (!isEnabled(appContext)) {
+            if (log.isDebugEnabled()) log.debug("refreshWatchNext: disabled by preference, clearing");
             clearAll(appContext);
             return;
         }
         final int gen = sGeneration.incrementAndGet();
+        if (log.isDebugEnabled()) log.debug("refreshWatchNext: queued gen={}", gen);
         sExecutor.execute(() -> {
             if (sGeneration.get() != gen) {
+                if (log.isDebugEnabled()) log.debug("refreshWatchNext: gen={} superseded by gen={}, skipped",
+                        gen, sGeneration.get());
                 return;
             }
             try {
-                doRefresh(appContext);
+                doRefresh(appContext, gen);
             } catch (Exception e) {
                 // Fire OS, HarmonyOS, or stripped TV ROMs may claim leanback without Watch Next support.
                 if (log.isDebugEnabled()) {
@@ -161,13 +165,17 @@ public final class WatchNextManager {
         }
         final Context appContext = context.getApplicationContext();
         final int gen = sGeneration.incrementAndGet();
+        if (log.isDebugEnabled()) log.debug("clearAll: queued gen={}", gen);
         sExecutor.execute(() -> {
             if (sGeneration.get() != gen) {
+                if (log.isDebugEnabled()) log.debug("clearAll: gen={} superseded by gen={}, skipped",
+                        gen, sGeneration.get());
                 return;
             }
             try {
-                appContext.getContentResolver().delete(
+                int deleted = appContext.getContentResolver().delete(
                         TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null);
+                if (log.isDebugEnabled()) log.debug("clearAll: gen={} deleted {} programs", gen, deleted);
             } catch (Exception e) {
                 if (log.isDebugEnabled()) {
                     log.debug("clearAll: failed (unsupported TV provider?)", e);
@@ -180,24 +188,49 @@ public final class WatchNextManager {
     // BaseProgram / BasePreviewProgram which carry @RestrictTo(LIBRARY_GROUP) in androidx.tvprovider,
     // even though WatchNextProgram is the public documented Android TV Watch Next API.
     @SuppressLint("RestrictedApi")
-    private static void doRefresh(@NonNull Context context) {
+    private static void doRefresh(@NonNull Context context, int gen) {
+        final long startMs = System.currentTimeMillis();
         List<WatchNextItem> desired = queryEligiblePrograms(context);
         List<ExistingProgram> existing = queryExistingPrograms(context.getContentResolver());
         DiffPlan plan = computeDiff(existing, desired);
+        if (log.isDebugEnabled()) {
+            log.debug("doRefresh: gen={} desired={} existing={} -> delete={} update={} insert={}",
+                    gen, desired.size(), existing.size(),
+                    plan.toDelete.size(), plan.toUpdate.size(), plan.toInsert.size());
+            for (WatchNextItem item : desired) {
+                log.debug("doRefresh: desired {} videoId={} type={} engagementMs={} positionMs={} artwork={}",
+                        item.internalProviderId, item.videoId,
+                        item.watchNextType == TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE
+                                ? "CONTINUE" : "NEXT",
+                        item.lastEngagementTimeUtcMillis, item.playbackPositionMs, item.artworkUri);
+            }
+            for (ExistingProgram program : existing) {
+                log.debug("doRefresh: existing programId={} {} browsable={} engagementMs={} positionMs={}",
+                        program.programId, program.internalProviderId, program.browsable,
+                        program.lastEngagementTimeUtcMillis, program.lastPlaybackPositionMillis);
+            }
+        }
 
         ContentResolver resolver = context.getContentResolver();
         for (long programId : plan.toDelete) {
-            resolver.delete(TvContractCompat.buildWatchNextProgramUri(programId), null, null);
+            int rows = resolver.delete(TvContractCompat.buildWatchNextProgramUri(programId), null, null);
+            if (log.isDebugEnabled()) log.debug("doRefresh: deleted programId={} rows={}", programId, rows);
         }
         for (UpdateAction update : plan.toUpdate) {
             WatchNextProgram program = buildWatchNextProgram(context, update.item);
-            resolver.update(TvContractCompat.buildWatchNextProgramUri(update.programId),
+            int rows = resolver.update(TvContractCompat.buildWatchNextProgramUri(update.programId),
                     program.toContentValues(), null, null);
+            if (log.isDebugEnabled()) log.debug("doRefresh: updated programId={} {} videoId={} rows={}",
+                    update.programId, update.item.internalProviderId, update.item.videoId, rows);
         }
         for (WatchNextItem item : plan.toInsert) {
             WatchNextProgram program = buildWatchNextProgram(context, item);
-            resolver.insert(TvContractCompat.WatchNextPrograms.CONTENT_URI, program.toContentValues());
+            Uri uri = resolver.insert(TvContractCompat.WatchNextPrograms.CONTENT_URI, program.toContentValues());
+            if (log.isDebugEnabled()) log.debug("doRefresh: inserted {} videoId={} uri={}",
+                    item.internalProviderId, item.videoId, uri);
         }
+        if (log.isDebugEnabled()) log.debug("doRefresh: gen={} done in {} ms",
+                gen, System.currentTimeMillis() - startMs);
     }
 
     @NonNull

@@ -85,6 +85,9 @@
     <logger name="com.archos.mediacenter.utils.videodb.XmlDb" level="INFO"/>
     <logger name="com.archos.mediacenter.utils.videodb.IndexHelper" level="INFO"/>
 
+    <!-- Android TV Watch Next (Continue Watching) -->
+    <logger name="com.archos.mediacenter.video.leanback.channels.WatchNextManager" level="DEBUG"/>
+
     <!-- Scraper store and database saving operations -->
     <logger name="com.archos.mediaprovider.video.VideoStoreImportReceiver" level="INFO"/>
     <logger name="com.archos.mediaprovider.video.VideoStoreImportService" level="INFO"/>
