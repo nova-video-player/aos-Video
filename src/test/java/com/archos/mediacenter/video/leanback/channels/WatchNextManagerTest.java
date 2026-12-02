@@ -49,17 +49,23 @@ public class WatchNextManagerTest {
     }
 
     @Test
-    public void eligibleContinueWatching_acceptsShortClipAboveTwoPercent() {
-        // 15 seconds into a 5-minute clip (5%) passes the 2% floor even though < 60s.
+    public void eligibleContinueWatching_acceptsAnyStartedVideo() {
+        // Aligned with VLC: no minimum watch time, 30 seconds into a 2-hour movie is eligible.
         assertTrue(WatchNextManager.isEligibleContinueWatching(
-                15_000, 300_000, 0, 0));
+                30_000, 7_200_000, 0, 0));
+        assertTrue(WatchNextManager.isEligibleContinueWatching(
+                1_000, 7_200_000, 0, 0));
+        // Unknown duration stays eligible.
+        assertTrue(WatchNextManager.isEligibleContinueWatching(
+                30_000, 0, 0, 0));
     }
 
     @Test
-    public void eligibleContinueWatching_rejectsBarelyStartedMovie() {
-        // 30 seconds into a 2-hour movie (0.4%) should not clutter Watch Next.
+    public void eligibleContinueWatching_rejectsShortClipsAndUnstarted() {
         assertFalse(WatchNextManager.isEligibleContinueWatching(
-                30_000, 7_200_000, 0, 0));
+                5_000, WatchNextManager.MIN_DURATION_MS, 0, 0));
+        assertFalse(WatchNextManager.isEligibleContinueWatching(
+                0, 7_200_000, 0, 0));
     }
 
     @Test
@@ -96,6 +102,33 @@ public class WatchNextManagerTest {
         assertEquals(now - WatchNextManager.NEXT_EPISODE_MAX_AGE_SECONDS,
                 WatchNextManager.computeNextEpisodeCutoffSeconds(now));
         assertEquals(1L, WatchNextManager.computeNextEpisodeCutoffSeconds(100L));
+    }
+
+    @Test
+    public void buildContentId_keepsPathAndStripsCredentials() {
+        assertEquals("/storage/emulated/0/Movies/a.mkv",
+                WatchNextManager.buildContentId("/storage/emulated/0/Movies/a.mkv"));
+        assertEquals("smb://nas/share/a.mkv", WatchNextManager.buildContentId("smb://nas/share/a.mkv"));
+        assertEquals("smb://nas:445/share/a.mkv",
+                WatchNextManager.buildContentId("smb://user:secret@nas:445/share/a.mkv"));
+        assertEquals(null, WatchNextManager.buildContentId(""));
+        assertEquals(null, WatchNextManager.buildContentId(null));
+    }
+
+    @Test
+    public void computeDiff_updatesWhenContentIdMissing() {
+        WatchNextItem desired = item(1L, "video:1", 1000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://1");
+        ExistingProgram legacyRow = new ExistingProgram(
+                10L, "video:1", true, 1000L, 120_000,
+                TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://1",
+                "content://example/backdrop/1", null);
+
+        DiffPlan plan = WatchNextManager.computeDiff(
+                Collections.singletonList(legacyRow), Collections.singletonList(desired));
+
+        assertEquals(1, plan.toUpdate.size());
+        assertEquals(10L, plan.toUpdate.get(0).programId);
     }
 
     @Test
@@ -148,23 +181,23 @@ public class WatchNextManagerTest {
         ExistingProgram existingUnchanged = new ExistingProgram(
                 10L, "video:1", true, 1000L, 120_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://1",
-                "content://example/backdrop/1");
+                "content://example/backdrop/1", "file:///video/1");
         ExistingProgram existingStalePos = new ExistingProgram(
                 20L, "video:2", true, 1500L, 100_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://2",
-                "content://example/backdrop/2");
+                "content://example/backdrop/2", "file:///video/2");
         ExistingProgram existingRemoved = new ExistingProgram(
                 99L, "video:99", true, 900L, 60_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://99",
-                "content://example/backdrop/99");
+                "content://example/backdrop/99", "file:///video/99");
         ExistingProgram existingDismissed = new ExistingProgram(
                 40L, "video:4", false, 4000L, 120_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://4",
-                "content://example/backdrop/4");
+                "content://example/backdrop/4", "file:///video/4");
         ExistingProgram existingDismissedOld = new ExistingProgram(
                 50L, "video:5", false, 5000L, 120_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://5",
-                "content://example/backdrop/5");
+                "content://example/backdrop/5", "file:///video/5");
 
         DiffPlan plan = WatchNextManager.computeDiff(
                 Arrays.asList(existingUnchanged, existingStalePos, existingRemoved,
@@ -187,7 +220,7 @@ public class WatchNextManagerTest {
         ExistingProgram existingOldArt = new ExistingProgram(
                 10L, "show:7", true, 2000L, 120_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1",
-                "content://example/old-backdrop/7");
+                "content://example/old-backdrop/7", "file:///video/7");
 
         DiffPlan plan = WatchNextManager.computeDiff(
                 Collections.singletonList(existingOldArt),
@@ -206,11 +239,11 @@ public class WatchNextManagerTest {
         ExistingProgram first = new ExistingProgram(
                 10L, "show:7", true, 2000L, 120_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1",
-                "content://example/backdrop/1");
+                "content://example/backdrop/1", "file:///video/1");
         ExistingProgram dup = new ExistingProgram(
                 11L, "show:7", true, 1500L, 60_000,
                 TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE, "intent://ep1",
-                "content://example/backdrop/1");
+                "content://example/backdrop/1", "file:///video/1");
 
         DiffPlan plan = WatchNextManager.computeDiff(
                 Arrays.asList(first, dup),
@@ -243,7 +276,8 @@ public class WatchNextManagerTest {
                 0,
                 Uri.parse("content://example/backdrop/" + videoId),
                 TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9,
-                intentUri
+                intentUri,
+                "file:///video/" + videoId
         );
     }
 }

@@ -70,11 +70,12 @@ public final class WatchNextManager {
     public static final String KEY_ENABLE_WATCH_NEXT = "enable_watch_next";
     public static final boolean ENABLE_WATCH_NEXT_DEFAULT = true;
 
-    static final int MAX_WATCH_NEXT_COUNT = 10;
-    static final int MIN_WATCH_POSITION_MS = 60_000;
-    static final int MIN_WATCH_PERCENT = 2;
+    // Like VLC: any started video longer than this is eligible; shorter clips are not worth a card.
+    static final int MIN_DURATION_MS = 20_000;
     static final long NEXT_EPISODE_MAX_AGE_SECONDS = 60L * 24 * 60 * 60;
 
+    // No card cap: the launcher decides how many Watch Next programs to show. These limits only
+    // bound the provider queries.
     private static final int IN_PROGRESS_QUERY_LIMIT = 30;
     private static final int RECENT_COMPLETED_SHOWS_LIMIT = 10;
 
@@ -107,7 +108,8 @@ public final class WatchNextManager {
             VideoStore.Video.VideoColumns.DURATION,
             VideoStore.Video.VideoColumns.CREDITS_START_MS,
             VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED,
-            VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN
+            VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN,
+            VideoStore.MediaColumns.DATA
     };
 
     private static final String[] COMPLETED_SHOW_PROJECTION = {
@@ -239,7 +241,7 @@ public final class WatchNextManager {
         }
 
         // 2. Next unwatched episodes for recently finished TV shows (grouped by show, aged out after 60 days)
-        if (byProviderId.size() < MAX_WATCH_NEXT_COUNT) {
+        {
             long cutoffSeconds = computeNextEpisodeCutoffSeconds(System.currentTimeMillis() / 1000L);
             Uri completedShowsUri = VideoStore.Video.Media.EXTERNAL_CONTENT_URI.buildUpon()
                     .appendQueryParameter("group", VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID)
@@ -291,9 +293,6 @@ public final class WatchNextManager {
 
         List<WatchNextItem> result = new ArrayList<>(byProviderId.values());
         Collections.sort(result, Comparator.comparingLong((WatchNextItem i) -> i.lastEngagementTimeUtcMillis).reversed());
-        if (result.size() > MAX_WATCH_NEXT_COUNT) {
-            return new ArrayList<>(result.subList(0, MAX_WATCH_NEXT_COUNT));
-        }
         return result;
     }
 
@@ -443,7 +442,8 @@ public final class WatchNextManager {
                 traktSeen,
                 artwork.uri,
                 artwork.aspectRatio,
-                intentUri
+                intentUri,
+                buildContentId(cursor.getString(cursor.getColumnIndexOrThrow(VideoStore.MediaColumns.DATA)))
         );
     }
 
@@ -459,7 +459,8 @@ public final class WatchNextManager {
                 TvContractCompat.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS,
                 TvContractCompat.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE,
                 TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI,
-                TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI
+                TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI,
+                TvContractCompat.WatchNextPrograms.COLUMN_CONTENT_ID
         };
         try (Cursor cursor = resolver.query(
                 TvContractCompat.WatchNextPrograms.CONTENT_URI,
@@ -476,6 +477,7 @@ public final class WatchNextManager {
                 int typeCol = cursor.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE);
                 int intentUriCol = cursor.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI);
                 int posterArtUriCol = cursor.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI);
+                int contentIdCol = cursor.getColumnIndex(TvContractCompat.WatchNextPrograms.COLUMN_CONTENT_ID);
                 while (cursor.moveToNext()) {
                     long id = cursor.getLong(idCol);
                     String providerId = providerIdCol >= 0 ? cursor.getString(providerIdCol) : null;
@@ -485,8 +487,9 @@ public final class WatchNextManager {
                     int watchNextType = typeCol >= 0 ? cursor.getInt(typeCol) : -1;
                     String intentUri = intentUriCol >= 0 ? cursor.getString(intentUriCol) : null;
                     String posterArtUri = posterArtUriCol >= 0 ? cursor.getString(posterArtUriCol) : null;
-                    result.add(new ExistingProgram(
-                            id, providerId, browsable, engagementMs, positionMs, watchNextType, intentUri, posterArtUri));
+                    String contentId = contentIdCol >= 0 ? cursor.getString(contentIdCol) : null;
+                    result.add(new ExistingProgram(id, providerId, browsable, engagementMs, positionMs,
+                            watchNextType, intentUri, posterArtUri, contentId));
                 }
             }
         }
@@ -506,6 +509,9 @@ public final class WatchNextManager {
                 .setPosterArtAspectRatio(item.artworkAspectRatio)
                 .setIntentUri(Uri.parse(item.intentUri));
 
+        if (item.contentId != null) {
+            builder.setContentId(item.contentId);
+        }
         if (item.durationMs > 0) {
             builder.setDurationMillis(item.durationMs);
         }
@@ -561,15 +567,26 @@ public final class WatchNextManager {
         if (PlaybackWatched.reached(bookmarkMs, durationMs, creditsStartMs, false)) {
             return false;
         }
-        return meetsMinimumProgress(bookmarkMs, durationMs);
+        // Unknown duration (0) stays eligible; only known short clips are skipped.
+        return durationMs <= 0 || durationMs > MIN_DURATION_MS;
     }
 
+    /**
+     * Stable identifier of the media file, like VLC's media URI. User info (credentials) is stripped
+     * since the launcher, not NOVA, owns what happens to this column.
+     */
     @VisibleForTesting
-    static boolean meetsMinimumProgress(int bookmarkMs, int durationMs) {
-        if (bookmarkMs >= MIN_WATCH_POSITION_MS) {
-            return true;
+    @Nullable
+    static String buildContentId(@Nullable String data) {
+        if (data == null || data.isEmpty()) {
+            return null;
         }
-        return durationMs > 0 && bookmarkMs * 100L >= (long) durationMs * MIN_WATCH_PERCENT;
+        Uri uri = Uri.parse(data);
+        if (uri.getEncodedUserInfo() == null || uri.getHost() == null) {
+            return data;
+        }
+        String authority = uri.getPort() != -1 ? uri.getHost() + ":" + uri.getPort() : uri.getHost();
+        return uri.buildUpon().encodedAuthority(authority).build().toString();
     }
 
     @VisibleForTesting
@@ -691,7 +708,8 @@ public final class WatchNextManager {
                         || current.lastPlaybackPositionMillis != item.playbackPositionMs
                         || current.watchNextType != item.watchNextType
                         || !Objects.equals(current.intentUri, item.intentUri)
-                        || !Objects.equals(current.posterArtUri, item.artworkUri.toString());
+                        || !Objects.equals(current.posterArtUri, item.artworkUri.toString())
+                        || !Objects.equals(current.contentId, item.contentId);
                 if (changed) {
                     plan.toUpdate.add(new UpdateAction(current.programId, item));
                 }
@@ -722,10 +740,12 @@ public final class WatchNextManager {
         final int watchNextType;
         final String intentUri;
         final String posterArtUri;
+        final String contentId;
 
         ExistingProgram(long programId, @Nullable String internalProviderId, boolean browsable,
                         long lastEngagementTimeUtcMillis, int lastPlaybackPositionMillis,
-                        int watchNextType, @Nullable String intentUri, @Nullable String posterArtUri) {
+                        int watchNextType, @Nullable String intentUri, @Nullable String posterArtUri,
+                        @Nullable String contentId) {
             this.programId = programId;
             this.internalProviderId = internalProviderId;
             this.browsable = browsable;
@@ -734,6 +754,7 @@ public final class WatchNextManager {
             this.watchNextType = watchNextType;
             this.intentUri = intentUri;
             this.posterArtUri = posterArtUri;
+            this.contentId = contentId;
         }
     }
 
@@ -759,6 +780,7 @@ public final class WatchNextManager {
         final Uri artworkUri;
         final int artworkAspectRatio;
         final String intentUri;
+        final String contentId;
 
         WatchNextItem(long videoId, @NonNull String internalProviderId, int programType,
                       int watchNextType, @NonNull String title, @Nullable String episodeTitle,
@@ -766,7 +788,7 @@ public final class WatchNextManager {
                       float rating, @Nullable String plot, int bookmarkMs, int playbackPositionMs,
                       int durationMs, long creditsStartMs, long lastEngagementTimeUtcMillis,
                       int traktSeen, @NonNull Uri artworkUri, int artworkAspectRatio,
-                      @NonNull String intentUri) {
+                      @NonNull String intentUri, @Nullable String contentId) {
             this.videoId = videoId;
             this.internalProviderId = internalProviderId;
             this.programType = programType;
@@ -787,6 +809,7 @@ public final class WatchNextManager {
             this.artworkUri = artworkUri;
             this.artworkAspectRatio = artworkAspectRatio;
             this.intentUri = intentUri;
+            this.contentId = contentId;
         }
     }
 
