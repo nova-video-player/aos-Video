@@ -263,6 +263,8 @@
     <string name="player_loading_video">Ładowanie filmu\u2026</string>
     <string name="player_audio_track_toast">Ścieżka audio:</string>
     <string name="player_subtitle_track_toast">Napisy:</string>
+    <string name="player_audio_delay_toast">Opóźnienie dźwięku: %1$d ms</string>
+    <string name="player_end_time">Kończy się o: %1$s</string>
     <string name="player_bookmark_set">Zakładka na</string>
     <string name="player_pref_subtitle_delay_title">Opóźnienie</string>
     <string name="player_pref_audio_speed_title">Prędkość odtwarzania</string>
@@ -559,6 +561,7 @@
     <string name="preferences_network_mobile_vpn_title">Włącz udostępnianie zasobów w połączeniu mobilnym</string>
     <string name="preferences_network_prefer_vpn_summary">Użyj VPN w sieci lokalnej</string>
     <string name="preferences_network_prefer_vpn_title">Preferuj sieć VPN</string>
+    <string name="preferences_network_shares">Lokalizacje sieciowe</string>
     <string name="preferences_video_advanced">Zaawansowane</string>
     <string name="preferences_video_advanced_quit_title">Ustawienia zwykłe</string>
     <string name="preferences_video_advanced_quit_summary">Wróć do zwykłych ustawień</string>
@@ -585,14 +588,21 @@
     <string name="notifications_alerts">Tylko powiadomienia</string>
     <string name="notifications_none">Brak powiadomień</string>
     <string name="pref_format_mode_title">Proporcje ekranu</string>
-    <string name="format_fullscreen">Pełny ekran</string>
+    <string name="format_fullscreen">Przycięcie</string>
     <string name="format_optimized">Zoptymalizowany</string>
     <string name="format_original">Oryginalny</string>
-    <string name="format_stretched">Rozciągnięty</string>
+    <string name="format_stretched">Wypełnienie</string>
     <string name="format_43">4:3</string>
     <string name="format_169">16:9</string>
     <string name="format_185">1,85:1</string>
     <string name="format_239">2,39:1</string>
+    <string name="zoom">Powiększenie</string>
+    <string name="zoom_reset">Resetuj</string>
+    <string name="zoom_osd">Powiększenie: %1$d%%</string>
+    <string name="zoom_width">Szerokość</string>
+    <string name="zoom_height">Wysokość</string>
+    <string name="stretch_width_osd">Szerokość %1$d%%</string>
+    <string name="stretch_height_osd">Wysokość %1$d%%</string>
     <string name="rotation_unlock">Automatyczna orientacja ekranu</string>
     <string name="rotation_locked">Automatyczna rotacja ekranu wyłączona</string>
     <string name="rotation_unlocked">Automatyczna rotacja ekranu włączona</string>
@@ -987,7 +997,7 @@
     <string name="subtitle_panel_caption_scale">Zachowuje styl pliku, zmieniając jedynie rozmiar tekstu.</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
     <string name="subtitle_panel_note_plain_text">Napisy w formacie zwykłego tekstu zawsze wykorzystują twój styl.</string>
-    <string name="subtitle_panel_note_graphic">Stylizacja tekstu nie jest dostępna dla napisów obrazkowych. Nadal możesz przesuwać je w górę lub w dół; zatrzymują się przy krawędziach ekranu i pozostają nad elementami sterowania odtwarzaniem, więc suwak może przestać działać przed osiągnięciem końca zakresu.</string>
+    <string name="subtitle_panel_note_graphic">Możesz zmienić rozmiar napisów i przesunąć je w pionie. Pozostają one w obrębie ekranu i powyżej elementów sterujących odtwarzaniem, co może ograniczać zmiany.</string>
     <string name="subtitle_panel_note_unsupported">Tego formatu napisów nie można stylizować.</string>
     <string name="subtitle_panel_note_none">Nie wybrano napisów.</string>
     <!-- Basic rows -->

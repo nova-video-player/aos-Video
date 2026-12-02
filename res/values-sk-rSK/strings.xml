@@ -263,6 +263,8 @@
     <string name="player_loading_video">Načítava sa video\u2026</string>
     <string name="player_audio_track_toast">Zvuková stopa:</string>
     <string name="player_subtitle_track_toast">Stopa s titulkami:</string>
+    <string name="player_audio_delay_toast">Oneskorenie zvuku: %1$d ms</string>
+    <string name="player_end_time">Končí o %1$s</string>
     <string name="player_bookmark_set">Záložka nastavená na</string>
     <string name="player_pref_subtitle_delay_title">Oneskorenie</string>
     <string name="player_pref_audio_speed_title">Rýchlosť prehrávania</string>
@@ -559,6 +561,7 @@
     <string name="preferences_network_mobile_vpn_title">Povoliť zdieľanie siete pre mobilné pripojenie</string>
     <string name="preferences_network_prefer_vpn_summary">Používať VPN cez lokálne sieťové rozhrania.</string>
     <string name="preferences_network_prefer_vpn_title">Uprednostniť sieť VPN</string>
+    <string name="preferences_network_shares">Sieťové zdieľania</string>
     <string name="preferences_video_advanced">Pokročilé</string>
     <string name="preferences_video_advanced_quit_title">Bežné nastavenie</string>
     <string name="preferences_video_advanced_quit_summary">Späť na bežné nastavenie</string>
@@ -593,6 +596,13 @@
     <string name="format_169">16:9</string>
     <string name="format_185">1.85:1</string>
     <string name="format_239">2.39:1</string>
+    <string name="zoom">Zväčšiť</string>
+    <string name="zoom_reset">Obnoviť</string>
+    <string name="zoom_osd">Zväčšenie o %1$d%%</string>
+    <string name="zoom_width">Šírka</string>
+    <string name="zoom_height">Výška</string>
+    <string name="stretch_width_osd">Šírka %1$d%%</string>
+    <string name="stretch_height_osd">Výška %1$d%%</string>
     <string name="rotation_unlock">Zapnúť automatické otáčanie obrazovky</string>
     <string name="rotation_locked">Vypnúť automatické otáčanie obrazovky</string>
     <string name="rotation_unlocked">Zapnúť automatické otáčanie obrazovky</string>
@@ -987,7 +997,7 @@
     <string name="subtitle_panel_caption_scale">Zachová štýl zo súboru a upraví iba veľkosť textu.</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
     <string name="subtitle_panel_note_plain_text">Titulky vo formáte čistého textu vždy používajú štýl, ktorý nastavíte.</string>
-    <string name="subtitle_panel_note_graphic">Štýl textu nie je dostupný pre obrazové titulky. Stále ich môžete posúvať nahor alebo nadol; zastavia sa na okrajoch obrazovky a zostanú nad ovládacími prvkami prehrávania, takže posúvač môže prestať mať účinok skôr, než dosiahne koniec.</string>
+    <string name="subtitle_panel_note_graphic">Môžete zmeniť veľkosť obrázkových titulkov a posúvať ich zvislo. Zostávajú v rámci obrazovky a nad ovládacími prvkami prehrávania, čo môže obmedziť možnosti úprav.</string>
     <string name="subtitle_panel_note_unsupported">Tento formát titulkov sa nedá upraviť štýlom.</string>
     <string name="subtitle_panel_note_none">Nie sú vybraté žiadne titulky.</string>
     <!-- Basic rows -->

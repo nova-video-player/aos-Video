@@ -255,6 +255,8 @@
     <string name="player_loading_video">Carregando vídeo\u2026</string>
     <string name="player_audio_track_toast">Faixa de Áudio:</string>
     <string name="player_subtitle_track_toast">Faixa de legenda:</string>
+    <string name="player_audio_delay_toast">Atraso de áudio: %1$d ms</string>
+    <string name="player_end_time">Termina %1$s</string>
     <string name="player_bookmark_set">Marcador definido em</string>
     <string name="player_pref_subtitle_delay_title">Atraso</string>
     <string name="player_pref_audio_speed_title">Velocidade de reprodução</string>
@@ -551,6 +553,7 @@
     <string name="preferences_network_mobile_vpn_title">Ativar compartilhamento de rede em conexão móvel</string>
     <string name="preferences_network_prefer_vpn_summary">Use a VPN através de interfaces de rede locais.</string>
     <string name="preferences_network_prefer_vpn_title">Preferir rede VPN</string>
+    <string name="preferences_network_shares">Compartilhamentos de rede</string>
     <string name="preferences_video_advanced">Avançado</string>
     <string name="preferences_video_advanced_quit_title">Preferências normais</string>
     <string name="preferences_video_advanced_quit_summary">Voltar para preferências normais</string>
@@ -585,6 +588,13 @@
     <string name="format_169">16:9</string>
     <string name="format_185">1.85:1</string>
     <string name="format_239">2.39:1</string>
+    <string name="zoom">Zoom</string>
+    <string name="zoom_reset">Redefinir</string>
+    <string name="zoom_osd">Zoom: %1$d%%</string>
+    <string name="zoom_width">Width</string>
+    <string name="zoom_height">Altura</string>
+    <string name="stretch_width_osd">Width %1$d%%</string>
+    <string name="stretch_height_osd">Altura %1$d%%</string>
     <string name="rotation_unlock">Ativar rotação automática da tela</string>
     <string name="rotation_locked">Rotação automática da tela desativada</string>
     <string name="rotation_unlocked">Rotação automática da tela ativada</string>
@@ -979,7 +989,7 @@
     <string name="subtitle_panel_caption_scale">Mantém o estilo do arquivo e dimensiona apenas seu tamanho de texto.</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
     <string name="subtitle_panel_note_plain_text">Legendas de texto simples sempre usam seu estilo.</string>
-    <string name="subtitle_panel_note_graphic">A estilização de texto não está disponível para legendas de imagem. Você ainda pode movê-las para cima ou para baixo; elas param nas bordas da tela e ficam acima dos controles de reprodução, assim o controle deslizante pode deixar de ter efeito antes do fim.</string>
+    <string name="subtitle_panel_note_graphic">Você pode redimensionar as legendas das imagens e movê-las verticalmente. Elas ficam dentro da tela e dos controles acima de reprodução, o que pode limitar os ajustes.</string>
     <string name="subtitle_panel_note_unsupported">Este formato de legenda não pode ser estilizado.</string>
     <string name="subtitle_panel_note_none">Nenhuma legenda selecionada.</string>
     <!-- Basic rows -->

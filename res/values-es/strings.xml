@@ -255,6 +255,8 @@
     <string name="player_loading_video">Cargando vídeo\u2026</string>
     <string name="player_audio_track_toast">Pista de audio:</string>
     <string name="player_subtitle_track_toast">Pista de subtítulos:</string>
+    <string name="player_audio_delay_toast">Retardo de audio: %1$d ms</string>
+    <string name="player_end_time">Termina en %1$s</string>
     <string name="player_bookmark_set">Marcador establecido en</string>
     <string name="player_pref_subtitle_delay_title">Retardo</string>
     <string name="player_pref_audio_speed_title">Velocidad de reproducción</string>
@@ -551,6 +553,7 @@
     <string name="preferences_network_mobile_vpn_title">Activar compartir red en conexión móvil</string>
     <string name="preferences_network_prefer_vpn_summary">Usar VPN sobre interfaces de red locales.</string>
     <string name="preferences_network_prefer_vpn_title">Red VPN preferida</string>
+    <string name="preferences_network_shares">Recursos compartidos de red</string>
     <string name="preferences_video_advanced">Avanzado</string>
     <string name="preferences_video_advanced_quit_title">Preferencias regulares</string>
     <string name="preferences_video_advanced_quit_summary">Volver a preferencias regulares</string>
@@ -585,6 +588,13 @@
     <string name="format_169">16:9</string>
     <string name="format_185">1,85:1</string>
     <string name="format_239">2,39:1</string>
+    <string name="zoom">Zoom</string>
+    <string name="zoom_reset">Restablecer</string>
+    <string name="zoom_osd">Zoom %1$d% %</string>
+    <string name="zoom_width">Anchura</string>
+    <string name="zoom_height">Altura</string>
+    <string name="stretch_width_osd">Ancho %1$d%%</string>
+    <string name="stretch_height_osd">Alto %1$d%%</string>
     <string name="rotation_unlock">Activar rotación automática de pantalla</string>
     <string name="rotation_locked">Rotación automática de pantalla desactivada</string>
     <string name="rotation_unlocked">Rotación automática de pantalla activada</string>
@@ -979,7 +989,7 @@
     <string name="subtitle_panel_caption_scale">Mantiene el estilo del archivo y sólo escala su tamaño de texto.</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
     <string name="subtitle_panel_note_plain_text">Los subtítulos de texto plano siempre usan tu estilo.</string>
-    <string name="subtitle_panel_note_graphic">El estilo de texto no está disponible para subtítulos de imágenes. Aún puedes moverlos hacia arriba o abajo; se detienen en los bordes de la pantalla y se mantienen por encima de los controles de reproducción, por lo que el deslizador puede dejar de tener efecto antes de que termine.</string>
+    <string name="subtitle_panel_note_graphic">Puede cambiar el tamaño de los subtítulos de la imagen y moverlos verticalmente. Se mantienen dentro de la pantalla y sobre los controles de reproducción, lo que puede limitar los ajustes.</string>
     <string name="subtitle_panel_note_unsupported">Este formato de subtítulos no soporta estilos.</string>
     <string name="subtitle_panel_note_none">Ningún subtítulo seleccionado.</string>
     <!-- Basic rows -->

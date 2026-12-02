@@ -263,6 +263,8 @@
     <string name="player_loading_video">Загрузка видео \u2026</string>
     <string name="player_audio_track_toast">Аудио дорожка:</string>
     <string name="player_subtitle_track_toast">Дорожка субтитров:</string>
+    <string name="player_audio_delay_toast">Задержка звука: %1$d мс</string>
+    <string name="player_end_time">Заканчивается %1$s</string>
     <string name="player_bookmark_set">Установка закладки в</string>
     <string name="player_pref_subtitle_delay_title">Задержка</string>
     <string name="player_pref_audio_speed_title">Скорость воспроизведения</string>
@@ -559,6 +561,7 @@
     <string name="preferences_network_mobile_vpn_title">Включить сетевые ресурсы при мобильном подключении</string>
     <string name="preferences_network_prefer_vpn_summary">Использовать VPN через локальные сетевые интерфейсы.</string>
     <string name="preferences_network_prefer_vpn_title">Предпочитать VPN</string>
+    <string name="preferences_network_shares">Сетевые общие ресурсы</string>
     <string name="preferences_video_advanced">Расширенный</string>
     <string name="preferences_video_advanced_quit_title">Основные настройки</string>
     <string name="preferences_video_advanced_quit_summary">Вернуться к основным настройкам</string>
@@ -593,6 +596,13 @@
     <string name="format_169">16:9</string>
     <string name="format_185">1,85:1</string>
     <string name="format_239">2,39:1</string>
+    <string name="zoom">Масштаб</string>
+    <string name="zoom_reset">Сброс</string>
+    <string name="zoom_osd">Масштаб %1$d%%</string>
+    <string name="zoom_width">Ширина</string>
+    <string name="zoom_height">Высота</string>
+    <string name="stretch_width_osd">Ширина %1$d%%</string>
+    <string name="stretch_height_osd">Высота %1$d%%</string>
     <string name="rotation_unlock">Включить автоповорот экрана</string>
     <string name="rotation_locked">Автоповорот экрана отключен</string>
     <string name="rotation_unlocked">Автоповорот экрана включен</string>
@@ -986,7 +996,7 @@
     <string name="subtitle_panel_caption_scale">Сохраняет стиль файла и изменяет только размер текста.</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
     <string name="subtitle_panel_note_plain_text">Субтитры в формате простого текста всегда используют ваш стиль.</string>
-    <string name="subtitle_panel_note_graphic">Для субтитров к изображениям оформление текста недоступно. При этом их можно перемещать вверх или вниз; они останавливаются у границ экрана и остаются над элементами управления воспроизведением, поэтому ползунок может перестать влиять на положение субтитров еще до того, как дойдет до конца.</string>
+    <string name="subtitle_panel_note_graphic">Вы можете изменять размер субтитров к изображению и перемещать их по вертикали. Они остаются в пределах экрана и располагаются над элементами управления воспроизведением, что может ограничивать возможности их настройки.</string>
     <string name="subtitle_panel_note_unsupported">Этот формат субтитров не поддерживает оформление.</string>
     <string name="subtitle_panel_note_none">Субтитры не выбраны.</string>
     <!-- Basic rows -->

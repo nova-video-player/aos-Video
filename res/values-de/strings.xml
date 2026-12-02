@@ -136,7 +136,7 @@
     <string name="scrap_remove">Info entfernen</string>
     <string name="scrap_remove_short">Löschen</string>
     <!-- for small screens -->
-    <string name="scrap_change">Info aller Episoden ändern</string>
+    <string name="scrap_change">Serieninfo ändern</string>
     <string name="scrap_series_change">Serieninfo ändern</string>
     <string name="scrap_change_confirmation">Alle Episoden von\n\t\"%1$s\"\nzu\n\t\"%2$s\" ändern?</string>
     <string name="scrap_change_title">Alle Episoden ändern</string>
@@ -255,6 +255,8 @@
     <string name="player_loading_video">Laden des Videos\u2026</string>
     <string name="player_audio_track_toast">Audiospur:</string>
     <string name="player_subtitle_track_toast">Untertitelspur:</string>
+    <string name="player_audio_delay_toast">Audioverzögerung: %1$d ms</string>
+    <string name="player_end_time">Endet %1$s</string>
     <string name="player_bookmark_set">Lesezeichen gesetzt bei</string>
     <string name="player_pref_subtitle_delay_title">Verzögerung</string>
     <string name="player_pref_audio_speed_title">Wiedergabegeschwindigkeit</string>
@@ -551,6 +553,7 @@
     <string name="preferences_network_mobile_vpn_title">Netzwerkfreigabe mit mobiler Verbindung aktivieren</string>
     <string name="preferences_network_prefer_vpn_summary">VPN über lokale Netzwerkschnittstellen verwenden.</string>
     <string name="preferences_network_prefer_vpn_title">VPN-Netzwerk bevorzugen</string>
+    <string name="preferences_network_shares">Netzwerkfreigaben</string>
     <string name="preferences_video_advanced">Erweitert</string>
     <string name="preferences_video_advanced_quit_title">Standard-Einstellungen</string>
     <string name="preferences_video_advanced_quit_summary">Zurück zu Standard-Einstellungen</string>
@@ -585,6 +588,13 @@
     <string name="format_169">16:9</string>
     <string name="format_185">1.85:1</string>
     <string name="format_239">2.39:1</string>
+    <string name="zoom">Zoom</string>
+    <string name="zoom_reset">Zurücksetzen</string>
+    <string name="zoom_osd">Zoom %1$d%%</string>
+    <string name="zoom_width">Breite</string>
+    <string name="zoom_height">Höhe</string>
+    <string name="stretch_width_osd">Breite %1$d%%</string>
+    <string name="stretch_height_osd">Höhe %1$d%%</string>
     <string name="rotation_unlock">Automatische Bildschirmrotation aktivieren</string>
     <string name="rotation_locked">Automatische Bildschirmrotation deaktiviert</string>
     <string name="rotation_unlocked">Automatische Bildschirmrotation aktiviert</string>
@@ -692,7 +702,7 @@
     <string name="hide_controls_on_pause">Steuerelemente bei Pause ausblenden.</string>
     <string name="hide_controls_on_pause_summary">Player-Steuerelemente nach 5 Sekunden ausblenden, wenn das Video angehalten wird.</string>
     <string name="preferences_leanback_user_interface">TV-Benutzeroberfläche</string>
-    <string name="preferences_separate_animation_from_movies_summary">Auswählen, um Animationen von Filmen und Serien zu separieren, indem Sie eine Zeile für Animationen hinzufügen</string>
+    <string name="preferences_separate_animation_from_movies_summary">Auswählen, um Animationen von Filmen und Serien zu separieren, indem eine Zeile für Animationen hinzugefügt wird</string>
     <string name="preferences_separate_animation_from_movies">Animationen in Filme und Serien separieren</string>
     <string name="preferences_show_watching_up_next_row_summary">Auswählen, um eine Zeile mit den derzeit laufenden oder den anstehenden Videos anzuzeigen</string>
     <string name="preferences_show_watching_up_next_row">Zeige Laufendes/Nächste Reihe</string>
@@ -979,7 +989,7 @@
     <string name="subtitle_panel_caption_scale">Behält den Stil der Datei bei und skaliert lediglich die Textgröße.</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
     <string name="subtitle_panel_note_plain_text">Unformatierte Untertitel verwenden stets deinen Stil.</string>
-    <string name="subtitle_panel_note_graphic">Für Bildunterschriften ist keine Textformatierung verfügbar. Sie lassen sich jedoch nach oben oder unten verschieben; dabei stoppen sie an den Bildschirmrändern und bleiben oberhalb der Wiedergabesteuerung, weshalb der Schieberegler unter Umständen schon vor Erreichen seines Endpunkts keine weitere Wirkung mehr zeigt.</string>
+    <string name="subtitle_panel_note_graphic">Sie können die Größe von Bilduntertiteln anpassen und sie vertikal verschieben. Sie bleiben dabei innerhalb des Bildschirms und oberhalb der Wiedergabesteuerung, was die Einstellmöglichkeiten einschränken kann.</string>
     <string name="subtitle_panel_note_unsupported">Dieses Untertitelformat lässt sich nicht gestalten.</string>
     <string name="subtitle_panel_note_none">Kein Untertitel ausgewählt.</string>
     <!-- Basic rows -->

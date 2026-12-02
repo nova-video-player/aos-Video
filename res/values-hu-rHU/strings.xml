@@ -254,6 +254,8 @@
     <string name="player_loading_video">Videó betöltése\u2026</string>
     <string name="player_audio_track_toast">Hangsáv:</string>
     <string name="player_subtitle_track_toast">Feliratsáv:</string>
+    <string name="player_audio_delay_toast">Hangkésleltetés: %1$d ms</string>
+    <string name="player_end_time">Vége: %1$s</string>
     <string name="player_bookmark_set">Könyvjelző beállítva itt</string>
     <string name="player_pref_subtitle_delay_title">Késleltetés</string>
     <string name="player_pref_audio_speed_title">Lejátszási sebesség</string>
@@ -515,6 +517,7 @@
     <string name="preferences_network_mobile_vpn_title">Hálózati megosztás engedélyezése mobil kapcsolatokon</string>
     <string name="preferences_network_prefer_vpn_summary">Használj VPN-t helyi hálózaton keresztül.</string>
     <string name="preferences_network_prefer_vpn_title">VPN hálózatok előnyberészesítése</string>
+    <string name="preferences_network_shares">Hálózati megosztások</string>
     <string name="preferences_video_advanced">Haladó</string>
     <string name="preferences_video_advanced_quit_title">Gyakori beállítások</string>
     <string name="preferences_video_advanced_quit_summary">Vissza a gyakori beállításokhoz</string>
@@ -549,6 +552,13 @@
     <string name="format_169">16:9</string>
     <string name="format_185">1.85:1</string>
     <string name="format_239">2.39:1</string>
+    <string name="zoom">Nagyítás</string>
+    <string name="zoom_reset">Alaphelyzet</string>
+    <string name="zoom_osd">Nagyítás %1$d%%</string>
+    <string name="zoom_width">Szélesség</string>
+    <string name="zoom_height">Magasság</string>
+    <string name="stretch_width_osd">Szélesség %1$d%%</string>
+    <string name="stretch_height_osd">Magasság %1$d%%</string>
     <string name="rotation_unlock">Automatikus képernyőforgatás engedélyezése</string>
     <string name="rotation_locked">Automatikus képernyőforgatás letiltva</string>
     <string name="rotation_unlocked">Automatikus képernyőforgatás engedélyezve</string>
@@ -871,7 +881,7 @@
     <!-- Titles -->
     <!-- Style mode (pills) and what each one means -->
     <!-- Notes shown instead of rows when settings cannot apply -->
-    <string name="subtitle_panel_note_graphic">A képfeliratok stílusa nem módosítható. Feljebb vagy lejjebb mozgathatók, de a képernyő szélénél megállnak és a lejátszásvezérlők fölött maradnak, tehát a csúszka a végállás előtt hatástalanná válhat.</string>
+    <string name="subtitle_panel_note_graphic">A feliratok mérete és függőleges elhelyezése módosítható. A kijelzőn a lejátszásvezérlők fölött maradnak, ami korlátozhatja a beállítások módosítását.</string>
     <!-- Basic rows -->
     <!-- Advanced sections and rows (the same stored value is "Padding" in Line and Box mode) -->
     <!-- Preview strip when the file's own style is in force (it cannot be known here) -->

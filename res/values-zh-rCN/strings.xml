@@ -251,6 +251,8 @@
     <string name="player_loading_video">正在加载视频\u2026</string>
     <string name="player_audio_track_toast">音频轨：</string>
     <string name="player_subtitle_track_toast">字幕轨：</string>
+    <string name="player_audio_delay_toast">音频延迟：%1$d 毫秒</string>
+    <string name="player_end_time">%1$s 结束</string>
     <string name="player_bookmark_set">书签设置于</string>
     <string name="player_pref_subtitle_delay_title">延迟</string>
     <string name="player_pref_audio_speed_title">播放速度</string>
@@ -547,6 +549,7 @@
     <string name="preferences_network_mobile_vpn_title">在移动网络连接上启用网络共享</string>
     <string name="preferences_network_prefer_vpn_summary">在本地网络接口上使用 VPN</string>
     <string name="preferences_network_prefer_vpn_title">优先使用 VPN 网络</string>
+    <string name="preferences_network_shares">网络共享</string>
     <string name="preferences_video_advanced">高级选项</string>
     <string name="preferences_video_advanced_quit_title">常规首选项</string>
     <string name="preferences_video_advanced_quit_summary">回到常规首选项</string>
@@ -581,6 +584,13 @@
     <string name="format_169">16:9</string>
     <string name="format_185">1.85:1</string>
     <string name="format_239">2.39:1</string>
+    <string name="zoom">缩放</string>
+    <string name="zoom_reset">重置</string>
+    <string name="zoom_osd">缩放 %1$d%%</string>
+    <string name="zoom_width">宽度</string>
+    <string name="zoom_height">高度</string>
+    <string name="stretch_width_osd">宽度 %1$d%%</string>
+    <string name="stretch_height_osd">高度 %1$d%%</string>
     <string name="rotation_unlock">启用屏幕自动旋转</string>
     <string name="rotation_locked">屏幕自动旋转已禁用</string>
     <string name="rotation_unlocked">屏幕自动旋转已启用</string>
@@ -975,7 +985,7 @@
     <string name="subtitle_panel_caption_scale">保留文件原有样式，仅缩放文字大小。</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
     <string name="subtitle_panel_note_plain_text">纯文本字幕将始终使用你的样式。</string>
-    <string name="subtitle_panel_note_graphic">图像字幕无法设置文字样式，但仍可上下移动位置；字幕会停在屏幕边缘，并保持在播放控件上方，因此滑块可能在到达末端之前就不再起作用。</string>
+    <string name="subtitle_panel_note_graphic">您可以调整图像字幕的大小并垂直移动它们。它们位于屏幕内和播放控制上方，这可能会限制调整。</string>
     <string name="subtitle_panel_note_unsupported">该字幕格式不支持样式设置。</string>
     <string name="subtitle_panel_note_none">未选择字幕。</string>
     <!-- Basic rows -->
