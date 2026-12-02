@@ -321,7 +321,25 @@ public class TorrentObserverService extends Service implements DefaultLifecycleO
             while ((line = mReader.readLine ()) != null&&!hasToStop) {
                 // check size
                 String[] parsed = line.split(";");
-                long downloadingSize = Long.parseLong(parsed[5]) - Long.parseLong(parsed[4]); //total - remaining
+                if (parsed.length < 6) {
+                    if (log.isDebugEnabled()) log.debug("observeStdout: Ignoring unexpected line: '{}'", line);
+                    continue;
+                }
+                long totalWanted;
+                long totalWantedDone;
+                try {
+                    totalWanted = Long.parseLong(parsed[5]);
+                    totalWantedDone = Long.parseLong(parsed[4]);
+                } catch (NumberFormatException e) {
+                    try {
+                        totalWanted = Long.parseLong(parsed[5], 16);
+                        totalWantedDone = Long.parseLong(parsed[4], 16);
+                    } catch (NumberFormatException e2) {
+                        if (log.isDebugEnabled()) log.debug("observeStdout: Ignoring malformed progress line: '{}'", line);
+                        continue;
+                    }
+                }
+                long downloadingSize = totalWanted - totalWantedDone; //total - remaining
                 long size = -1;
                 try {
                     final StatFs stat = new StatFs(TorrentPathDialogPreference.getDefaultDirectory(
