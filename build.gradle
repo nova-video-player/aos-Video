@@ -389,8 +389,8 @@ dependencies {
     implementation 'androidx.leanback:leanback-preference:1.2.0'
     implementation 'com.squareup.okhttp3:logging-interceptor:5.5.1'
     implementation 'com.github.tony19:logback-android:3.0.0'
-    implementation 'io.sentry:sentry-android:8.66.0'
-    implementation 'io.sentry:sentry:8.66.0'
+    implementation 'io.sentry:sentry-android:8.67.0'
+    implementation 'io.sentry:sentry:8.67.0'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.mockito:mockito-core:5.25.0'
