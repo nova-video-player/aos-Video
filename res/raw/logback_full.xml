@@ -143,6 +143,13 @@
     <logger name="com.archos.mediacenter.video.utils.oauth.OAuthDialog" level="INFO"/>
     <logger name="com.archos.mediacenter.video.utils.TraktSigninDialogPreference" level="INFO"/>
 
+    <!-- Debug simkl -->
+    <logger name="com.archos.mediacenter.utils.simkl.Simkl" level="INFO"/>
+    <logger name="com.archos.mediacenter.utils.simkl.SimklSyncQueue" level="INFO"/>
+    <logger name="com.archos.mediacenter.video.utils.SimklDeviceAuthActivity" level="INFO"/>
+    <logger name="com.archos.mediacenter.video.utils.SimklSigninDialogPreference" level="INFO"/>
+    <logger name="com.archos.mediacenter.video.utils.SimklWipeDialogPreference" level="INFO"/>
+
     <!-- Debug scraper -->
     <logger name="com.archos.mediascraper.Scraper" level="INFO"/>
     <logger name="com.archos.mediascraper.themoviedb3" level="INFO"/>

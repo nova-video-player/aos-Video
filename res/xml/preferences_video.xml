@@ -489,6 +489,29 @@
     </PreferenceScreen>
 
     <PreferenceScreen
+        android:key="simkl_category"
+        android:title="@string/category_simkl"
+        app:iconSpaceReserved="false">
+
+        <com.archos.mediacenter.video.utils.SimklSigninDialogPreference
+            android:key="simkl_signin"
+            android:title="@string/simkl_signin_title"
+            app:iconSpaceReserved="false"/>
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="simkl_live_scrobbling"
+            android:summary="@string/simkl_live_scrobbling_summary"
+            android:title="@string/simkl_live_scrobbling_title"
+            app:iconSpaceReserved="false"/>
+
+        <com.archos.mediacenter.video.utils.SimklWipeDialogPreference
+            android:key="simkl_wipe"
+            android:title="@string/simkl_wipe_title"
+            app:iconSpaceReserved="false"/>
+    </PreferenceScreen>
+
+    <PreferenceScreen
         android:key="netshare_category"
         android:title="@string/preferences_network_shares"
         app:iconSpaceReserved="false">
