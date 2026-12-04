@@ -21,8 +21,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.BaseColumns;
 
-import androidx.loader.content.CursorLoader;
-
 import com.archos.environment.ArchosUtils;
 import com.archos.filecorelibrary.AuthenticationException;
 import com.archos.filecorelibrary.FileComparator;
@@ -32,6 +30,7 @@ import com.archos.filecorelibrary.MetaFile2;
 import com.archos.filecorelibrary.RawLister;
 import com.archos.mediacenter.filecoreextension.UriUtils;
 import com.archos.mediacenter.filecoreextension.upnp2.RawListerFactoryWithUpnp;
+import com.archos.mediacenter.video.browser.adapters.object.Episode;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
 import com.archos.mediacenter.video.browser.loader.NextEpisodeLoader;
 import com.archos.mediacenter.video.utils.VideoUtils;
@@ -41,6 +40,7 @@ import com.archos.mediaprovider.video.VideoStore;
 import com.archos.mediascraper.BaseTags;
 import com.archos.mediascraper.EpisodeTags;
 import com.archos.mediascraper.MovieTags;
+import com.archos.mediascraper.TagsFactory;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.SftpException;
 
@@ -57,6 +57,8 @@ import java.util.concurrent.Future;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Created by alexandre on 24/04/15.
@@ -79,6 +81,7 @@ public class UpdateNextTask {
     protected static class Result {
         public final Uri uri;
         public final long id;
+        Result nextCopy;
         public Result(Uri uri, long id) {
             this.uri = uri;
             this.id = id;
@@ -135,31 +138,70 @@ public class UpdateNextTask {
                 new String[] { String.valueOf(bucketId) },
                 QUERY_ORDER_BY_DATA_LIMIT1);
     }
-    private Result findEpisode(int episode, int season, long show){
-        if (log.isDebugEnabled()) log.debug("findEpisode: look for episode {}", episode);
-        String [] projection2 = new String[]{VideoStore.MediaColumns.DATA,VideoStore.Files.FileColumns._ID,VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE};
-        String []  args2;
-        if(episode>=0)
-            args2= new String[]{String.valueOf(episode),String.valueOf(show), String.valueOf(season)};
-        else
-            args2= new String[]{String.valueOf(show), String.valueOf(season)};
-        String selection2 = (episode>=0?VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE + ">=? AND ":"")+VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID+" = ? AND "+VideoStore.Video.VideoColumns.SCRAPER_E_SEASON+" = ?";
-        Cursor cursor2 = mResolver.query(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, projection2, selection2, args2, VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE);
-        if(cursor2!=null) {
-            if (cursor2.getCount() > 0) {
-                cursor2.moveToFirst();
-                int id = cursor2.getColumnIndex(VideoStore.Files.FileColumns._ID);
-                int uri = cursor2.getColumnIndex(VideoStore.MediaColumns.DATA);
-                Uri uri2 = Uri.parse(cursor2.getString(uri));
-                int id2 = cursor2.getInt(id);
-                int episodeColumn = cursor2.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE);
-                if (log.isDebugEnabled()) log.debug("findEpisode: found new episode {} {}", (episodeColumn >= 0 ? cursor2.getInt(episodeColumn) : -1), cursor2.getString(uri));
-                cursor2.close();
-                return new Result(uri2, id2);
-            }
-            cursor2.close();
+    private static final String SEASON = VideoStore.Video.VideoColumns.SCRAPER_E_SEASON;
+    private static final String EPISODE = VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE;
+    private static final String SHOW_ID = VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID;
+
+    private Result findEpisode(int episode, int season, long show) {
+        String selection = SHOW_ID + "=? AND " + SEASON + "=?";
+        String[] args = {String.valueOf(show), String.valueOf(season)};
+        if (episode >= 0) {
+            selection += " AND " + EPISODE + ">=?";
+            args = new String[]{args[0], args[1], String.valueOf(episode)};
         }
-        return null;
+        return findEpisodeCopies(selection, args);
+    }
+
+    private Result findEpisodeCopies(String selection, String[] args) {
+        String[] columns = {BaseColumns._ID, VideoStore.MediaColumns.DATA, SEASON, EPISODE};
+        try (Cursor cursor = mResolver.query(QUERY_VIDEO_TABLE, columns, selection, args,
+                SEASON + ", " + EPISODE + ", " + BaseColumns._ID)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+
+            int season = cursor.getInt(2);
+            int episode = cursor.getInt(3);
+            Set<String> paths = new HashSet<>();
+            // A playlist can identify the playing file by its library URI. Compare the
+            // backing folders so that another release on the same share ranks correctly.
+            Uri playingUri = mVideo != null && mVideo.getUri().equals(mUri) ? mVideo.getFileUri() : mUri;
+            String playingPath = FileUtils.getMediaDbPath(playingUri);
+            Uri playingFolder = playingPath == null ? null : FileUtils.getParentUrl(Uri.parse(playingPath));
+            List<Result> sameFolder = new ArrayList<>();
+            List<Result> otherFolders = new ArrayList<>();
+            do {
+                // Later rows can belong to the following episode or season. They are never retries.
+                if (cursor.getInt(2) != season || cursor.getInt(3) != episode) break;
+                String path = cursor.getString(1);
+                if (path == null || path.isEmpty() || !paths.add(path)) continue;
+                Result copy = new Result(Uri.parse(path), cursor.getLong(0));
+                if (playingFolder != null && playingFolder.equals(FileUtils.getParentUrl(copy.uri))) {
+                    sameFolder.add(copy);
+                } else {
+                    otherFolders.add(copy);
+                }
+            } while (cursor.moveToNext());
+            // Prefer the folder that just played, keeping database ID order within each group.
+            // Opening the selected copy establishes reachability without probing every share.
+            sameFolder.addAll(otherFolders);
+            for (int i = 1; i < sameFolder.size(); i++) {
+                sameFolder.get(i - 1).nextCopy = sameFolder.get(i);
+            }
+            return sameFolder.isEmpty() ? null : sameFolder.get(0);
+        }
+    }
+
+    private BaseTags getPlaylistTags(boolean binge) {
+        // The playlist intent retains its original Video across episode transitions.
+        if (binge && mVideo instanceof Episode && !mVideo.getUri().equals(mUri)
+                && !mVideo.getFilePath().equals(FileUtils.getMediaDbPath(mUri))) {
+            try (Cursor cursor = mResolver.query(QUERY_VIDEO_TABLE,
+                    new String[]{VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID},
+                    VideoStore.MediaColumns.DATA + "=?", new String[]{FileUtils.getMediaDbPath(mUri)}, null)) {
+                if (cursor == null || !cursor.moveToFirst() || cursor.isNull(0)) return null;
+                return TagsFactory.buildEpisodeTags(ArchosUtils.getGlobalContext(), cursor.getLong(0));
+            }
+        }
+        return mVideo.getFullScraperTags(ArchosUtils.getGlobalContext());
     }
 
     public UpdateNextTask.Result run(boolean repeatFolder, boolean binge) {
@@ -181,23 +223,14 @@ public class UpdateNextTask {
         } else {
             if (log.isDebugEnabled()) log.debug("UpdateNextTask.Result: mRemoteUrlsList null, mPlaylistId {}, mVideo {}", mPlaylistId, ((mVideo == null) ? "null" : mVideo.getFilePath()));
             if (mPlaylistId != -1 && mVideo != null) { //next in playlist
-                BaseTags tags = mVideo.getFullScraperTags(ArchosUtils.getGlobalContext());
+                BaseTags tags = getPlaylistTags(binge);
                 long currentEpisodeId = tags instanceof EpisodeTags ? tags.getOnlineId() : -1;
                 long currentMovieId = tags instanceof MovieTags ? tags.getOnlineId() : -1;
 
                 // binge watch mode to find next episode
                 if (binge && currentEpisodeId != -1) {
-                    CursorLoader loader = new NextEpisodeLoader(ArchosUtils.getGlobalContext(), (EpisodeTags)tags);
-                    Cursor c = loader.loadInBackground();
-                    if (c.getCount()>0) {
-                        c.moveToFirst();
-                        int dataColumn = c.getColumnIndex(VideoStore.MediaColumns.DATA);
-                        if (dataColumn >= 0) nextUri = Uri.parse(c.getString(dataColumn));
-                    }
-                    c.close();
-                    if (log.isDebugEnabled()) log.debug("UpdateNextTask.Result binge mode {}", nextUri);
-                    if (nextUri != null) return new Result(nextUri, nextId);
-                    else return null;
+                    NextEpisodeLoader loader = new NextEpisodeLoader(ArchosUtils.getGlobalContext(), (EpisodeTags) tags);
+                    return findEpisodeCopies(loader.getSelection(), loader.getSelectionArgs());
                 }
 
                 boolean useNextVideo = false;
