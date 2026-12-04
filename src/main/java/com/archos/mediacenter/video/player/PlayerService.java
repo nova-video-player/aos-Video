@@ -2214,7 +2214,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             updateNowPlayingState();
         }
         if(mPlayerFrontend!=null) {
-            mPlayerFrontend.onError(errorCode, errorQualCode, msg);
+            return mPlayerFrontend.onError(errorCode, errorQualCode, msg);
         }
         return false;
     }

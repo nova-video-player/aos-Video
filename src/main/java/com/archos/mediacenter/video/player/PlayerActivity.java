@@ -3507,6 +3507,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                             })
                             .setCancelable(false)
                             .create();
+                } else {
+                    Toast.makeText(this, R.string.player_err_cantplayvideo, Toast.LENGTH_SHORT).show();
+                    finish();
                 }
                 break;
             case DIALOG_BRIGHTNESS:
