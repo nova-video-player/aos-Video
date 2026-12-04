@@ -99,6 +99,7 @@ import static com.archos.filecorelibrary.FileUtils.removeFileSlashSlash;
 import static com.archos.mediacenter.video.browser.subtitlesmanager.ISO639codes.generateTrackName;
 import static com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager.getSubLanguageFromSubPathAndVideoPath;
 import com.archos.medialib.LibAvos;
+import com.archos.medialib.IMediaPlayer;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 import static com.archos.mediascraper.StringUtils.stringContainsForced;
 
@@ -939,18 +940,22 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
         //streamingUri shouldn't start by upnp otherwise player won't be able to play it
         if ("upnp".equals(mStreamingUri.getScheme())) {
+            final int generation = mSourceRequestGeneration;
             StreamUriFinder streamUriFinder = new StreamUriFinder(mStreamingUri, this);
             streamUriFinder.setListener(new StreamUriFinder.Listener() {
                 @Override
                 public void onUriFound(Uri uri) {
+                    if (mDestroyed || generation != mSourceRequestGeneration) return;
                     mStreamingUri = uri;
                     onStreamingUriOK();
                 }
 
                 @Override
                 public void onError() {
-                    //TODO error
-                    //mHandler.sendEmptyMessage(MSG_ERROR_UPNP);
+                    mHandler.post(() -> {
+                        if (!mDestroyed && generation == mSourceRequestGeneration)
+                            PlayerService.this.onError(IMediaPlayer.MEDIA_ERROR_VE_CONNECTION_ERROR, 0, null);
+                    });
                 }
             });
             streamUriFinder.start();
