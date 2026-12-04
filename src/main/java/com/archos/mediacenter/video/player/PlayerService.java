@@ -35,6 +35,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.media.MediaMetadata;
+import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.view.KeyEvent;
@@ -286,8 +287,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     public PlayerState  mPlayerState = PlayerState.INIT;
     private MediaSession mSession;
     private UpdateNextTask mUpdateNextTask;
-    private volatile Uri mNextUri;
-    private volatile long mNextVideoId;
+    private volatile UpdateNextTask.Result mNextVideo;
+    // Remaining copies of the episode currently opening, independent of next-episode lookups.
+    private UpdateNextTask.Result mNextBingeCopy;
     private static final int MAX_PREVIOUS_HISTORY = 20;
     private final Deque<PlaybackHistoryEntry> mPreviousStack = new ArrayDeque<>();
 
@@ -448,7 +450,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private static final String KEY_PLAY_MODE = "pref_play_mode_int_key"; // used to be "pref_play_mode_key", containing a string
 
     /**
-     * Updates mNextUri and mNextVideoId based on the media db or by scanning the directory
+     * Updates the next video based on the media db or by scanning the directory
      * @param repeatFolder <ul>
      *              <li><b>true</b> starts again with first in folder<br>
      *              <li><b>false</b> ends after last in folder
@@ -466,8 +468,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private void updateNextVideo(boolean repeatFolder, boolean binge, boolean sync) {
         if (log.isDebugEnabled()) log.debug("updateNextVideo: repeatfolder {}, binge {}, sync {}", repeatFolder, binge, sync);
         // reset to nothing
-        mNextUri = null;
-        mNextVideoId = -1;
+        mNextVideo = null;
         cancelNextLookup();
         mUpdateNextTask = new UpdateNextTask(getContentResolver(),
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -477,10 +478,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (!sync) { // seems to be always the case in the calls
             mUpdateNextTask.setListener(new UpdateNextTask.Listener() {
                 @Override
-                public void onResult(Uri uri, long id) {
-                    if (log.isDebugEnabled()) log.debug("updateNextVideo: UpdateNextTask onResult: next video and id {}, id: {}", uri, id);
-                    mNextUri = uri;
-                    mNextVideoId = id;
+                public void onResult(UpdateNextTask.Result result) {
+                    mNextVideo = result;
                     mUpdateNextTask = null;
                     if (!PrivateMode.isActive()) {
                         updateNowPlayingState();
@@ -496,13 +495,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             } catch (InterruptedException e) {
             } catch (ExecutionException e) {
             }
-            if (result != null) {
-                mNextUri = result.uri;
-                mNextVideoId = result.id;
-            } else {
-                mNextUri = null;
-                mNextVideoId = -1;
-            }
+            mNextVideo = result;
             mUpdateNextTask = null;
             if (!PrivateMode.isActive()) {
                 updateNowPlayingState();
@@ -524,20 +517,17 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mPlayMode = newPlaymode;
         if (log.isDebugEnabled()) log.debug("setPlaymode: new Playmode {}", newPlaymode);
         cancelNextLookup();
-        mNextUri = null;
-        mNextVideoId = -1;
+        mNextVideo = null;
         if (PLAYMODE_REPEAT_SINGLE == newPlaymode || mForceSingleRepeatMode) {
             mPlayer.setLooping(true);
             // just in Case we drop out to OnCompletion
-            mNextUri = mUri;
-            mNextVideoId = mVideoId;
+            mNextVideo = new UpdateNextTask.Result(mUri, mVideoId);
         } else {
             mPlayer.setLooping(false);
             if (PLAYMODE_SINGLE == newPlaymode) {
                 if (log.isDebugEnabled()) log.debug("setPlaymode: PLAYMODE_SINGLE");
                 // clear next
-                mNextUri = null;
-                mNextVideoId = -1;
+                mNextVideo = null;
             } else if (PLAYMODE_FOLDER == newPlaymode) {
                 if (log.isDebugEnabled()) log.debug("setPlaymode: PLAYMODE_FOLDER");
                 updateNextVideo(false, false, wait);
@@ -623,6 +613,10 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     public void onStart(Intent intent) {
+        onStart(intent, false);
+    }
+
+    private void onStart(Intent intent, boolean replacingFailedCopy) {
         if (intent == null || intent.getData() == null) {
             return;
         }
@@ -699,13 +693,13 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             continuingSession = false;
         }
         if (!continuingSession) {
+            mNextBingeCopy = null;
             ++mSourceRequestGeneration;
             cancelNextLookup();
-            mNextUri = null;
-            mNextVideoId = -1;
+            mNextVideo = null;
             Uri normalizedPreviousUri = previousUri == null ? null
                     : Uri.parse(removeFileSlashSlash(previousUri.toString()));
-            if (normalizedPreviousUri != null && !normalizedPreviousUri.equals(mUri)) {
+            if (!replacingFailedCopy && normalizedPreviousUri != null && !normalizedPreviousUri.equals(mUri)) {
                 pushPrevious(normalizedPreviousUri, previousVideoId);
             }
             mPlaybackSession.reset(mUri, launchGeneration);
@@ -1333,6 +1327,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     public void stopAndSaveVideoState(){
+        mNextBingeCopy = null;
         ++mSourceRequestGeneration;
         if (log.isDebugEnabled()) log.debug("stopAndSaveVideoState");
         if(mIndexHelper!=null) {
@@ -1737,8 +1732,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         evaluateWatched(true);
         saveVideoStateIfReady();
         cancelNextLookup();
-        mNextUri = null;
-        mNextVideoId = -1;
+        mNextVideo = null;
         if (log.isDebugEnabled()) log.debug("onDestroy: release mediaSessionCompat");
         if (mSession != null) {
             stopNowPlayingCard();
@@ -2092,6 +2086,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     @Override
     public void onPrepared() {
         if (log.isDebugEnabled()) log.debug("onPrepared()");
+        // A later failure belongs to the active playback. Switching copies here would lose its position.
+        mNextBingeCopy = null;
         mPlayerState = PlayerState.PREPARED;
         if (!PrivateMode.isActive()) {
             updateNowPlayingState();
@@ -2169,28 +2165,30 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mIntent.removeExtra(KEY_ORIGINAL_TORRENT_URL);
         mIntent.removeExtra(PlayerActivity.KEY_TORRENT_URL);
         mIntent.removeExtra(PlayerActivity.KEY_TORRENT);
-        mNextUri = null;
-        mNextVideoId = -1;
+        mNextVideo = null;
         mPlaybackSession.reset(null, null);
         onStart(mIntent);
     }
 
     private boolean playNextInternal(boolean fromCompletion) {
-        Uri nextUri = mNextUri;
-        long nextVideoId = mNextVideoId;
-        if (nextUri == null) {
-            return false;
-        }
-        if (log.isDebugEnabled()) log.debug("playNextInternal: {}", nextUri);
+        UpdateNextTask.Result next = mNextVideo;
+        if (next == null) return false;
         stopAndSaveVideoState();
         if (fromCompletion && mPlayerFrontend != null) {
             mPlayerFrontend.onCompletion();
         }
+        startNextVideo(next, false);
+        mArrivedViaBingeTransition = fromCompletion;
+        return true;
+    }
+
+    private void startNextVideo(UpdateNextTask.Result next, boolean replacingFailedCopy) {
+        Uri nextUri = next.uri;
         mStreamingUri = nextUri;
         mIntent.setData(nextUri);
         mIntent.putExtra(KEY_STREAMING_URI, nextUri);
         mIntent.putExtra(RESUME, RESUME_NO);
-        mIntent.putExtra("id", (int) nextVideoId);
+        mIntent.putExtra("id", (int) next.id);
         clearPositionExtras(mIntent); // Never carry a resume point into the next playback.
         // Auto-next, repeat and manual skip are new playback sessions too. Rotate the generation
         // so a delayed checkpoint from the completed item cannot reattach to the new session.
@@ -2198,22 +2196,51 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mIntent.removeExtra(KEY_ORIGINAL_TORRENT_URL);
         mIntent.removeExtra(PlayerActivity.KEY_TORRENT_URL);
         mIntent.removeExtra(PlayerActivity.KEY_TORRENT);
-        mNextUri = null;
-        mNextVideoId = -1;
+        mNextVideo = null;
         // Repeat-single legitimately starts the same URI, but it is still a new playback.
         mPlaybackSession.reset(null, null);
-        onStart(mIntent);
-        if (fromCompletion) {
-            // onStart() cleared the flag; mark that this episode was auto-advanced into, so recap
-            // auto-skip may apply (it additionally requires PLAYMODE_BINGE).
-            mArrivedViaBingeTransition = true;
+        onStart(mIntent, replacingFailedCopy);
+        mNextBingeCopy = mPlayMode == PLAYMODE_BINGE ? next.nextCopy : null;
+    }
+
+    // Another copy may have a reachable source or a playable encode. Player-wide failures
+    // and user aborts go straight to the frontend, even when other copies are available.
+    static boolean canTryAnotherCopy(int errorCode, int extra) {
+        switch (errorCode) {
+            case IMediaPlayer.MEDIA_ERROR_VE_FILE_ERROR:
+            case IMediaPlayer.MEDIA_ERROR_VE_CONNECTION_ERROR:
+            case IMediaPlayer.MEDIA_ERROR_VE_VIDEO_NOT_SUPPORTED:
+            case IMediaPlayer.MEDIA_ERROR_VE_AUDIO_NOT_SUPPORTED:
+            case IMediaPlayer.MEDIA_ERROR_VE_TOO_BIG_FOR_STREAM:
+            case IMediaPlayer.MEDIA_ERROR_VE_TOO_BIG_FOR_CODEC:
+            case IMediaPlayer.MEDIA_ERROR_VE_NOT_INTERLEAVED:
+            case IMediaPlayer.MEDIA_ERROR_NOT_VALID_FOR_PROGRESSIVE_PLAYBACK:
+                return true;
+            case IMediaPlayer.MEDIA_ERROR_VE_ERROR:
+                return extra == IMediaPlayer.MEDIA_ERROR_VEQ_MPG4_UNSUPPORTED
+                        || extra == IMediaPlayer.MEDIA_ERROR_VEQ_PROFILE_AND_LEVEL_UNSUPPORTED
+                        || extra == IMediaPlayer.MEDIA_ERROR_VEQ_AUDIO_PROFILE_AND_LEVEL_UNSUPPORTED
+                        || extra == IMediaPlayer.MEDIA_ERROR_VEQ_INTERLACED_NOT_SUPPORTED;
+            case IMediaPlayer.MEDIA_ERROR_UNKNOWN:
+                return extra == MediaPlayer.MEDIA_ERROR_IO || extra == MediaPlayer.MEDIA_ERROR_TIMED_OUT
+                        || extra == MediaPlayer.MEDIA_ERROR_MALFORMED || extra == MediaPlayer.MEDIA_ERROR_UNSUPPORTED;
+            default:
+                return false;
         }
-        return true;
     }
 
     @Override
     public boolean onError(int errorCode, int errorQualCode, String msg) {
-        if (log.isDebugEnabled()) log.debug("onError");
+        if (mPlayMode == PLAYMODE_BINGE && mNextBingeCopy != null && mPlayerFrontend != null
+                && canTryAnotherCopy(errorCode, errorQualCode)) {
+            log.info("Trying another copy of the episode after playback error {},{}", errorCode, errorQualCode);
+            if (mIndexHelper != null) mIndexHelper.abort();
+            boolean autoAdvanced = mArrivedViaBingeTransition;
+            startNextVideo(mNextBingeCopy, true);
+            mArrivedViaBingeTransition = autoAdvanced;
+            return true;
+        }
+        mNextBingeCopy = null;
         mPlayerState = PlayerState.STOPPED;
         if (!PrivateMode.isActive()) {
             updateNowPlayingState();
@@ -3062,7 +3089,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         } else {
             availableActions |= PlaybackState.ACTION_PLAY;
         }
-        if (mNextUri != null) {
+        if (mNextVideo != null) {
             availableActions |= PlaybackState.ACTION_SKIP_TO_NEXT;
         }
         if (!mPreviousStack.isEmpty()) {

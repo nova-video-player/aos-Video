@@ -89,7 +89,7 @@ public class UpdateNextTask {
     }
 
     public static interface Listener {
-        void onResult(Uri uri, long id);
+        void onResult(Result result);
     }
 
     public UpdateNextTask(ContentResolver resolver, Video video, Uri uri, ArrayList<String> remoteUrlsList, int remotePosition, long playlistId) {
@@ -441,13 +441,7 @@ public class UpdateNextTask {
                         if (isCancelled) return;
                         if (log.isDebugEnabled()) log.debug("onPostExecute: result={}, mListener={}", (result != null ? result.uri : "null"), (mListener != null ? "set" : "null"));
                         if (mListener != null) {
-                            if (result != null) {
-                                if (log.isDebugEnabled()) log.debug("onPostExecute: calling mListener.onResult with uri={}, id={}", result.uri, result.id);
-                                mListener.onResult(result.uri, result.id);
-                            } else {
-                                if (log.isDebugEnabled()) log.debug("onPostExecute: calling mListener.onResult with null uri");
-                                mListener.onResult(null, -1);
-                            }
+                            mListener.onResult(result);
                         } else {
                             if (log.isDebugEnabled()) log.debug("onPostExecute: mListener is null, cannot call onResult");
                         }

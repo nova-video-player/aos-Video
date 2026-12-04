@@ -968,9 +968,12 @@ public class Player implements IPlayerControl,
                 });
             } catch (IOException | RuntimeException ex) {
                 if (log.isDebugEnabled()) log.debug("openVideo: generation {} source setup failed", generation, ex);
+                // Preserve source access failures so binge playback can try a different file.
+                int extra = ex instanceof IOException || ex instanceof SecurityException
+                        ? android.media.MediaPlayer.MEDIA_ERROR_IO : 0;
                 mHandler.post(() -> {
                     if (generation == mOpenGeneration && player == mMediaPlayer)
-                        onError(player, IMediaPlayer.MEDIA_ERROR_UNKNOWN, 0, ex.getMessage());
+                        onError(player, IMediaPlayer.MEDIA_ERROR_UNKNOWN, extra, ex.getMessage());
                 });
             }
         }, "Player-source-" + generation).start();

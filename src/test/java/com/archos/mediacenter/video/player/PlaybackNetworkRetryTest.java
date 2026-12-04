@@ -1,12 +1,20 @@
 package com.archos.mediacenter.video.player;
 
 import android.app.Application;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
+import androidx.preference.PreferenceManager;
+
+import com.archos.medialib.IMediaPlayer;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.LooperMode;
@@ -22,6 +30,40 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(application = Application.class, manifest = Config.NONE, sdk = 30)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class PlaybackNetworkRetryTest {
+    @Test
+    public void onlySourceAndEncodingErrorsCanSwitchCopies() {
+        assertTrue(PlayerService.canTryAnotherCopy(IMediaPlayer.MEDIA_ERROR_VE_CONNECTION_ERROR, 0));
+        assertTrue(PlayerService.canTryAnotherCopy(IMediaPlayer.MEDIA_ERROR_VE_VIDEO_NOT_SUPPORTED, 0));
+        assertTrue(PlayerService.canTryAnotherCopy(MediaPlayer.MEDIA_ERROR_UNKNOWN, MediaPlayer.MEDIA_ERROR_IO));
+        assertFalse(PlayerService.canTryAnotherCopy(MediaPlayer.MEDIA_ERROR_UNKNOWN, 0));
+        assertFalse(PlayerService.canTryAnotherCopy(IMediaPlayer.MEDIA_ERROR_VE_USER_ABORT, 0));
+        assertFalse(PlayerService.canTryAnotherCopy(MediaPlayer.MEDIA_ERROR_SERVER_DIED, MediaPlayer.MEDIA_ERROR_IO));
+    }
+
+    @Test
+    public void exhaustedCopiesDeliverOneTerminalErrorToTheFrontend() throws Exception {
+        PlayerService service = Robolectric.buildService(PlayerService.class).get();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(service);
+        prefs.edit().putInt("pref_play_mode_int_key", 4).apply();
+        set(service, "mPreferences", prefs);
+        set(service, "mPlayMode", 4);
+        set(service, "mIntent", new Intent(Intent.ACTION_VIEW));
+        PlayerService.PlayerFrontend frontend = mock(PlayerService.PlayerFrontend.class);
+        set(service, "mPlayerFrontend", frontend);
+        Uri lastCopy = Uri.parse("content://library/episodes/7");
+        set(service, "mNextBingeCopy", new UpdateNextTask.Result(lastCopy, 7));
+        int error = IMediaPlayer.MEDIA_ERROR_VE_FILE_ERROR;
+        when(frontend.onError(error, 0, "last copy failed")).thenReturn(true);
+
+        assertTrue(service.onError(error, 0, "first copy failed"));
+        verify(frontend).setUri(lastCopy, lastCopy);
+        verify(frontend, never()).onError(anyInt(), anyInt(), any());
+        assertTrue(service.onError(error, 0, "last copy failed"));
+        verify(frontend).onError(error, 0, "last copy failed");
+        verify(frontend, never()).onCompletion();
+        assertEquals(PlayerService.PlayerState.STOPPED, service.mPlayerState);
+    }
+
     @Test
     public void failedSeekRetriesLatestTargetAfterPlayerTeardown() throws Exception {
         PlayerService service = new PlayerService();
