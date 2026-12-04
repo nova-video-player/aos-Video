@@ -87,6 +87,12 @@ public abstract class AudioDelayPickerAbstract extends FrameLayout {
         mStep = step;
     }
 
+    public void setDelayRange(int duration, boolean limitPositive) {
+        hasMax = hasMin = false;
+        if (duration > 0) setMin(-duration);
+        if (limitPositive || duration > 0) setMax(limitPositive ? 0 : duration);
+    }
+
     public void setMin(int min) {
         hasMin = true;
         mMin = min - min % mStep;

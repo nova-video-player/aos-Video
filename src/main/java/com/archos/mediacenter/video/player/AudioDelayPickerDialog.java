@@ -46,7 +46,7 @@ public class AudioDelayPickerDialog extends AlertDialog implements OnClickListen
 
     private final AudioDelayPickerAbstract mAudioDelayPicker;
     private final OnAudioDelayChangeListener mCallBack;
-    private final boolean mDisablePositiveDelay;
+    private boolean mDisablePositiveDelay;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper()) {
         @Override
@@ -114,14 +114,10 @@ public class AudioDelayPickerDialog extends AlertDialog implements OnClickListen
     public void onStop() {
         super.onStop();
         log.error("onStop");
-        mHandler.removeCallbacksAndMessages(null);
-        if (mCallBack != null) {
-            if (log.isDebugEnabled()) log.debug("onStop: apply delay change {}", clampDelay(mAudioDelayPicker.getDelay()));
+        if (mHandler.hasMessages(CHANGE_DELAY) && mCallBack != null) {
             mCallBack.onAudioDelayChange(mAudioDelayPicker, clampDelay(mAudioDelayPicker.getDelay()));
         }
-        if (log.isDebugEnabled()) log.debug("onStop: apply save setting {} delay {}", mSaveSettingCB.isChecked(), (mSaveSettingCB.isChecked()?PlayerService.sPlayerService.getAudioDelay():0));
-        PreferenceManager.getDefaultSharedPreferences(getContext()).edit().putInt(getContext().getResources().getString(R.string.save_delay_setting_pref_key),
-                mSaveSettingCB.isChecked()?clampDelay(PlayerService.sPlayerService.getAudioDelay()):0).apply();
+        mHandler.removeCallbacksAndMessages(null);
     }
 
     @Override
@@ -143,6 +139,17 @@ public class AudioDelayPickerDialog extends AlertDialog implements OnClickListen
 
     public void updateDelay(int delay) {
         mAudioDelayPicker.updateDelay(clampDelay(delay));
+    }
+
+    public void setOutputDelay(int duration, boolean limitPositive, int delay) {
+        if (mHandler.hasMessages(CHANGE_DELAY)) {
+            mHandler.removeMessages(CHANGE_DELAY);
+            delay = mAudioDelayPicker.getDelay();
+            if (mCallBack != null) mCallBack.onAudioDelayChange(mAudioDelayPicker, delay);
+        }
+        mDisablePositiveDelay = limitPositive;
+        mAudioDelayPicker.setDelayRange(duration, limitPositive);
+        updateDelay(delay);
     }
 
     public void setStep(int step) {

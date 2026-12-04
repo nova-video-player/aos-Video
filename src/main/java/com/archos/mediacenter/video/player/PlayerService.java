@@ -3112,7 +3112,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     public int getAudioDelay() {
-        return mAudioDelay;
+        return mAudioDelay > 0 && mPlayer != null && mPlayer.isPositiveAudioDelayLimited() ? 0 : mAudioDelay;
+    }
+
+    @Override
+    public void onAudioDelayLimitChanged() {
+        if (mPlayerFrontend != null) mPlayerFrontend.onAudioDelayLimitChanged();
     }
 
     public float getAudioSpeed() { // no audio_speed if audio speed disabled

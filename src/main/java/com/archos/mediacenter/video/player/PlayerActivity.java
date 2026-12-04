@@ -615,27 +615,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     }
 
     private boolean isPassthroughAudioDelayLimited() {
-        return CustomApplication.isPassthroughSupported()
-                && Integer.parseInt(mPreferences.getString("force_audio_passthrough_multiple", "0")) > 0;
+        return mPlayer == null || mPlayer.isPositiveAudioDelayLimited();
     }
 
     private int clampAudioDelayForPassthrough(int delay) {
-        return isPassthroughAudioDelayLimited() && delay > 0 ? 0 : delay;
-    }
-
-    private void resetUnsupportedPassthroughAudioDelayPreset() {
-        if (!isPassthroughAudioDelayLimited()) {
-            return;
-        }
-        int delay = mPreferences.getInt(getString(R.string.save_delay_setting_pref_key), 0);
-        if (delay <= 0) {
-            return;
-        }
-        if (log.isDebugEnabled()) log.debug("resetUnsupportedPassthroughAudioDelayPreset: reset unsupported delay {}", delay);
-        mPreferences.edit().putInt(getString(R.string.save_delay_setting_pref_key), 0).apply();
-        if (PlayerService.sPlayerService != null) {
-            PlayerService.sPlayerService.setAudioDelay(0, false);
-        }
+        return delay > 0 && isPassthroughAudioDelayLimited() ? 0 : delay;
     }
 
     private void setSpatializationPreferenceEnabled(boolean enabled) {
@@ -1041,7 +1025,6 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             VideoPreferencesCommon.resetPassthroughPref(mPreferences); // note this resets the audio_speed if in passthrough to 1.0f in prefs
             int passthroughMode = CustomApplication.isPassthroughSupported()
                     ? Integer.parseInt(mPreferences.getString("force_audio_passthrough_multiple", "0")) : 0;
-            resetUnsupportedPassthroughAudioDelayPreset();
             mPreferences = PreferenceManager.getDefaultSharedPreferences(this);
             applySpatializationPreferenceToAvos();
             // note enable_downmix_androidtv and disable_downmix are the opposite same settings but only one applies to androidTV
@@ -1920,13 +1903,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 .inflate(R.layout.audio_delay_tv_picker, null);
 
         tvPicker.setStep(10);
-        if (mPlayer.getDuration() > 0) {
-            tvPicker.setMax(mPlayer.getDuration());
-            tvPicker.setMin(-mPlayer.getDuration());
-        }
-        if (isPassthroughAudioDelayLimited()) {
-            tvPicker.setMax(0);
-        }
+        tvPicker.setDelayRange(mPlayer.getDuration(), isPassthroughAudioDelayLimited());
         tvPicker.setHourFormat(true);
         tvmenu.addTVMenuItem(tvPicker);
         final TVMenuItem saveSettingCB = tvmenu.createAndAddTVSwitchableMenuItem(getString(R.string.keep_setting), mPreferences.getInt(getString(R.string.save_delay_setting_pref_key), 0) != 0);
@@ -1955,7 +1932,6 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         tvPicker.init(clampAudioDelayForPassthrough(PlayerService.sPlayerService.getAudioDelay()), new AudioDelayPickerAbstract.OnAudioDelayChangedListener() {
             @Override
             public void onAudioDelayChanged(AudioDelayPickerAbstract view, int delay) {
-                delay = clampAudioDelayForPassthrough(delay);
                 if (log.isDebugEnabled()) log.debug("createTVAudioDelayDialog:onAudioDelayChanged delay={}", delay);
                 PlayerActivity.this.onAudioDelayChange(null, delay);
                 if (saveSettingCB.isChecked()) {
@@ -1969,15 +1945,6 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             @Override
             public void onResult(int code) {
                 mPlayerController.getTVMenuAdapter().setDiscrete(false);
-                if(saveSettingCB.isChecked()){
-                    int delay = clampAudioDelayForPassthrough(PlayerService.sPlayerService.getAudioDelay());
-                    if (log.isDebugEnabled()) log.debug("createTVAudioDelayDialog:onResult save audio delay={} in prefs", delay);
-                    mPreferences.edit().putInt(getString(R.string.save_delay_setting_pref_key), delay).apply();
-                }
-                else {
-                    if (log.isDebugEnabled()) log.debug("createTVAudioDelayDialog:onResult do not save audio delay and carve 0 in prefs");
-                    mPreferences.edit().putInt(getString(R.string.save_delay_setting_pref_key), 0).apply();
-                }
             }
         });
 
@@ -3454,20 +3421,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 mPlayerController.hide();
                 break;
             case DIALOG_AUDIO_DELAY:
-                if(PlayerService.sPlayerService!=null)
-                    mDialog = new AudioDelayPickerDialog(this, this, clampAudioDelayForPassthrough(PlayerService.sPlayerService.getAudioDelay()), isPassthroughAudioDelayLimited());
-                else
-                    mDialog = new AudioDelayPickerDialog(this, this, clampAudioDelayForPassthrough(mPreferences.getInt(getString(R.string.save_delay_setting_pref_key), 0)), isPassthroughAudioDelayLimited());
-                AudioDelayPickerDialog audioPickerDialog = (AudioDelayPickerDialog) mDialog;
+                int delay = PlayerService.sPlayerService != null ? PlayerService.sPlayerService.getAudioDelay()
+                        : mPreferences.getInt(getString(R.string.save_delay_setting_pref_key), 0);
+                AudioDelayPickerDialog audioPickerDialog = new AudioDelayPickerDialog(this, this, delay);
+                mDialog = audioPickerDialog;
                 audioPickerDialog.setStep(20);
-                if (mPlayer.getDuration() > 0) {
-                    audioPickerDialog.setMax(mPlayer.getDuration());
-                    audioPickerDialog.setMin(-mPlayer.getDuration());
-                }
-                if(PlayerService.sPlayerService!=null)
-                    audioPickerDialog.updateDelay(clampAudioDelayForPassthrough(PlayerService.sPlayerService.getAudioDelay()));
-                else
-                    audioPickerDialog.updateDelay(clampAudioDelayForPassthrough(mPreferences.getInt(getString(R.string.save_delay_setting_pref_key), 0)));
+                audioPickerDialog.setOutputDelay(mPlayer.getDuration(), isPassthroughAudioDelayLimited(), delay);
                 mPlayerController.hide();
                 break;
             case DIALOG_AUDIO_SPEED:
@@ -4046,7 +4005,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
     /* AudioDelayPickerDialog.OnAudioDelayChangeListener */
     public void onAudioDelayChange(AudioDelayPickerAbstract delayPicker, int delay) {
-       PlayerService.sPlayerService.setAudioDelay(clampAudioDelayForPassthrough(delay), false);
+        if (PlayerService.sPlayerService != null) PlayerService.sPlayerService.setAudioDelay(delay, false);
     }
 
     /* AudioSpeedPickerDialog.OnAudioSpeedChangeListener */
@@ -4238,8 +4197,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     // Audio delay step (+/- keys), same path and passthrough limit as the audio delay picker.
     public void changeAudioDelayBy(int delta) {
         if (PlayerService.sPlayerService == null) return;
-        int delay = clampAudioDelayForPassthrough(PlayerService.sPlayerService.getAudioDelay() + delta);
-        onAudioDelayChange(null, delay);
+        int current = PlayerService.sPlayerService.getAudioDelay();
+        int delay = clampAudioDelayForPassthrough(current + delta);
+        if (delay != current) onAudioDelayChange(null, delay);
         mPlayerController.updateToast(getString(R.string.player_audio_delay_toast, PlayerService.sPlayerService.getAudioDelay()));
     }
 
@@ -4765,6 +4725,22 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             }
         }
 
+        @Override
+        public void onAudioDelayLimitChanged() {
+            if (mPlayer == null || PlayerService.sPlayerService == null) return;
+            int duration = mPlayer.getDuration();
+            boolean limited = isPassthroughAudioDelayLimited();
+            int delay = PlayerService.sPlayerService.getAudioDelay();
+            if (mDialog instanceof AudioDelayPickerDialog && mDialog.isShowing()) {
+                ((AudioDelayPickerDialog) mDialog).setOutputDelay(duration, limited, delay);
+            }
+            View picker = findViewById(R.id.audioDelayPicker);
+            if (picker instanceof AudioDelayTVPicker) {
+                ((AudioDelayTVPicker) picker).setOutputDelay(duration, limited, delay);
+            }
+        }
+
+        @Override
         public void onAudioMetadataUpdated(VideoMetadata vMetadata, int newAudioTrack) {
             if (mVideoInfo == null) {
                 mNewAudioTrack = newAudioTrack;

@@ -29,11 +29,18 @@ import android.view.SurfaceHolder;
 import android.view.Display;
 import android.view.View;
 import android.view.Window;
+import android.view.KeyEvent;
+import android.view.LayoutInflater;
+import android.widget.CheckBox;
 import android.widget.Toast;
+import androidx.preference.PreferenceManager;
+import androidx.appcompat.app.AppCompatActivity;
 
 import org.robolectric.RuntimeEnvironment;
 
 import com.archos.mediacenter.video.CustomApplication;
+import com.archos.mediacenter.video.R;
+import com.archos.mediacenter.video.player.tvmenu.AudioDelayTVPicker;
 import com.archos.medialib.IMediaPlayer;
 
 import org.junit.After;
@@ -42,6 +49,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.MockedStatic;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Robolectric;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.LooperMode;
 
@@ -120,6 +128,89 @@ public class PlaybackRouteRecoveryTest {
         player.onAudioOutputChanged();
         verifyNoInteractions(media);
         verify(player, never()).openVideo();
+    }
+
+    @Test
+    public void positiveAudioDelayFollowsOpenedSinkWithPassthroughConfigured() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        set("mContext", context);
+        application.when(CustomApplication::isPassthroughSupported).thenReturn(true);
+        PreferenceManager.getDefaultSharedPreferences(context).edit()
+                .putString("force_audio_passthrough_multiple", "2").apply();
+        var resume = field("mResumeCtx").getType().getDeclaredConstructor(Player.class);
+        resume.setAccessible(true);
+        set("mResumeCtx", resume.newInstance(player));
+        player.setAvDelay(-100); // +100 ms in the picker
+        verify(media).setAvDelay(0);
+
+        int output = IMediaPlayer.MEDIA_INFO_AUDIO_OUTPUT_COMPRESSED;
+        player.onInfo(media, output, 0);
+        assertFalse(player.isPositiveAudioDelayLimited());
+        verify(media).setAvDelay(-100);
+        player.onInfo(media, output, 0); // repeated sink start preserves the applied hold
+        verify(media, times(1)).setAvDelay(-100);
+
+        player.onInfo(media, output, 1);
+        assertTrue(player.isPositiveAudioDelayLimited());
+        verify(media, times(2)).setAvDelay(0);
+        player.onInfo(mock(IMediaPlayer.class), output, 0);
+        assertTrue(player.isPositiveAudioDelayLimited());
+        player.onInfo(media, output, 0);
+        verify(media, times(2)).setAvDelay(-100);
+    }
+
+    @Test
+    public void audioDelayPickerTracksFallbackAndPreservesSavedPcmDelay() {
+        var controller = Robolectric.buildActivity(AppCompatActivity.class);
+        controller.get().setTheme(androidx.appcompat.R.style.Theme_AppCompat_Light_NoActionBar);
+        AppCompatActivity activity = controller.setup().get();
+        var prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        String key = activity.getString(R.string.save_delay_setting_pref_key);
+        prefs.edit().putInt(key, 100).apply();
+        var callback = mock(AudioDelayPickerDialogInterface.OnAudioDelayChangeListener.class);
+        var dialog = new AudioDelayPickerDialog(activity, callback, 100);
+        dialog.setStep(20);
+        dialog.setOutputDelay(-1, true, 0);
+        dialog.show();
+        shadowOf(Looper.getMainLooper()).idle();
+        CheckBox remember = dialog.findViewById(R.id.save_setting);
+        assertTrue(remember.isChecked());
+        View plus = dialog.findViewById(R.id.plus);
+        assertFalse(plus.isEnabled());
+        dialog.setOutputDelay(-1, false, 100);
+        assertTrue(plus.isEnabled());
+        plus.performClick();
+        // Change output before the debounced edit reaches the player.
+        dialog.setOutputDelay(-1, true, 0);
+        verify(callback).onAudioDelayChange(any(), eq(120));
+        assertFalse(plus.isEnabled());
+        dialog.dismiss();
+        assertEquals(120, prefs.getInt(key, 0));
+        verifyNoMoreInteractions(callback);
+        controller.pause().stop().destroy();
+    }
+
+    @Test
+    public void audioDelayPickerOnTvEnablesRightOnlyWhenOutputAllowsIt() {
+        AudioDelayTVPicker picker = (AudioDelayTVPicker) LayoutInflater.from(RuntimeEnvironment.getApplication())
+                .inflate(R.layout.audio_delay_tv_picker, null);
+        var callback = mock(AudioDelayPickerAbstract.OnAudioDelayChangedListener.class);
+        picker.setStep(10);
+        picker.init(0, callback);
+        picker.setOutputDelay(60000, true, 0);
+        View right = picker.findViewById(R.id.image_next);
+        KeyEvent press = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT);
+        picker.onKeyDown(press.getKeyCode(), press);
+        assertEquals(0, picker.getDelay());
+        assertEquals(View.INVISIBLE, right.getVisibility());
+        picker.setOutputDelay(60000, false, 0);
+        assertEquals(View.VISIBLE, right.getVisibility());
+        picker.onKeyDown(press.getKeyCode(), press);
+        assertEquals(10, picker.getDelay());
+        picker.setOutputDelay(60000, true, 0);
+        verify(callback).onAudioDelayChanged(picker, 10);
+        assertEquals(0, picker.getDelay());
+        assertEquals(View.INVISIBLE, right.getVisibility());
     }
 
     @Test

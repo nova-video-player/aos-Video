@@ -167,10 +167,10 @@ public class AudioDelayTVPicker extends AudioDelayPickerAbstract implements TVSl
     @Override
     public void onDetachedFromWindow() {
         if (log.isDebugEnabled()) log.debug("onDetachedFromWindow");
-        mHandler.removeCallbacksAndMessages(null);
-        if (mOnDelayChangedListener != null) {
+        if (mHandler.hasMessages(CHANGE_DELAY) && mOnDelayChangedListener != null) {
             mOnDelayChangedListener.onAudioDelayChanged(this, getDelay());
         }
+        mHandler.removeCallbacksAndMessages(null);
         super.onDetachedFromWindow();
     }
 
@@ -331,6 +331,16 @@ public class AudioDelayTVPicker extends AudioDelayPickerAbstract implements TVSl
         super.init(delay, onDelayChangedListener);
         updateNextDrawable((getDelay() != mMax || !hasMax) ? R.drawable.arrow_right : -1);
         updatePreviousDrawable((getDelay() != mMin || !hasMin) ? R.drawable.arrow_left : -1);
+    }
+
+    public void setOutputDelay(int duration, boolean limitPositive, int delay) {
+        if (mHandler.hasMessages(CHANGE_DELAY)) {
+            mHandler.removeMessages(CHANGE_DELAY);
+            delay = getDelay();
+            if (mOnDelayChangedListener != null) mOnDelayChangedListener.onAudioDelayChanged(this, delay);
+        }
+        setDelayRange(duration, limitPositive);
+        init(limitPositive ? Math.min(delay, 0) : delay, mOnDelayChangedListener);
     }
 
     @SuppressLint("InflateParams")

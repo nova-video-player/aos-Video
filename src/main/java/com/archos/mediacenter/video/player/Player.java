@@ -155,6 +155,7 @@ public class Player implements IPlayerControl,
     private boolean mFocusSuspended;
     private boolean mResumeAfterFocusLoss;
     private String mAudioOutputSignature;
+    private Boolean mCompressedAudioOutput;
 
     private int         mVideoWidth;
     private int         mVideoHeight;
@@ -377,7 +378,7 @@ public class Player implements IPlayerControl,
             if ((mAudioFilter != 0) || (mNightModeOn != 0))
                 mMediaPlayer.setAudioFilter(mAudioFilter, mNightModeOn);
             if (mAvDelay != 0)
-                mMediaPlayer.setAvDelay(mAvDelay);
+                mMediaPlayer.setAvDelay(effectiveAvDelay(mAvDelay));
             if (mAvSpeed != 1.0f)
                 mMediaPlayer.setAvSpeed(mAvSpeed);
             if (log.isTraceEnabled()) log.trace("onPrepared: audioTrack={}", mAudioTrack);
@@ -626,6 +627,7 @@ public class Player implements IPlayerControl,
         mHandler.removeCallbacks(mRefreshRateCheckerAsync);
         IMediaPlayer old = mMediaPlayer;
         mMediaPlayer = null; // callbacks from this instance are now obsolete
+        mCompressedAudioOutput = null;
         mCurrentState = STATE_IDLE;
         mMetadataReady = false;
         mIsBusy = false;
@@ -1375,10 +1377,23 @@ public class Player implements IPlayerControl,
         return true;
     }
 
+    boolean isPositiveAudioDelayLimited() {
+        if (mCompressedAudioOutput != null) return mCompressedAudioOutput;
+        // Until this player opens a sink, retain the configured passthrough limit.
+        return CustomApplication.isPassthroughSupported()
+                && Integer.parseInt(PreferenceManager.getDefaultSharedPreferences(mContext)
+                        .getString("force_audio_passthrough_multiple", "0")) > 0;
+    }
+
+    private int effectiveAvDelay(int delay) {
+        // AVOS uses the opposite sign to the audio delay picker.
+        return delay < 0 && isPositiveAudioDelayLimited() ? 0 : delay;
+    }
+
     public void setAvDelay(int delay) {
         mResumeCtx.setAvDelay(delay);
         if (isInPlaybackState()) {
-            mMediaPlayer.setAvDelay(delay);
+            mMediaPlayer.setAvDelay(effectiveAvDelay(delay));
         }
     };
 
@@ -1700,6 +1715,17 @@ public class Player implements IPlayerControl,
         if (mp != mMediaPlayer) return true;
         if (log.isDebugEnabled()) log.debug("onInfo: {} {}", what, extra);
         switch(what) {
+        case IMediaPlayer.MEDIA_INFO_AUDIO_OUTPUT_COMPRESSED:
+            if (mCompressedAudioOutput != null && mCompressedAudioOutput == (extra != 0)) return true;
+            boolean wasLimited = isPositiveAudioDelayLimited();
+            mCompressedAudioOutput = extra != 0;
+            if (mResumeCtx.mAvDelay < 0 && isInPlaybackState()) {
+                mp.setAvDelay(effectiveAvDelay(mResumeCtx.mAvDelay));
+            }
+            if (mPlayerListener != null && wasLimited != mCompressedAudioOutput) {
+                mPlayerListener.onAudioDelayLimitChanged();
+            }
+            return true;
         case IMediaPlayer.MEDIA_INFO_METADATA_UPDATE:
             if (mIsBusy) {
                 if (log.isDebugEnabled()) log.debug("onInfo: mIsBusy set mUpdateMetadata = true");
@@ -1783,6 +1809,7 @@ public class Player implements IPlayerControl,
         void onSubtitleMetadataUpdated(VideoMetadata vMetadata, int currentSubtitle);
         void onBufferingUpdate(int percent);
         default void onAudioSpeedApplied(float speed) {}
+        default void onAudioDelayLimitChanged() {}
         default void onAudioTrackSelectionCompleted(int track, boolean success) {}
         default void onSubtitleTrackSelectionCompleted(int track, boolean success) {}
     }
