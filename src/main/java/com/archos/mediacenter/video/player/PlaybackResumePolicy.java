@@ -57,6 +57,14 @@ final class PlaybackResumePolicy {
         return sameUri && Objects.equals(currentGeneration, incomingGeneration);
     }
 
+    /**
+     * A content:// launch is resolved to the file URI used by the media DB. The current session
+     * follows that rename; a session that belongs to another URI is left untouched.
+     */
+    static <T> T sessionUriAfterResolve(T sessionUri, T launchUri, T resolvedUri) {
+        return Objects.equals(sessionUri, launchUri) ? resolvedUri : sessionUri;
+    }
+
     static boolean mayRestoreCheckpoint(boolean hasCurrentSession, String currentGeneration,
                                         String incomingGeneration) {
         // With no in-memory session (for example after service recreation), the checkpoint is

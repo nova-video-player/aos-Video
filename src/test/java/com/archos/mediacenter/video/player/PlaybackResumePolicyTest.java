@@ -97,4 +97,14 @@ public class PlaybackResumePolicyTest {
         assertFalse(PlaybackResumePolicy.isPausedSession(true, -1, "file", "file"));
         assertFalse(PlaybackResumePolicy.isPausedSession(true, 25_000, "old", "new"));
     }
+
+    @Test
+    public void contentLaunchSessionFollowsResolvedFileUri() {
+        String launch = "content://com.archos.media.videocommunity/external/video/media/7";
+        String file = "smb://server/show/S01E01.mkv";
+        assertEquals(file, PlaybackResumePolicy.sessionUriAfterResolve(launch, launch, file));
+        assertEquals(file, PlaybackResumePolicy.sessionUriAfterResolve(file, file, file));
+        assertEquals("smb://server/other.mkv",
+                PlaybackResumePolicy.sessionUriAfterResolve("smb://server/other.mkv", launch, file));
+    }
 }

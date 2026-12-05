@@ -198,6 +198,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     private static final class PlaybackSession {
         private Uri uri;
+        // The URI that started the session, before a content:// launch is resolved to a file.
+        private Uri launchUri;
         private String launchGeneration;
         private final EnumMap<ResumeSource, Integer> resumeCandidates =
                 new EnumMap<>(ResumeSource.class);
@@ -216,6 +218,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
         private void reset(Uri newUri, String newLaunchGeneration) {
             uri = newUri;
+            launchUri = newUri;
             watchSession = newLaunchGeneration != null ? newLaunchGeneration : UUID.randomUUID().toString();
             played = false;
             seeking = false;
@@ -680,7 +683,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 pausedSession, pausedUri, mUri);
 
         boolean continuingSession = PlaybackResumePolicy.isContinuingLaunch(
-                Objects.equals(mPlaybackSession.uri, mUri),
+                Objects.equals(mPlaybackSession.uri, mUri) || Objects.equals(mPlaybackSession.launchUri, mUri),
                 mPlaybackSession.launchGeneration, launchGeneration);
         // An external application may issue a second command for the same URI. Treat it as a
         // fresh playback (including position=0/start-over); only a service checkpoint identifies
@@ -776,7 +779,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             Uri correctedUri = FileUtils.getRealUriFromVideoURI(this,mUri);
             if(correctedUri!=null) {
                 if (log.isDebugEnabled()) log.debug("onStart: correctedUri {}", correctedUri);
-                mUri = correctedUri;
+                adoptResolvedUri(correctedUri);
             }
         }
         if (log.isDebugEnabled()) log.debug("onStart: mIndexHelper != null {}", String.valueOf(mIndexHelper != null));
@@ -1460,6 +1463,16 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
     }
 
+    /**
+     * Watched evaluation compares the session URI with the media DB URI, so a content:// launch
+     * must carry the resolved file URI into its session.
+     */
+    private void adoptResolvedUri(Uri resolvedUri) {
+        mPlaybackSession.uri = PlaybackResumePolicy.sessionUriAfterResolve(
+                mPlaybackSession.uri, mUri, resolvedUri);
+        mUri = resolvedUri;
+    }
+
     public long getCreditsStartMs() {
         if (mVideoInfo == null || !mPreferences.getBoolean(KEY_INTRODB_ENABLED, DEFAULT_INTRODB_ENABLED)) return 0;
         long duration = getEffectiveDurationMs();
@@ -1528,8 +1541,10 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 Trakt.RESUME_THRESHOLD_MS * 100f / duration) : Trakt.RESUME_THRESHOLD_PERCENT;
         mVideoInfo.creditsStartMs = getCreditsStartMs();
         mVideoInfo.lastTimePlayed = System.currentTimeMillis() / 1000L;
+        // A 100% viewing that could not be recorded stays pending locally; the next sync uploads
+        // it as watched. Trakt rejects a 100% pause (422 progress_too_high).
         if (PlaybackWatched.saveProgress(getContentResolver(), mVideoInfo, progress >= minimum ? progress : 0,
-                Trakt.playbackAccount(mPreferences))) {
+                Trakt.playbackAccount(mPreferences)) && progress < 100) {
             mTraktClient.watchingPause(mVideoInfo, progress);
         }
     }
@@ -1713,7 +1728,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (!PrivateMode.isActive()&&mVideoInfo!=null) {
             mVideoInfo.lastTimePlayed = Long.valueOf(System.currentTimeMillis() / 1000L);
         }
-        mUri = mVideoInfo.uri;
+        adoptResolvedUri(mVideoInfo.uri);
         mIntent.setData(mUri);
         if (!PrivateMode.isActive()) {
             updateNowPlayingMetadata();
