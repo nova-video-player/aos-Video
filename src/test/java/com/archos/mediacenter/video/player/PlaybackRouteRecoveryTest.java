@@ -145,18 +145,28 @@ public class PlaybackRouteRecoveryTest {
 
         int output = IMediaPlayer.MEDIA_INFO_AUDIO_OUTPUT_COMPRESSED;
         player.onInfo(media, output, 0);
-        assertFalse(player.isPositiveAudioDelayLimited());
+        assertEquals(Integer.MAX_VALUE, player.getMaxPositiveAudioDelay());
         verify(media).setAvDelay(-100);
         player.onInfo(media, output, 0); // repeated sink start preserves the applied hold
         verify(media, times(1)).setAvDelay(-100);
 
         player.onInfo(media, output, 1);
-        assertTrue(player.isPositiveAudioDelayLimited());
+        assertEquals(0, player.getMaxPositiveAudioDelay());
         verify(media, times(2)).setAvDelay(0);
         player.onInfo(mock(IMediaPlayer.class), output, 0);
-        assertTrue(player.isPositiveAudioDelayLimited());
+        assertEquals(0, player.getMaxPositiveAudioDelay());
         player.onInfo(media, output, 0);
         verify(media, times(2)).setAvDelay(-100);
+
+        player.setAvDelay(-2500);
+        player.onInfo(media, output, 2000);
+        assertEquals(2000, player.getMaxPositiveAudioDelay());
+        verify(media).setAvDelay(-2000);
+        player.setAvDelay(200);
+        verify(media).setAvDelay(200); // delaying video still works
+        player.setAvDelay(-2500);
+        player.onInfo(media, output, 0);
+        verify(media, times(2)).setAvDelay(-2500);
     }
 
     @Test
@@ -170,20 +180,24 @@ public class PlaybackRouteRecoveryTest {
         var callback = mock(AudioDelayPickerDialogInterface.OnAudioDelayChangeListener.class);
         var dialog = new AudioDelayPickerDialog(activity, callback, 100);
         dialog.setStep(20);
-        dialog.setOutputDelay(-1, true, 0);
+        dialog.setOutputDelay(-1, 0, 0);
         dialog.show();
         shadowOf(Looper.getMainLooper()).idle();
         CheckBox remember = dialog.findViewById(R.id.save_setting);
         assertTrue(remember.isChecked());
         View plus = dialog.findViewById(R.id.plus);
         assertFalse(plus.isEnabled());
-        dialog.setOutputDelay(-1, false, 100);
+        dialog.setOutputDelay(-1, Integer.MAX_VALUE, 100);
         assertTrue(plus.isEnabled());
         plus.performClick();
         // Change output before the debounced edit reaches the player.
-        dialog.setOutputDelay(-1, true, 0);
+        dialog.setOutputDelay(-1, 0, 0);
         verify(callback).onAudioDelayChange(any(), eq(120));
         assertFalse(plus.isEnabled());
+        dialog.setOutputDelay(-1, 2000, 2100);
+        assertFalse(plus.isEnabled());
+        dialog.setOutputDelay(-1, 2000, 1980);
+        assertTrue(plus.isEnabled());
         dialog.dismiss();
         assertEquals(120, prefs.getInt(key, 0));
         verifyNoMoreInteractions(callback);
@@ -197,19 +211,23 @@ public class PlaybackRouteRecoveryTest {
         var callback = mock(AudioDelayPickerAbstract.OnAudioDelayChangedListener.class);
         picker.setStep(10);
         picker.init(0, callback);
-        picker.setOutputDelay(60000, true, 0);
+        picker.setOutputDelay(60000, 0, 0);
         View right = picker.findViewById(R.id.image_next);
         KeyEvent press = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT);
         picker.onKeyDown(press.getKeyCode(), press);
         assertEquals(0, picker.getDelay());
         assertEquals(View.INVISIBLE, right.getVisibility());
-        picker.setOutputDelay(60000, false, 0);
+        picker.setOutputDelay(60000, Integer.MAX_VALUE, 0);
         assertEquals(View.VISIBLE, right.getVisibility());
         picker.onKeyDown(press.getKeyCode(), press);
         assertEquals(10, picker.getDelay());
-        picker.setOutputDelay(60000, true, 0);
+        picker.setOutputDelay(60000, 0, 0);
         verify(callback).onAudioDelayChanged(picker, 10);
         assertEquals(0, picker.getDelay());
+        assertEquals(View.INVISIBLE, right.getVisibility());
+        picker.setOutputDelay(60000, 2000, 1990);
+        picker.onKeyDown(press.getKeyCode(), press);
+        assertEquals(2000, picker.getDelay());
         assertEquals(View.INVISIBLE, right.getVisibility());
     }
 

@@ -155,7 +155,7 @@ public class Player implements IPlayerControl,
     private boolean mFocusSuspended;
     private boolean mResumeAfterFocusLoss;
     private String mAudioOutputSignature;
-    private Boolean mCompressedAudioOutput;
+    private Integer mMaxPositiveAudioDelay;
 
     private int         mVideoWidth;
     private int         mVideoHeight;
@@ -628,7 +628,7 @@ public class Player implements IPlayerControl,
         mHandler.removeCallbacks(mRefreshRateCheckerAsync);
         IMediaPlayer old = mMediaPlayer;
         mMediaPlayer = null; // callbacks from this instance are now obsolete
-        mCompressedAudioOutput = null;
+        mMaxPositiveAudioDelay = null;
         mCurrentState = STATE_IDLE;
         mMetadataReady = false;
         mIsBusy = false;
@@ -1406,17 +1406,17 @@ public class Player implements IPlayerControl,
         return true;
     }
 
-    boolean isPositiveAudioDelayLimited() {
-        if (mCompressedAudioOutput != null) return mCompressedAudioOutput;
+    int getMaxPositiveAudioDelay() {
+        if (mMaxPositiveAudioDelay != null) return mMaxPositiveAudioDelay;
         // Until this player opens a sink, retain the configured passthrough limit.
         return CustomApplication.isPassthroughSupported()
                 && Integer.parseInt(PreferenceManager.getDefaultSharedPreferences(mContext)
-                        .getString("force_audio_passthrough_multiple", "0")) > 0;
+                        .getString("force_audio_passthrough_multiple", "0")) > 0 ? 0 : Integer.MAX_VALUE;
     }
 
     private int effectiveAvDelay(int delay) {
         // AVOS uses the opposite sign to the audio delay picker.
-        return delay < 0 && isPositiveAudioDelayLimited() ? 0 : delay;
+        return Math.max(delay, -getMaxPositiveAudioDelay());
     }
 
     public void setAvDelay(int delay) {
@@ -1745,13 +1745,14 @@ public class Player implements IPlayerControl,
         if (log.isDebugEnabled()) log.debug("onInfo: {} {}", what, extra);
         switch(what) {
         case IMediaPlayer.MEDIA_INFO_AUDIO_OUTPUT_COMPRESSED:
-            if (mCompressedAudioOutput != null && mCompressedAudioOutput == (extra != 0)) return true;
-            boolean wasLimited = isPositiveAudioDelayLimited();
-            mCompressedAudioOutput = extra != 0;
+            int maxDelay = extra == 0 ? Integer.MAX_VALUE : (extra > 1 ? extra : 0);
+            if (mMaxPositiveAudioDelay != null && mMaxPositiveAudioDelay == maxDelay) return true;
+            int previousMax = getMaxPositiveAudioDelay();
+            mMaxPositiveAudioDelay = maxDelay;
             if (mResumeCtx.mAvDelay < 0 && isInPlaybackState()) {
                 mp.setAvDelay(effectiveAvDelay(mResumeCtx.mAvDelay));
             }
-            if (mPlayerListener != null && wasLimited != mCompressedAudioOutput) {
+            if (mPlayerListener != null && previousMax != maxDelay) {
                 mPlayerListener.onAudioDelayLimitChanged();
             }
             return true;

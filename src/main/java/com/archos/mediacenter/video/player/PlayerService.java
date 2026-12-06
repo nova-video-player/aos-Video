@@ -3163,7 +3163,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     public int getAudioDelay() {
-        return mAudioDelay > 0 && mPlayer != null && mPlayer.isPositiveAudioDelayLimited() ? 0 : mAudioDelay;
+        return mPlayer != null ? Math.min(mAudioDelay, mPlayer.getMaxPositiveAudioDelay()) : mAudioDelay;
     }
 
     @Override

@@ -46,7 +46,7 @@ public class AudioDelayPickerDialog extends AlertDialog implements OnClickListen
 
     private final AudioDelayPickerAbstract mAudioDelayPicker;
     private final OnAudioDelayChangeListener mCallBack;
-    private boolean mDisablePositiveDelay;
+    private int mMaxPositiveDelay;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper()) {
         @Override
@@ -69,7 +69,7 @@ public class AudioDelayPickerDialog extends AlertDialog implements OnClickListen
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
 
         mCallBack = callBack;
-        mDisablePositiveDelay = disablePositiveDelay;
+        mMaxPositiveDelay = disablePositiveDelay ? 0 : Integer.MAX_VALUE;
 
         setIcon(R.drawable.ic_menu_delay);
         setTitle(R.string.player_pref_audio_delay_title);
@@ -141,14 +141,14 @@ public class AudioDelayPickerDialog extends AlertDialog implements OnClickListen
         mAudioDelayPicker.updateDelay(clampDelay(delay));
     }
 
-    public void setOutputDelay(int duration, boolean limitPositive, int delay) {
+    public void setOutputDelay(int duration, int maxPositive, int delay) {
         if (mHandler.hasMessages(CHANGE_DELAY)) {
             mHandler.removeMessages(CHANGE_DELAY);
             delay = mAudioDelayPicker.getDelay();
             if (mCallBack != null) mCallBack.onAudioDelayChange(mAudioDelayPicker, delay);
         }
-        mDisablePositiveDelay = limitPositive;
-        mAudioDelayPicker.setDelayRange(duration, limitPositive);
+        mMaxPositiveDelay = maxPositive;
+        mAudioDelayPicker.setDelayRange(duration, maxPositive);
         updateDelay(delay);
     }
 
@@ -161,11 +161,11 @@ public class AudioDelayPickerDialog extends AlertDialog implements OnClickListen
     }
 
     public void setMax(int max) {
-        mAudioDelayPicker.setMax(mDisablePositiveDelay ? Math.min(max, 0) : max);
+        mAudioDelayPicker.setMax(Math.min(max, mMaxPositiveDelay));
     }
 
     private int clampDelay(int delay) {
-        return mDisablePositiveDelay && delay > 0 ? 0 : delay;
+        return Math.min(delay, mMaxPositiveDelay);
     }
 
 }
