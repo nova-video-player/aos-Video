@@ -60,6 +60,7 @@ import android.widget.Toast;
 
 import com.archos.mediacenter.utils.RepeatingImageButton;
 import com.archos.mediacenter.utils.seekbar.ArchosProgressSlider;
+import com.archos.mediacenter.utils.videodb.IndexHelper;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.utils.MiscUtils;
@@ -514,6 +515,7 @@ public class FloatingPlayerService extends Service implements PlayerService.Play
                 if (log.isDebugEnabled()) log.debug("addFloatingView: Added floating_player_position to intent");
                 mFloatingPlayerSize = mStartIntent.getIntExtra("floating_player_size", STARTING_WIDTH);
             }
+            PlayerService.sPlayerService.setIndexHelper(new IndexHelper(this, null, 0));
             PlayerService.sPlayerService.onStart(intentToUse);
 
         }

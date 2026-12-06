@@ -1153,9 +1153,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         PlayerService.sPlayerService.setPlayer();
         if(mPermissionChecker.hasExternalPermission(this)) {
             if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind: hasExternalPermission");
+            PlayerService.sPlayerService.setIndexHelper(mIndexHelper);
             PlayerService.sPlayerService.onStart(intent);
             mUserPausedVideo = !PlayerService.sPlayerService.isPlayOnResume();
-            PlayerService.sPlayerService.setIndexHelper(mIndexHelper);
             start();
         }
 
