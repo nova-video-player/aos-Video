@@ -1473,6 +1473,79 @@ public class Player implements IPlayerControl,
         return fallback;
     }
 
+    static int selectRefreshModeId(float wantedFps, Display.Mode currentMode, Display.Mode[] supportedModes) {
+        if (wantedFps <= 0f || currentMode == null || supportedModes == null || supportedModes.length == 0) {
+            return 0;
+        }
+        final int tolerance = 10; // tolerant on metric == 0 check since on FireStick roundings make it not null
+        int wantedModeId = 0;
+        boolean foundMatch = false;
+        int fps = Math.round(1001 * wantedFps);
+        if (fps <= 0) return 0;
+        int maxRhz = 0;
+
+        // minimize judder in 2 passes selecting:
+        // 1) highest rr matching rr%fr=0 (within symmetric rounding tolerance)
+        // 2) else highest rr > fr maximizing number of glitches per second
+        // 3) fallback to highest available same-resolution rr if all rr < fr
+        if (log.isDebugEnabled()) log.debug("CONFIG min judder targeting {} fps video", wantedFps);
+        if (log.isDebugEnabled()) log.debug("CONFIG min judder: highest rr matching rr%fr=0 pass");
+        for (Mode sM : supportedModes) {
+            int rhz = Math.round(1001 * sM.getRefreshRate());
+            if (rhz >= fps - tolerance) { // no frame drop (with rounding tolerance for 1x match)
+                int metric = rhz % fps;
+                int distToMultiple = Math.min(metric, fps - metric);
+                if (log.isDebugEnabled()) log.debug("CONFIG evaluating {}x{}({}Hz) metric = {}", sM.getPhysicalWidth(), sM.getPhysicalHeight(), sM.getRefreshRate(), distToMultiple);
+                if (sM.getPhysicalWidth() == currentMode.getPhysicalWidth() && sM.getPhysicalHeight() == currentMode.getPhysicalHeight() &&
+                        distToMultiple < tolerance && rhz >= maxRhz) {
+                    foundMatch = true;
+                    maxRhz = rhz;
+                    wantedModeId = sM.getModeId();
+                    if (log.isDebugEnabled()) log.debug("CONFIG selecting modeId {} for {} Hz and {} fps (metric = {})", wantedModeId, rhz, fps, distToMultiple);
+                }
+            }
+        }
+
+        if (!foundMatch) {
+            maxRhz = 0;
+            int maxG = 0;
+            if (log.isDebugEnabled()) log.debug("CONFIG min judder: highest rr maximizing number of glitches pass");
+            for (Mode sM : supportedModes) {
+                int rhz = Math.round(1001 * sM.getRefreshRate());
+                if (rhz > fps) { // no frame drop
+                    int k = rhz % fps;
+                    int kp = fps - k;
+                    int g = Math.min(k, kp); // number of glitches (uneven image duration) in 1001s
+                    if (log.isDebugEnabled()) log.debug("CONFIG evaluating {}x{}({}Hz) glitches = {}", sM.getPhysicalWidth(), sM.getPhysicalHeight(), sM.getRefreshRate(), g);
+                    if (sM.getPhysicalWidth() == currentMode.getPhysicalWidth() && sM.getPhysicalHeight() == currentMode.getPhysicalHeight() &&
+                            (g > maxG || (g == maxG && rhz > maxRhz))) {
+                        foundMatch = true;
+                        maxRhz = rhz;
+                        maxG = g;
+                        wantedModeId = sM.getModeId();
+                        if (log.isDebugEnabled()) log.debug("CONFIG selecting modeId {} for {} Hz and {} fps (glitches = {})", wantedModeId, rhz, fps, g);
+                    }
+                }
+            }
+        }
+
+        if (!foundMatch) {
+            maxRhz = 0;
+            if (log.isDebugEnabled()) log.debug("CONFIG min judder: fallback to highest available rr pass");
+            for (Mode sM : supportedModes) {
+                int rhz = Math.round(1001 * sM.getRefreshRate());
+                if (sM.getPhysicalWidth() == currentMode.getPhysicalWidth() && sM.getPhysicalHeight() == currentMode.getPhysicalHeight() &&
+                        rhz > maxRhz) {
+                    maxRhz = rhz;
+                    wantedModeId = sM.getModeId();
+                    if (log.isDebugEnabled()) log.debug("CONFIG fallback selecting modeId {} for {} Hz and {} fps", wantedModeId, rhz, fps);
+                }
+            }
+        }
+
+        return wantedModeId;
+    }
+
     private boolean canAdaptFilmSpeed(VideoMetadata.VideoTrack track) {
         return track != null && track.constantFps && mHasAudio && mFilmSpeedPreferences != null
                 && VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ.equals(mFilmSpeedPreferences.getString(
@@ -1696,61 +1769,7 @@ public class Player implements IPlayerControl,
                                     if (log.isDebugEnabled()) log.debug("CONFIG display supported mode {}", mode);
                             }
 
-                            wantedModeId = 0;
-                            // find corresponding wantedModeId for wantedFps
-                            Mode sM;
-                            int metric = 0;
-                            boolean foundMatch = false;
-                            int fps = Math.round(1001 * wantedFps);
-                            int rhz = 0;
-                            int maxRhz = 0;
-
-                            // minimize judder in 2 passes selecting:
-                            // highest rr matching rr%fr=0
-                            // else highest rr maximizing number of glitches per second
-                            if (log.isDebugEnabled()) log.debug("CONFIG min judder targeting {} fps video", wantedFps);
-                            if (log.isDebugEnabled()) log.debug("CONFIG min judder: highest rr matching rr%fr=0 pass");
-                            for (int i = 0; i < supportedModes.length; i++) {
-                                sM = supportedModes[i];
-                                rhz = Math.round(1001 * sM.getRefreshRate());
-                                if (rhz >= fps) { // no frame drop
-                                    metric = rhz % fps;
-                                    if (log.isDebugEnabled()) log.debug("CONFIG evaluating {}x{}({}Hz) metric = {}", sM.getPhysicalWidth(), sM.getPhysicalHeight(), sM.getRefreshRate(), metric);
-                                    // be more tolerant on metric == 0 check since on firestick roundings make it not null
-                                    if (sM.getPhysicalWidth() == currentMode.getPhysicalWidth() && sM.getPhysicalHeight() == currentMode.getPhysicalHeight() &&
-                                            metric < 10 && rhz >= maxRhz) {
-                                        foundMatch = true;
-                                        maxRhz = rhz;
-                                        wantedModeId = sM.getModeId();
-                                        if (log.isDebugEnabled()) log.debug("CONFIG selecting modeId {} for {} Hz and {} fps (metric = {})", wantedModeId, rhz, fps, metric);
-                                    }
-                                }
-                            }
-
-                            if (!foundMatch) {
-                                int k, kp, g;
-                                maxRhz = 0;
-                                int maxG = 0; // init with lowest number easy to beat
-                                if (log.isDebugEnabled()) log.debug("CONFIG min judder: highest rr maximizing number of glitches pass");
-                                for (int i = 0; i < supportedModes.length; i++) {
-                                    sM = supportedModes[i];
-                                    rhz = Math.round(1001 * sM.getRefreshRate());
-                                    if (rhz >= fps) { // no frame drop
-                                        k = rhz % fps;
-                                        kp = fps - k;
-                                        g = Math.min(k, kp); // number of glitches (uneven image duration) in 1001s
-                                        if (log.isDebugEnabled()) log.debug("CONFIG evaluating {}x{}({}Hz) glitches = {}", sM.getPhysicalWidth(), sM.getPhysicalHeight(), sM.getRefreshRate(), g);
-                                        if (sM.getPhysicalWidth() == currentMode.getPhysicalWidth() && sM.getPhysicalHeight() == currentMode.getPhysicalHeight() &&
-                                                g >= maxG && rhz >= maxRhz) {
-                                            foundMatch = true;
-                                            maxRhz = rhz;
-                                            maxG = g;
-                                            wantedModeId = sM.getModeId();
-                                            if (log.isDebugEnabled()) log.debug("CONFIG selecting modeId {} for {} Hz and {} fps (glitches = {})", wantedModeId, rhz, fps, g);
-                                        }
-                                    }
-                                }
-                            }
+                            wantedModeId = selectRefreshModeId(wantedFps, currentMode, supportedModes);
 
                             // The output route can be confirmed after prepare. Only change tempo
                             // once both decoded audio and the actual display mode are confirmed.

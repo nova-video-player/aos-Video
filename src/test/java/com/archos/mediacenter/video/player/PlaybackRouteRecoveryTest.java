@@ -158,6 +158,45 @@ public class PlaybackRouteRecoveryTest {
     }
 
     @Test
+    public void selectRefreshModeIdMaximizesGlitchesIndependentlyOfModeOrder() throws Exception {
+        var mode = Display.Mode.class.getDeclaredConstructor(int.class, int.class, int.class, float.class);
+        Display.Mode current = mode.newInstance(1, 3840, 2160, 60f);
+        Display.Mode hz120 = mode.newInstance(2, 3840, 2160, 120f);
+        Display.Mode hz90 = mode.newInstance(3, 3840, 2160, 90f);
+        Display.Mode hz240 = mode.newInstance(4, 3840, 2160, 240f);
+        Display.Mode hz100 = mode.newInstance(5, 3840, 2160, 100f);
+
+        // Descending order [120, 60] for 25fps: 60Hz (g=10010) must beat 120Hz (g=5005)
+        assertEquals(1, Player.selectRefreshModeId(25f, current, new Display.Mode[]{hz120, current}));
+        // Descending order [100, 60] for 24fps: 60Hz (g=12012) must beat 100Hz (g=4004)
+        assertEquals(1, Player.selectRefreshModeId(24f, current, new Display.Mode[]{hz100, current}));
+        // Tie-breaking for 25fps (60/90/240 all g=10010): highest refresh rate (240Hz) wins in any order
+        assertEquals(4, Player.selectRefreshModeId(25f, current, new Display.Mode[]{current, hz90, hz240}));
+        assertEquals(4, Player.selectRefreshModeId(25f, current, new Display.Mode[]{hz240, hz90, current}));
+    }
+
+    @Test
+    public void selectRefreshModeIdHandlesSymmetricToleranceAndSubFpsFallback() throws Exception {
+        var mode = Display.Mode.class.getDeclaredConstructor(int.class, int.class, int.class, float.class);
+        Display.Mode current = mode.newInstance(1, 3840, 2160, 60f);
+        Display.Mode hz47951 = mode.newInstance(2, 3840, 2160, 47999f / 1001f); // 1 below 2x 24000/1001
+        Display.Mode hz23975 = mode.newInstance(3, 3840, 2160, 23999f / 1001f); // 1 below 1x 24000/1001
+        Display.Mode hz24 = mode.newInstance(4, 3840, 2160, 24f);
+        Display.Mode hz50 = mode.newInstance(5, 3840, 2160, 50f);
+        Display.Mode hz30 = mode.newInstance(6, 3840, 2160, 30f);
+        Display.Mode hz120OtherRes = mode.newInstance(7, 1920, 1080, 120f);
+
+        float film23976 = 24000f / 1001f;
+        // Symmetric tolerance catches rounding just below 2x and 1x multiples
+        assertEquals(2, Player.selectRefreshModeId(film23976, current, new Display.Mode[]{current, hz23975, hz47951}));
+        assertEquals(3, Player.selectRefreshModeId(film23976, current, new Display.Mode[]{current, hz23975}));
+        // 24.0Hz is 24 units off from 23.976fps (> tolerance 10), so 60Hz (g=11940) beats 24Hz (g=24)
+        assertEquals(1, Player.selectRefreshModeId(film23976, current, new Display.Mode[]{hz24, current}));
+        // Fallback when all same-resolution modes < fps (60fps on {24, 30, 50}Hz): picks highest (50Hz), ignores other res
+        assertEquals(5, Player.selectRefreshModeId(60f, hz24, new Display.Mode[]{hz24, hz30, hz50, hz120OtherRes}));
+    }
+
+    @Test
     public void filmSpeedFollowsActualModeAndPreservesUserMultiplier() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         set("mContext", context);
