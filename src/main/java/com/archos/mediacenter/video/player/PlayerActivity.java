@@ -463,6 +463,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     };
     private TVCardView mSubtitleTVCardView;
     private TVCardView mAudioTracksTVCardView;
+    private TVCardDialog mAudioSpeedCard;
     private TVCardView mPlayModeTVCardView;
     private TVMenu mAudioTracksTVMenu;
     private TVMenu mPlayModeTVMenu;
@@ -1062,7 +1063,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 audioSpeedBackend = 2;
             }
             LibAvos.setAudioSpeedBackend(audioSpeedBackend);
-            LibAvos.setAudioSpeed(audioSpeed); // set audio speed playback (does nothing if audio speed not enabled)
+            if (mPlayer == null || !mPlayer.hasFilmSpeedAdjustment())
+                LibAvos.setAudioSpeed(audioSpeed); // A retained film may already be running at its adjusted speed.
             LibAvos.setDynamicAudioDelay(mPreferences.getBoolean(VideoPreferencesCommon.KEY_ENABLE_DYNAMIC_AUDIO_DELAY, true)); // AVOS applies it only when the active sink path can use dynamic delay.
             LibAvos.parserSyncMode(Integer.parseInt(mPreferences.getString(KEY_PARSER_SYNC_MODE,"0"))); // set lavc parser sync mode (0: PTS, 1 samples)
             applyDownmixPreferenceToAvos();
@@ -1953,6 +1955,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         tvPicker.requestFocus();
     }
 
+    private String audioSpeedTitle() {
+        String title = getString(R.string.player_pref_audio_speed_title);
+        return mPlayer != null && mPlayer.isFilmSpeedAdapted()
+                ? getString(R.string.audio_speed_adapted_50hz, title) : title;
+    }
+
     @SuppressLint("InflateParams")
     private void createTVAudioSpeedDialog() {
         View dialogContainer = (View)LayoutInflater.from(mContext).inflate(R.layout.card_dialog_layout, null);
@@ -1960,7 +1968,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) dialogView.getLayoutParams();
         params.gravity = Gravity.CENTER_HORIZONTAL;
         dialogView.setLayoutParams(params);
-        ((TVCardDialog) dialogView).setText((String) getText(R.string.player_pref_audio_speed_title));
+        mAudioSpeedCard = (TVCardDialog) dialogView;
+        mAudioSpeedCard.setText(audioSpeedTitle());
 
         mPlayerController.getTVMenuAdapter().setDiscrete(true);
         final TVMenu tvmenu = mPlayerController.getTVMenuAdapter().createTVMenu();
@@ -1999,6 +2008,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         ((TVCardDialog)dialogView).setOnDialogResultListener(new TVCardDialog.OnDialogResultListener() {
             @Override
             public void onResult(int code) {
+                mAudioSpeedCard = null;
                 if (log.isDebugEnabled()) log.debug("createTVAudioSpeedDialog:onResult CALLED with code={}", code);
                 mPlayerController.getTVMenuAdapter().setDiscrete(false);
                 if(saveSettingCB.isChecked()){
@@ -3435,6 +3445,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 else
                     mDialog = new AudioSpeedPickerDialog(this, this, mPreferences.getFloat(getString(R.string.save_audio_speed_setting_pref_key), 1.0f));
                 AudioSpeedPickerDialog audioSpeedPickerDialog = (AudioSpeedPickerDialog) mDialog;
+                audioSpeedPickerDialog.setTitle(audioSpeedTitle());
                 if(PlayerService.sPlayerService!=null)
                     audioSpeedPickerDialog.updateSpeed(PlayerService.sPlayerService.getAudioSpeed());
                 else
@@ -4711,6 +4722,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         }
 
         public void onOSDUpdate() {
+            if (mAudioSpeedCard != null) mAudioSpeedCard.setText(audioSpeedTitle());
+            if (mDialog instanceof AudioSpeedPickerDialog) mDialog.setTitle(audioSpeedTitle());
             if (mPlayerController != null)
                 mPlayerController.setEnabled(true);
         }

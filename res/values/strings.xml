@@ -553,6 +553,9 @@
     <string name="hide_watched_videos_summary">Hide videos from the media Library if they are marked as watched.</string>
     <string name="enable_projector_mode">Enable projector mode</string>
     <string name="enable_projector_mode_summary">Play videos at the top of the screen for viewing on a projector.</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">Switch to 50Hz to play 23.976/24fps videos at 25fps by adjusting audio speed</string>
+    <string name="film_50hz_requires_audio_speed">Requires audio speed to be enabled.</string>
+    <string name="audio_speed_adapted_50hz">%1$s · adapted to 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Enable automatic refresh rate switch</string>
     <string name="preference_tv_refreshrate_switch_summary">Remove judder effect by adapting best screen refresh rate to video frame rate (device support may vary)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">Disabled</string>

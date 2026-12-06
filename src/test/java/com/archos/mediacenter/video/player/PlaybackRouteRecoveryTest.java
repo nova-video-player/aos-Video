@@ -42,6 +42,9 @@ import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.player.tvmenu.AudioDelayTVPicker;
 import com.archos.medialib.IMediaPlayer;
+import com.archos.medialib.MediaMetadata;
+import com.archos.mediacenter.video.utils.VideoMetadata;
+import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 
 import org.junit.After;
 import org.junit.Before;
@@ -128,6 +131,97 @@ public class PlaybackRouteRecoveryTest {
         player.onAudioOutputChanged();
         verifyNoInteractions(media);
         verify(player, never()).openVideo();
+    }
+
+    @Test
+    public void filmSpeedRecognizesOnlyFilmRatesOn50Hz() {
+        assertEquals(25025f / 24000, Player.filmSpeedFactor(24000, 1001, 50f), 1e-7f);
+        assertEquals(25f / 24, Player.filmSpeedFactor(24, 1, 50f), 1e-7f);
+        assertEquals(1f, Player.filmSpeedFactor(25, 1, 50f), 0);
+        assertEquals(1f, Player.filmSpeedFactor(24000, 1001, 59.94f), 0);
+        assertEquals(1f, Player.filmSpeedFactor(24, 1, 24f), 0);
+        assertEquals(1f, Player.filmSpeedFactor(24, 0, 50f), 0);
+    }
+
+    @Test
+    public void filmSpeedModeRequestsSameResolution50HzAndFallsBackToOrdinaryMatching() throws Exception {
+        var mode = Display.Mode.class.getDeclaredConstructor(int.class, int.class, int.class, float.class);
+        Display.Mode current = mode.newInstance(1, 3840, 2160, 60f);
+        Display.Mode film = mode.newInstance(2, 3840, 2160, 24f);
+        Display.Mode lowerResolution = mode.newInstance(3, 1920, 1080, 50f);
+        Display.Mode fifty = mode.newInstance(4, 3840, 2160, 50f);
+        Display.Mode[] supported = {current, film, lowerResolution, fifty};
+        assertEquals(4, Player.preferredFilmModeId(24, 1, current, supported, 2));
+        assertEquals(4, Player.preferredFilmModeId(24000, 1001, fifty, supported, 2));
+        assertEquals(2, Player.preferredFilmModeId(24, 1, current, new Display.Mode[]{film, lowerResolution}, 2));
+        assertEquals(1, Player.preferredFilmModeId(30, 1, current, supported, 1));
+    }
+
+    @Test
+    public void filmSpeedFollowsActualModeAndPreservesUserMultiplier() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        set("mContext", context);
+        var prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.edit().putString("force_audio_passthrough_multiple", "0").apply();
+        set("mFilmSpeedPreferences", prefs);
+        set("mFilmSpeedFactor", 1f);
+        var resume = field("mResumeCtx").getType().getDeclaredConstructor(Player.class);
+        resume.setAccessible(true);
+        set("mResumeCtx", resume.newInstance(player));
+        player.setAvSpeed(1f);
+        var data = mock(MediaMetadata.class);
+        int track = IMediaPlayer.METADATA_KEY_VIDEO_TRACK;
+        when(data.has(anyInt())).thenReturn(true);
+        when(data.getInt(IMediaPlayer.METADATA_KEY_NB_VIDEO_TRACK)).thenReturn(1);
+        when(data.getInt(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_FPS_RATE)).thenReturn(24000);
+        when(data.getInt(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_FPS_SCALE)).thenReturn(1001);
+        when(data.getBoolean(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_CONSTANT_FPS)).thenReturn(true);
+        var metadata = new VideoMetadata();
+        metadata.setData(data);
+        set("mVideoMetadata", metadata);
+        Display display = observeDisplay();
+        changeMode(display, 2, 50f);
+        var listener = mock(Player.Listener.class);
+        set("mPlayerListener", listener);
+        int output = IMediaPlayer.MEDIA_INFO_AUDIO_OUTPUT_COMPRESSED;
+        player.onInfo(media, output, 0); // Default off, even on a 50 Hz display.
+        verify(media, only()).setAvSpeed(1f);
+        when(data.getBoolean(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_CONSTANT_FPS)).thenReturn(false);
+        metadata.setData(data);
+        prefs.edit().putString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH,
+                VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ).apply();
+        player.observePlaybackDisplay(); // Unknown/variable frame rate.
+        verify(media, only()).setAvSpeed(1f);
+        when(data.getBoolean(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_CONSTANT_FPS)).thenReturn(true);
+        metadata.setData(data);
+        player.observePlaybackDisplay();
+        float factor = 25025f / 24000;
+        verify(media).setAvSpeed(factor);
+        assertFalse(player.isFilmSpeedAdapted());
+        player.onInfo(media, IMediaPlayer.MEDIA_INFO_AUDIO_SPEED_APPLIED, 1043);
+        assertTrue(player.isFilmSpeedAdapted());
+        player.setAvSpeed(1.25f);
+        verify(media).setAvSpeed(1.25f * factor);
+        player.onInfo(media, IMediaPlayer.MEDIA_INFO_AUDIO_SPEED_APPLIED, 1303);
+        verify(listener, never()).onAudioSpeedApplied(anyFloat());
+
+        changeMode(display, 3, 24f);
+        player.observePlaybackDisplay();
+        verify(media).setAvSpeed(1.25f);
+        assertFalse(player.isFilmSpeedAdapted());
+        player.onInfo(media, IMediaPlayer.MEDIA_INFO_AUDIO_SPEED_APPLIED, 1250);
+        verify(listener).onAudioSpeedApplied(1.25f);
+
+        player.onInfo(media, output, 2000); // AC3 recoding
+        changeMode(display, 2, 50f);
+        player.observePlaybackDisplay();
+        player.onInfo(media, output, 1); // direct passthrough
+        verify(media, times(1)).setAvSpeed(1.25f * factor);
+        player.onInfo(media, output, 0);
+        verify(media, times(2)).setAvSpeed(1.25f * factor);
+        prefs.edit().putString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, "1").apply();
+        player.observePlaybackDisplay();
+        verify(media, times(2)).setAvSpeed(1.25f);
     }
 
     @Test

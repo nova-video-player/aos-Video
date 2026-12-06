@@ -173,6 +173,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String AUDIO_SPEED_MODE_ATEMPO = "2";
     public static final String AUDIO_SPEED_MODE_SONIC = "3";
     public static final String KEY_ENABLE_DYNAMIC_AUDIO_DELAY = "enable_dynamic_audio_delay";
+    public static final String REFRESH_RATE_FILM_50HZ = "3";
     public static final String KEY_ACTIVATE_REFRESHRATE_SWITCH = "enable_tv_refreshrate_switch_mode";
     public static final String KEY_ACTIVATE_3D_SWITCH = "activate_tv_switch";
     public static final String KEY_ADULT_SCRAPE = "enable_adult_scrap_key";
@@ -281,7 +282,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private CheckBoxPreference mEnableSpatialization = null;
     private CheckBoxPreference mDisableDownmix = null;
     private CheckBoxPreference mEnableDownmixATV = null;
-    private ListPreference mActivateRefreshrateTVSwitch = null;
     private CheckBoxPreference mEnableCutoutModeShortEdge = null;
     private CheckBoxPreference mEnableCutBothSidesX = null;
     private CheckBoxPreference mActivate3DTVSwitch = null;
@@ -843,6 +843,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             setupRootPreferences();
         } else if (KEY_VIDEO_CATEGORY.equals(rootKey)) {
             setupVideoPreferences();
+        } else if (KEY_ACTIVATE_REFRESHRATE_SWITCH.equals(rootKey)) {
+            setupRefreshRatePreferences();
         } else if (KEY_AUDIO_CATEGORY.equals(rootKey)) {
             setupAudioPreferences();
         } else if (KEY_SUBTITLES_CATEGORY.equals(rootKey)) {
@@ -927,6 +929,37 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         updateRootDynamicVisibility();
     }
 
+    private void setupRefreshRatePreferences() {
+        bindRefreshRateOption("0", true);
+        bindRefreshRateOption("1", true);
+        bindRefreshRateOption("2", Build.VERSION.SDK_INT >= 31);
+        bindRefreshRateOption(REFRESH_RATE_FILM_50HZ, ArchosFeatures.isAndroidTV(getActivity()));
+        updateRefreshRateOptions();
+    }
+
+    private void bindRefreshRateOption(String mode, boolean visible) {
+        Preference option = findPreference("refresh_rate_mode_" + mode);
+        option.setVisible(visible);
+        option.setOnPreferenceChangeListener((pref, ignored) -> {
+            mSharedPreferences.edit().putString(KEY_ACTIVATE_REFRESHRATE_SWITCH, mode).apply();
+            mPreferencesFragment.getParentFragmentManager().popBackStack();
+            return false; // The stored mode controls which radio button is checked.
+        });
+    }
+
+    private void updateRefreshRateOptions() {
+        PreferenceScreen screen = getPreferenceScreen();
+        String selectedKey = "refresh_rate_mode_" + mSharedPreferences.getString(KEY_ACTIVATE_REFRESHRATE_SWITCH, "0");
+        for (int i = 0; i < screen.getPreferenceCount(); i++) {
+            CheckBoxPreference option = (CheckBoxPreference) screen.getPreference(i);
+            option.setChecked(selectedKey.equals(option.getKey()));
+        }
+        Preference film = screen.findPreference("refresh_rate_mode_" + REFRESH_RATE_FILM_50HZ);
+        boolean available = isAudioSpeedEnabled(mSharedPreferences);
+        film.setEnabled(available);
+        film.setSummary(available ? null : getString(R.string.film_50hz_requires_audio_speed));
+    }
+
     private void setupVideoPreferences() {
         migrateDolbyVisionPreference(mSharedPreferences);
 
@@ -937,27 +970,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mActivate3DTVSwitch = (CheckBoxPreference) findPreference(KEY_ACTIVATE_3D_SWITCH);
         mEnableCutoutModeShortEdge = (CheckBoxPreference) findPreference("enable_cutout_mode_short_edges");
         mEnableCutBothSidesX = (CheckBoxPreference) findPreference("enable_cutout_both_sidesx");
-        mActivateRefreshrateTVSwitch = (ListPreference) findPreference(KEY_ACTIVATE_REFRESHRATE_SWITCH);
-
-        if (mActivateRefreshrateTVSwitch != null && Build.VERSION.SDK_INT < 31) {
-            // last option "match frame rate" is only available for android 12+, remove it on old android versions
-            CharSequence[] entries = mActivateRefreshrateTVSwitch.getEntries();
-            CharSequence[] entryValues = mActivateRefreshrateTVSwitch.getEntryValues();
-            if (entries != null && entryValues != null && entries.length > 1) {
-                CharSequence[] newEntries = new CharSequence[entries.length - 1];
-                CharSequence[] newEntryValues = new CharSequence[entryValues.length - 1];
-                for (int i = 0; i < entries.length - 1; i++) {
-                    newEntries[i] = entries[i];
-                    newEntryValues[i] = entryValues[i];
-                }
-                mActivateRefreshrateTVSwitch.setEntries(newEntries);
-                mActivateRefreshrateTVSwitch.setEntryValues(newEntryValues);
-            }
-        }
-
         boolean isTv = ArchosFeatures.isAndroidTV(getActivity());
+        Preference refreshRate = findPreference(KEY_ACTIVATE_REFRESHRATE_SWITCH);
+        if (refreshRate != null) refreshRate.setVisible(isTv || REFRESHRATE_FORALL);
         if (mActivate3DTVSwitch != null) mActivate3DTVSwitch.setVisible(isTv);
-        if (mActivateRefreshrateTVSwitch != null) mActivateRefreshrateTVSwitch.setVisible(isTv || REFRESHRATE_FORALL);
         boolean showCutout = !isTv && MiscUtils.hasCutout;
         if (mEnableCutoutModeShortEdge != null) mEnableCutoutModeShortEdge.setVisible(showCutout);
         if (mEnableCutBothSidesX != null) mEnableCutBothSidesX.setVisible(showCutout);
@@ -2135,6 +2151,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public void onResume() {
         if (mRootKey == null) {
             updateRootDynamicVisibility();
+        } else if (KEY_ACTIVATE_REFRESHRATE_SWITCH.equals(mRootKey)) {
+            updateRefreshRateOptions();
         } else if (KEY_AUDIO_CATEGORY.equals(mRootKey)) {
             if (Build.VERSION.SDK_INT == Build.VERSION_CODES.M) {
                 CustomApplication application = CustomApplication.getApplication();
@@ -2223,6 +2241,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences,
                                           String key) {
+        if (KEY_ACTIVATE_REFRESHRATE_SWITCH.equals(mRootKey)) {
+            updateRefreshRateOptions();
+        }
         if (key == null) return;
         if (Trakt.KEY_TRAKT_ACCESS_TOKEN.equals(key)) {
             if (mTraktSigninPreference == null) return;

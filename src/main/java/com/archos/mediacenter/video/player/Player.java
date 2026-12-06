@@ -51,6 +51,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.WindowManager.LayoutParams;
 
+import com.archos.environment.ArchosFeatures;
 import com.archos.filecorelibrary.FileUtils;
 import com.archos.filecorelibrary.NetworkInitialization;
 import com.archos.mediacenter.video.CustomApplication;
@@ -156,6 +157,16 @@ public class Player implements IPlayerControl,
     private boolean mResumeAfterFocusLoss;
     private String mAudioOutputSignature;
     private Integer mMaxPositiveAudioDelay;
+    private SharedPreferences mFilmSpeedPreferences; // TV playback only
+    private float mFilmSpeedFactor = 1f;
+    private boolean mFilmSpeedUsed;
+    private boolean mFilmSpeedConfirmed;
+    private final SharedPreferences.OnSharedPreferenceChangeListener mFilmSpeedPreferenceListener = (prefs, key) -> {
+        if (key == null || VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH.equals(key)
+                || VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE.equals(key)
+                || VideoPreferencesCommon.KEY_AUDIO_DECODER_CHOICE.equals(key)
+                || "force_audio_passthrough_multiple".equals(key)) updateFilmSpeed();
+    };
 
     private int         mVideoWidth;
     private int         mVideoHeight;
@@ -259,6 +270,7 @@ public class Player implements IPlayerControl,
             }
 
             mCurrentState = STATE_REFRESH_PREPARED;
+            updateFilmSpeed();
 
             if (mVideoWidth != 0 && mVideoHeight != 0) {
                 mSurfaceController.setVideoSize(mVideoWidth, mVideoHeight, mVideoAspect);
@@ -314,6 +326,8 @@ public class Player implements IPlayerControl,
         if (mIsReleased) return;
         mIsReleased = true;
         stopHdmiObservation();
+        if (mFilmSpeedPreferences != null)
+            mFilmSpeedPreferences.unregisterOnSharedPreferenceChangeListener(mFilmSpeedPreferenceListener);
         stopPlayback();
 
         // stopPlayback() above only pauses mEffectRenderer -- its SurfaceTexture frame
@@ -450,6 +464,10 @@ public class Player implements IPlayerControl,
         mExtraMap = null;
         mResumeCtx.reset();
         mContext = context;
+        if (ArchosFeatures.isAndroidTV(context)) {
+            mFilmSpeedPreferences = PreferenceManager.getDefaultSharedPreferences(context);
+            mFilmSpeedPreferences.registerOnSharedPreferenceChangeListener(mFilmSpeedPreferenceListener);
+        }
         mWindow = window;
         mAudioManager = (AudioManager) mContext.getApplicationContext().getSystemService(Context.AUDIO_SERVICE);
         startHdmiObservation();
@@ -637,6 +655,12 @@ public class Player implements IPlayerControl,
         if (mSurfaceController != null) mSurfaceController.setMediaPlayer(null);
         if (mEffectRenderer != null) mEffectRenderer.pause();
         if (old != null) old.release(); // interrupts prepare/seek and joins rendering
+        if (mFilmSpeedUsed) {
+            // AVOS seeds the next stream from a process-wide speed.
+            LibAvos.setAudioSpeed(mResumeCtx.mAvSpeed);
+        }
+        mFilmSpeedUsed = mFilmSpeedConfirmed = false;
+        mFilmSpeedFactor = 1f;
     }
 
     private void suspendForSurface() {
@@ -781,7 +805,12 @@ public class Player implements IPlayerControl,
         Display display = mWindow == null ? null : mWindow.getDecorView().getDisplay();
         if (display == null && mWindow != null && mWindow.getWindowManager() != null)
             display = mWindow.getWindowManager().getDefaultDisplay();
-        if (display == null) return;
+        if (display == null) {
+            mObservedDisplayId = -1;
+            mObservedRefreshRate = 0f;
+            updateFilmSpeed();
+            return;
+        }
         int id = display.getDisplayId();
         int modeId = display.getMode().getModeId();
         float refreshRate = display.getRefreshRate();
@@ -791,6 +820,7 @@ public class Player implements IPlayerControl,
         mObservedDisplayId = id;
         mObservedModeId = modeId;
         mObservedRefreshRate = refreshRate;
+        updateFilmSpeed();
         if (!changed || mPlaybackEnding || mIsReleased || mTargetState != STATE_PLAYING
                 || mFocusSuspended) return;
         updateHdmiOutputs();
@@ -1426,10 +1456,72 @@ public class Player implements IPlayerControl,
         }
     };
 
+    static float filmSpeedFactor(int rate, int scale, float refreshHz) {
+        if (rate <= 0 || scale <= 0 || Math.abs(refreshHz - 50f) > 0.01f) return 1f;
+        double fps = (double) rate / scale;
+        if (Math.abs(fps - 24d) > 0.001 && Math.abs(fps - 24000d / 1001) > 0.001) return 1f;
+        return (float) (25d / fps);
+    }
+
+    static int preferredFilmModeId(int rate, int scale, Display.Mode current, Display.Mode[] supported, int fallback) {
+        if (filmSpeedFactor(rate, scale, current.getRefreshRate()) != 1f) return current.getModeId();
+        for (Display.Mode mode : supported) {
+            if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                    && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                    && filmSpeedFactor(rate, scale, mode.getRefreshRate()) != 1f) return mode.getModeId();
+        }
+        return fallback;
+    }
+
+    private boolean canAdaptFilmSpeed(VideoMetadata.VideoTrack track) {
+        return track != null && track.constantFps && mHasAudio && mFilmSpeedPreferences != null
+                && VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ.equals(mFilmSpeedPreferences.getString(
+                        VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, "0"))
+                && VideoPreferencesCommon.isAudioSpeedEnabled(mFilmSpeedPreferences);
+    }
+
+    private void updateFilmSpeed() {
+        if (mFilmSpeedPreferences == null || mPlaybackEnding || mMediaPlayer == null
+                || mCurrentState < STATE_REFRESH_PREPARED || mCurrentState == STATE_PLAYBACK_COMPLETED) return;
+        float factor = 1f;
+        VideoMetadata.VideoTrack track = mVideoMetadata.getVideoTrack();
+        if (canAdaptFilmSpeed(track) && mMaxPositiveAudioDelay != null
+                && mMaxPositiveAudioDelay == Integer.MAX_VALUE) {
+            Display display = mWindow == null ? null : mWindow.getDecorView().getDisplay();
+            if (display != null)
+                factor = filmSpeedFactor(track.fpsRate, track.fpsScale, display.getMode().getRefreshRate());
+        }
+        if (factor == mFilmSpeedFactor) return;
+        mFilmSpeedFactor = factor;
+        mFilmSpeedUsed = true;
+        setFilmSpeedConfirmed(false);
+        mMediaPlayer.setAvSpeed(effectivePlaybackSpeed());
+    }
+
+    private float effectivePlaybackSpeed() {
+        float scaled = mResumeCtx.mAvSpeed * mFilmSpeedFactor;
+        // The user can still select the native maximum of 2x.
+        return scaled <= 2f ? scaled : mResumeCtx.mAvSpeed;
+    }
+
+    boolean hasFilmSpeedAdjustment() {
+        return mFilmSpeedFactor != 1f;
+    }
+
+    private void setFilmSpeedConfirmed(boolean confirmed) {
+        if (mFilmSpeedConfirmed == confirmed) return;
+        mFilmSpeedConfirmed = confirmed;
+        if (mPlayerListener != null) mPlayerListener.onOSDUpdate();
+    }
+
+    boolean isFilmSpeedAdapted() {
+        return mFilmSpeedConfirmed;
+    }
+
     public void setAvSpeed(float speed) {
         mResumeCtx.setAvSpeed(speed);
         if (isInPlaybackState()) {
-            mMediaPlayer.setAvSpeed(speed);
+            mMediaPlayer.setAvSpeed(effectivePlaybackSpeed());
         }
     };
 
@@ -1520,6 +1612,7 @@ public class Player implements IPlayerControl,
                         Toast.LENGTH_LONG).show();
             }
             mVideoMetadata.setData(data);
+            updateFilmSpeed();
 
             if (mPlayerListener != null) {
                 if (data.has(IMediaPlayer.METADATA_KEY_NB_VIDEO_TRACK))
@@ -1570,8 +1663,9 @@ public class Player implements IPlayerControl,
 
             setHdrCapabilities();
 
-            int refreshRateSwitchMode = Integer.parseInt(PreferenceManager.getDefaultSharedPreferences(mContext).getString("enable_tv_refreshrate_switch_mode","0"));
-            boolean refreshRateSwitchEnabled = (refreshRateSwitchMode!= 0);
+            String refreshRateSwitchMode = PreferenceManager.getDefaultSharedPreferences(mContext)
+                    .getString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, "0");
+            boolean refreshRateSwitchEnabled = !"0".equals(refreshRateSwitchMode);
 
             CustomApplication.setSupportedRefreshRates(getSupportedRefreshRates());
 
@@ -1585,7 +1679,7 @@ public class Player implements IPlayerControl,
                     mWaitForNewRate = false;
                     if (lp != null && video != null && video.fpsRate > 0 && video.fpsScale > 0) {
                         if (log.isDebugEnabled()) log.debug("CONFIG video.fpsRate={}, video.fpsScale={} -> wantedFps={}", video.fpsRate, video.fpsScale, wantedFps);
-                        if (refreshRateSwitchMode == 2 && Build.VERSION.SDK_INT >= 31 && mSurfaceHolder != null) {
+                        if ("2".equals(refreshRateSwitchMode) && Build.VERSION.SDK_INT >= 31 && mSurfaceHolder != null) {
                             if (log.isDebugEnabled()) log.debug("CONFIG setting frame rate to {} fps through setFrameRate Android 12+ API", wantedFps);
                             Surface videoSurface = mSurfaceHolder.getSurface();
                             // Surface.CHANGE_FRAME_RATE_ALWAYS is needed to get the refresh rate switch
@@ -1658,6 +1752,13 @@ public class Player implements IPlayerControl,
                                 }
                             }
 
+                            // The output route can be confirmed after prepare. Only change tempo
+                            // once both decoded audio and the actual display mode are confirmed.
+                            if (canAdaptFilmSpeed(video)
+                                    && (mMaxPositiveAudioDelay == null || mMaxPositiveAudioDelay == Integer.MAX_VALUE)) {
+                                wantedModeId = preferredFilmModeId(video.fpsRate, video.fpsScale,
+                                        currentMode, supportedModes, wantedModeId);
+                            }
                             if (wantedModeId != 0 && wantedModeId != currentModeId) {
                                 // apply new display mode
                                 mWaitForNewRate = true;
@@ -1749,6 +1850,7 @@ public class Player implements IPlayerControl,
             if (mMaxPositiveAudioDelay != null && mMaxPositiveAudioDelay == maxDelay) return true;
             int previousMax = getMaxPositiveAudioDelay();
             mMaxPositiveAudioDelay = maxDelay;
+            updateFilmSpeed();
             if (mResumeCtx.mAvDelay < 0 && isInPlaybackState()) {
                 mp.setAvDelay(effectiveAvDelay(mResumeCtx.mAvDelay));
             }
@@ -1767,6 +1869,15 @@ public class Player implements IPlayerControl,
             return true;
         case IMediaPlayer.MEDIA_INFO_AUDIO_SPEED_APPLIED:
             float appliedSpeed = extra / 1000.0f;
+            if (mFilmSpeedUsed) {
+                // Acknowledgements describe the effective speed. Keep the picker
+                // and its saved preset in units relative to the film's base rate.
+                float effective = effectivePlaybackSpeed();
+                setFilmSpeedConfirmed(effective != mResumeCtx.mAvSpeed
+                        && extra == Math.round(effective * 1000));
+                if (mFilmSpeedFactor != 1f || extra != Math.round(mResumeCtx.mAvSpeed * 1000)) return true;
+                mFilmSpeedUsed = false; // Native has restored the unadjusted user speed.
+            }
             if (log.isDebugEnabled()) log.debug("onInfo: audio speed applied {}", appliedSpeed);
             if (mPlayerListener != null) {
                 mPlayerListener.onAudioSpeedApplied(appliedSpeed);

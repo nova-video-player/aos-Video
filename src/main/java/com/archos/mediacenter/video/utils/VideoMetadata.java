@@ -84,6 +84,7 @@ public class VideoMetadata implements Serializable {
             s3dMode = getMetadataInt(data, gapKey + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_S3D);
             decoder = getMetadataInt(data, gapKey + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_DECODER);
             colorTrc = getMetadataInt(data, gapKey + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_COLOR_TRC);
+            constantFps = getMetadataBool(data, gapKey + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_CONSTANT_FPS);
         }
         
         VideoTrack(IMediaMetadataRetriever retriever) {
@@ -99,6 +100,7 @@ public class VideoMetadata implements Serializable {
             s3dMode = getMetadataRetrieverInt(retriever, gapKey + IMediaMetadataRetriever.METADATA_KEY_VIDEO_TRACK_S3D_MODE);
             decoder = LibAvos.MP_DECODER_ANY;
             colorTrc = 0;
+            constantFps = false;
         }
 
         public final String format;
@@ -109,6 +111,7 @@ public class VideoMetadata implements Serializable {
         public final int fps;
         public final int fpsRate;
         public final int fpsScale;
+        public final boolean constantFps;
         public final int s3dMode;
         public final int decoder;
         public final int colorTrc; // AVCOL_TRC_* (e.g. 16=SMPTE2084/PQ, 18=HLG)

@@ -23,11 +23,13 @@ import static org.mockito.Mockito.mockStatic;
 import android.app.Application;
 import android.content.SharedPreferences;
 
+import androidx.preference.CheckBoxPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceManager;
 import androidx.preference.PreferenceScreen;
 import androidx.test.core.app.ApplicationProvider;
 
+import com.archos.environment.ArchosFeatures;
 import com.archos.environment.ArchosUtils;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
@@ -112,6 +114,48 @@ public class VideoPreferencesSubScreenTest {
                 activity.getSupportFragmentManager().popBackStackImmediate();
                 assertEquals(app.getString(R.string.preferences), activity.getTitle().toString());
             }
+        }
+    }
+
+    @Test
+    public void filmModeRemainsSelectedWhileAudioSpeedIsDisabled() {
+        Application app = ApplicationProvider.getApplicationContext();
+        ArchosUtils.setGlobalContext(app);
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
+        String modeKey = VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH;
+        String speedKey = VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE;
+        prefs.edit().putString(modeKey, VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ)
+                .putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED).apply();
+
+        try (MockedStatic<CustomApplication> application = mockStatic(CustomApplication.class);
+             MockedStatic<ArchosFeatures> features = mockStatic(ArchosFeatures.class);
+             ActivityController<VideoPreferencesActivity> controller = Robolectric.buildActivity(VideoPreferencesActivity.class)) {
+            application.when(CustomApplication::getAppContext).thenReturn(app);
+            controller.setup();
+            VideoPreferencesActivity activity = controller.get();
+            features.when(() -> ArchosFeatures.isAndroidTV(activity)).thenReturn(true);
+            var fragments = activity.getSupportFragmentManager();
+            var root = (VideoPreferencesFragment) fragments.findFragmentById(R.id.preferencesFragment);
+            PreferenceScreen screen = root.findPreference(modeKey);
+            activity.onPreferenceStartScreen(root, screen);
+            fragments.executePendingTransactions();
+            var picker = (VideoPreferencesFragment) fragments.findFragmentById(R.id.preferencesFragment);
+            CheckBoxPreference film = picker.findPreference("refresh_rate_mode_3");
+            Preference ordinary = picker.findPreference("refresh_rate_mode_1");
+            assertTrue(film.isVisible());
+            assertTrue(film.isChecked());
+            assertFalse(film.isEnabled());
+            assertEquals(app.getString(R.string.film_50hz_requires_audio_speed), film.getSummary());
+            assertTrue(ordinary.isEnabled());
+
+            prefs.edit().putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_ATEMPO).apply();
+            assertTrue(film.isChecked());
+            assertTrue(film.isEnabled());
+            prefs.edit().putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED).apply();
+            ordinary.performClick();
+            fragments.executePendingTransactions();
+            assertEquals("1", prefs.getString(modeKey, null));
+            assertEquals(root, fragments.findFragmentById(R.id.preferencesFragment));
         }
     }
 
