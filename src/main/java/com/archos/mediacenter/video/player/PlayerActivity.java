@@ -1199,7 +1199,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             mPermissionChecker.checkAndRequestPermission(this);
             if (!isFinishing() && !isDestroyed()) {
                 if (mHasAskedFloatingPermission && Settings.canDrawOverlays(this)) { //permission has been granted
-                    startService(new Intent(this, FloatingPlayerService.class));
+                    ContextCompat.startForegroundService(this, new Intent(this, FloatingPlayerService.class));
                 }
                 mHasAskedFloatingPermission = false;
                 TorrentObserverService.resumed(PlayerActivity.this);
@@ -2963,7 +2963,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                         floatingIntent.putExtra(ExternalResumeIntent.FLOATING_POSITION, currentPos);
                         floatingIntent.putExtra("floating_player_size", mPlayerController.floatingPlayerSize);            //FLOATING PLAYER SIZE
                     }
-                    startService(floatingIntent);
+                    ContextCompat.startForegroundService(this, floatingIntent);
                 }
                 //finish();
                 return true;
