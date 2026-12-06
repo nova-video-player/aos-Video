@@ -521,7 +521,8 @@ public class Player implements IPlayerControl,
 
     public void setVideoURI(Uri uri, Map<String, String> extraMap) {
         if (mPlaybackEnding) return; // a delayed service/source callback must not revive this player
-        stopPlayback();
+        // A queue advance already closed the previous source and retained its focus grant.
+        if (mUri != null || mMediaPlayer != null) stopPlayback();
         reset();
         mMetadataReady = false;
         mHasAudio = false;
@@ -650,6 +651,10 @@ public class Player implements IPlayerControl,
     }
 
     public void stopPlayback() {
+        stopPlayback(false);
+    }
+
+    void stopPlayback(boolean continuingQueue) {
         clearHdmiSwitch();
         if (isInPlaybackState()) {
             mStopPosition = getCurrentPosition();
@@ -661,14 +666,18 @@ public class Player implements IPlayerControl,
         mDoviColorFallbackNotified = false;
         mTargetState = STATE_IDLE;
         mSessionPrepared = mRestoringSession = false;
-        mResumeAfterFocusLoss = mFocusSuspended = false;
-        abandonFocus();
+        mResumeAfterFocusLoss = false;
+        if (!continuingQueue) {
+            mFocusSuspended = false;
+            abandonFocus();
+        }
         stayAwake(false);
         mResumeCtx.reset();
     }
 
-    private final AudioManager.OnAudioFocusChangeListener afChangeListener = focusChange -> {
-        if (mPlaybackEnding || !mHasAudio || mUri == null) return;
+    void onAudioFocusChange(int focusChange) {
+        // A retained request can lose focus between sources, before the next player is ready.
+        if (mPlaybackEnding) return;
         if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
             mFocusGranted = true;
             mFocusSuspended = false;
@@ -679,15 +688,17 @@ public class Player implements IPlayerControl,
             mFocusGranted = false;
             mFocusSuspended = true;
             mResumeAfterFocusLoss = mTargetState == STATE_PLAYING;
-            pauseForFocus();
+            if (mResumeAfterFocusLoss && mSessionPrepared && isInPlaybackState()) pauseForFocus();
         } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
             mFocusGranted = false;
             mFocusSuspended = true;
             mResumeAfterFocusLoss = false;
-            pause(PlayerController.STATE_OTHER);
+            if (mTargetState == STATE_PLAYING && mSessionPrepared && isInPlaybackState()) {
+                pause(PlayerController.STATE_OTHER);
+            }
             abandonFocus();
         }
-    };
+    }
 
     private void pauseForFocus() {
         pausePlayback(PlayerController.STATE_OTHER);
@@ -1123,7 +1134,7 @@ public class Player implements IPlayerControl,
         if (mFocusListener == null) {
             final int epoch = ++mFocusEpoch;
             mFocusListener = change -> {
-                if (epoch == mFocusEpoch) afChangeListener.onAudioFocusChange(change);
+                if (epoch == mFocusEpoch) onAudioFocusChange(change);
             };
         }
         int result;
@@ -1142,6 +1153,21 @@ public class Player implements IPlayerControl,
                     AudioManager.AUDIOFOCUS_GAIN);
         }
         return mFocusGranted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+
+    void startAfterPrepare() {
+        if (mFocusSuspended) {
+            if (mFocusListener == null) {
+                // Permanent loss: wait for an explicit play command.
+                pause(PlayerController.STATE_OTHER);
+            } else {
+                mTargetState = STATE_PLAYING;
+                mResumeAfterFocusLoss = true;
+                pauseForFocus();
+            }
+            return;
+        }
+        start(PlayerController.STATE_NORMAL);
     }
 
     public void start(int state) {

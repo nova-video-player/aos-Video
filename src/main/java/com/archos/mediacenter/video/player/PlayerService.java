@@ -1329,7 +1329,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
     }
 
-    public void stopAndSaveVideoState(){
+    public void stopAndSaveVideoState() {
+        stopAndSaveVideoState(false);
+    }
+
+    private void stopAndSaveVideoState(boolean continuingQueue) {
         mNextBingeCopy = null;
         ++mSourceRequestGeneration;
         if (log.isDebugEnabled()) log.debug("stopAndSaveVideoState");
@@ -1362,7 +1366,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 }
             }
             mPlayer.pause(PlayerController.STATE_OTHER);
-            mPlayer.stopPlayback();
+            mPlayer.stopPlayback(continuingQueue);
             mPlayerState = PlayerState.STOPPED;
             TorrentObserverService.staticExitProcess();
             TorrentObserverService.killProcess();
@@ -1805,8 +1809,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             setAudioSpeed(mAudioSpeed, true);
             if(mPlayOnResume) {
                 mPlayerFrontend.onFirstPlay();
-                if (log.isDebugEnabled()) log.debug("postPreparedAndVideoDb: player start PlayerController.STATE_NORMAL");
-                Player.sPlayer.start(PlayerController.STATE_NORMAL);
+                if (log.isDebugEnabled()) log.debug("postPreparedAndVideoDb: requesting autoplay");
+                Player.sPlayer.startAfterPrepare();
                 // onPlay/onPause records the result, including refused audio focus.
             }
             if(mAudioSubtitleNeedUpdate){ // when we have info about subs or audio track BEFORE mVideoInfo is set
@@ -2188,7 +2192,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private boolean playNextInternal(boolean fromCompletion) {
         UpdateNextTask.Result next = mNextVideo;
         if (next == null) return false;
-        stopAndSaveVideoState();
+        stopAndSaveVideoState(true);
         if (fromCompletion && mPlayerFrontend != null) {
             mPlayerFrontend.onCompletion();
         }
@@ -2950,9 +2954,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 @Override
                 public void onPlay() {
                     super.onPlay();
-                    if (log.isDebugEnabled()) log.debug("setNowPlayingCards.onPlay PlayerController.STATE_OTHER");
+                    if (log.isDebugEnabled()) log.debug("setNowPlayingCards.onPlay");
                     if (Player.sPlayer != null) {
-                        Player.sPlayer.start(PlayerController.STATE_OTHER);
+                        Player.sPlayer.start(PlayerController.STATE_NORMAL);
                         updateNowPlayingState();
                     }
                 }
