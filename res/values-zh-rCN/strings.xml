@@ -1020,4 +1020,5 @@
     <!-- Accessibility -->
     <string name="subtitle_panel_decrease">减少</string>
     <string name="subtitle_panel_increase">增加</string>
+    <!-- Android TV Watch Next -->
 </resources>

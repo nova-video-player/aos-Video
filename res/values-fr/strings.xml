@@ -435,6 +435,7 @@
     <string name="add_to_library">Ajouter à la bibliothèque</string>
     <string name="add_all_items_to_library">Ajouter toutes les vidéos à ma bibliothèque ?</string>
     <string name="invalid_host">Format d\'adresse d\'hôte non valide</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">Les identifiants de zone IPv6 (après le %) ne sont pas pris en charge : entrez le nom du serveur ou une adresse IPv6 locale globale ou unique</string>
     <string name="invalid_port">Format de port non valide</string>
     <string name="invalid_path">Format de chemin non valide</string>
     <string name="shortcut_folder_added">Le dossier %s a été ajouté comme raccourci</string>
@@ -500,6 +501,9 @@
     <string name="hide_watched_videos_summary">Masquer les vidéos de la médiathèque si elles sont marquées comme jouées.</string>
     <string name="enable_projector_mode">Activer le mode projecteur</string>
     <string name="enable_projector_mode_summary">Lire des vidéos en haut de l\'écran pour les visionner sur un projecteur.</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">Passez à 50Hz pour lire des vidéos 23,976/24fps à 25fps en ajustant la vitesse audio</string>
+    <string name="film_50hz_requires_audio_speed">L’option « Vitesse audio » doit être activée.</string>
+    <string name="audio_speed_adapted_50hz">%1$s · adaptée à 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Ajuster automatiquement le taux de rafraîchissement</string>
     <string name="preference_tv_refreshrate_switch_summary">Supprime les saccades d\'affichage en adaptant la fréquence de rafraîchissement écran au fps vidéo (la prise en charge dépend de l\'appareil)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">Désactivé</string>
@@ -1023,4 +1027,7 @@
     <!-- Accessibility -->
     <string name="subtitle_panel_decrease">Diminuer</string>
     <string name="subtitle_panel_increase">Augmenter</string>
+    <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">Afficher la rubrique “Continuer à regarder” sur l’écran d’accueil</string>
+    <string name="preferences_enable_watch_next_summary">Afficher les vidéos en cours de lecture et les épisodes suivants dans la rubrique « Continuer à regarder » de l’écran d’accueil d’Android TV ou de Google TV</string>
 </resources>

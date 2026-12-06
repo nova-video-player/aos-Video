@@ -1024,4 +1024,5 @@
     <!-- Accessibility -->
     <string name="subtitle_panel_decrease">Reducir</string>
     <string name="subtitle_panel_increase">Aumentar</string>
+    <!-- Android TV Watch Next -->
 </resources>

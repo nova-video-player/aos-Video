@@ -1032,4 +1032,5 @@
     <!-- Accessibility -->
     <string name="subtitle_panel_decrease">Zmenšiť </string>
     <string name="subtitle_panel_increase">Zväčšiť </string>
+    <!-- Android TV Watch Next -->
 </resources>
