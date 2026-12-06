@@ -94,6 +94,7 @@ public class FloatingPlayerService extends Service implements PlayerService.Play
     @SuppressLint("StaticFieldLeak")
     public static FloatingPlayerService sFloatingPlayerService;
     private boolean contains;
+    private boolean mSizeWindowOnPrepare;
     private static final String NOTIFICATION_CHANNEL = "floating_playback";
     private static final int NOTIFICATION_ID = 5;
     private SurfaceController mSurfaceController;
@@ -506,11 +507,9 @@ public class FloatingPlayerService extends Service implements PlayerService.Play
                                             width = maxWidth;
 
                                         //Update width.
-                                        mParamsF.width = width;
-                                        mParamsF.height = getHeight(width);
-                                        mSubtitleManager.setScreenSize(mParamsF.width, mParamsF.height);
-                                        mWindowManager.updateViewLayout(v, mParamsF);
-                                        updateSubsSize();
+                                        mSizeWindowOnPrepare = false;
+                                        resizeWindow(width, Math.max(1, Math.round(
+                                                (float) initialHeight * width / initialWidth)));
                                     }
 
                                 }
@@ -533,7 +532,10 @@ public class FloatingPlayerService extends Service implements PlayerService.Play
 
             PlayerService.sPlayerService.setPlayer();
             mSubtitleManager = new SubtitleManager(this, (ViewGroup) mFloatingPlayerRootView.findViewById(R.id.subtitle_root_view), mWindowManager, true);
-            updateSizes(mParamsF);
+            mFloatingPlayerSize = mStartIntent.getIntExtra("floating_player_size", STARTING_WIDTH);
+            if (mFloatingPlayerSize <= 0) mFloatingPlayerSize = STARTING_WIDTH;
+            mSizeWindowOnPrepare = true;
+            resizeWindow(mFloatingPlayerSize, (int) dipToPixels(STARTING_HEIGHT));
 
             // Get the last intent which has all video data, then add the position extra
             Intent intentToUse = PlayerService.sPlayerService.getLastIntent();
@@ -541,7 +543,6 @@ public class FloatingPlayerService extends Service implements PlayerService.Play
                 intentToUse.putExtra(ExternalResumeIntent.FLOATING_POSITION,
                         mStartIntent.getIntExtra(ExternalResumeIntent.FLOATING_POSITION, -1));
                 if (log.isDebugEnabled()) log.debug("addFloatingView: Added floating_player_position to intent");
-                mFloatingPlayerSize = mStartIntent.getIntExtra("floating_player_size", STARTING_WIDTH);
             }
             PlayerService.sPlayerService.setIndexHelper(new IndexHelper(this, null, 0));
             PlayerService.sPlayerService.onStart(intentToUse);
@@ -587,16 +588,11 @@ public class FloatingPlayerService extends Service implements PlayerService.Play
             return (int) dipToPixels(STARTING_HEIGHT);
         return (int) (((float)((float)i/(float)Player.sPlayer.getVideoWidth()) / Player.sPlayer.getVideoAspect())*Player.sPlayer.getVideoHeight());
     }
-    private void updateSizes(WindowManager.LayoutParams paramsF) {
-
-        int width, height;
-
-        width = mFloatingPlayerSize;;
-
-        height = getHeight(width);
-        paramsF.width = width;
-        paramsF.height = height;
-        mWindowManager.updateViewLayout(mFloatingPlayerRootView, paramsF);
+    private void resizeWindow(int width, int height) {
+        mParamsF.width = width;
+        mParamsF.height = height;
+        mWindowManager.updateViewLayout(mFloatingPlayerRootView, mParamsF);
+        mSurfaceController.setScreenSize(width, height);
         mSubtitleManager.setScreenSize(width, height);
 
         updateSubsSize();
@@ -867,7 +863,10 @@ public class FloatingPlayerService extends Service implements PlayerService.Play
     public void onPrepared() {
         mProgressView.setVisibility(View.GONE);
         updatePlayPauseButton();
-        updateSizes(mParamsF);
+        if (mSizeWindowOnPrepare) {
+            mSizeWindowOnPrepare = false;
+            resizeWindow(mParamsF.width, getHeight(mParamsF.width));
+        }
     }
 
     @Override
