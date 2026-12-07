@@ -435,6 +435,7 @@
     <string name="add_to_library">Zu Bibliothek hinzufügen</string>
     <string name="add_all_items_to_library">Alle Videos sofort zur Bibliothek hinzufügen?</string>
     <string name="invalid_host">Kein gültiges Host-Adressformat</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">IPv6-Zonen-IDs (nach dem %-Zeichen) werden nicht unterstützt: Geben Sie den Servernamen oder eine globale beziehungsweise eindeutige lokale IPv6-Adresse an.</string>
     <string name="invalid_port">Kein gültiges Port-Format</string>
     <string name="invalid_path">Kein gültiges Pfad-Format</string>
     <string name="shortcut_folder_added">Ordner %s als Shortcut hinzugefügt</string>
@@ -500,6 +501,9 @@
     <string name="hide_watched_videos_summary">Verberge Videos in der Bibliothek, wenn sie als gesehen markiert wurden.</string>
     <string name="enable_projector_mode">Projektor-Modus aktivieren</string>
     <string name="enable_projector_mode_summary">Spiele Videos am oberen Bildschirmrand ab, um sie auf einem Projektor anzusehen.</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">Wechseln Sie zu 50 Hz, um Videos mit 23,976/24 fps bei 25 fps wiederzugeben – durch entsprechende Anpassung der Audiogeschwindigkeit.</string>
+    <string name="film_50hz_requires_audio_speed">Erfordert, dass die Audiogeschwindigkeit aktiviert ist.</string>
+    <string name="audio_speed_adapted_50hz">%1$s · an 50 Hz angepasst</string>
     <string name="preference_tv_refreshrate_switch">Automatische Aktualisierungsrate aktivieren</string>
     <string name="preference_tv_refreshrate_switch_summary">Judder-Effekt entfernen durch Anpassung der besten Bildschirmaktualisierungsrate an die Videobildrate (Geräteunterstützung kann variieren)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">Deaktiviert</string>
@@ -1025,4 +1029,6 @@
     <string name="subtitle_panel_decrease">Verringern</string>
     <string name="subtitle_panel_increase">Erhöhen</string>
     <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">Auf dem Startbildschirm weiter ansehen</string>
+    <string name="preferences_enable_watch_next_summary">Teilweise angesehene Videos und die nächsten Folgen werden in der Zeile „Weiter ansehen“ auf Android TV / Google TV angezeigt.</string>
 </resources>

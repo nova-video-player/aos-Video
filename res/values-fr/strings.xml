@@ -501,7 +501,7 @@
     <string name="hide_watched_videos_summary">Masquer les vidéos de la médiathèque si elles sont marquées comme jouées.</string>
     <string name="enable_projector_mode">Activer le mode projecteur</string>
     <string name="enable_projector_mode_summary">Lire des vidéos en haut de l\'écran pour les visionner sur un projecteur.</string>
-    <string name="preferences_tv_refreshrate_switch_film_50hz">Passez à 50Hz pour lire des vidéos 23,976/24fps à 25fps en ajustant la vitesse audio</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">Passez à 50Hz pour lire les vidéos 23,976/24fps à 25fps en ajustant la vitesse audio</string>
     <string name="film_50hz_requires_audio_speed">L’option « Vitesse audio » doit être activée.</string>
     <string name="audio_speed_adapted_50hz">%1$s · adaptée à 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Ajuster automatiquement le taux de rafraîchissement</string>

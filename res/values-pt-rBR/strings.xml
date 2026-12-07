@@ -435,6 +435,7 @@
     <string name="add_to_library">Adicionar à biblioteca</string>
     <string name="add_all_items_to_library">Adicionar todos os vídeos à biblioteca imediatamente?</string>
     <string name="invalid_host">Formato de endereço de host inválido</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">IDs de zonas IPv6 (após %) não são suportadas: digite o nome do servidor ou um único endereço IPv6 local ou global</string>
     <string name="invalid_port">Formato de porta inválido</string>
     <string name="invalid_path">Formato de caminho inválido</string>
     <string name="shortcut_folder_added">Pasta %s adicionada como atalho</string>
@@ -500,6 +501,9 @@
     <string name="hide_watched_videos_summary">Oculta os vídeos da Biblioteca de mídia se estiverem marcados como assistidos.</string>
     <string name="enable_projector_mode">Ativar modo projetor</string>
     <string name="enable_projector_mode_summary">Reproduz vídeos na parte superior da tela para visualização em projetor.</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">Alterne para 50Hz para reproduzir vídeos 23.976/24fps a 25fps ajustando a velocidade do áudio</string>
+    <string name="film_50hz_requires_audio_speed">Requer velocidade de áudio para ser ativada.</string>
+    <string name="audio_speed_adapted_50hz">%1$s · adaptado a 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Ativar alternância automática da taxa de atualização</string>
     <string name="preference_tv_refreshrate_switch_summary">Remova o efeito \'judder\' ajustando a melhor taxa de atualização da tela à taxa de quadros do vídeo (o suporte varia conforme o dispositivo).</string>
     <string name="preferences_tv_refreshrate_switch_disabled">Desativado</string>
@@ -1025,4 +1029,6 @@
     <string name="subtitle_panel_decrease">Diminuir</string>
     <string name="subtitle_panel_increase">Aumentar</string>
     <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">Continuar assistindo na tela inicial</string>
+    <string name="preferences_enable_watch_next_summary">Mostrar vídeos parcialmente assistidos e próximos episódios no Android TV / Google TV continuarem assistindo</string>
 </resources>
