@@ -3714,6 +3714,18 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     public void onVideoDb(final VideoDbInfo localVideoInfo, final VideoDbInfo remoteVideoInfo) {
     }
 
+    private void selectNetworkBookmark(VideoDbInfo local, VideoDbInfo network) {
+        // The XML stores playback settings. The library row owns the scraper IDs and watch state.
+        local.resume = network.resume;
+        local.bookmark = network.bookmark;
+        local.audioTrack = network.audioTrack;
+        local.subtitleTrack = network.subtitleTrack;
+        local.subtitleDelay = network.subtitleDelay;
+        local.subtitleRatio = network.subtitleRatio;
+        local.subtitleLanguage = network.subtitleLanguage;
+        selectVideoInfo(local, PlayerService.ResumeSource.NETWORK);
+    }
+
     private void selectVideoInfo(VideoDbInfo videoInfo, PlayerService.ResumeSource resumeSource) {
         mVideoInfo = videoInfo;
         if (PlayerService.sPlayerService != null) {
@@ -4924,32 +4936,19 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
                         if (localLastPosition != remoteLastPosition && remoteLastPosition > 0) {
                             //do not display dialog if remote position is the only available
-                            if (localLastPosition <= 0) {
-                                if (log.isDebugEnabled()) log.debug("use remoteVideoInfo");
-                                selectVideoInfo(remoteVideoInfo, PlayerService.ResumeSource.NETWORK);
-
+                            if (localLastPosition <= 0 || mResume == RESUME_FROM_REMOTE_POS) {
+                                selectNetworkBookmark(localVideoInfo, remoteVideoInfo);
                             } else {
-                                if(mResume ==  RESUME_FROM_REMOTE_POS){ //use only remote
-                                    selectVideoInfo(remoteVideoInfo, PlayerService.ResumeSource.NETWORK);
-                                }
-                                else {
-                                    AlertDialog.Builder builder = new AlertDialog.Builder(PlayerActivity.this);
-                                    builder.setMessage(R.string.use_remote_resume)
-                                            .setCancelable(false)
-                                            .setPositiveButton(R.string.yes, new DialogInterface.OnClickListener() {
-                                                public void onClick(DialogInterface dialog, int id) {
-                                                    selectVideoInfo(remoteVideoInfo, PlayerService.ResumeSource.NETWORK);
-                                                }
-                                            })
-                                            .setNegativeButton(R.string.no, new DialogInterface.OnClickListener() {
-                                                public void onClick(DialogInterface dialog, int id) {
-                                                    selectVideoInfo(localVideoInfo, PlayerService.ResumeSource.LOCAL);
-                                                }
-                                    });
-                                    AlertDialog alert = builder.create();
-                                    alert.show();
-                                    alert.getButton(DialogInterface.BUTTON_POSITIVE).requestFocus();
-                                }
+                                AlertDialog.Builder builder = new AlertDialog.Builder(PlayerActivity.this);
+                                builder.setMessage(R.string.use_remote_resume)
+                                        .setCancelable(false)
+                                        .setPositiveButton(R.string.yes, (dialog, id) ->
+                                                selectNetworkBookmark(localVideoInfo, remoteVideoInfo))
+                                        .setNegativeButton(R.string.no, (dialog, id) ->
+                                                selectVideoInfo(localVideoInfo, PlayerService.ResumeSource.LOCAL));
+                                AlertDialog alert = builder.create();
+                                alert.show();
+                                alert.getButton(DialogInterface.BUTTON_POSITIVE).requestFocus();
                             }
                             return;
                         }
