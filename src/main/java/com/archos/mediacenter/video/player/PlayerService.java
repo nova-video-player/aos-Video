@@ -1525,17 +1525,17 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     private void stopTrakt() {
         evaluateWatched(!mIsChangingSurface);
-        saveTraktProgress();
+        saveTraktProgress(true);
         mHandler.removeCallbacks(mTraktWatchingRunnable);
         mTraktWatching = false;
     }
 
     private void pauseTrakt() {
         evaluateWatched(false);
-        saveTraktProgress();
+        saveTraktProgress(false);
     }
 
-    private void saveTraktProgress() {
+    private void saveTraktProgress(boolean stopping) {
         if (!mTraktWatching || mPlaybackSession.watched || !mPlaybackSession.played
                 || PrivateMode.isActive() || mVideoInfo == null) return;
         int progress = getPlayerProgress();
@@ -1549,7 +1549,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         // it as watched. Trakt rejects a 100% pause (422 progress_too_high).
         if (PlaybackWatched.saveProgress(getContentResolver(), mVideoInfo, progress >= minimum ? progress : 0,
                 Trakt.playbackAccount(mPreferences)) && progress < 100) {
-            mTraktClient.watchingPause(mVideoInfo, progress);
+            // Both events send a Trakt pause. Exit can arrive after the app goes into the background.
+            if (stopping) {
+                mTraktClient.watchingStop(mVideoInfo, progress);
+            } else {
+                mTraktClient.watchingPause(mVideoInfo, progress);
+            }
         }
     }
 

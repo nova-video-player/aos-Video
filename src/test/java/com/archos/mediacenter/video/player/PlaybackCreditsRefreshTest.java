@@ -2,6 +2,8 @@
 package com.archos.mediacenter.video.player;
 
 import android.app.Application;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,6 +12,8 @@ import androidx.preference.PreferenceManager;
 
 import com.archos.environment.ArchosUtils;
 import com.archos.mediacenter.utils.introdb.IntroSegments;
+import com.archos.mediacenter.utils.trakt.Trakt;
+import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
 import com.archos.mediaprovider.VideoDb;
 
@@ -22,12 +26,59 @@ import org.robolectric.annotation.Config;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
+import static org.robolectric.Shadows.shadowOf;
+import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 import static org.robolectric.util.ReflectionHelpers.getField;
+import static org.robolectric.util.ReflectionHelpers.getStaticField;
 import static org.robolectric.util.ReflectionHelpers.setField;
+import static org.robolectric.util.ReflectionHelpers.setStaticField;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(application = Application.class, sdk = 33)
 public class PlaybackCreditsRefreshTest {
+    @Test public void backgroundExitDispatchesPendingResumeBeforeLateCredits() {
+        Application app = RuntimeEnvironment.getApplication();
+        ArchosUtils.setGlobalContext(app);
+        VideoDb.get(app).execSQL("INSERT INTO files(_id,remote_id,_data,media_type,volume_hidden,duration,"
+                + "provider_duration_ms,provider_credits_ms) VALUES(72,72,'/movie.mp4',3,0,100000,100000,96000)");
+        VideoDbInfo file = VideoDbInfo.fromId(app.getContentResolver(), 72);
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
+        prefs.edit().putString(Trakt.KEY_TRAKT_ACCESS_TOKEN, "test").apply();
+        PlayerService service = Robolectric.buildService(PlayerService.class).get();
+        Player player = mock(Player.class);
+        when(player.isInPlaybackState()).thenReturn(true);
+        when(player.getDuration()).thenReturn(100_000);
+        when(player.getCurrentPosition()).thenReturn(92_000);
+        setField(service, "mPlayer", player);
+        setField(service, "mVideoInfo", file);
+        setField(service, "mPreferences", prefs);
+        setField(service, "mHandler", new Handler(Looper.getMainLooper()));
+        setField(service, "mTraktClient", new TraktService.Client(service, null, false));
+        setField(service, "mTraktWatching", true);
+        Object session = getField(service, "mPlaybackSession");
+        setField(session, "uri", file.uri);
+        setField(session, "watchSession", "view");
+        setField(session, "played", true);
+
+        Player previousPlayer = Player.sPlayer;
+        boolean wasForeground = getStaticField(TraktService.class, "isForeground");
+        try {
+            Player.sPlayer = player;
+            setStaticField(TraktService.class, "isForeground", false);
+            callInstanceMethod(service, "stopTrakt");
+            VideoDbInfo saved = VideoDbInfo.fromId(app.getContentResolver(), 72);
+            assertEquals(-92, saved.traktResume);
+            assertEquals(0, saved.traktSeen);
+            Intent dispatched = shadowOf(app).getNextStartedService();
+            assertNotNull("Background exit must dispatch the saved resume", dispatched);
+            assertEquals(TraktService.class.getName(), dispatched.getComponent().getClassName());
+            assertEquals(92f, dispatched.getFloatExtra("progress", -1), 0f);
+        } finally {
+            Player.sPlayer = previousPlayer;
+            setStaticField(TraktService.class, "isForeground", wasForeground);
+        }
+    }
+
     @Test public void introOnlyRefreshKeepsLateCreditsAndInfoMarksAtTheBoundary() {
         Application app = RuntimeEnvironment.getApplication();
         ArchosUtils.setGlobalContext(app);
