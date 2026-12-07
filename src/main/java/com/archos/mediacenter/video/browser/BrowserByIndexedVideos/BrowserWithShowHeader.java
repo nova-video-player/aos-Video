@@ -15,8 +15,6 @@
 
 package com.archos.mediacenter.video.browser.BrowserByIndexedVideos;
 
-import java.util.Locale;
-
 import android.app.Activity;
 import android.content.Intent;
 
@@ -78,11 +76,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.text.DateFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 
 public abstract class BrowserWithShowHeader extends CursorBrowserByVideo  {
 
@@ -399,17 +394,11 @@ public abstract class BrowserWithShowHeader extends CursorBrowserByVideo  {
                     TextView network = (TextView) mHeaderView.findViewById(R.id.network);
                     network.setText(result.show.getStudio());
 
-                    TextView Premiered = (TextView) mHeaderView.findViewById(R.id.premiered);
-                    String pattern = "yyyy-MM-dd";
-                    DateFormat df = new SimpleDateFormat(pattern, Locale.getDefault());
-                    String todayAsString = "";
-                    if (result.tags != null) {
-                        Date today = result.tags.getPremiered();
-                        todayAsString = df.format(today);
-                    } else {
-                        Premiered.setVisibility(View.INVISIBLE);
-                    }
-                    Premiered.setText(todayAsString);
+                    TextView premiered = (TextView) mHeaderView.findViewById(R.id.premiered);
+                    // IMDb-style run of the series, e.g. "2018–2023" or "2022–"
+                    String yearRange = result.tags != null ? result.tags.getYearRange() : "";
+                    premiered.setVisibility(yearRange.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+                    premiered.setText(yearRange);
 
                     ImageView posterView = ((ImageView) mHeaderView.findViewById(R.id.thumbnail));
                     posterView.setImageBitmap(result.bitmap);

@@ -14,8 +14,6 @@
 
 package com.archos.mediacenter.video.leanback.tvshow;
 
-import java.util.Locale;
-
 import android.annotation.SuppressLint;
 import android.graphics.Paint;
 import androidx.leanback.widget.Presenter;
@@ -30,9 +28,6 @@ import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.adapters.object.Tvshow;
 import com.archos.mediacenter.video.leanback.details.VideoDetailsFragment;
 import com.archos.mediascraper.ShowTags;
-
-import java.text.SimpleDateFormat;
-import java.util.Date;
 
 public class TvshowDetailsDescriptionPresenter extends Presenter {
 
@@ -120,7 +115,7 @@ public class TvshowDetailsDescriptionPresenter extends Presenter {
 
         vh.mTitle.setText(tags.getTitle());
         vh.mBody.setText(tags.getPlot());
-        setTextOrSetGoneIfEmpty(vh.mDate, getYearFormatted(tags.getPremiered()));
+        setTextOrSetGoneIfEmpty(vh.mDate, tags.getYearRange());
         setTextOrSetGoneIfZero(vh.mRating, tags.getRating());
         setTextOrSetGoneIfEmpty(vh.mContentRating, tags.getContentRating());
         vh.mContentRating.setTextColor(TvshowFragment.getDominantColor());
@@ -170,12 +165,5 @@ public class TvshowDetailsDescriptionPresenter extends Presenter {
         ViewHolder vh = (ViewHolder) holder;
         vh.removePreDrawListener();
         super.onViewDetachedFromWindow(holder);
-    }
-
-    private String getYearFormatted(Date date) {
-        if (date != null && date.getTime() > 0) {
-            return new SimpleDateFormat("yyyy", Locale.getDefault()).format(date);
-        }
-        return null;
     }
 }
