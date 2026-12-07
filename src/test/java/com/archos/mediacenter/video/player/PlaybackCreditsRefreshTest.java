@@ -23,6 +23,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers.ClassParameter;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -37,6 +38,14 @@ import static org.robolectric.util.ReflectionHelpers.setStaticField;
 @Config(application = Application.class, sdk = 33)
 public class PlaybackCreditsRefreshTest {
     @Test public void backgroundExitDispatchesPendingResumeBeforeLateCredits() {
+        assertBackgroundResume(false);
+    }
+
+    @Test public void homeDispatchesPendingResumeWhileKeepingThePlayer() {
+        assertBackgroundResume(true);
+    }
+
+    private void assertBackgroundResume(boolean home) {
         Application app = RuntimeEnvironment.getApplication();
         ArchosUtils.setGlobalContext(app);
         VideoDb.get(app).execSQL("INSERT INTO files(_id,remote_id,_data,media_type,volume_hidden,duration,"
@@ -65,7 +74,16 @@ public class PlaybackCreditsRefreshTest {
         try {
             Player.sPlayer = player;
             setStaticField(TraktService.class, "isForeground", false);
-            callInstanceMethod(service, "stopTrakt");
+            if (home) {
+                PlayerService.PlayerFrontend frontend = mock(PlayerService.PlayerFrontend.class);
+                setField(service, "mPlayerFrontend", frontend);
+                service.onFrontendBackgrounded(mock(PlayerService.PlayerFrontend.class));
+                assertNull(shadowOf(app).getNextStartedService());
+                service.onFrontendBackgrounded(frontend);
+                assertSame(player, Player.sPlayer);
+            } else {
+                callInstanceMethod(service, "stopTrakt", ClassParameter.from(boolean.class, true));
+            }
             VideoDbInfo saved = VideoDbInfo.fromId(app.getContentResolver(), 72);
             assertEquals(-92, saved.traktResume);
             assertEquals(0, saved.traktSeen);

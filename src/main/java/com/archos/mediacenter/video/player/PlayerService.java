@@ -1342,7 +1342,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             // Resolve the viewing before queuing the bookmark snapshot.
             if ((mPlayerState != PlayerState.INIT && mPlayerState != PlayerState.PREPARING)) {
                 if (log.isDebugEnabled()) log.debug("stopAndSaveVideoState: stopTrakt");
-                stopTrakt();
+                stopTrakt(!mIsChangingSurface);
             }
             saveVideoStateIfReady();
             if (!mIsChangingSurface) {
@@ -1523,8 +1523,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
     }
 
-    private void stopTrakt() {
-        evaluateWatched(!mIsChangingSurface);
+    void onFrontendBackgrounded(PlayerFrontend frontend) {
+        if (mPlayerFrontend == frontend) stopTrakt(false);
+    }
+
+    private void stopTrakt(boolean exiting) {
+        evaluateWatched(exiting);
         saveTraktProgress(true);
         mHandler.removeCallbacks(mTraktWatchingRunnable);
         mTraktWatching = false;

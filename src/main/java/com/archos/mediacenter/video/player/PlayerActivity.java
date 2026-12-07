@@ -1341,6 +1341,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 FloatingPlayerService.sFloatingPlayerService.stopSelf();
         } else {
             if (log.isDebugEnabled()) log.debug("onStop: plain background transition, keeping PlayerService binding and Player.sPlayer alive for resume");
+            if (PlayerService.sPlayerService != null)
+                PlayerService.sPlayerService.onFrontendBackgrounded(mPlayerListener);
         }
         mLaunchFloatingPlayer = false;
         mResumeFromLast = true;
