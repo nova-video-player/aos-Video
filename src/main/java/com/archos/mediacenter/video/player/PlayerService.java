@@ -1423,13 +1423,14 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         Trakt
      */
 
-    // TODO MARC not sure we need to do this: only on pause
     private final Runnable mTraktWatchingRunnable = new Runnable() {
         @Override
         public void run() {
             if (log.isDebugEnabled()) log.debug("mTraktWatchingRunnable");
             if (Player.sPlayer != null && !mPlaybackSession.watched && !PrivateMode.isActive()) {
-                mTraktClient.watching(mVideoInfo, getPlayerProgress());
+                if (mPlayerState == PlayerState.PLAYING) {
+                    mTraktClient.watching(mVideoInfo, getPlayerProgress());
+                }
                 mHandler.postDelayed(mTraktWatchingRunnable, Trakt.WATCHING_DELAY_MS);
             }
         }
@@ -1461,6 +1462,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
                 if (log.isDebugEnabled()) log.debug("startTrakt: trakt watching progress={}", progress);
                 mTraktClient.watching(mVideoInfo, progress);
+                mHandler.removeCallbacks(mTraktWatchingRunnable);
                 mHandler.postDelayed(mTraktWatchingRunnable, Trakt.WATCHING_DELAY_MS);
                 mTraktWatching = true;
             }
@@ -1535,6 +1537,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     private void pauseTrakt() {
+        mHandler.removeCallbacks(mTraktWatchingRunnable);
         evaluateWatched(false);
         saveTraktProgress(false);
     }
