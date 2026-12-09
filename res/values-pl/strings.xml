@@ -443,6 +443,7 @@
     <string name="add_to_library">Dodaj do biblioteki</string>
     <string name="add_all_items_to_library">Dodać natychmiast wszystkie filmy do biblioteki?</string>
     <string name="invalid_host">Nieprawidłowy format adresu hosta</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">Identyfikatory stref IPv6 (po znaku %) nie są obsługiwane: należy podać nazwę serwera albo globalny, albo unikalny lokalny adres IPv6.</string>
     <string name="invalid_port">Nieprawidłowy format portu</string>
     <string name="invalid_path">Nieprawidłowy format ścieżki</string>
     <string name="shortcut_folder_added">Folder %s dodany jako skrót</string>
@@ -508,6 +509,9 @@
     <string name="hide_watched_videos_summary">Ukryj filmy z biblioteki mediów, jeśli są oznaczone jako obejrzane</string>
     <string name="enable_projector_mode">Włącz tryb projektora</string>
     <string name="enable_projector_mode_summary">Wyświetlaj filmy panoramiczne od góry ekranu (szerszy pas od dołu)</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">Przełącz na 50 Hz, aby filmy z klatkażem 23.976 oraz 24 kl./s odtwarzać z prędkością 25 kl./s poprzez dostosowanie tempa dźwięku</string>
+    <string name="film_50hz_requires_audio_speed">Wymaga włączenia obsługi prędkości dźwięku.</string>
+    <string name="audio_speed_adapted_50hz">%1$s · dostosowany do 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Włącz automatyczne dostosowanie częstotliwości odświeżania</string>
     <string name="preference_tv_refreshrate_switch_summary">Usuń efekt drgania, dostosowując najlepszą częstotliwość odświeżania ekranu do liczby klatek na sekundę wideo (skuteczność zależy od urządzenia)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">Wyłączone</string>
@@ -1033,4 +1037,6 @@
     <string name="subtitle_panel_decrease">Zmniejsz</string>
     <string name="subtitle_panel_increase">Zwiększ</string>
     <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">Kontynuuj oglądanie na ekranie głównym</string>
+    <string name="preferences_enable_watch_next_summary">Wyświetl częściowo obejrzane filmy i kolejne odcinki seriali w wierszu „Kontynuuj oglądanie” w Android/Google TV</string>
 </resources>

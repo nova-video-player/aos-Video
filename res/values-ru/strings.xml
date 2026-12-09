@@ -443,6 +443,7 @@
     <string name="add_to_library">Добавить в библиотеку</string>
     <string name="add_all_items_to_library">Добавить все видео в библиотеку сейчас?</string>
     <string name="invalid_host">Неверный формат адреса хоста</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">Идентификаторы зон IPv6 (указываемые после символа «%») не поддерживаются: введите имя сервера либо глобальный или уникальный локальный IPv6-адрес</string>
     <string name="invalid_port">Неверный формат порта</string>
     <string name="invalid_path">Неверный формат пути</string>
     <string name="shortcut_folder_added">Папка %s добавлена как ярлык</string>
@@ -508,6 +509,9 @@
     <string name="hide_watched_videos_summary">Скрывать видео из медиабиблиотеки, если они помечены как просмотренные.</string>
     <string name="enable_projector_mode">Включить режим проектора</string>
     <string name="enable_projector_mode_summary">Воспроизводить видео в верхней части экрана для просмотра на проекторе.</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">Переключитесь на 50 Гц для воспроизведения видео с частотой 23,976/24 кадра в секунду со скоростью 25 кадров в секунду, отрегулировав скорость звука</string>
+    <string name="film_50hz_requires_audio_speed">Требуется включить функцию регулировки скорости воспроизведения аудио.</string>
+    <string name="audio_speed_adapted_50hz">%1$s · адаптировано для 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Включить автоматическое переключение частоты обновления</string>
     <string name="preference_tv_refreshrate_switch_summary">Устранение подергивания изображения путём синхронизации частоты кадров экрана и файла (зависит от поддержки устройством)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">Отключено</string>
@@ -1032,4 +1036,6 @@
     <string name="subtitle_panel_decrease">Уменьшить</string>
     <string name="subtitle_panel_increase">Увеличить</string>
     <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">Продолжить просмотр на главном экране</string>
+    <string name="preferences_enable_watch_next_summary">В строке «Продолжить просмотр» на Android TV / Google TV отображаются частично просмотренные видео и следующие серии</string>
 </resources>
