@@ -57,21 +57,48 @@ public class TraktSettingsTest {
         try (MockedStatic<CustomApplication> application = mockStatic(CustomApplication.class);
              ActivityController<VideoPreferencesActivity> activity = Robolectric.buildActivity(VideoPreferencesActivity.class)) {
             application.when(CustomApplication::getAppContext).thenReturn(app);
-            activity.setup();
-            // Navigate into the Trakt sub-screen, which requests an initial sync.
-            VideoPreferencesActivity prefActivity = activity.get();
-            VideoPreferencesFragment rootFragment = (VideoPreferencesFragment) prefActivity
-                    .getSupportFragmentManager().findFragmentById(R.id.preferencesFragment);
-            PreferenceScreen traktScreen = rootFragment.findPreference(VideoPreferencesCommon.KEY_TRAKT_CATEGORY);
-            prefActivity.onPreferenceStartScreen(rootFragment, traktScreen);
-            prefActivity.getSupportFragmentManager().executePendingTransactions();
-            // Observe only work added by rotation.
-            assertTrue(shadowOf(app).getNextStartedService().getAction().endsWith(".SYNC"));
-            assertNull(shadowOf(app).getNextStartedService());
+            openTraktSettings(app, activity);
             pref.edit().putString(Trakt.KEY_TRAKT_ACCESS_TOKEN, "rotated")
                     .putString("trakt_refresh_token", "rotated-refresh").apply();
             assertEquals(123L, pref.getLong(timestamp, 0));
             assertNull(shadowOf(app).getNextStartedService());
         }
     }
+
+    @Test
+    public void manualButtonsStartTheSelectedTransferForTheSignedInAccount() {
+        Application app = ApplicationProvider.getApplicationContext();
+        ArchosUtils.setGlobalContext(app);
+        Trakt.initApiKeys(app);
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
+        prefs.edit().putString(Trakt.KEY_TRAKT_ACCESS_TOKEN, "token").apply();
+        try (MockedStatic<CustomApplication> application = mockStatic(CustomApplication.class);
+             ActivityController<VideoPreferencesActivity> activity = Robolectric.buildActivity(VideoPreferencesActivity.class)) {
+            application.when(CustomApplication::getAppContext).thenReturn(app);
+            VideoPreferencesFragment settings = openTraktSettings(app, activity);
+            settings.findPreference("trakt_force_push").performClick();
+            android.content.Intent push = shadowOf(app).getNextStartedService();
+            assertTrue(push.getAction().endsWith(".FORCE_PUSH"));
+            settings.findPreference("trakt_force_pull").performClick();
+            android.content.Intent pull = shadowOf(app).getNextStartedService();
+            assertTrue(pull.getAction().endsWith(".FORCE_PULL"));
+            assertEquals(Trakt.playbackAccount(prefs), push.getStringExtra("account"));
+            assertEquals(push.getStringExtra("account"), pull.getStringExtra("account"));
+        }
+    }
+
+    private static VideoPreferencesFragment openTraktSettings(Application app,
+            ActivityController<VideoPreferencesActivity> activity) {
+        activity.setup();
+        VideoPreferencesActivity screen = activity.get();
+        VideoPreferencesFragment root = (VideoPreferencesFragment) screen.getSupportFragmentManager()
+                .findFragmentById(R.id.preferencesFragment);
+        PreferenceScreen trakt = root.findPreference(VideoPreferencesCommon.KEY_TRAKT_CATEGORY);
+        screen.onPreferenceStartScreen(root, trakt);
+        screen.getSupportFragmentManager().executePendingTransactions();
+        assertTrue(shadowOf(app).getNextStartedService().getAction().endsWith(".SYNC"));
+        assertNull(shadowOf(app).getNextStartedService());
+        return (VideoPreferencesFragment) screen.getSupportFragmentManager().findFragmentById(R.id.preferencesFragment);
+    }
+
 }

@@ -1400,6 +1400,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             mTraktForcePushPreference.setOnPreferenceClickListener(preference -> {
                 if (Trakt.getAccessTokenFromPreferences(mSharedPreferences) == null) return false;
                 new TraktService.Client(getActivity(), null, false).forcePush();
+                Toast.makeText(getActivity(), R.string.trakt_toast_syncing, Toast.LENGTH_SHORT).show();
                 return true;
             });
         }
@@ -1407,6 +1408,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             mTraktForcePullPreference.setOnPreferenceClickListener(preference -> {
                 if (Trakt.getAccessTokenFromPreferences(mSharedPreferences) == null) return false;
                 new TraktService.Client(getActivity(), null, false).forcePull();
+                Toast.makeText(getActivity(), R.string.trakt_toast_syncing, Toast.LENGTH_SHORT).show();
                 return true;
             });
         }
@@ -1979,6 +1981,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             statusPart = res.getString(R.string.trakt_sync_status_error_locked);
         } else if (status == TraktService.SYNC_STATUS_ERROR_NETWORK) {
             statusPart = res.getString(R.string.trakt_sync_status_error_network);
+        } else if (status == TraktService.SYNC_STATUS_ERROR) {
+            statusPart = res.getString(com.archos.medialib.R.string.trakt_toast_syncing_error);
         } else if (lastSync == 0) {
             statusPart = res.getString(R.string.trakt_sync_status_never);
         } else {
