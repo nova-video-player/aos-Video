@@ -1202,18 +1202,16 @@ longer use it (see "Subtitle coordinate frame and scaling"):
 
 - `w`/`h` are always `dcw`/`dch`; `x` is `getVideoBoxLeft()`: 0 normally,
   negative when the canvas is clipped to the visible width (below).
-- `y` is `getVideoBoxTop()`: **0** when the canvas is tethered (both views get
-  the same centering offset and margin, which cancel), or
-  `(dh - dch) / 2 + mMarginTop` when extended. The `(dh - dch) / 2` term is the
-  FrameLayout's own centering of the video within the taller parent, applied
-  before `mMarginTop`; dropping it (an earlier bug, from when bitmap subtitles
-  were still placed relative to the box) pushed PGS/VobSub bitmaps up by half
-  the bar height whenever margins were in use.
-- When the video view is **larger than the screen** the subtitle canvas is clipped
-  to the visible area and the box is reported centered in it with a **negative**
-  `x` and/or `y`:
-  - vertical: Fit width / Auto on a wide screen (video scaled to the full width,
-    cropped top and bottom): `y = (dchMax - dch) / 2`, canvas height `dchMax`;
+- `y` is zero when the canvas is tethered to the video. The video and subtitle
+  surfaces share gravity and margins. With the canvas extended into the bars,
+  the video starts at `(dh - dch) / 2 + mMarginTop` in centered playback and at
+  `mMarginTop` in projector mode.
+- When the video is larger than the screen, the subtitle canvas is clipped to
+  the visible area:
+  - vertical: centered playback reports `y = (dchMax - dch) / 2`. Projector
+    mode reports `y = 0` because the excess picture is below the screen. The
+    reported canvas height lets libass distinguish that crop from a stale box
+    during a resize;
   - horizontal: portrait Fit / Auto (video scaled to the full height, cropped
     left and right): `x = (dcwMax - dcw) / 2`, canvas width `dcwMax`. Can combine
     with the bar extension above (Auto leaves bars as well as cropping the sides);

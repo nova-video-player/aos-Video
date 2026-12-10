@@ -54,10 +54,10 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
     // change. If the new surface really does have different geometry, SurfaceController
     // recomputes and overwrites this through onVideoBoxChanged() as usual.
     // mBoxLock also serializes the native call itself, so a replay racing a fresh
-    // setVideoBox() can't deliver the older box last.
+    // onVideoBoxChanged() can't deliver the older box last.
     private final Object mBoxLock = new Object();
     private boolean mHasVideoBox = false;
-    private int mBoxX, mBoxY, mBoxW, mBoxH;
+    private int mBoxX, mBoxY, mBoxW, mBoxH, mTopCropCanvasHeight;
 
     // Cached target for the "redraw right now" path used by style setters while paused in
     // 3D mode (see redraw3DIfNeeded() below). Kept in sync every time draw3DSubtitles() runs
@@ -209,8 +209,14 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
      * x/y/w/h are in canvas pixels, relative to the canvas's own top-left.
      */
     public void setVideoBox(int x, int y, int w, int h) {
+        onVideoBoxChanged(x, y, w, h, 0);
+    }
+
+    @Override
+    public void onVideoBoxChanged(int x, int y, int w, int h, int topCropCanvasHeight) {
         synchronized (mBoxLock) {
             mBoxX = x; mBoxY = y; mBoxW = w; mBoxH = h;
+            mTopCropCanvasHeight = topCropCanvasHeight;
             mHasVideoBox = true;
             sendVideoBoxLocked();
         }
@@ -220,12 +226,12 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
 
     /**
      * Forwards the cached box to native. Caller holds mBoxLock. This is the ONE place the box
-     * is translated between coordinate spaces, so setVideoBox() and resendVideoBox() can't
+     * is translated between coordinate spaces, so onVideoBoxChanged() and resendVideoBox() can't
      * disagree.
      *
      * SurfaceController reports the box relative to the 2D subtitle canvas (mSubtitleView),
      * which -- when use-margins extends it into the letterbox bars -- is taller than the
-     * video's own view, so the box's y is (dh - dch)/2 + mMarginTop. In 3D there is no such
+     * video's own view, so the box's y includes the video gravity and top margin. In 3D there is no such
      * canvas: the native canvas is the effect overlay bitmap, sized to VideoEffectRenderer's
      * view, which IS the video's own view (dcw x dch, never bar-extended, and sized by
      * SurfaceController to the per-eye aspect). The video therefore fills that canvas
@@ -244,6 +250,8 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
         if (!mHasVideoBox || mNativeEngineHandle == 0) return;
         if (is3DMode()) {
             nativeSetVideoBox(mNativeEngineHandle, 0, 0, 0, 0);
+        } else if (mTopCropCanvasHeight > 0) {
+            nativeSetTopCroppedVideoBox(mNativeEngineHandle, mBoxX, mBoxW, mBoxH, mTopCropCanvasHeight);
         } else {
             nativeSetVideoBox(mNativeEngineHandle, mBoxX, mBoxY, mBoxW, mBoxH);
         }
@@ -260,14 +268,6 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
             sendVideoBoxLocked();
         }
     }
-
-    // SurfaceController.VideoBoxListener -- see setSubtitleTextureCallback()'s sibling
-    // registration of `this` in Player.java for the TextureView.SurfaceTextureListener side.
-    @Override
-    public void onVideoBoxChanged(int x, int y, int w, int h) {
-        setVideoBox(x, y, w, h);
-    }
-
 
 
     @Override
@@ -495,6 +495,7 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
     // frame (see redraw3DIfNeeded()'s doc comment). It's a no-op in 2D mode or while playing,
     // so this costs nothing outside the specific paused+3D case it's fixing.
     private native void nativeSetVideoBox(long handle, int x, int y, int w, int h);
+    private native void nativeSetTopCroppedVideoBox(long handle, int x, int w, int h, int canvasHeight);
     public void setFontSize(float pt) { if (mNativeEngineHandle != 0) { nativeSetFontSize(mNativeEngineHandle, pt); redraw3DIfNeeded(); } }
     public void setFontScale(float scale) { if (mNativeEngineHandle != 0) { nativeSetFontScale(mNativeEngineHandle, scale); redraw3DIfNeeded(); } }
     public void setFontFamily(String familyName) { if (mNativeEngineHandle != 0) { nativeSetFontFamily(mNativeEngineHandle, familyName); redraw3DIfNeeded(); } }

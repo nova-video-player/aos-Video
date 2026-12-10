@@ -1018,8 +1018,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         // Back from Home/screensaver: the global format above must not override the video's own.
         if (mUri != null) applySavedZoom(mUri);
 
-        //Set up projector mode if we need it, otherwise dont even call.
-        if (mPreferences.getBoolean(KEY_PLAYER_PROJECTOR_MODE, false)) mSurfaceController.setProjectorMode(true);
+        mSurfaceController.setProjectorMode(mPreferences.getBoolean(KEY_PLAYER_PROJECTOR_MODE, false));
 
         if (log.isDebugEnabled()) log.debug("onStart: Setting audio transformer");
         if (LibAvos.isAvailable()) {

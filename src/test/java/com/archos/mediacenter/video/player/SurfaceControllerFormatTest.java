@@ -5,14 +5,18 @@ package com.archos.mediacenter.video.player;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import android.app.Application;
 import android.content.Context;
+import android.view.Gravity;
 import android.view.SurfaceView;
 import android.view.TextureView;
+import android.view.View;
 import android.widget.FrameLayout;
 
 import com.archos.mediacenter.video.R;
+import com.archos.medialib.IMediaPlayer;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -22,22 +26,94 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(application = Application.class, manifest = Config.NONE, sdk = 23)
+@Config(application = Application.class, manifest = Config.NONE, sdk = 30)
 public class SurfaceControllerFormatTest {
 
     private SurfaceController mController;
+    private FrameLayout root;
+    private TextureView subtitle;
 
     @Before
     public void setUp() {
         Context context = RuntimeEnvironment.getApplication();
-        FrameLayout root = new FrameLayout(context);
+        root = new FrameLayout(context);
         SurfaceView surface = new SurfaceView(context);
         surface.setId(R.id.surface_view);
         TextureView effect = new TextureView(context);
         effect.setId(R.id.gl_surface_view);
-        root.addView(surface);
-        root.addView(effect);
+        subtitle = new TextureView(context);
+        subtitle.setId(R.id.gl_subtitle_view);
+        for (View view : new View[]{surface, effect, subtitle}) {
+            root.addView(view, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        }
         mController = new SurfaceController(root);
+    }
+
+    private void checkVideoBox(int screenW, int screenH, int expectedTop, int cropHeight) {
+        root.measure(View.MeasureSpec.makeMeasureSpec(screenW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, screenW, screenH);
+        View video = mController.getView();
+        assertEquals(expectedTop, video.getTop() - subtitle.getTop());
+        mController.setVideoBoxListener((x, y, w, h, topCropCanvasHeight) -> {
+            assertEquals(video.getLeft() - subtitle.getLeft(), x);
+            assertEquals(expectedTop, y);
+            assertEquals(video.getWidth(), w);
+            assertEquals(video.getHeight(), h);
+            assertEquals(cropHeight, topCropCanvasHeight);
+        });
+        // The listener replays cached geometry immediately. Remove it before the next layout.
+        mController.setVideoBoxListener(null);
+    }
+
+    @Test
+    public void projectorAndCenteredVideoReportTheirActualOrigin() {
+        mController.setMediaPlayer(mock(IMediaPlayer.class));
+        mController.setScreenSize(1920, 1080);
+        mController.setVideoSize(718, 576, 16.0 / 15);
+        mController.setVideoFormat(SurfaceController.VideoFormat.FORCE239);
+        checkVideoBox(1920, 1080, 138, 0);
+        mController.setProjectorMode(true);
+        checkVideoBox(1920, 1080, 0, 0);
+        assertEquals(1080, subtitle.getHeight());
+        mController.setSubtitleLayoutMode(SurfaceController.SUBTITLE_CATEGORY_ASS, false);
+        checkVideoBox(1920, 1080, 0, 0);
+        assertEquals(0, subtitle.getTop());
+        assertEquals(803, subtitle.getHeight());
+        mController.setGLSupportEnabled(true);
+        checkVideoBox(1920, 1080, 0, 0);
+        mController.setProjectorMode(false);
+        checkVideoBox(1920, 1080, 0, 0);
+        assertEquals(138, subtitle.getTop());
+    }
+
+    @Test
+    public void projectorCropKeepsTheVisibleSubtitleCanvasAtTheTop() {
+        mController.setMediaPlayer(mock(IMediaPlayer.class));
+        mController.setScreenSize(1920, 1080);
+        mController.setVideoSize(1440, 1080, 1);
+        mController.setVideoFormat(SurfaceController.VideoFormat.FILL);
+        checkVideoBox(1920, 1080, -180, 0);
+        mController.setProjectorMode(true);
+        checkVideoBox(1920, 1080, 0, 1080);
+        assertEquals(1080, subtitle.getHeight());
+        mController.setProjectorMode(false);
+        checkVideoBox(1920, 1080, -180, 0);
+    }
+
+    @Test
+    public void projectorKeepsCutoutMarginAndHorizontalCrop() {
+        mController.setMediaPlayer(mock(IMediaPlayer.class));
+        mController.setScreenSize(1080, 1920);
+        mController.setVideoSize(1920, 1080, 1);
+        mController.setCutoutMetrics(0, 80, 0, 0);
+        mController.setProjectorMode(true);
+        mController.setVideoFormat(SurfaceController.VideoFormat.ORIGINAL);
+        checkVideoBox(1080, 1920, 40, 0);
+        mController.setVideoFormat(SurfaceController.VideoFormat.FILL);
+        checkVideoBox(1080, 1920, 0, 0);
+        assertTrue(mController.getVideoBoxLeft() < 0);
+        assertEquals(1080, subtitle.getWidth());
     }
 
     // The per-video restore runs before the video size is known: in portrait the format set used
