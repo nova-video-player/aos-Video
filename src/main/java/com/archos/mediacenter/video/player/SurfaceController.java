@@ -165,6 +165,7 @@ public class SurfaceController {
     private int mVideoBoxLeft = 0;
     private boolean mProjectorMode;
     private int mTopCropCanvasHeight;
+    private boolean mOriginalFourThree;
     private boolean mCutoutBugToasted = false;
     public boolean mFullScreenWithCutout = false;
     public boolean mCutBothSidesX = false;
@@ -178,7 +179,7 @@ public class SurfaceController {
      * Android's own TextureView lifecycle doesn't carry.
      */
     public interface VideoBoxListener {
-        void onVideoBoxChanged(int x, int y, int w, int h, int topCropCanvasHeight);
+        void onVideoBoxChanged(int x, int y, int w, int h, int topCropCanvasHeight, boolean originalFourThree);
     }
     private VideoBoxListener mVideoBoxListener;
     public void setVideoBoxListener(VideoBoxListener listener) {
@@ -193,7 +194,7 @@ public class SurfaceController {
         // onVideoBoxChanged() below, so it's a reliable "is there anything real to replay yet"
         // check.
         if (listener != null && mSurfaceWidth > 0) {
-            listener.onVideoBoxChanged(getVideoBoxLeft(), getVideoBoxTop(), mSurfaceWidth, mSurfaceHeight, mTopCropCanvasHeight);
+            listener.onVideoBoxChanged(getVideoBoxLeft(), getVideoBoxTop(), mSurfaceWidth, mSurfaceHeight, mTopCropCanvasHeight, mOriginalFourThree);
         }
     }
 
@@ -840,6 +841,11 @@ public class SurfaceController {
         mView.invalidate();
         if (mSubtitleView != null) mSubtitleView.invalidate(); // NEW
 
+        // Some 4:3 encodes omit a few active-edge pixels. Use the source display aspect
+        // to identify them, and the final laid-out box (including cutout policy) for placement.
+        mOriginalFourThree = fmt == VideoFormat.ORIGINAL && !isPictureAdjusted()
+                && (mEffectMode & (VideoEffect.TB_MODE | VideoEffect.SBS_MODE)) == 0
+                && !clipHorizontally && !clipVertically && Math.abs(ar * 3 / 4 - 1) <= 0.01;
         mSurfaceWidth = dcw;
         mSurfaceHeight = dch;
 
@@ -849,7 +855,7 @@ public class SurfaceController {
         // x is 0 unless the canvas was clipped to the visible width (negative then, see
         // getVideoBoxLeft()); y depends on whether the canvas was extended to absorb letterbox
         // bars or clipped to the visible height.
-        if (mVideoBoxListener != null) mVideoBoxListener.onVideoBoxChanged(getVideoBoxLeft(), getVideoBoxTop(), dcw, dch, mTopCropCanvasHeight);
+        if (mVideoBoxListener != null) mVideoBoxListener.onVideoBoxChanged(getVideoBoxLeft(), getVideoBoxTop(), dcw, dch, mTopCropCanvasHeight, mOriginalFourThree);
 
         if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: ({},{})->({},{}) / formatCrop: ({},{}) / mEffectMode: {}", vw, vh, dcw, dch, cropW, cropH, mEffectMode);
     }

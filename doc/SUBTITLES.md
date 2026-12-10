@@ -903,17 +903,17 @@ the parameter name — see the caveat in `sub_format.h`).
 
 `gfx_map_to_canvas()` in `Include/gfx_layout.h` is the single placement rule,
 shared by the GL path and the CPU blender used for 3D so they cannot drift
-apart. A cue is fitted to the **subtitle viewport** (the canvas) and to nothing
-else — the video's own box (zoom, crop, Fit / Auto, forced aspect ratio) plays no
-part, so a zoomed or stretched picture can neither enlarge a bitmap subtitle nor
-push it off screen. Readability takes priority over exact alignment of the
-authored position with the video (positioned ASS/SSA is a different backend and
-does follow the video).
+apart. Zoom, crop, Fit, Auto, stretch and forced aspect ratios fit the subtitle
+plane to the visible subtitle viewport.
 
-1. **Nominal placement.** The subtitle frame is scaled **uniformly** (aspect
-   ratio preserved, never stretched) to fit inside the canvas and centered in
-   it. The cue keeps its authored place in that frame and its authored size,
-   scaled by that single factor.
+1. **Nominal placement.** A 16:9 PGS plane over an unadjusted 4:3 picture in
+   Original mode follows the displayed picture height. The plane is centered
+   across the video surface and its top follows the picture, including the
+   cutout-adjusted offset or projector alignment. This restores the authored
+   top and bottom positions on transfers with the pillarbox bars removed.
+   Cues extending to the sides are fitted back inside the usable width in step 2.
+   Other PGS planes are uniformly scaled to fit the viewport and centered in it.
+   DVD bitmap geometry also accounts for the source pixel aspect.
    **User scale.** The user's scale then resizes the whole cue, from its **fitted**
    size (see "Scale of bitmap subtitles" below); 100 changes nothing.
    **User position.** The user's vertical position then shifts the whole cue, from
@@ -1197,8 +1197,8 @@ applies uniformly:
 whenever `updateSurface()` recomputes it (rotation, margins toggle, a new
 video's aspect ratio) through `VideoBoxListener.onVideoBoxChanged(x, y, w, h)`,
 which `SubtitleEngine` implements. The box is consumed by libass, to keep
-positioned ASS/SSA (`\pos`, `\move`) aligned with the picture. PGS/VobSub no
-longer use it (see "Subtitle coordinate frame and scaling"):
+positioned ASS/SSA (`\pos`, `\move`) aligned with the picture, and for picture-relative PGS placement (see
+"Subtitle coordinate frame and scaling"):
 
 - `w`/`h` are always `dcw`/`dch`; `x` is `getVideoBoxLeft()`: 0 normally,
   negative when the canvas is clipped to the visible width (below).
@@ -1225,7 +1225,7 @@ longer use it (see "Subtitle coordinate frame and scaling"):
   canvas. libass scales ordinary dialogue by its *fit* size, exposed as
   `layout_h` in `ssa_geometry.h` and used for forced font size and `MarginV`
   (`content_h` in `sub_format_ssa.c`), so text keeps the same on-screen size in
-  every mode. PGS/VobSub ignore the box: they are fitted to the visible canvas, see "Subtitle coordinate frame and scaling".
+  every mode. Cropped PGS/VobSub use the visible canvas, as described under "Subtitle coordinate frame and scaling".
 - `setVideoBoxListener()` **replays** the last computed box immediately if
   `updateSurface()` has already run, so a late-registered listener doesn't leave
   the native box at its invalidated fallback until some unrelated layout

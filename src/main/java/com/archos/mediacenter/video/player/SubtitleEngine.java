@@ -57,6 +57,7 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
     // onVideoBoxChanged() can't deliver the older box last.
     private final Object mBoxLock = new Object();
     private boolean mHasVideoBox = false;
+    private boolean mOriginalFourThree;
     private int mBoxX, mBoxY, mBoxW, mBoxH, mTopCropCanvasHeight;
 
     // Cached target for the "redraw right now" path used by style setters while paused in
@@ -209,14 +210,15 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
      * x/y/w/h are in canvas pixels, relative to the canvas's own top-left.
      */
     public void setVideoBox(int x, int y, int w, int h) {
-        onVideoBoxChanged(x, y, w, h, 0);
+        onVideoBoxChanged(x, y, w, h, 0, false);
     }
 
     @Override
-    public void onVideoBoxChanged(int x, int y, int w, int h, int topCropCanvasHeight) {
+    public void onVideoBoxChanged(int x, int y, int w, int h, int topCropCanvasHeight, boolean originalFourThree) {
         synchronized (mBoxLock) {
             mBoxX = x; mBoxY = y; mBoxW = w; mBoxH = h;
             mTopCropCanvasHeight = topCropCanvasHeight;
+            mOriginalFourThree = originalFourThree;
             mHasVideoBox = true;
             sendVideoBoxLocked();
         }
@@ -252,6 +254,8 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
             nativeSetVideoBox(mNativeEngineHandle, 0, 0, 0, 0);
         } else if (mTopCropCanvasHeight > 0) {
             nativeSetTopCroppedVideoBox(mNativeEngineHandle, mBoxX, mBoxW, mBoxH, mTopCropCanvasHeight);
+        } else if (mOriginalFourThree) {
+            nativeSetOriginalFourThreeBox(mNativeEngineHandle, mBoxX, mBoxY, mBoxW, mBoxH);
         } else {
             nativeSetVideoBox(mNativeEngineHandle, mBoxX, mBoxY, mBoxW, mBoxH);
         }
@@ -495,6 +499,7 @@ public class SubtitleEngine implements TextureView.SurfaceTextureListener, Surfa
     // frame (see redraw3DIfNeeded()'s doc comment). It's a no-op in 2D mode or while playing,
     // so this costs nothing outside the specific paused+3D case it's fixing.
     private native void nativeSetVideoBox(long handle, int x, int y, int w, int h);
+    private native void nativeSetOriginalFourThreeBox(long handle, int x, int y, int w, int h);
     private native void nativeSetTopCroppedVideoBox(long handle, int x, int w, int h, int canvasHeight);
     public void setFontSize(float pt) { if (mNativeEngineHandle != 0) { nativeSetFontSize(mNativeEngineHandle, pt); redraw3DIfNeeded(); } }
     public void setFontScale(float scale) { if (mNativeEngineHandle != 0) { nativeSetFontScale(mNativeEngineHandle, scale); redraw3DIfNeeded(); } }

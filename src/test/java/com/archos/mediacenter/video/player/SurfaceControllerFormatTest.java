@@ -55,7 +55,7 @@ public class SurfaceControllerFormatTest {
         root.layout(0, 0, screenW, screenH);
         View video = mController.getView();
         assertEquals(expectedTop, video.getTop() - subtitle.getTop());
-        mController.setVideoBoxListener((x, y, w, h, topCropCanvasHeight) -> {
+        mController.setVideoBoxListener((x, y, w, h, topCropCanvasHeight, originalFourThree) -> {
             assertEquals(video.getLeft() - subtitle.getLeft(), x);
             assertEquals(expectedTop, y);
             assertEquals(video.getWidth(), w);
@@ -64,6 +64,46 @@ public class SurfaceControllerFormatTest {
         });
         // The listener replays cached geometry immediately. Remove it before the next layout.
         mController.setVideoBoxListener(null);
+    }
+
+    @Test
+    public void originalFourThreeUsesTheVideoSurfaceWithinTheCutoutPolicy() {
+        mController.setMediaPlayer(mock(IMediaPlayer.class));
+        mController.setScreenSize(1080, 2400);
+        mController.setCutoutMetrics(80, 60, 0, 0);
+        mController.setVideoSize(1440, 1080, 1);
+        mController.setVideoFormat(SurfaceController.VideoFormat.ORIGINAL);
+        // Portrait: 1000 usable pixels across, hence a 750-pixel-high picture.
+        checkVideoBox(1080, 2400, 855, 0);
+        assertEquals(1000, subtitle.getWidth());
+        assertEquals(750, mController.getView().getHeight());
+        assertEquals(80, subtitle.getLeft());
+
+        boolean[] original = {false};
+        mController.setVideoBoxListener((x, y, w, h, cropHeight, originalFourThree) ->
+                original[0] = originalFourThree);
+        assertTrue(original[0]); // Late listener replay.
+        mController.mFullScreenWithCutout = true;
+        mController.updateSurface();
+        assertTrue(original[0]);
+        assertEquals(810, mController.getView().getLayoutParams().height);
+        mController.setScreenSize(2400, 1080);
+        mController.mFullScreenWithCutout = false;
+        mController.setCutoutMetrics(100, 0, 0, 0);
+        assertTrue(original[0]);
+        assertEquals(1440, mController.getView().getLayoutParams().width);
+        mController.setZoomPercent(99);
+        assertFalse(original[0]);
+        mController.resetPictureSize();
+        assertTrue(original[0]);
+        mController.setVideoFormat(SurfaceController.VideoFormat.FORCE43);
+        assertFalse(original[0]); // Same box, different placement policy.
+        mController.setVideoFormat(SurfaceController.VideoFormat.ORIGINAL);
+        mController.setStretchPercent(110, 100);
+        assertFalse(original[0]);
+        mController.resetPictureSize();
+        mController.setVideoSize(1920, 1080, 1);
+        assertFalse(original[0]);
     }
 
     @Test
