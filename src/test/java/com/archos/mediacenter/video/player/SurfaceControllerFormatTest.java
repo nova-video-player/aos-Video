@@ -141,6 +141,11 @@ public class SurfaceControllerFormatTest {
                 new int[]{video.getLeft(), video.getTop(), video.getWidth(), video.getHeight()});
         assertArrayEquals(row.name() + " subtitle", row.subtitle(),
                 new int[]{subtitle.getLeft(), subtitle.getTop(), subtitle.getWidth(), subtitle.getHeight()});
+        // Check the measured views so centering the whole overlay on the display by
+        // mistake is caught even if the native video box compensates for that offset.
+        assertEquals(row.name() + " horizontal reading center",
+                video.getLeft() + video.getWidth() / 2.0,
+                subtitle.getLeft() + subtitle.getWidth() / 2.0, 0.5);
         int[] reported = new int[6];
         mController.setVideoBoxListener((x, y, w, h, cropHeight, original) -> {
             reported[0] = x;

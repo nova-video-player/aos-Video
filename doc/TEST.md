@@ -88,6 +88,12 @@ modes, black-bar use on/off, centered/projector layout and edge-to-edge/asymmetr
 layouts. A bitmap moved fully upward uses the subtitle canvas's 1% top margin. At its
 authored position, a widescreen PGS sign on original 4:3 video follows the picture.
 
+Centered dialogue follows the horizontal midpoint of the video surface, including when a
+side cutout shifts the picture or the user moves the subtitle into the upper black bar.
+For example, the portrait `phone-notch` case places a 1000-pixel-wide picture at x=80,
+so its reading center is x=580. The tests also check that an off-center bitmap sign keeps
+its authored horizontal offset when moved up.
+
 The 28 fixed examples in `native/avos/test/integration/subtitles/geometry/surface-cases.psv`
 also check Android's measured video and subtitle views, the reported native box, SRT layout
 height and absolute bitmap positions. For a separate host libass check of ordinary top-aligned
