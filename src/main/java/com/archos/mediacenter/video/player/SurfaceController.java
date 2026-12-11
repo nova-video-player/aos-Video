@@ -114,7 +114,7 @@ public class SurfaceController {
     // box that format produces (100 = untouched). The shape comes from the format: e.g. a 2.39 film
     // letterboxed inside a 16:9 frame fills a 16:9 screen without cropping the sides with 4:3 and
     // a 134% zoom. The box may exceed the screen: it stays centered and the overflow is cropped,
-    // the subtitle canvas being clipped to the visible area (see clipVertically/clipHorizontally).
+    // the subtitle canvas being clipped to the visible area (see SurfaceGeometry.calculate()).
     public static final int ZOOM_MIN_PERCENT = 50;
     public static final int ZOOM_MAX_PERCENT = 200;
     public static final int ZOOM_DEFAULT_PERCENT = 100;
@@ -130,9 +130,6 @@ public class SurfaceController {
     // Fullscreen (FILL) prediction: the video is wider than the screen, so Fullscreen fills
     // the height (sides cropped, ↕ icon) instead of the width (↔ icon). Read by the format icon.
     public boolean willStretchY;
-    // The final picture still has top/bottom bars (dch < dchMax): used by the subtitle canvas.
-    // Kept apart from willStretchY, which it used to overwrite, giving Fullscreen a wrong icon.
-    private boolean mHasVerticalBars;
     private int mEffectMode = VideoEffect.getDefaultMode();
     private int mEffectType = VideoEffect.getDefaultType();
 
@@ -149,7 +146,7 @@ public class SurfaceController {
     // User preference (pref_play_subtitle_use_margins_key): when true, ALL subtitle categories
     // -- plain text, ASS/SSA, and GFX alike -- are allowed to use top/bottom letterbox bars
     // (mpv's sub-use-margins equivalent). Left/right bars are NEVER used regardless of this
-    // flag -- see updateSurface()'s mSubtitleView sizing block below. For ASS this also
+    // flag -- see SurfaceGeometry.calculate() for the canvas sizing. For ASS this also
     // requires a matching native-side change (sub_engine_open_track() in sub_engine.c) so
     // libass's own frame-size call reflects the same expanded canvas Java is now handing it.
     private boolean mUseSubMargins = true;
@@ -502,229 +499,29 @@ public class SurfaceController {
 
     synchronized public void updateSurface() {
         if (log.isDebugEnabled()) log.debug("updateSurface");
-        // get screen size
-        int dw, dh, vw, vh, fmt, dcw, dch;
-        float cropW = 1.0f;
-        float cropH = 1.0f;
-        
-        //Get the Video Size
-        vw = mVideoWidth;
-        vh = mVideoHeight;
-
-        // calculate aspect ratio
-        double sar = (double) vw / (double) vh; // sar = source aspect ratio (video)
-        
-        //Get the Pixel Aspect Ratio
-        double par = mVideoAspect;
-
-        //Get the applied cutout size, since it can be changed on the fly now.
-        int cutoutLeft, cutoutTop, cutoutRight, cutoutBottom = 0;
-        if (mFullScreenWithCutout) 
-            cutoutLeft = cutoutTop = cutoutRight = cutoutBottom = 0;
-        else {
-            cutoutLeft = mCutoutLeft;
-            cutoutTop = mCutoutTop;
-            cutoutRight = mCutoutRight;
-            cutoutBottom = mCutoutBottom;
-
-            //If we have the Cut both sides option on, apply it now.
-            //This doesnt need to be done on Y, X is where the screen rounding kills screen symmetry
-            if (mCutBothSidesX)  {
-                if (cutoutLeft > 0 && cutoutRight == 0)
-                    cutoutRight = cutoutLeft;
-                else if (cutoutRight > 0 && cutoutLeft == 0)
-                    cutoutLeft = cutoutRight;
-            }
-        } 
-
-        //Get the Display size, with and wihtout cutout.
-        if (mHdmiPlugged) {
-            dw = mHdmiWidth;
-            dh = mHdmiHeight;
-            dcw = dw;
-            dch = dh;
-        } else {
-            dw = mLcdWidth;
-            dh = mLcdHeight;
-            dcw =  dw - cutoutLeft - cutoutRight;
-            dch =  dh - cutoutTop - cutoutBottom;
-        }
-        // Cutout-adjusted MAX available height, before any format-specific shrink/stretch
-        // below -- i.e. what dch would still be if this format produced no vertical bars at
-        // all. Compared against dch's FINAL value further down to compute mHasVerticalBars for
-        // real (see that comment for why -- item #9). Needs the same HDMI remap dch/dh get
-        // below so the later comparison stays in one consistent coordinate space.
-        int dchMax = dch;
-        // Same, for the width: what dcw would be if this format did not scale past the screen
-        // horizontally (portrait Fit / Auto crop scale the video to the full height, so it is wider
-        // than the screen and cropped left and right).
-        int dcwMax = dcw;
-
-        if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: v=({},{})", vw, vh);
-
-        //Get the Display aspect ratio, with and without cutouts.
-        double dar = (double) dw / (double) dh;     // display aspect ratio
-        double dcar = (double) dcw / (double) dch;  // display aspect ratio without cutout
-        
-        //Early exit in case of error or nothing to do (yet)
-        if (mMediaPlayer == null) log.warn("updateSurface: mMediaPlayer is null!");
-        if (vw <= 0 || vh <= 0 || dcw <= 0 || dch <= 0 || mMediaPlayer == null)
+        if (mMediaPlayer == null) {
+            log.warn("updateSurface: mMediaPlayer is null!");
             return;
-        
-        //Do the Aspect Ratio Override if required.
-        fmt = getVideoFormat().getFmt();
-        double ar = switch (fmt) {
-            case VideoFormat.FORCE43 -> 4f / 3f;
-            case VideoFormat.FORCE169 -> 16f / 9f;
-            case VideoFormat.FORCE185 -> 1.85f;
-            case VideoFormat.FORCE239 -> 2.39f;
-            default -> par * sar;
-        };
-
-        //Is the FILL doing Y? (also selects the Fullscreen icon, see willStretchY)
-        willStretchY = (dcar < ar) ;
-
-        if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: sar={}, ar={}, dar={}, dcar={}", sar, ar, dar, dcar);
-
-        //Apply any Video Format Effects, stretch to the right size.
-        switch (fmt) {
-            case VideoFormat.ORIGINAL, VideoFormat.FORCE43, VideoFormat.FORCE169, VideoFormat.FORCE185, VideoFormat.FORCE239:
-                if (dcar < ar) {
-                    //4:3 movie on 16:9 screen or 16:9 movie on portrait screen
-                    dch = (int) (dcw/ (ar));
-                    if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: VideoFormat.ORIGINAL dcar<ar dch={}", dch);
-                } else {
-                    //16:9 movie on 4:3 screen
-                    cutoutLeft = cutoutTop = cutoutRight = cutoutBottom = 0;
-                    dcw = (int) (dch * ar);
-                    if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: VideoFormat.ORIGINAL dcar>=ar dcw={}", dcw);
-                }
-                break;
-            case VideoFormat.FILL:
-                //Height can go over the screen top, but set width.
-                // Now we have a remove black bar in portrait too...
-                if (willStretchY) {
-                    //THERE IS NO POSSIBLE WAY TO AVOID THE CUTOUT, AND KEEP ASPECT.
-                    //NOT KEEPING ASPECT MAKES THIS STRETCH.
-                    //I HATE THIS CASE!
-                    
-                    //I have now made it so that if cutouts are not enabled, this works normally
-                    //It also works normally in Portrait, since the problem is a landscape only issue
-                    //If cutouts are enabled, you cannot stretch Cinema Vertically on Phone.
-                    //If I allowed this, the rules would not be respected and Cutout pref would not be honored.
-                     if (dcar < 1 || mFullScreenWithCutout)
-                        dcw = (int) (dch * (ar));
-                        //cropW = (float) dcar / (float) ar;        //Cropping won't help you! We need a way to not draw the left and r-ecentre, cutting equal left and right. 
-                    else {
-                        //WE ARE FULLSCREEN, turn Video with Cutouts ON to FIX!
-                        if (!mCutoutBugToasted) Toast.makeText(mView.getContext(), R.string.toast_cutout_aspect_ratio_fix, Toast.LENGTH_SHORT).show();
-                        mCutoutBugToasted = true;
-                    }
-                    
-                } else
-                    //This stops the Fullscreen Video with Cutouts button from moving Video side to side
-                    //It doesnt take up the whole width, so we will just set cutouts to 0 and have same postition
-                    dch = (int) (dcw / (ar));
-                break;
-            case VideoFormat.STRETCH: { // display on full screen resolution stretched: keep dcw and dch
-                //cropW = 1.0f;
-                //cropH = 1.0f;
-                //if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: VideoFormat.STRETCH dc=({},{}), crop=({},{})", dcw, dch, cropW, cropH);
-                break;
-            }
-            case VideoFormat.AUTO: {
-                //cropW = 1.0f;
-                //cropH = 1.0f;
-                if (dcar > ar) {
-                    dcw = dcw + (((int) (dch * ar)) - dcw) / 2;
-                    cropH = (float) dch / (float) (dcw / ar);
-                    if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: VideoFormat.AUTO dcar>ar dc=({},{})", dcw, dch);
-                } else {
-                    dch = dch + (((int) (dcw / ar)) - dch) / 2;
-                    cropW = (float) dcw / (float) (dch * ar);
-                    if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: VideoFormat.AUTO dcar<=ar dc=({},{})", dcw, dch);
-                }
-                break;
-            }
         }
+        int fmt = getVideoFormat().getFmt();
+        SurfaceGeometry.Display display = new SurfaceGeometry.Display(mLcdWidth, mLcdHeight,
+                mCutoutLeft, mCutoutTop, mCutoutRight, mCutoutBottom, mFullScreenWithCutout,
+                mCutBothSidesX, mHdmiPlugged, mHdmiWidth, mHdmiHeight);
+        SurfaceGeometry.Picture picture = new SurfaceGeometry.Picture(mVideoWidth, mVideoHeight,
+                mVideoAspect, fmt, mZoomPercent, mStretchWidthPercent, mStretchHeightPercent,
+                (mEffectMode & VideoEffect.TB_MODE) != 0, (mEffectMode & VideoEffect.SBS_MODE) != 0);
+        SurfaceGeometry layout = SurfaceGeometry.calculate(display, picture, mUseSubMargins, mProjectorMode);
+        if (layout == null) return;
 
-        // Manual zoom then width/height stretch on top of the format (see mZoomPercent and
-        // mStretchWidthPercent). Applied before the 3D doubling and the AUTO crop so both keep
-        // scaling the already adjusted box.
-        if (isPictureAdjusted()) {
-            dcw = (int) ((long) dcw * mZoomPercent * mStretchWidthPercent / 10000);
-            dch = (int) ((long) dch * mZoomPercent * mStretchHeightPercent / 10000);
+        if (layout.warnCutout() && !mCutoutBugToasted) {
+            Toast.makeText(mView.getContext(), R.string.toast_cutout_aspect_ratio_fix, Toast.LENGTH_SHORT).show();
+            mCutoutBugToasted = true;
         }
-
-        if (((mEffectMode & VideoEffect.TB_MODE)!=0) && (ar <= 1.5)) dcw *= 2;
-        if (((mEffectMode & VideoEffect.SBS_MODE)!=0) && (ar >= 3.0)) dch *= 2;
-
-        if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: setFixedSize({},{})", vw, vh);
-
-        if (mSurfaceView != null) mSurfaceView.getHolder().setFixedSize(vw, vh);
-
-        dcw = Math.round(dcw  / cropW);
-        dch = Math.round(dch / cropH);
-
-        if (mHdmiPlugged) {
-            /*
-             * dcw/dch are expressed in the external display coordinate space because the
-             * aspect-ratio calculations above use mHdmiWidth/mHdmiHeight.  mView, however,
-             * is still a child of PlayerActivity on the mirrored phone display, whose
-             * coordinate space is mLcdWidth/mLcdHeight.  Applying HDMI pixels directly as
-             * LayoutParams creates a smaller box whenever both viewports differ (for
-             * example 1920x1080 inside 2404x1080 on a Pixel connected to a TV).
-             *
-             * Map the desired external rectangle back into the local mirrored viewport.
-             * Android's display mirroring then maps it to the corresponding rectangle on
-             * the HDMI output.  This deliberately affects only HDMI mirroring; the normal
-             * phone/tablet path below keeps its existing dimensions unchanged.
-             */
-            int hdmiLayoutWidth = dcw;
-            int hdmiLayoutHeight = dch;
-            if (mHdmiWidth > 0 && mHdmiHeight > 0 && mLcdWidth > 0 && mLcdHeight > 0) {
-                dcw = mapDimension(hdmiLayoutWidth, mHdmiWidth, mLcdWidth);
-                dch = mapDimension(hdmiLayoutHeight, mHdmiHeight, mLcdHeight);
-                // dh feeds the mVideoBoxTop calculation below via (dh - dch)/2 -- that formula
-                // only makes sense when dh and dch share the same coordinate space. dch was
-                // just remapped into LOCAL (mLcdWidth/mLcdHeight) space because mView/
-                // mSubtitleView are laid out on the mirrored phone display, not the external
-                // one; dh needs the identical remap on the same axis, or (dh - dch) silently
-                // mixes HDMI-space pixels with LCD-space pixels and produces a garbage vertical
-                // box offset whenever the two displays' resolutions differ. dchMax gets the
-                // same treatment so the mHasVerticalBars computation below stays in this same space.
-                dh = mapDimension(dh, mHdmiHeight, mLcdHeight);
-                dchMax = mapDimension(dchMax, mHdmiHeight, mLcdHeight);
-                dcwMax = mapDimension(dcwMax, mHdmiWidth, mLcdWidth);
-                if (log.isDebugEnabled()) {
-                    log.debug("CONFIG updateSurface: HDMI layout map external=({},{}) viewport=({},{}) -> local=({},{}) viewport=({},{})",
-                            hdmiLayoutWidth, hdmiLayoutHeight, mHdmiWidth, mHdmiHeight,
-                            dcw, dch, mLcdWidth, mLcdHeight);
-                }
-            }
-        }
-
-        // Compute mHasVerticalBars now that dch has reached its FINAL value (post format-switch,
-        // post TB/SBS effect doubling, post crop rounding, post HDMI remap) -- see item #9. The
-        // pre-switch value set above (still needed, unchanged, by the FILL case itself --
-        // it wants the naive aspect-vs-screen prediction regardless of which format ends up
-        // selected) predicts whether bars WOULD exist under a naive aspect-preserving fit; it
-        // does NOT reflect what the selected format actually produced -- STRETCH keeps no
-        // bars at all, FILL's own true branch removes vertical bars by growing width
-        // instead, AUTO partially crops rather than leaving a hard bar. extendVertically
-        // (below) needs the real answer: a format that never has bars still gets its subtitle
-        // canvas needlessly extended into MATCH_PARENT otherwise, and on a device with a
-        // display cutout the (dh - dch) difference that extension is built from would be pure
-        // cutout margin, not real bar height, double-counting the cutout offset against
-        // mMarginTop.
-        mHasVerticalBars = dch < dchMax;
-
-        if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: setLayoutParams({},{})", dcw, dch);
-
-        // margins to avoid cutout
-        // When HDMI is plugged, do not apply phone's cutout margins to external display
-        mMarginLeft = mHdmiPlugged || mFullScreenWithCutout ? 0 : (int)((cutoutLeft - cutoutRight)/ 2.0f);
-        mMarginTop = mHdmiPlugged || mFullScreenWithCutout ? 0 : (int)((cutoutTop - cutoutBottom)/ 2.0f);
+        willStretchY = layout.fillHeight();
+        if (mSurfaceView != null) mSurfaceView.getHolder().setFixedSize(mVideoWidth, mVideoHeight);
+        int dcw = layout.videoWidth(), dch = layout.videoHeight();
+        mMarginLeft = layout.marginLeft();
+        mMarginTop = layout.marginTop();
 
         ViewGroup.LayoutParams lp = mView.getLayoutParams();
         ViewGroup.LayoutParams subLp = mSubtitleView != null ? mSubtitleView.getLayoutParams() : null; // NEW
@@ -742,84 +539,14 @@ public class SurfaceController {
             mView.setLayoutParams(lp);
         }
 
-        // mSubtitleView's sizing depends only on the use-margins preference now -- it applies
-        // uniformly to every subtitle category (plain text, ASS/SSA, and GFX alike). The
-        // category enum is still tracked (see SubtitleManager.getLayoutCategory()), but it no
-        // longer gates whether margins are used.
-        //
-        //   mUseSubMargins=false: tethered exactly like mView (dcw x dch, same margins) --
-        //   clipped to the video's own box, no black-bar usage.
-        //
-        //   mUseSubMargins=true: WIDTH stays exactly dcw (matches the video view's own width,
-        //   same horizontal margin) -- left/right bars are intentionally NEVER used, regardless
-        //   of this preference. HEIGHT extends to fill the full available vertical space
-        //   (letterbox bars included) ONLY when mHasVerticalBars is true, i.e. only when top/bottom
-        //   bars actually exist for this content/screen combination (computed from the final
-        //   box every call, so this generalizes correctly across any screen aspect ratio, not
-        //   just 16:9). When mHasVerticalBars is false (bars are
-        //   left/right instead, or there are none at all), there's nothing vertical to gain, so
-        //   it falls back to the same tethered sizing as the non-margins case.
-        //
-        //   For ASS specifically, expanding the canvas also requires the native side to widen
-        //   what it tells libass its frame size is (see sub_engine_open_track() in
-        //   sub_engine.c) -- otherwise the track's own PlayResX/PlayResY scale would be computed
-        //   against the old, smaller video-only canvas while actually being drawn into the
-        //   larger one, distorting text size/position. That native-side change is separate from
-        //   this Java layout change; both are needed together.
-        boolean extendVertically = mUseSubMargins && mHasVerticalBars;
-
-        // Vertical offset of the video's own on-screen box within the subtitle canvas'
-        // own coordinate space, cached for getVideoBoxTop() below.
-        //
-        // When extended, mSubtitleView is MATCH_PARENT with a 0 top margin, so its top
-        // edge sits at parent-relative y=0. In normal playback FrameLayout centres the
-        // smaller video within the dh-tall parent, then adds mMarginTop. Dropping the
-        // (dh - dch) / 2 term used to shift subtitles up by half the bar height.
-        // Projector mode anchors the video at the top, so only its top margin applies.
-        // When tethered, both surfaces use the same gravity and margins, which cancel.
-        mVideoBoxTop = extendVertically ? (mProjectorMode ? 0 : (dh - dch) / 2) + mMarginTop : 0;
-
-        // Opposite case of the letterbox extension above: the video view is TALLER than the
-        // screen (e.g. "Fit width" on a 3840x2160 file with baked-in black bars, shown on a
-        // 2.2:1 phone: video is scaled to the full width, so its height overflows the screen
-        // and is clipped equally at the top and bottom in normal playback). mView is centered by the parent
-        // FrameLayout, and so was mSubtitleView because it was sized identically, so the
-        // subtitle canvas overflowed the screen by the same amount: bottom-aligned subtitles,
-        // which live in the baked-in bar at the bottom of the video, were laid out below the
-        // visible area.
-        //
-        // Clip the subtitle canvas to the visible area instead (dchMax, same centering and
-        // margins as mView) and report the video box as a rectangle that is centered in that
-        // canvas and larger than it, i.e. with a negative y. The native side accepts exactly
-        // this shape (see ssa_geom_compute() in aos-avos: full-width box covering the canvas)
-        // and maps it to negative libass margins, so for text subtitles (SRT/ASS):
-        //   - \pos / \move events (signs, typesetting) keep their mapping to the VIDEO and stay
-        //     aligned with the picture, and
-        //   - ordinary bottom/top-aligned dialogue is laid out against the visible canvas, so it
-        //     stays on screen.
-        // GFX (PGS/VobSub) bitmaps use the visible viewport for sizing: native fits each cue to this
-        // canvas (uniform scale, kept clear of the controls), so zooming or cropping the picture
-        // can neither enlarge them nor push them off screen. 3D (TB/SBS) modes have their own
-        // overlay path and are left untouched.
-        boolean clipVertically = !extendVertically && dch > dchMax && dchMax > 0
-                && (mEffectMode & (VideoEffect.TB_MODE | VideoEffect.SBS_MODE)) == 0;
-        // A top-aligned projector crops entirely at the bottom. Tell libass which canvas
-        // height this crop belongs to, since the box and surface resize arrive separately.
-        mTopCropCanvasHeight = clipVertically && mProjectorMode ? dchMax : 0;
-        if (clipVertically) mVideoBoxTop = mProjectorMode ? 0 : (dchMax - dch) / 2;
-
-        // Same thing on the horizontal axis: portrait Fit / Auto scale the video to the full
-        // screen height, so it is wider than the screen and cropped left and right. The subtitle
-        // canvas is clipped to the visible width and the box is reported centered in it with a
-        // negative x (mView and mSubtitleView share the same centering and left margin, so the
-        // box's offset inside the canvas is exactly (dcwMax - dcw) / 2). Text subtitles then wrap
-        // and center on the visible screen instead of on a canvas wider than it; \pos events
-        // stay tied to the video (GFX bitmaps are fitted to the canvas, see above). Can combine with extendVertically (Auto leaves
-        // bars on top and bottom as well as cropping the sides).
-        boolean clipHorizontally = dcw > dcwMax && dcwMax > 0
-                && (mEffectMode & (VideoEffect.TB_MODE | VideoEffect.SBS_MODE)) == 0;
-        mVideoBoxLeft = clipHorizontally ? (dcwMax - dcw) / 2 : 0;
-        final int subWidth = clipHorizontally ? dcwMax : dcw;
+        // Keep MATCH_PARENT for an extended subtitle canvas: the measured parent determines
+        // its height even during a resize. Its top margin is zero because the native video
+        // box already includes the video's cutout offset within that canvas.
+        boolean extendVertically = layout.extendVertically();
+        int subWidth = layout.subtitleWidth();
+        mVideoBoxTop = layout.boxTop();
+        mVideoBoxLeft = layout.boxLeft();
+        mTopCropCanvasHeight = layout.topCropHeight();
 
         if (subLp instanceof ViewGroup.MarginLayoutParams subMarginParams) {
             subMarginParams.width = subWidth;
@@ -827,25 +554,21 @@ public class SurfaceController {
                 subMarginParams.height = ViewGroup.LayoutParams.MATCH_PARENT;
                 subMarginParams.setMargins(mMarginLeft, 0, 0, 0);
             } else {
-                subMarginParams.height = clipVertically ? dchMax : dch;
+                subMarginParams.height = layout.subtitleHeight();
                 subMarginParams.setMargins(mMarginLeft, mMarginTop, 0, 0);
             }
             mSubtitleView.setLayoutParams(subMarginParams);
         } else if (subLp != null) {
             subLp.width = subWidth;
             subLp.height = extendVertically ? ViewGroup.LayoutParams.MATCH_PARENT
-                                            : (clipVertically ? dchMax : dch);
+                                            : layout.subtitleHeight();
             mSubtitleView.setLayoutParams(subLp);
         }
 
         mView.invalidate();
         if (mSubtitleView != null) mSubtitleView.invalidate(); // NEW
 
-        // Some 4:3 encodes omit a few active-edge pixels. Use the source display aspect
-        // to identify them, and the final laid-out box (including cutout policy) for placement.
-        mOriginalFourThree = fmt == VideoFormat.ORIGINAL && !isPictureAdjusted()
-                && (mEffectMode & (VideoEffect.TB_MODE | VideoEffect.SBS_MODE)) == 0
-                && !clipHorizontally && !clipVertically && Math.abs(ar * 3 / 4 - 1) <= 0.01;
+        mOriginalFourThree = layout.originalFourThree();
         mSurfaceWidth = dcw;
         mSurfaceHeight = dch;
 
@@ -857,11 +580,8 @@ public class SurfaceController {
         // bars or clipped to the visible height.
         if (mVideoBoxListener != null) mVideoBoxListener.onVideoBoxChanged(getVideoBoxLeft(), getVideoBoxTop(), dcw, dch, mTopCropCanvasHeight, mOriginalFourThree);
 
-        if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: ({},{})->({},{}) / formatCrop: ({},{}) / mEffectMode: {}", vw, vh, dcw, dch, cropW, cropH, mEffectMode);
-    }
-
-    private static int mapDimension(int dimension, int sourceViewport, int destinationViewport) {
-        return (int) Math.round(dimension * (double) destinationViewport / sourceViewport);
+        if (log.isDebugEnabled()) log.debug("CONFIG updateSurface: format={} display={} picture={} layout={}",
+                fmt, display, picture, layout);
     }
 
     public View getView() { return mView; }
@@ -872,14 +592,13 @@ public class SurfaceController {
 
     /**
      * Video top relative to the subtitle canvas after gravity, clipping and cutout margins.
-     * Both views share an origin when tethered. See updateSurface() for extended and clipped canvases.
+     * Both views share an origin when tethered. See SurfaceGeometry.calculate() for extended and clipped canvases.
      */
     public int getVideoBoxTop() { return mVideoBoxTop; }
 
     /**
-     * Horizontal counterpart of getVideoBoxTop(): 0 normally, negative ((dcwMax - dcw) / 2) when
-     * the video is wider than the screen and the subtitle canvas has been clipped to the visible
-     * width (portrait Fit / Auto).
+     * Horizontal counterpart of getVideoBoxTop(). When portrait Fit / Auto clips the canvas
+     * to the visible width, the wider video's centered left edge has a negative canvas coordinate.
      */
     public int getVideoBoxLeft() { return mVideoBoxLeft; }
 }
