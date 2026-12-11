@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.archos.mediacenter.video.player;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -67,6 +68,31 @@ public class SurfaceControllerFormatTest {
     }
 
     @Test
+    public void measuredSurfacesFollowGeometryAcrossLayoutChanges() throws Exception {
+        mController.setMediaPlayer(mock(IMediaPlayer.class));
+        // Reuse the controller across rows so a leaked orientation, crop, or margin is observable.
+        for (SurfaceGeometryTest.Example row : SurfaceGeometryTest.examples()) {
+            SurfaceGeometry.Display d = row.display();
+            SurfaceGeometry.Picture p = row.picture();
+            mController.mFullScreenWithCutout = d.allowCutout();
+            mController.mCutBothSidesX = d.mirrorCutout();
+            mController.setCutoutMetrics(d.left(), d.top(), d.right(), d.bottom());
+            mController.setScreenSize(d.width(), d.height());
+            mController.setVideoSize(p.width(), p.height(), p.pixelAspect());
+            mController.restoreVideoState(p.format(), p.zoom(), p.stretchWidth(), p.stretchHeight());
+            mController.setProjectorMode(row.projector());
+            for (boolean glVideo : new boolean[]{false, true}) {
+                mController.setGLSupportEnabled(glVideo);
+                for (int category : new int[]{SurfaceController.SUBTITLE_CATEGORY_PLAIN_TEXT,
+                        SurfaceController.SUBTITLE_CATEGORY_GFX, SurfaceController.SUBTITLE_CATEGORY_ASS}) {
+                    mController.setSubtitleLayoutMode(category, row.bars());
+                    checkMeasuredExample(row);
+                }
+            }
+        }
+    }
+
+    @Test
     public void originalFourThreeUsesTheVideoSurfaceWithinTheCutoutPolicy() {
         mController.setMediaPlayer(mock(IMediaPlayer.class));
         mController.setScreenSize(1080, 2400);
@@ -104,6 +130,30 @@ public class SurfaceControllerFormatTest {
         mController.resetPictureSize();
         mController.setVideoSize(1920, 1080, 1);
         assertFalse(original[0]);
+    }
+
+    private void checkMeasuredExample(SurfaceGeometryTest.Example row) {
+        root.measure(View.MeasureSpec.makeMeasureSpec(row.display().width(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(row.display().height(), View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, row.display().width(), row.display().height());
+        View video = mController.getView();
+        assertArrayEquals(row.name() + " video", row.video(),
+                new int[]{video.getLeft(), video.getTop(), video.getWidth(), video.getHeight()});
+        assertArrayEquals(row.name() + " subtitle", row.subtitle(),
+                new int[]{subtitle.getLeft(), subtitle.getTop(), subtitle.getWidth(), subtitle.getHeight()});
+        int[] reported = new int[6];
+        mController.setVideoBoxListener((x, y, w, h, cropHeight, original) -> {
+            reported[0] = x;
+            reported[1] = y;
+            reported[2] = w;
+            reported[3] = h;
+            reported[4] = cropHeight;
+            reported[5] = original ? 1 : 0;
+        });
+        mController.setVideoBoxListener(null);
+        assertArrayEquals(row.name() + " native box", new int[]{video.getLeft() - subtitle.getLeft(),
+                video.getTop() - subtitle.getTop(), video.getWidth(), video.getHeight(),
+                row.nativeHints()[1], row.nativeHints()[0]}, reported);
     }
 
     @Test

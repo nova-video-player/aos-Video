@@ -72,6 +72,35 @@ initial display/output state is not assumed to be a recoverable switch.
 
 ## Existing Tests
 
+### Video and subtitle geometry
+
+Run `./test-surface-geometry.sh` from `Video/` for the combined host test. It checks the
+Java layout, passes the resulting canvas and video box from each combination to AVOS, and
+checks upper PGS and VobSub cue rectangles in screen coordinates. It requires the workspace
+Gradle dependencies in the offline cache, Python 3, a C compiler and host libass discoverable
+through `pkg-config`.
+The geometry matrix runs without a device, display, font rasterization, or GPU.
+
+The matrix crosses square, 4:3, 3:2, 16:10, 16:9, 18:9, 19.5:9, 20:9 and 21:9 displays with
+ten source configurations, including portrait video and anamorphic 4:3 and 16:9 DVD.
+Each non-square display runs in both orientations. Each pairing runs the available viewing
+modes, black-bar use on/off, centered/projector layout and edge-to-edge/asymmetric-cutout
+layouts. A bitmap moved fully upward uses the subtitle canvas's 1% top margin. At its
+authored position, a widescreen PGS sign on original 4:3 video follows the picture.
+
+The 28 fixed examples in `native/avos/test/integration/subtitles/geometry/surface-cases.psv`
+also check Android's measured video and subtitle views, the reported native box, SRT layout
+height and absolute bitmap positions. For a separate host libass check of ordinary top-aligned
+text and positioned signs, run `python3 test/integration/subtitles/test_host_native.py HostNativeTests.test_ssa_geometry`
+from `native/avos/`. Plain SRT's generated style is bottom-center.
+
+To turn a playback bug into a regression case, add a named row to `surface-cases.psv`
+using independently measured or calculated video, canvas and cue rectangles. Both suites
+read the same row. The video and canvas origins in the fixture are screen coordinates.
+Subtract the canvas origin from the video origin to get the box offset reported to AVOS.
+For a new display or source shape, extend the matrix in `SurfaceGeometryTest` so it runs
+against the other shapes and modes as well.
+
 ### 1. Audio Track Selection Policy (`AudioTrackSelectionPolicyTest`)
 
 **Class**: `com.archos.mediacenter.video.player.AudioTrackSelectionPolicyTest`

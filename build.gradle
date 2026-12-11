@@ -147,7 +147,7 @@ android {
         }
         test {
             java.srcDirs = ['src/test/java']
-            resources.srcDirs = ['src/test/resources']
+            resources.srcDirs = ['src/test/resources', '../native/avos/test/integration/subtitles/geometry']
         }
     }
     defaultConfig {
