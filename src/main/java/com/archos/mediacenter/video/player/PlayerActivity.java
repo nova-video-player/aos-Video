@@ -3584,6 +3584,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     }
 
     private final static String SHOW_FORMAT = "%s  -  S%02dE%02d  -  %s";
+    private final static String MOVIE_FORMAT = "%s (%d)";
 
     public void setVideoInfo(VideoDbInfo info){
         if (mPlayer == null) {
@@ -3675,9 +3676,17 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             }
         }
 
-        mPlayerController.setVideoTitle(mTitle);
+        mPlayerController.setVideoTitle(getVideoTitleForOverlay());
         if (log.isDebugEnabled()) log.debug("setVideoInfo: mTitle {}, call postVideoInfoAndPrepared", mTitle);
         postVideoInfoAndPrepared();
+    }
+
+    private String getVideoTitleForOverlay() {
+        if (mVideoInfo != null && mVideoInfo.isScraped && !mVideoInfo.isShow
+                && mVideoInfo.scraperMovieYear > 0 && !TextUtils.isEmpty(mVideoInfo.scraperTitle)) {
+            return String.format(Locale.getDefault(), MOVIE_FORMAT, mVideoInfo.scraperTitle, mVideoInfo.scraperMovieYear);
+        }
+        return mTitle;
     }
 
     /**
@@ -3771,7 +3780,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
         mPlayerController.setMediaPlayer(mPlayer);
 
-        mPlayerController.setVideoTitle(mTitle);
+        mPlayerController.setVideoTitle(getVideoTitleForOverlay());
         //mVideoId = getIntent().getIntExtra("id", -1);
 
         mCling = intent.getBooleanExtra("cling", false);
