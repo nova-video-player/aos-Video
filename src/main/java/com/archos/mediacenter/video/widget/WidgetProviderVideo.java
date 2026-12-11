@@ -292,8 +292,7 @@ public class WidgetProviderVideo extends AppWidgetProvider {
                 Intent tapIntent = new Intent(context, WidgetProviderVideo.class);
                 tapIntent.setAction(WidgetProviderVideo.TAP_ACTION);
                 tapIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetIds[i]);
-                intent.setData(Uri.parse(intent.toUri(Intent.URI_INTENT_SCHEME)));
-                PendingIntent tapPendingIntent = PendingIntent.getBroadcast(context, 0, tapIntent,
+                PendingIntent tapPendingIntent = PendingIntent.getBroadcast(context, appWidgetIds[i], tapIntent,
                         PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 rv.setPendingIntentTemplate(R.id.gridview, tapPendingIntent);
 

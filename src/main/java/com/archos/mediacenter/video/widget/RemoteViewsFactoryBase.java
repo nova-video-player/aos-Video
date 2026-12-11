@@ -121,24 +121,25 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
         mContentObserver = new CursorContentObserver();
     }
 
-    public void onDestroy() {
+    public synchronized void onDestroy() {
         // In onDestroy() you should tear down anything that was setup for your data source,
         // eg. cursors, connections, etc.
         if (log.isDebugEnabled()) log.debug("onDestroy : widget id={}", mAppWidgetId);
         if (mCursor != null) {
         	mCursor.unregisterContentObserver(mContentObserver);
         	mCursor.close();
+            mCursor = null;
         }
     }
 
-    public int getCount() {
+    public synchronized int getCount() {
         int count = mCursor == null ? 0 : mCursor.getCount();
         if (log.isDebugEnabled()) log.debug("getDataSize() returns {}", count);
         return count;
     }
 
     @Override
-    public RemoteViews getViewAt(int position) {
+    public synchronized RemoteViews getViewAt(int position) {
         long identity = Binder.clearCallingIdentity();
         try {
             return buildItemView(position);
@@ -149,13 +150,14 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
 
     private RemoteViews buildItemView(int position) {
         if (log.isDebugEnabled()) log.debug("getViewAt({})", position);
-        // position will always range from 0 to getCount() - 1.
+        if (mCursor == null || mCursor.isClosed() || !mCursor.moveToPosition(position)) {
+            return getLoadingView();
+        }
 
         // We construct a remote views item based on our widget item xml file, and set the
         // data based on the position.
         RemoteViews rv = new RemoteViews(mContext.getPackageName(), R.layout.widget_item);
         
-		mCursor.moveToPosition(position);
 		final long videoId =  mCursor.getLong(mCursor.getColumnIndexOrThrow(VideoStore.Video.Media._ID));
 		final String name =  mCursor.getString(mCursor.getColumnIndexOrThrow(VideoStore.Video.Media.TITLE));
 		final int scraperId = mCursor.getInt(mCursor.getColumnIndexOrThrow(VideoColumns.ARCHOS_MEDIA_SCRAPER_ID));
@@ -256,10 +258,10 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
     }
 
     public boolean hasStableIds() {
-        return true;
+        return false;
     }
 
-    public void onDataSetChanged() {
+    public synchronized void onDataSetChanged() {
         long identity = Binder.clearCallingIdentity();
         try {
             reloadWidgetData();
@@ -392,7 +394,7 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
         if (notifyContentChanged) {
             intent.putExtra(WidgetProviderVideo.EXTRA_CONTENT_CHANGED, true);
         }
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(mContext, 0, intent,
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(mContext, mAppWidgetId, intent,
                 PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         mAlarmManager.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delay, pendingIntent);
     }
@@ -404,7 +406,7 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
 
         // Cancel any previous alarm set for a content changed event
         if (mLastContentChangedIntent != null) {
-            pendingIntent = PendingIntent.getBroadcast(mContext, 0, mLastContentChangedIntent,
+            pendingIntent = PendingIntent.getBroadcast(mContext, mAppWidgetId, mLastContentChangedIntent,
                     PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             mAlarmManager.cancel(pendingIntent);
         }
@@ -415,7 +417,7 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
         intent.setData(Uri.parse(String.valueOf(SystemClock.elapsedRealtime())));   // Fill data with a dummy value to avoid the "extra beeing ignored" optimization of the PendingIntent
         intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, mAppWidgetId);
         mLastContentChangedIntent = intent.cloneFilter();                           // This is enough to identify the intent
-        pendingIntent = PendingIntent.getBroadcast(mContext, 0, intent,
+        pendingIntent = PendingIntent.getBroadcast(mContext, mAppWidgetId, intent,
                 PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         mAlarmManager.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delay, pendingIntent);
     }
