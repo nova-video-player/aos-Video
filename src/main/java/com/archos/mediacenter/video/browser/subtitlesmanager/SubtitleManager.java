@@ -492,9 +492,13 @@ public class SubtitleManager {
                 }
             }
             List<MetaFile2> subs;
-            // do not prefetch first level subs for local files to avoid duplicate on local videos since they are already captured afterwards
-            if (FileUtils.isLocal(videoUri)) subs = getSubtitleListExcludingFirstLevelSubs(videoUri);
-            else subs = getSubtitleList(videoUri);
+            // AVOS reads filesystem siblings directly. Provider and network URIs
+            // may only be readable through FileCore, so keep prefetching those.
+            if (videoUri.getScheme() == null || "file".equalsIgnoreCase(videoUri.getScheme())) {
+                subs = getSubtitleListExcludingFirstLevelSubs(videoUri);
+            } else {
+                subs = getSubtitleList(videoUri);
+            }
             if (!subs.isEmpty() && subsDir != null){
                 Uri target = Uri.fromFile(subsDir);
                 final CountDownLatch latch = new CountDownLatch(subs.size()); // Initialize the CountDownLatch with a count of 1
@@ -594,23 +598,19 @@ public class SubtitleManager {
 
     public static List<MetaFile2> getSubtitleListExcludingFirstLevelSubs(Uri video) throws SftpException, AuthenticationException, JSchException, IOException {
         if (log.isDebugEnabled()) log.debug("getSubtitleListExcludingFirstLevelSubs");
-        List<MetaFile2> subtitleList = getSubtitleList(video, false);
-        // remove from subtitleList all first level subtitles if video is local
-        List<MetaFile2> notFirstLevelSubs = new ArrayList<>();
-        for (MetaFile2 sub : subtitleList) {
-            if (! FileUtils.getParentUrl(sub.getUri()).equals(FileUtils.getParentUrl(video))) notFirstLevelSubs.add(sub);
-        }
-        return notFirstLevelSubs;
+        // AVOS scans the video's directory. Decide by traversal depth: the player can
+        // supply a bare path while the local file lister returns file:// URIs.
+        return recursiveSubListing(FileUtils.getParentUrl(video), stripExtension(video), false, false);
     }
 
     public static List<MetaFile2> getSubtitleList(Uri video, boolean addAllSubs) throws SftpException, AuthenticationException, JSchException, IOException {
         final Uri parentUri = FileUtils.getParentUrl(video);
         ArrayList<MetaFile2> subs = new ArrayList<>();
-        subs.addAll(recursiveSubListing(parentUri,stripExtension(video), addAllSubs));
+        subs.addAll(recursiveSubListing(parentUri, stripExtension(video), addAllSubs, true));
         return subs;
     }
 
-    private static ArrayList<MetaFile2> recursiveSubListing(Uri parentUri, String filenameWithoutExtension, boolean addAllSubs)  {
+    private static ArrayList<MetaFile2> recursiveSubListing(Uri parentUri, String filenameWithoutExtension, boolean addAllSubs, boolean includeFilesHere) {
         ArrayList<MetaFile2> subs = new ArrayList<>();
         List<MetaFile2> metaFile2List = null;
         try {
@@ -637,17 +637,17 @@ public class SubtitleManager {
                         // Fall back to all subs only if nothing matches, to support language-code
                         // naming conventions (en.srt, fr.srt, etc.) without picking up unrelated
                         // episode subs from a shared Subtitles/ directory.
-                        ArrayList<MetaFile2> matchingSubs = recursiveSubListing(item.getUri(), filenameWithoutExtension, false);
+                        ArrayList<MetaFile2> matchingSubs = recursiveSubListing(item.getUri(), filenameWithoutExtension, false, true);
                         if (!matchingSubs.isEmpty()) {
                             subs.addAll(matchingSubs);
                         } else {
-                            subs.addAll(recursiveSubListing(item.getUri(), filenameWithoutExtension, true));
+                            subs.addAll(recursiveSubListing(item.getUri(), filenameWithoutExtension, true, true));
                         }
                         continue;
                     }
 
                     // do not add subs that are not starting with video name
-                    if (!name.startsWith(filenameWithoutExtension)&&!addAllSubs || name.lastIndexOf('.') == -1) {
+                    if (!includeFilesHere || (!addAllSubs && !name.startsWith(filenameWithoutExtension)) || name.lastIndexOf('.') == -1) {
                         continue;
                     }
                     extension = item.getExtension();
