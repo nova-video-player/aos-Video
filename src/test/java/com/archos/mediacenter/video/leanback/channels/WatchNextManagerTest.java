@@ -18,6 +18,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
 import android.net.Uri;
 
 import androidx.tvprovider.media.tv.TvContractCompat;
@@ -27,12 +28,11 @@ import com.archos.mediacenter.video.leanback.channels.WatchNextManager.DiffPlan;
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager.ExistingProgram;
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager.WatchNextItem;
 import com.archos.mediacenter.video.player.PlayerActivity;
-import com.archos.mediaprovider.video.ScraperStore;
-import com.archos.mediaprovider.video.VideoStore;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import java.util.Arrays;
@@ -140,29 +140,30 @@ public class WatchNextManagerTest {
 
     @Test
     public void resolveArtwork_prefersEpisodeStillThenBackdropThenPosterThenThumbnailThenFallback() {
-        Artwork episodeStill = WatchNextManager.resolveArtwork(true, 99L, true, 10L, 20L, 40L, 50L);
+        Context context = RuntimeEnvironment.getApplication();
+        Artwork episodeStill = WatchNextManager.resolveArtwork(context, true, 99L, true, 20L, 40L, 50L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, episodeStill.aspectRatio);
-        assertEquals(Uri.parse(ScraperStore.Episode.URI.ID.toString() + "99"), episodeStill.uri);
+        assertEquals(TvArtworkProvider.Source.EPISODE_STILL.uri(context, 99), episodeStill.uri);
 
-        Artwork showBackdrop = WatchNextManager.resolveArtwork(true, 99L, false, 10L, 20L, 40L, 50L);
+        Artwork showBackdrop = WatchNextManager.resolveArtwork(context, true, 99L, false, 20L, 40L, 50L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, showBackdrop.aspectRatio);
-        assertEquals(Uri.parse(ScraperStore.ShowBackdrops.URI.BASE + "/40"), showBackdrop.uri);
+        assertEquals(TvArtworkProvider.Source.SHOW_BACKDROP.uri(context, 40), showBackdrop.uri);
 
-        Artwork movieBackdrop = WatchNextManager.resolveArtwork(false, -1L, false, 10L, 20L, 30L, 50L);
+        Artwork movieBackdrop = WatchNextManager.resolveArtwork(context, false, -1L, false, 20L, 30L, 50L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, movieBackdrop.aspectRatio);
-        assertEquals(Uri.parse(ScraperStore.MovieBackdrops.URI.BASE + "/30"), movieBackdrop.uri);
+        assertEquals(TvArtworkProvider.Source.MOVIE_BACKDROP.uri(context, 30), movieBackdrop.uri);
 
-        Artwork moviePoster = WatchNextManager.resolveArtwork(false, -1L, false, 10L, 20L, 0L, 50L);
+        Artwork moviePoster = WatchNextManager.resolveArtwork(context, false, -1L, false, 20L, 0L, 50L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER, moviePoster.aspectRatio);
-        assertEquals(Uri.parse(ScraperStore.MoviePosters.URI.BASE + "/10/20"), moviePoster.uri);
+        assertEquals(TvArtworkProvider.Source.MOVIE_POSTER.uri(context, 20), moviePoster.uri);
 
-        Artwork videoThumbnail = WatchNextManager.resolveArtwork(false, -1L, false, 0L, 0L, 0L, 77L);
+        Artwork videoThumbnail = WatchNextManager.resolveArtwork(context, false, -1L, false, 0L, 0L, 77L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9, videoThumbnail.aspectRatio);
-        assertEquals(Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI + "/77"), videoThumbnail.uri);
+        assertEquals(TvArtworkProvider.Source.THUMBNAIL.uri(context, 77), videoThumbnail.uri);
 
-        Artwork fallback = WatchNextManager.resolveArtwork(false, -1L, false, 0L, 0L, 0L, -1L);
+        Artwork fallback = WatchNextManager.resolveArtwork(context, false, -1L, false, 0L, 0L, -1L);
         assertEquals(TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER, fallback.aspectRatio);
-        assertEquals(Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI + "/0"), fallback.uri);
+        assertEquals(Uri.parse("android.resource://" + context.getPackageName() + "/drawable/empty_poster"), fallback.uri);
     }
 
     @Test

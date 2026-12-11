@@ -16,24 +16,18 @@ package com.archos.mediacenter.video.leanback.channels;
 
 import java.util.Locale;
 
-import static com.archos.mediacenter.utils.MediaUtils.getExternalCacheDir;
-
 import android.annotation.SuppressLint;
 import android.content.ContentUris;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
-import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
-import androidx.core.content.ContextCompat;
 import androidx.tvprovider.media.tv.Channel;
 import androidx.tvprovider.media.tv.ChannelLogoUtils;
 import androidx.tvprovider.media.tv.PreviewProgram;
@@ -44,7 +38,6 @@ import android.util.ArrayMap;
 import android.util.Log;
 
 import com.archos.environment.ArchosFeatures;
-import com.archos.filecorelibrary.FileUtils;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.loader.AllTvshowsLoader;
 import com.archos.mediacenter.video.browser.loader.AnimesLoader;
@@ -63,15 +56,9 @@ import com.archos.mediacenter.video.leanback.tvshow.TvshowActivity;
 import com.archos.mediacenter.video.leanback.tvshow.TvshowFragment;
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
-import com.archos.mediaprovider.video.ScraperStore;
 import com.archos.mediaprovider.video.VideoStore;
 import com.archos.mediascraper.BaseTags;
 
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.OutputStream;
 import java.net.URISyntaxException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -96,7 +83,6 @@ public class ChannelManager {
     private final String mAllTvShows;
     private final String mAllAnimes;
     private LinkedHashMap<String, ChannelData> mChannels;
-    private PrepareEmptyPosterTask mPrepareEmptyPosterTask;
     private PrepareChannelsTask mPrepareChannelsTask;
     private ArrayMap<String, CreateChannelTask> mCreateChannelTasks = new ArrayMap<>();
     private ArrayMap<String, RefreshChannelTask> mRefreshChannelTasks = new ArrayMap<>();
@@ -108,7 +94,6 @@ public class ChannelManager {
         try {
             if (mInstance == null) {
                 mInstance = new ChannelManager(context);
-                mInstance.prepareEmptyPoster();
             }
             mInstance.prepareChannels();
         } catch (Exception e) {
@@ -126,15 +111,6 @@ public class ChannelManager {
         mAllAnimes = mContext.getString(R.string.all_animes);
     }
     
-    private void prepareEmptyPoster() {
-        if (mPrepareEmptyPosterTask != null)
-            mPrepareEmptyPosterTask.cancel();
-
-        mPrepareEmptyPosterTask = new PrepareEmptyPosterTask();
-
-        mPrepareEmptyPosterTask.execute();
-    }
-
     private void prepareChannels() {
         if (mPrepareChannelsTask != null)
             mPrepareChannelsTask.cancel();
@@ -191,75 +167,6 @@ public class ChannelManager {
 
         mRefreshChannelTasks.put(channel.getName(), newTask);
         newTask.execute(channel);
-    }
-
-    private class PrepareEmptyPosterTask {
-        private final ExecutorService executor = Executors.newSingleThreadExecutor();
-        private volatile boolean isCancelled = false;
-
-        void execute() {
-            executor.execute(() -> {
-                try {
-                    if (isCancelled || Thread.currentThread().isInterrupted()) return;
-                    String path = new File(getExternalCacheDir(mContext), "empty_poster.png").getAbsolutePath();
-                    createEmptyPosterFile(path);
-                    createEmptyPosterRow(path);
-                } catch (Exception e) {
-                    Log.e(TAG, "PrepareEmptyPosterTask failed", e);
-                } finally {
-                    executor.shutdown();
-                }
-            });
-        }
-
-        void cancel() {
-            isCancelled = true;
-            executor.shutdownNow();
-        }
-
-        private void createEmptyPosterFile(String path) {
-            File dest = new File(path);
-
-            if (!dest.exists()) {
-                try {
-                    dest.createNewFile();
-
-                    BitmapDrawable drawable = (BitmapDrawable) ContextCompat.getDrawable(mContext, R.drawable.empty_poster);
-                    Bitmap bitmap = drawable.getBitmap();
-                    OutputStream stream = null;
-
-                    try {
-                        stream = new FileOutputStream(dest);
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream); //use the compression format of your need
-                    }
-                    catch (FileNotFoundException e) {
-                        Log.e(TAG, "createEmptyPosterFile", e);
-                    } finally {
-                        if (stream != null) stream.close();
-                    }
-                }
-                catch (IOException e) {
-                    Log.e(TAG, "createEmptyPosterFile", e);
-                }
-            }
-        }
-
-        private void createEmptyPosterRow(String path) {
-            Cursor cursor = null;
-            try {
-                cursor = mContext.getContentResolver().query(Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI.toString() + "/0"), new String[]{VideoStore.Video.Thumbnails._ID}, null, null, null);
-                if (cursor == null || cursor.getCount() == 0) {
-                    ContentValues values = new ContentValues(2);
-                    values.put(VideoStore.Video.Thumbnails._ID, "0");
-                    values.put(VideoStore.Video.Thumbnails.DATA, path);
-                    mContext.getContentResolver().insert(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI, values);
-                }
-            } catch (Exception e) { // seen on sentry IllegalStateException Unable to create new file: /storage/emulated/0/Android/data/org.courville.nova/cache/empty_poster.png
-                Log.e(TAG, "createEmptyPosterRow: caught Exception ", e);
-            } finally {
-                if (cursor != null) cursor.close();
-            }
-        }
     }
 
     private class PrepareChannelsTask {
@@ -533,22 +440,23 @@ public class ChannelManager {
                 return;
 
             try {
-                ArrayList<Long> oldVideoOrTvShowIds = getVideoOrTvShowIds(channel);
-                ArrayList<Long> newVideoOrTvShowIds = getVideoOrTvShowIds(cursor);
-                ArrayList<Long> oldPosterIds = getPosterIds(channel);
-                ArrayList<Long> newPosterIds = getPosterIds(cursor);
-
-                if (newVideoOrTvShowIds.equals(oldVideoOrTvShowIds) && newPosterIds.equals(oldPosterIds)) {
-                    cursor.close();
-                    return;
+                ArrayList<PreviewProgram> existing = getPrograms(channel);
+                if (existing == null) return;
+                ArrayList<Long> existingIds = new ArrayList<>();
+                for (PreviewProgram program : existing) {
+                    existingIds.add(getVideoOrTvShowId(program));
                 }
-
-                deletePrograms(channel);
+                boolean sameItems = existingIds.equals(getVideoOrTvShowIds(cursor));
+                if (!sameItems) {
+                    for (PreviewProgram program : existing) {
+                        mContext.getContentResolver().delete(TvContractCompat.buildPreviewProgramUri(program.getId()),
+                                null, null);
+                    }
+                }
 
                 boolean isVideo = cursor.getColumnIndex(VideoLoader.COLUMN_NAME) != -1;
 
                 int typeColumn = isVideo ? cursor.getColumnIndex(VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE) : -1;
-                int onlineIdColumn = isVideo ? cursor.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID) : cursor.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_ONLINE_ID);
                 int posterIdColumn = isVideo ? cursor.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_POSTER_ID) : cursor.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_POSTER_ID);
                 int titleColumn = isVideo ? cursor.getColumnIndex(VideoLoader.COLUMN_NAME) : cursor.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_TITLE);
                 int videoOrTvShowIdColumn = cursor.getColumnIndex(VideoStore.Video.VideoColumns._ID);
@@ -567,19 +475,11 @@ public class ChannelManager {
                     int type = isVideo ? cursor.getInt(typeColumn) : -1;
                     boolean isEpisode = type == BaseTags.TV_SHOW;
 
-                    // poster id
-                    long onlineId = cursor.getLong(onlineIdColumn);
                     long posterId = cursor.getLong(posterIdColumn);
-                    Uri posterUri = null;
-
-                    if (posterId != 0) {
-                        if (isEpisode || !isVideo)
-                            posterUri = Uri.parse(ScraperStore.ShowPosters.URI.BASE.toString() + "/" + onlineId + "/" + posterId);
-                        else
-                            posterUri = Uri.parse(ScraperStore.MoviePosters.URI.BASE.toString() + "/" + onlineId + "/" + posterId);
-                    }
-                    else {
-                        posterUri = Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI.toString() + "/0");
+                    Uri posterUri = TvArtworkProvider.posterUri(mContext, isEpisode || !isVideo, posterId);
+                    if (sameItems && posterUri.equals(existing.get(count).getPosterArtUri())) {
+                        count++;
+                        continue;
                     }
 
                     // title
@@ -676,9 +576,13 @@ public class ChannelManager {
                     if (plot != null && !plot.isEmpty())
                         builder.setDescription(plot);
                     
-                    Uri uri = mContext.getContentResolver().insert(TvContractCompat.PreviewPrograms.CONTENT_URI, builder.build().toContentValues());
-                    
-                    if (DBG) Log.d(TAG, "Adding " + title);
+                    if (sameItems) {
+                        Uri programUri = TvContractCompat.buildPreviewProgramUri(existing.get(count).getId());
+                        mContext.getContentResolver().update(programUri, builder.build().toContentValues(), null, null);
+                    } else {
+                        mContext.getContentResolver().insert(TvContractCompat.PreviewPrograms.CONTENT_URI,
+                                builder.build().toContentValues());
+                    }
 
                     count++;
                 }
@@ -688,72 +592,34 @@ public class ChannelManager {
             }
         }
 
-        // BaseProgram.getId() is the only public way to read the id of a PreviewProgram
-        // obtained via PreviewProgram.fromCursor(); see doRefresh() above for why this
-        // androidx.tvprovider @RestrictTo is a false positive here.
         @SuppressLint("RestrictedApi")
-        private void deletePrograms(ChannelData channel) {
-            Cursor cursor = mContext.getContentResolver().query(TvContractCompat.PreviewPrograms.CONTENT_URI, new String[] { TvContractCompat.Programs._ID, TvContractCompat.Programs.COLUMN_CHANNEL_ID }, null, null, null);
-            
-            if (cursor != null) {
-                try {
-                    while(cursor.moveToNext()) {
-                        PreviewProgram program = PreviewProgram.fromCursor(cursor);
-    
-                        if (program.getChannelId() == channel.getId())
-                            mContext.getContentResolver().delete(TvContractCompat.buildPreviewProgramUri(program.getId()), null, null);
-                    }
+        private ArrayList<PreviewProgram> getPrograms(ChannelData channel) {
+            Uri uri = TvContractCompat.buildPreviewProgramsUriForChannel(channel.getId());
+            String[] projection = { TvContractCompat.PreviewPrograms._ID,
+                    TvContractCompat.PreviewPrograms.COLUMN_INTENT_URI,
+                    TvContractCompat.PreviewPrograms.COLUMN_POSTER_ART_URI };
+            try (Cursor cursor = mContext.getContentResolver().query(uri, projection, null, null, null)) {
+                if (cursor == null) return null;
+                ArrayList<PreviewProgram> programs = new ArrayList<>();
+                while (cursor.moveToNext()) {
+                    programs.add(PreviewProgram.fromCursor(cursor));
                 }
-                finally {
-                    cursor.close();
-                }
+                return programs;
             }
         }
 
-        // BasePreviewProgram.getIntent() is the only public way to read back the Intent stored
-        // on a PreviewProgram; see doRefresh() above for why this androidx.tvprovider
-        // @RestrictTo is a false positive here.
         @SuppressLint("RestrictedApi")
-        private ArrayList<Long> getVideoOrTvShowIds(ChannelData channel) {
-            ArrayList<Long> videoOrTvShowIds = new ArrayList<>();
-            Cursor cursor = mContext.getContentResolver().query(TvContractCompat.PreviewPrograms.CONTENT_URI, new String[] { TvContractCompat.Programs._ID, TvContractCompat.Programs.COLUMN_CHANNEL_ID, TvContractCompat.PreviewPrograms.COLUMN_INTENT_URI }, null, null, null);
-
-            if (cursor != null) {
-                try {
-                    int count = 0;
-
-                    while (cursor.moveToNext() && count < MAX_PROGRAM_COUNT) {
-                        PreviewProgram program = PreviewProgram.fromCursor(cursor);
-
-                        if (program.getChannelId() == channel.getId()) {
-                            Intent intent = null;
-
-                            try {
-                                intent = program.getIntent();
-                            }
-                            catch (URISyntaxException e) {}
-
-                            long videoOrTvShowId = -1;
-
-                            if (intent != null) {
-                                if (intent.hasExtra(VideoDetailsFragment.EXTRA_VIDEO_ID))
-                                    videoOrTvShowId = intent.getLongExtra(VideoDetailsFragment.EXTRA_VIDEO_ID, -1);
-                                else if (intent.hasExtra(TvshowFragment.EXTRA_TV_SHOW_ID))
-                                    videoOrTvShowId = intent.getLongExtra(TvshowFragment.EXTRA_TV_SHOW_ID, -1);
-                            }
-
-                            videoOrTvShowIds.add(videoOrTvShowId);
-
-                            count++;
-                        }
-                    }
+        private long getVideoOrTvShowId(PreviewProgram program) {
+            try {
+                Intent intent = program.getIntent();
+                if (intent != null) {
+                    return intent.getLongExtra(VideoDetailsFragment.EXTRA_VIDEO_ID,
+                            intent.getLongExtra(TvshowFragment.EXTRA_TV_SHOW_ID, -1));
                 }
-                finally {
-                    cursor.close();
-                }
+            } catch (URISyntaxException ignored) {
+                // A stale program will be replaced on this refresh.
             }
-
-            return videoOrTvShowIds;
+            return -1;
         }
 
         private ArrayList<Long> getVideoOrTvShowIds(Cursor cursor) {
@@ -774,56 +640,6 @@ public class ChannelManager {
             return videoOrTvShowIds;
         }
 
-        // ProgramColumns.COLUMN_POSTER_ART_URI / BaseProgram.getPosterArtUri() are the only
-        // public way to query/read the poster uri of a PreviewProgram; see doRefresh() above
-        // for why this androidx.tvprovider @RestrictTo is a false positive here.
-        @SuppressLint("RestrictedApi")
-        private ArrayList<Long> getPosterIds(ChannelData channel) {
-            ArrayList<Long> posterIds = new ArrayList<>();
-            Cursor cursor = mContext.getContentResolver().query(TvContractCompat.PreviewPrograms.CONTENT_URI, new String[] { TvContractCompat.Programs._ID, TvContractCompat.Programs.COLUMN_CHANNEL_ID, TvContractCompat.PreviewPrograms.COLUMN_POSTER_ART_URI }, null, null, null);
-
-            if (cursor != null) {
-                try {
-                    int count = 0;
-
-                    while (cursor.moveToNext() && count < MAX_PROGRAM_COUNT) {
-                        PreviewProgram program = PreviewProgram.fromCursor(cursor);
-
-                        if (program.getChannelId() == channel.getId()) {
-                            Uri posterUri = program.getPosterArtUri();
-
-                            posterIds.add(Long.parseLong(FileUtils.getName(posterUri)));
-
-                            count++;
-                        }
-                    }
-                }
-                finally {
-                    cursor.close();
-                }
-            }
-
-            return posterIds;
-        }
-
-        private ArrayList<Long> getPosterIds(Cursor cursor) {
-            ArrayList<Long> posterIds = new ArrayList<>();
-            boolean isVideo = cursor.getColumnIndex(VideoLoader.COLUMN_NAME) != -1;
-            int posterIdColumn = isVideo ? cursor.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_POSTER_ID) : cursor.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_POSTER_ID);
-            int count = 0;
-
-            while (cursor.moveToNext() && count < MAX_PROGRAM_COUNT) {
-                long posterId = cursor.getLong(posterIdColumn);
-                
-                posterIds.add(posterId);
-            
-                count++;
-            }
-
-            cursor.moveToPosition(-1);
-
-            return posterIds;
-        }
     }
 
     private class ChannelData {

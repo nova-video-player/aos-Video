@@ -33,7 +33,6 @@ import androidx.tvprovider.media.tv.WatchNextProgram;
 import com.archos.environment.ArchosFeatures;
 import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 import com.archos.mediacenter.video.player.PlayerActivity;
-import com.archos.mediaprovider.video.ScraperStore;
 import com.archos.mediaprovider.video.VideoStore;
 import com.archos.mediascraper.BaseTags;
 
@@ -91,7 +90,6 @@ public final class WatchNextManager {
             VideoStore.Video.VideoColumns.TITLE,
             VideoStore.Video.VideoColumns.SCRAPER_TITLE,
             VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE,
-            VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID,
             VideoStore.Video.VideoColumns.SCRAPER_POSTER_ID,
             VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_ID,
             VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID,
@@ -198,11 +196,11 @@ public final class WatchNextManager {
                     gen, desired.size(), existing.size(),
                     plan.toDelete.size(), plan.toUpdate.size(), plan.toInsert.size());
             for (WatchNextItem item : desired) {
-                log.debug("doRefresh: desired {} videoId={} type={} engagementMs={} positionMs={} artwork={}",
+                log.debug("doRefresh: desired {} videoId={} type={} engagementMs={} positionMs={}",
                         item.internalProviderId, item.videoId,
                         item.watchNextType == TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE
                                 ? "CONTINUE" : "NEXT",
-                        item.lastEngagementTimeUtcMillis, item.playbackPositionMs, item.artworkUri);
+                        item.lastEngagementTimeUtcMillis, item.playbackPositionMs);
             }
             for (ExistingProgram program : existing) {
                 log.debug("doRefresh: existing programId={} {} browsable={} engagementMs={} positionMs={}",
@@ -389,7 +387,6 @@ public final class WatchNextManager {
             return null;
         }
 
-        long onlineId = cursor.getLong(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID));
         long posterId = cursor.getLong(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_POSTER_ID));
         long backdropId = cursor.getLong(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_ID));
         long showId = cursor.getLong(cursor.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID));
@@ -448,7 +445,7 @@ public final class WatchNextManager {
             thumbnailId = queryVideoThumbnailId(context.getContentResolver(), videoId);
         }
         Artwork artwork = resolveArtwork(
-                isEpisode, episodeId, hasEpisodePicture, onlineId, posterId, backdropId, thumbnailId);
+                context, isEpisode, episodeId, hasEpisodePicture, posterId, backdropId, thumbnailId);
         String internalProviderId = buildInternalProviderId(videoId, isEpisode, showId);
         Intent launchIntent = buildLaunchIntent(context, videoId, watchNextType);
         String intentUri = launchIntent.toUri(Intent.URI_INTENT_SCHEME);
@@ -675,32 +672,22 @@ public final class WatchNextManager {
 
     @VisibleForTesting
     @NonNull
-    static Artwork resolveArtwork(boolean isEpisode, long episodeId, boolean hasEpisodePicture,
-                                  long onlineId, long posterId, long backdropId, long thumbnailId) {
+    static Artwork resolveArtwork(Context context, boolean isEpisode, long episodeId, boolean hasEpisodePicture,
+                                  long posterId, long backdropId, long thumbnailId) {
         if (isEpisode && episodeId > 0 && hasEpisodePicture) {
-            return new Artwork(
-                    ContentUris.withAppendedId(ScraperStore.Episode.URI.ID, episodeId),
+            return new Artwork(TvArtworkProvider.Source.EPISODE_STILL.uri(context, episodeId),
                     TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
         }
         if (backdropId > 0) {
-            Uri base = isEpisode ? ScraperStore.ShowBackdrops.URI.BASE : ScraperStore.MovieBackdrops.URI.BASE;
-            return new Artwork(
-                    Uri.parse(base.toString() + "/" + backdropId),
+            TvArtworkProvider.Source source = isEpisode ? TvArtworkProvider.Source.SHOW_BACKDROP
+                    : TvArtworkProvider.Source.MOVIE_BACKDROP;
+            return new Artwork(source.uri(context, backdropId), TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
+        }
+        if (posterId <= 0 && thumbnailId > 0) {
+            return new Artwork(TvArtworkProvider.Source.THUMBNAIL.uri(context, thumbnailId),
                     TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
         }
-        if (posterId > 0) {
-            Uri base = isEpisode ? ScraperStore.ShowPosters.URI.BASE : ScraperStore.MoviePosters.URI.BASE;
-            return new Artwork(
-                    Uri.parse(base.toString() + "/" + onlineId + "/" + posterId),
-                    TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER);
-        }
-        if (thumbnailId > 0) {
-            return new Artwork(
-                    ContentUris.withAppendedId(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI, thumbnailId),
-                    TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
-        }
-        return new Artwork(
-                Uri.parse(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI.toString() + "/0"),
+        return new Artwork(TvArtworkProvider.posterUri(context, isEpisode, posterId),
                 TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER);
     }
 

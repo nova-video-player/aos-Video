@@ -1256,6 +1256,19 @@
             android:name="com.archos.mediaprovider.video.VideoProvider"
             android:authorities="com.archos.media.videocommunity;com.archos.media.scrapercommunity"
             android:exported="false" />
+        <!-- TV launchers reopen signed, read-only artwork links stored in program rows. -->
+        <provider
+            android:name="com.archos.mediacenter.video.leanback.channels.TvArtworkProvider"
+            android:authorities="${applicationId}.tvartwork"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+        <receiver
+            android:name="com.archos.mediacenter.video.leanback.channels.TvArtworkUpgradeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- BroadcastReceiver to trigger database import -->
         <receiver
             android:name="com.archos.mediaprovider.video.VideoStoreImportReceiver"
