@@ -77,7 +77,7 @@ initial display/output state is not assumed to be a recoverable switch.
 Run `./test-surface-geometry.sh` from `Video/` for the combined host test. It checks the
 Java layout, passes the resulting canvas and video box from each combination to AVOS, and
 checks upper PGS and VobSub cue rectangles in screen coordinates. It requires the workspace
-Gradle dependencies in the offline cache, Python 3, a C compiler and host libass discoverable
+Gradle dependencies in the offline cache, Python 3, a C compiler and host libass, libxml2 and libavutil discoverable
 through `pkg-config`.
 The geometry matrix runs without a device, display, font rasterization, or GPU.
 
