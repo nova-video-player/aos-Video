@@ -1255,8 +1255,7 @@
         <provider
             android:name="com.archos.mediaprovider.video.VideoProvider"
             android:authorities="com.archos.media.videocommunity;com.archos.media.scrapercommunity"
-            android:exported="true"
-            tools:ignore="ExportedContentProvider" />
+            android:exported="false" />
         <!-- BroadcastReceiver to trigger database import -->
         <receiver
             android:name="com.archos.mediaprovider.video.VideoStoreImportReceiver"
