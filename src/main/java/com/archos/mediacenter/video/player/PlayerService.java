@@ -98,7 +98,7 @@ import java.util.concurrent.ExecutionException;
 
 import static com.archos.filecorelibrary.FileUtils.removeFileSlashSlash;
 import static com.archos.mediacenter.video.browser.subtitlesmanager.ISO639codes.generateTrackName;
-import static com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager.getSubLanguageFromSubPathAndVideoPath;
+import static com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager.getExternalTrackLanguage;
 import com.archos.medialib.LibAvos;
 import com.archos.medialib.IMediaPlayer;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
@@ -347,7 +347,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     public boolean mNightModeOn;
     private static final String KEY_AUDIO_FILT = "pref_audio_filt_int_key"; // used to be "pref_audio_filt_key", containing a string
     private static final String KEY_AUDIO_FILT_NIGHT = "pref_audio_filt_night_int_key";
-    private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt"};
+    private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt", "smi", "sami"};
     private boolean mCallOnDataUriOKWhenVideoInfoIsSet;
     private boolean mIsPreparingSubs;
     private String mSubsFavoriteLanguage;
@@ -2536,7 +2536,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 if (trackAtIndex != null) {
                     String currentLanguage = null;
                     if (trackAtIndex.isExternal) {
-                        currentLanguage = getSubLanguageFromSubPathAndVideoPath(getApplicationContext(), trackAtIndex.path, vMetadata.getFile().getPath());
+                        currentLanguage = getExternalTrackLanguage(getApplicationContext(), trackAtIndex, vMetadata.getFile().getPath());
                     } else {
                         currentLanguage = ISO639codes.getLanguageNameForLetterCode(trackAtIndex.language);
                     }
@@ -2602,7 +2602,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         // select default locale and avoid forced subs
                         if (subTrack.isExternal) {
                             // this returns the subtitle format (e.g. SRT/VTT) if subFileName is video.<ext> and videoFileName is video.mkv
-                            lang = getSubLanguageFromSubPathAndVideoPath(getApplicationContext(), subTrack.path, vMetadata.getFile().getPath());
+                            lang = getExternalTrackLanguage(getApplicationContext(), subTrack, vMetadata.getFile().getPath());
                             if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: subtrack {}, ext sub found lang={} ({})", i, lang, subTrack.path);
                         } else {
                             lang = ISO639codes.getLanguageNameForLetterCode(subTrack.language);
@@ -2711,7 +2711,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     if (track != null) {
                         String language = null;
                         if (track.isExternal) {
-                            language = getSubLanguageFromSubPathAndVideoPath(getApplicationContext(), track.path, vMetadata.getFile().getPath());
+                            language = getExternalTrackLanguage(getApplicationContext(), track, vMetadata.getFile().getPath());
                         } else {
                             language = ISO639codes.getLanguageNameForLetterCode(track.language);
                         }
@@ -2812,8 +2812,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     || isForcedSubtitleTrack(subtitleTrack)) {
                 continue;
             }
-            String language = getSubLanguageFromSubPathAndVideoPath(
-                    getApplicationContext(), subtitleTrack.path, videoMetadata.getFile().getPath());
+            String language = getExternalTrackLanguage(
+                    getApplicationContext(), subtitleTrack, videoMetadata.getFile().getPath());
             if (isGenericTextSubtitleFormat(language)) {
                 return i;
             }
@@ -2867,8 +2867,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             VideoMetadata.SubtitleTrack subtitleTrack) {
         String language = subtitleTrack.language;
         if (subtitleTrack.isExternal) {
-            language = getSubLanguageFromSubPathAndVideoPath(
-                    getApplicationContext(), subtitleTrack.path, videoMetadata.getFile().getPath());
+            language = getExternalTrackLanguage(
+                    getApplicationContext(), subtitleTrack, videoMetadata.getFile().getPath());
         }
         if (language == null || language.isEmpty() || isGenericTextSubtitleFormat(language)
                 || stringContainsForced(language)) {
@@ -2885,8 +2885,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
         String subtitleLanguage = subtitleTrack.language;
         if (subtitleTrack.isExternal) {
-            subtitleLanguage = getSubLanguageFromSubPathAndVideoPath(
-                    getApplicationContext(), subtitleTrack.path, videoMetadata.getFile().getPath());
+            subtitleLanguage = getExternalTrackLanguage(
+                    getApplicationContext(), subtitleTrack, videoMetadata.getFile().getPath());
         }
         return ISO639codes.isFavoriteLanguageMatch(language, extractLanguageCode(subtitleLanguage));
     }

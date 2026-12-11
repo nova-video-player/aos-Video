@@ -814,6 +814,21 @@ public class SubtitleManager {
         }
     }
 
+    public static boolean isSamiTrack(VideoMetadata.SubtitleTrack track) {
+        if (!track.isExternal || track.path == null) return false;
+        String path = track.path.toLowerCase(Locale.ROOT);
+        return path.endsWith(".smi") || path.endsWith(".sami");
+    }
+
+    /** A multilingual sidecar supplies its own language for each track. */
+    public static String getExternalTrackLanguage(Context context, VideoMetadata.SubtitleTrack track, String videoPath) {
+        if (isSamiTrack(track) && track.language != null && !track.language.isEmpty()) {
+            String base = Locale.forLanguageTag(track.language.replace('_', '-')).getLanguage();
+            if (!base.isEmpty()) return base;
+        }
+        return getSubLanguageFromSubPathAndVideoPath(context, track.path, videoPath);
+    }
+
     public static String getSubLanguageFromSubPathAndVideoPath(Context context, String subPath, String videoPath) {
         String subFilenameWithoutExtension = stripExtensionFromName(getName(subPath));
         String videoFilenameWithoutExtension = stripExtensionFromName(getName(videoPath));

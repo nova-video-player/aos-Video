@@ -42,7 +42,8 @@ import java.util.Locale;
  * defined in Video/doc/SUBTITLES.md.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 33)
+// Selection fixtures supply all player state. Avoid starting the app’s HDMI receiver.
+@Config(sdk = 33, application = android.app.Application.class)
 public class SubtitleTrackSelectionPolicyTest {
 
     private Locale mOriginalLocale;
@@ -68,6 +69,15 @@ public class SubtitleTrackSelectionPolicyTest {
     // -------------------------------------------------------------------------
     // Specification Examples Table (Video/doc/SUBTITLES.md lines 201-213)
     // -------------------------------------------------------------------------
+
+    @Test
+    public void selectsDeclaredLanguageFromMultilingualSidecar() throws Exception {
+        VideoMetadata metadata = createMetadata(
+                new AudioFixture("Japanese", "jpn", 1, true),
+                new SubFixture("English captions", "en-US", "/dummy.SAMI", 0, false, 0),
+                new SubFixture("Français", "fr-FR", "/dummy.SAMI", 0, false, 0));
+        assertEquals(1, runSubtitleSelection(metadata, 0, "fr", "fr", false));
+    }
 
     @Test
     public void testSpecTable_Row1_EnglishNative_FullAndForced_SelectsForcedOnly() throws Exception {

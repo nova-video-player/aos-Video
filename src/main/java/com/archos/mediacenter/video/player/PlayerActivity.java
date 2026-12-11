@@ -165,7 +165,8 @@ import java.util.UUID;
 import static com.archos.environment.ArchosFeatures.isChromeOS;
 import static com.archos.filecorelibrary.FileUtils.hasManageExternalStoragePermission;
 import static com.archos.mediacenter.video.browser.subtitlesmanager.ISO639codes.generateTrackName;
-import static com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager.getSubLanguageFromSubPathAndVideoPath;
+import static com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager.getExternalTrackLanguage;
+import static com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager.isSamiTrack;
 import static com.archos.mediacenter.video.utils.MiscUtils.isEmulator;
 
 import com.archos.mediacenter.utils.ISO639codes;
@@ -300,7 +301,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     // from WindowManagerPolicy.java ; should be aligned in case of change
     private static final String ACTION_HDMI_PLUGGED = "android.intent.action.HDMI_PLUGGED";
     private static final String EXTRA_HDMI_PLUGGED_STATE = "state";
-    private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt"};
+    private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt", "smi", "sami"};
 
     private final ActivityResultLauncher<Intent> subtitleLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -4331,7 +4332,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                         if (track != null) {
                             String language = null;
                             if (track.isExternal) {
-                                language = getSubLanguageFromSubPathAndVideoPath(getApplicationContext(), track.path, mUri.toString());
+                                language = getExternalTrackLanguage(getApplicationContext(), track, mUri.toString());
                             } else {
                                 language = ISO639codes.getLanguageNameForLetterCode(track.language);
                             }
@@ -4841,16 +4842,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                     // name comes from IMediaPlayer (avos) and if not internal it says SRT/VTT generic, infer the name from path
                     // infer language from path if path is provided
                     if (track.isExternal) {
-                        // external subtitle get name from file
-                        lang = getSubLanguageFromSubPathAndVideoPath(mContext, track.path, vMetadata.getFile().getPath());
-                        if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: extsub name={}, path={}, videoPath={}, isExternal={}, langFromPath={}", track.name, track.path, vMetadata.getFile().getPath(), track.isExternal, lang);
-                        if (lang != null) {
-                            if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: extsub name might not be null add track name with lang={}", lang);
-                            mSubtitleInfoController.addTrack(lang, true);
-                        } else { // this should never happen
-                            log.warn("onSubtitleMetadataUpdated: extsub name and lang are null, add track name to unknown");
-                            mSubtitleInfoController.addTrack(getText(R.string.unknown_track_name), true);
-                        }
+                        // A SAMI class has its own authored menu name even when every
+                        // language comes from the same external file.
+                        lang = isSamiTrack(track) && !TextUtils.isEmpty(track.name)
+                                ? track.name : getExternalTrackLanguage(mContext, track, vMetadata.getFile().getPath());
+                        mSubtitleInfoController.addTrack(lang != null ? lang : getText(R.string.unknown_track_name), true);
                     } else {
                         // internal subtitle get name from name
                         if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: intsub add track name with name={} replacing language code in {}, disposition={}", track.name, track.language, track.disposition);
