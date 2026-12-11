@@ -19,21 +19,28 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import android.app.Application;
+import android.app.SearchManager;
 import android.content.ContentProvider;
 import android.content.ContentProviderOperation;
 import android.content.ContentProviderResult;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContextWrapper;
+import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.content.ContentValues;
 import android.content.Context;
 import android.media.tv.TvContract;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
+import android.provider.MediaStore;
 
 import androidx.tvprovider.media.tv.TvContractCompat;
 
+import com.archos.mediacenter.video.R;
+import com.archos.mediacenter.video.leanback.search.VideoSearchProvider;
+import com.archos.mediaprovider.VideoDb;
+import com.archos.mediaprovider.video.VideoOpenHelper;
 import com.archos.mediaprovider.video.ScraperStore;
 import com.archos.mediaprovider.video.VideoProvider;
 import com.archos.mediaprovider.video.VideoStore;
@@ -89,6 +96,40 @@ public class TvArtworkProviderTest {
         assertThrows(FileNotFoundException.class, () -> provider.openFile(link, "rw"));
         Uri wrongSignature = link.buildUpon().path("/THUMBNAIL/" + link.getPathSegments().get(1) + "/invalid").build();
         assertThrows(FileNotFoundException.class, () -> provider.openFile(wrongSignature, "r"));
+    }
+
+    @Test
+    public void searchSuggestionForVideoWithoutPosterOpensItsThumbnail() throws Exception {
+        long videoId = 321;
+        ContentValues video = new ContentValues();
+        video.put(VideoStore.MediaColumns._ID, videoId);
+        video.put(VideoStore.MediaColumns.TITLE, "Thumbnail search fixture");
+        video.put(VideoStore.MediaColumns.DATA, "/movies/thumbnail-search.mp4");
+        video.put(MediaStore.Files.FileColumns.MEDIA_TYPE, MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO);
+        VideoDb.getHolder(context).get().insertOrThrow(VideoOpenHelper.FILES_TABLE_NAME, null, video);
+        File file = File.createTempFile("search", ".jpg", context.getDir("image_thumbs", Context.MODE_PRIVATE));
+        try (FileOutputStream stream = new FileOutputStream(file)) {
+            stream.write(42);
+        }
+        ContentValues thumbnail = new ContentValues();
+        thumbnail.put(VideoStore.Video.Thumbnails.DATA, file.getPath());
+        thumbnail.put(VideoStore.Video.Thumbnails.VIDEO_ID, videoId);
+        context.getContentResolver().insert(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI, thumbnail);
+
+        String authority = context.getString(R.string.tv_search_authority);
+        Robolectric.setupContentProvider(VideoSearchProvider.class, authority);
+        Uri suggestions = Uri.parse("content://" + authority + "/" + SearchManager.SUGGEST_URI_PATH_QUERY);
+        try (Cursor rows = context.getContentResolver().query(suggestions, null, null,
+                new String[]{"Thumbnail search fixture"}, null)) {
+            assertEquals(1, rows.getCount());
+            rows.moveToFirst();
+            assertEquals(videoId, rows.getLong(rows.getColumnIndexOrThrow(SearchManager.SUGGEST_COLUMN_INTENT_DATA_ID)));
+            Uri image = Uri.parse(rows.getString(rows.getColumnIndexOrThrow(SearchManager.SUGGEST_COLUMN_RESULT_CARD_IMAGE)));
+            assertEquals(context.getPackageName() + ".tvartwork", image.getAuthority());
+            try (InputStream stream = context.getContentResolver().openInputStream(image)) {
+                assertEquals(42, stream.read());
+            }
+        }
     }
 
     @Test

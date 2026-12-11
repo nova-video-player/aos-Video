@@ -21,9 +21,12 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Binder;
+import android.text.TextUtils;
 import android.provider.BaseColumns;
 
 import com.archos.mediacenter.video.R;
+import com.archos.mediacenter.video.leanback.channels.TvArtworkProvider;
 import com.archos.mediaprovider.video.VideoStore;
 
 
@@ -41,7 +44,7 @@ public class VideoSearchProvider extends ContentProvider {
 
     // icon = scraper cover or nothing
     protected static final String ICON = "coalesce("
-            + "'file://'||" + VideoStore.Video.VideoColumns.SCRAPER_COVER + ",'') AS " + SearchManager.SUGGEST_COLUMN_RESULT_CARD_IMAGE;
+            + "'file://'||nullif(" + VideoStore.Video.VideoColumns.SCRAPER_COVER + ",''),'') AS " + SearchManager.SUGGEST_COLUMN_RESULT_CARD_IMAGE;
 
     // content id = database id
     private static final String CONTENT_ID = BaseColumns._ID + " AS " + SearchManager.SUGGEST_COLUMN_INTENT_DATA_ID;
@@ -79,43 +82,52 @@ public class VideoSearchProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        if (selectionArgs == null || selectionArgs.length == 0 || TextUtils.isEmpty(selectionArgs[0])) {
+            return null;
+        }
+        // The global search caller receives suggestions. NOVA reads its private library.
+        long identity = Binder.clearCallingIdentity();
+        try {
+            return querySuggestions(selectionArgs[0]);
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    private Cursor querySuggestions(String term) {
         MatrixCursor matrixCursor = null;
+        String[] extendedSelectionArgs = {"%" + term + "%", "%" + term + "%"};
+        Uri u = VideoStore.Video.Media.EXTERNAL_CONTENT_URI;
+        ContentResolver cr = getContext().getContentResolver();
+        try (Cursor result = cr.query(u, mProjection, SELECTION, extendedSelectionArgs, SORT)) {
+            if (result != null && result.moveToFirst()) {
+                matrixCursor = new MatrixCursor(result.getColumnNames());
+                int numColumns = result.getColumnCount();
+                int iconIdx = result.getColumnIndexOrThrow(SearchManager.SUGGEST_COLUMN_RESULT_CARD_IMAGE);
 
-        if (selectionArgs != null && selectionArgs.length > 0 && !selectionArgs[0].isEmpty()) {
-            String[] extendedSelectionArgs = {
-                    "%" + selectionArgs[0] + "%",
-                    "%" + selectionArgs[0] + "%"
-            };
-
-            Uri u = VideoStore.Video.Media.EXTERNAL_CONTENT_URI;
-            ContentResolver cr = getContext().getContentResolver();
-            try (Cursor result = cr.query(u, mProjection, SELECTION, extendedSelectionArgs, SORT)) {
-                if (result != null && result.moveToFirst()) {
-                    matrixCursor = new MatrixCursor(result.getColumnNames());
-                    int numColumns = result.getColumnCount();
-                    int iconIdx = result.getColumnIndexOrThrow(SearchManager.SUGGEST_COLUMN_RESULT_CARD_IMAGE);
-
-                    do {
-                        Object[] currRow = new Object[numColumns];
-                        for (int i = 0; i < numColumns; i++) {
-                            currRow[i] = result.getString(i);
-                        }
-                        String icon = result.getString(iconIdx);
-                        if (icon == null || icon.isEmpty()) {
-                            // video without poster, put thumbnail in place of poster
-                            long id = result.getLong(result.getColumnIndexOrThrow(BaseColumns._ID));
-                            try (Cursor c = cr.query(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI,
-                                    new String[]{VideoStore.Video.Thumbnails._ID},
-                                    VideoStore.Video.Thumbnails.VIDEO_ID + "=" + id, null, null)) {
-                                if (c != null && c.moveToFirst()) {
-                                    int thumbIdIdx = c.getColumnIndexOrThrow(VideoStore.Video.Thumbnails._ID);
-                                    currRow[iconIdx] = VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI + "/" + c.getString(thumbIdIdx);
+                do {
+                    Object[] currRow = new Object[numColumns];
+                    for (int i = 0; i < numColumns; i++) {
+                        currRow[i] = result.getString(i);
+                    }
+                    String icon = result.getString(iconIdx);
+                    if (icon == null || icon.isEmpty()) {
+                        // video without poster, put thumbnail in place of poster
+                        long id = result.getLong(result.getColumnIndexOrThrow(BaseColumns._ID));
+                        try (Cursor c = cr.query(VideoStore.Video.Thumbnails.EXTERNAL_CONTENT_URI,
+                                new String[]{VideoStore.Video.Thumbnails._ID},
+                                VideoStore.Video.Thumbnails.VIDEO_ID + "=?", new String[]{Long.toString(id)}, null)) {
+                            if (c != null && c.moveToFirst()) {
+                                int thumbIdIdx = c.getColumnIndexOrThrow(VideoStore.Video.Thumbnails._ID);
+                                long thumbnailId = c.getLong(thumbIdIdx);
+                                if (thumbnailId > 0) {
+                                    currRow[iconIdx] = TvArtworkProvider.thumbnailUri(getContext(), thumbnailId).toString();
                                 }
                             }
                         }
-                        matrixCursor.addRow(currRow);
-                    } while (result.moveToNext());
-                }
+                    }
+                    matrixCursor.addRow(currRow);
+                } while (result.moveToNext());
             }
         }
         return matrixCursor;

@@ -17,11 +17,12 @@ package com.archos.mediacenter.video.browser;
 
 import android.app.SearchManager;
 import android.content.ContentProvider;
-import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Binder;
+import android.text.TextUtils;
 import android.provider.BaseColumns;
 
 import com.archos.mediacenter.video.R;
@@ -71,20 +72,22 @@ public class SearchProviderVideo extends ContentProvider {
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs,
             String sortOrder) {
-        Cursor result = null;
-
-        if (selectionArgs != null && selectionArgs.length > 0 && !selectionArgs[0].isEmpty()) {
-            // SQL regexp == *selectionArgs[0]*, twice because we have 2 '?'
-            String[] extendedSelectionArgs = {
-                "%" + selectionArgs[0] + "%",
-                "%" + selectionArgs[0] + "%"
-            };
-            mSearchViewVideoLoader.setQuery(selectionArgs[0]);
-            Uri u = VideoStore.Video.Media.EXTERNAL_CONTENT_URI;
-            ContentResolver cr = getContext().getContentResolver();
-            result = cr.query(u, mSearchViewVideoLoader.getProjection(), mSearchViewVideoLoader.getSelection(), mSearchViewVideoLoader.getSelectionArgs(), mSearchViewVideoLoader.getSortOrder());
+        if (selectionArgs == null || selectionArgs.length == 0 || TextUtils.isEmpty(selectionArgs[0])) {
+            return null;
         }
-        return result;
+        long identity = Binder.clearCallingIdentity();
+        try {
+            String[] args;
+            synchronized (mSearchViewVideoLoader) {
+                mSearchViewVideoLoader.setQuery(selectionArgs[0]);
+                args = mSearchViewVideoLoader.getSelectionArgs();
+            }
+            return getContext().getContentResolver().query(VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    mSearchViewVideoLoader.getProjection(), mSearchViewVideoLoader.getSelection(), args,
+                    mSearchViewVideoLoader.getSortOrder());
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
     }
 
     @Override

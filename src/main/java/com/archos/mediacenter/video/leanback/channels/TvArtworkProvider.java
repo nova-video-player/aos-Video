@@ -57,6 +57,10 @@ public class TvArtworkProvider extends ContentProvider {
         }
     }
 
+    public static Uri thumbnailUri(Context context, long id) {
+        return Source.THUMBNAIL.uri(context, id);
+    }
+
     static Uri posterUri(Context context, boolean show, long id) {
         if (id <= 0) {
             return Uri.parse("android.resource://" + context.getPackageName() + "/drawable/empty_poster");

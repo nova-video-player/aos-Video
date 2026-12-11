@@ -684,7 +684,7 @@ public final class WatchNextManager {
             return new Artwork(source.uri(context, backdropId), TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
         }
         if (posterId <= 0 && thumbnailId > 0) {
-            return new Artwork(TvArtworkProvider.Source.THUMBNAIL.uri(context, thumbnailId),
+            return new Artwork(TvArtworkProvider.thumbnailUri(context, thumbnailId),
                     TvContractCompat.PreviewPrograms.ASPECT_RATIO_16_9);
         }
         return new Artwork(TvArtworkProvider.posterUri(context, isEpisode, posterId),

@@ -1754,9 +1754,9 @@
         <!-- Android TV Leanback search provider queried by system search box -->
         <provider
             android:name="com.archos.mediacenter.video.leanback.search.VideoSearchProvider"
-            android:authorities="${applicationId}.leanback.search.VideoSearchProvider"
+            android:authorities="@string/tv_search_authority"
             android:exported="true"
-            tools:ignore="ExportedContentProvider" />
+            android:readPermission="android.permission.GLOBAL_SEARCH" />
 
 
         <activity

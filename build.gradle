@@ -197,6 +197,7 @@ android {
             buildConfigField "boolean", "ENABLE_BUG_REPORT", "false"
             buildConfigField "String", "SENTRY_DSN", "\"\"";
         }
+        resValue "string", "tv_search_authority", applicationId + ".leanback.search.VideoSearchProvider"
         resValue "string", "VERSION_NAME", versionName
         resValue "string", "APP_INFO", "Nova v" + versionName + " (" + applicationId + ")"
     }

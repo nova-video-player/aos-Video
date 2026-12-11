@@ -32,6 +32,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -141,6 +142,15 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
 
     @Override
     public RemoteViews getViewAt(int position) {
+        long identity = Binder.clearCallingIdentity();
+        try {
+            return buildItemView(position);
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    private RemoteViews buildItemView(int position) {
         if (log.isDebugEnabled()) log.debug("getViewAt({})", position);
         // position will always range from 0 to getCount() - 1.
 
@@ -253,6 +263,15 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
     }
 
     public void onDataSetChanged() {
+        long identity = Binder.clearCallingIdentity();
+        try {
+            reloadWidgetData();
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    private void reloadWidgetData() {
         // This is triggered when you call AppWidgetManager notifyAppWidgetViewDataChanged
         // on the collection view corresponding to this factory. You can do heaving lifting in
         // here, synchronously. For example, if you need to process an image, fetch something
