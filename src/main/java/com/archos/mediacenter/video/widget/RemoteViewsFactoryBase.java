@@ -132,12 +132,9 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
     }
 
     public int getCount() {
-        if (log.isDebugEnabled()) log.debug("getDataSize() returns {}", mCursor.getCount());
-        if (mCursor==null) {
-            return 0;
-        } else {
-            return mCursor.getCount();
-        }
+        int count = mCursor == null ? 0 : mCursor.getCount();
+        if (log.isDebugEnabled()) log.debug("getDataSize() returns {}", count);
+        return count;
     }
 
     @Override
@@ -289,10 +286,8 @@ abstract class RemoteViewsFactoryBase implements RemoteViewsService.RemoteViewsF
             }
             // Try to get the data corresponding to this service 
             // (thumbnails are not built yet, they will be requested only when we need to display the items)
-            boolean success = loadData(mContext, MAX_ITEM_COUNT);
-            mCursor.registerContentObserver(mContentObserver);
-
-            if (success) {
+            if (loadData(mContext, MAX_ITEM_COUNT)) {
+                mCursor.registerContentObserver(mContentObserver);
                 // Video data are available
                 int numItems = getCount();
                 if (log.isDebugEnabled()) log.debug("onDataSetChanged : {} items loaded for id={}", numItems, mAppWidgetId);
