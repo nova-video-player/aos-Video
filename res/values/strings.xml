@@ -1148,4 +1148,10 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Continue Watching on home screen</string>
     <string name="preferences_enable_watch_next_summary">Show partially watched videos and next episodes in the Android TV / Google TV Continue Watching row</string>
+
+    <!-- Network Bookmark Profile -->
+    <string name="network_bookmark_profile_title">Network bookmark user/profile</string>
+    <string name="network_bookmark_profile_dialog_title">User or profile name</string>
+    <string name="network_bookmark_profile_summary">Shared default (no user profile). Set a name to isolate resume files per user.</string>
+    <string name="network_bookmark_profile_summary_set">Active profile: %s</string>
 </resources>

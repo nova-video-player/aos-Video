@@ -1031,4 +1031,10 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Continuar viéndolo en la pantalla de inicio</string>
     <string name="preferences_enable_watch_next_summary">Mostrar en Android TV / Google TV vídeos parcialmente vistos y episodios siguientes en la fila Seguir Viendo</string>
+
+    <!-- Network Bookmark Profile -->
+    <string name="network_bookmark_profile_title">Usuario/perfil para marcadores de red</string>
+    <string name="network_bookmark_profile_dialog_title">Nombre de usuario o perfil</string>
+    <string name="network_bookmark_profile_summary">Compartido por defecto (sin perfil). Indica un nombre para separar el progreso por usuario.</string>
+    <string name="network_bookmark_profile_summary_set">Perfil activo: %s</string>
 </resources>

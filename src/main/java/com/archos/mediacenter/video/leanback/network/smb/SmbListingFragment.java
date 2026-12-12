@@ -62,7 +62,7 @@ public class SmbListingFragment extends NetworkListingFragment {
         for (MetaFile2 item : mListedFiles) {
             if (!item.getName().startsWith(".")&&(item.getExtension()==null||!item.getExtension().equals(XmlDb.FILE_EXTENSION))) //if not XML or hidden file
                 newList.add(item);
-            else if (item.isFile()&&item.getName().endsWith(XmlDb.FILE_NAME)) { //if is a resume DB
+            else if (item.isFile()&&XmlDb.isResumeDbFileName(item.getName())) { //if is a resume DB
                 // we check if we have a resume point
                 if (item.isFile()) {
                     VideoDbInfo info = XmlDb.extractBasicVideoInfoFromXmlFileName(item.getUri());
