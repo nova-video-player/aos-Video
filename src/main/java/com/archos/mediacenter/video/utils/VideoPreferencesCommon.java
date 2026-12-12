@@ -46,6 +46,7 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentManager;
 import androidx.preference.CheckBoxPreference;
 import androidx.preference.EditTextPreference;
+import com.archos.mediacenter.utils.videodb.XmlDb;
 import androidx.preference.ListPreference;
 import androidx.preference.MultiSelectListPreference;
 import androidx.preference.Preference;
@@ -1427,12 +1428,38 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         }
     }
 
+    private void updateNetworkBookmarkProfileSummary(EditTextPreference pref, String rawValue) {
+        String sanitized = XmlDb.sanitizeProfile(rawValue);
+        if (sanitized != null) {
+            pref.setSummary(getResources().getString(R.string.network_bookmark_profile_summary_set, sanitized));
+        } else {
+            pref.setSummary(R.string.network_bookmark_profile_summary);
+        }
+    }
+
     private void setupNetSharePreferences() {
         Preference sharedFoldersPref = findPreference(KEY_SHARED_FOLDERS);
         if (sharedFoldersPref != null) {
             sharedFoldersPref.setOnPreferenceClickListener(preference -> {
                 startActivity(new Intent(getActivity(), CredentialsManagerPreferenceActivity.class));
                 return true;
+            });
+        }
+
+        EditTextPreference networkBookmarkProfilePref = (EditTextPreference) findPreference(XmlDb.KEY_NETWORK_BOOKMARK_PROFILE);
+        if (networkBookmarkProfilePref != null) {
+            updateNetworkBookmarkProfileSummary(networkBookmarkProfilePref,
+                    mSharedPreferences != null ? mSharedPreferences.getString(XmlDb.KEY_NETWORK_BOOKMARK_PROFILE, "") : "");
+            networkBookmarkProfilePref.setOnPreferenceChangeListener((preference, newValue) -> {
+                String sanitized = XmlDb.sanitizeProfile(newValue != null ? newValue.toString() : null);
+                String stored = sanitized != null ? sanitized : "";
+                if (mSharedPreferences != null) {
+                    mSharedPreferences.edit().putString(XmlDb.KEY_NETWORK_BOOKMARK_PROFILE, stored).apply();
+                }
+                ((EditTextPreference) preference).setText(stored);
+                XmlDb.clearCache();
+                updateNetworkBookmarkProfileSummary((EditTextPreference) preference, stored);
+                return false;
             });
         }
 
