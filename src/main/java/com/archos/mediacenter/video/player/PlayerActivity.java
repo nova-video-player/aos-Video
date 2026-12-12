@@ -134,6 +134,7 @@ import com.archos.mediacenter.video.player.tvmenu.TVMenuAdapter;
 import com.archos.mediacenter.video.player.tvmenu.TVMenuItem;
 import com.archos.mediacenter.video.player.tvmenu.TVUtils;
 import com.archos.mediacenter.video.player.tvmenu.TimerDelayTVPicker;
+import com.archos.mediacenter.video.utils.HttpHeaders;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
 import com.archos.mediacenter.video.utils.CodecDiscovery;
 import com.archos.mediacenter.video.utils.MiscUtils;
@@ -1127,20 +1128,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         mIsReadytoStart = false;
         if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind() ");
 
-        // Read HTTP headers passed by external apps (MX Player API / Stremio)
-        Bundle headersBundle = getIntent().getBundleExtra("headers");
-        if (headersBundle != null && !headersBundle.isEmpty()) {
-            mExtraMap = new java.util.HashMap<>();
-            for (String key : headersBundle.keySet()) {
-                Object value = headersBundle.get(key);
-                if (value instanceof String) {
-                    mExtraMap.put(key, (String) value);
-                }
-            }
-            if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind: found {} HTTP headers from external intent: {}", mExtraMap.size(), mExtraMap.keySet());
-        } else {
-            if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind: no HTTP headers in external intent");
-        }
+        // HTTP headers passed by external apps (MX Player API / Stremio), sent by PlayerService
+        Map<String, String> headers = HttpHeaders.from(getIntent());
+        if (headers != null) mExtraMap = headers;
         // Header values may contain bearer tokens; log only their names.
         if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind: uri={} headerNames={}",
                 getIntent().getData(), mExtraMap != null ? mExtraMap.keySet() : null);
@@ -1626,6 +1616,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         super.onNewIntent(intent);
         if (log.isDebugEnabled()) log.debug("onNewIntent: {}", intent);
         ensureLaunchGeneration(intent);
+        if (intent.getData() != null && !intent.getData().equals(getIntent().getData())) {
+            mExtraMap = null;
+        }
         setIntent(intent);
         if(mWasInPictureInPicture) {
             if (PlayerService.sPlayerService != null) {
