@@ -431,6 +431,7 @@
     <string name="add_to_library">添加到库中</string>
     <string name="add_all_items_to_library">立即将所有视频添加到库中？</string>
     <string name="invalid_host">无效的主机地址格式</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">不支持 IPv6 区域标识（% 之后的部分）：请输入服务器名称、全局 IPv6 地址或唯一本地 IPv6 地址</string>
     <string name="invalid_port">无效的端口格式</string>
     <string name="invalid_path">无效的路径格式</string>
     <string name="shortcut_folder_added">已为文件夹 %s 添加快捷方式</string>
@@ -496,6 +497,9 @@
     <string name="hide_watched_videos_summary">如果视频标记为已观看，则将其从媒体库中隐藏。</string>
     <string name="enable_projector_mode">启用投影仪模式</string>
     <string name="enable_projector_mode_summary">将视频播放置于屏幕顶部，以便在投影仪上观看。</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">切换至50赫兹，通过调整音频速度，将23.976/24帧每秒的视频以25帧每秒播放</string>
+    <string name="film_50hz_requires_audio_speed">需要启用音频速度调节功能</string>
+    <string name="audio_speed_adapted_50hz">%1$s · 适配50赫兹</string>
     <string name="preference_tv_refreshrate_switch">启用自动刷新率切换</string>
     <string name="preference_tv_refreshrate_switch_summary">通过匹配最佳屏幕刷新率与视频帧率去除抖动效果(可能受设备支持限制)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">已禁用</string>
@@ -787,7 +791,7 @@
     <string name="trakt_force_push_title">强制重新上传至 Trakt</string>
     <string name="trakt_force_push_summary">将观看状态和播放进度一次性上传到 Trakt</string>
     <string name="trakt_force_pull_title">强制从 Trakt 重新导入</string>
-    <string name="trakt_force_pull_summary">将观看状态和播放进度一次性导入到 Trakt</string>
+    <string name="trakt_force_pull_summary">将观看状态和播放进度一次性导入到 Nova</string>
     <string name="trakt_sync_collection_summary" tools:ignore="UnusedResources">自动将您 Nova 库中的所有视频添加到您的Trakt 合集</string>
     <string name="trakt_toast_syncing">正在与 Trakt&#8230; 同步</string>
     <string name="trakt_device_auth_step1">1. 在您的手机或计算机上，转到：</string>
@@ -1021,4 +1025,6 @@
     <string name="subtitle_panel_decrease">减少</string>
     <string name="subtitle_panel_increase">增加</string>
     <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">在主屏幕上继续观看</string>
+    <string name="preferences_enable_watch_next_summary">在 Android TV / Google TV 的“继续观看”行中展示观看到一半的视频和下一集内容</string>
 </resources>

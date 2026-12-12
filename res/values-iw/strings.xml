@@ -56,6 +56,10 @@
     <string name="recently_added_videos">נוספו לאחרונה</string>
     <string name="recently_played">הופעלו לאחרונה</string>
     <string name="recently_played_videos">הופעלו לאחרונה</string>
+    <string name="new_and_unwatched">חדש לצפייה</string>
+    <string name="new_and_unwatched_videos">חדש לצפייה</string>
+    <string name="keep_watching">המשך צפייה</string>
+    <string name="keep_watching_videos">המשך צפייה</string>
     <string name="video_lists">רשימות ניגון</string>
     <!-- The string used in main storage list -->
     <string name="external_storage" tools:ignore="UnusedResources">חיצוני</string>
@@ -73,7 +77,7 @@
     <string name="root_storage">אחסון פנימי</string>
     <!-- VIDEO -->
     <string name="videos">וידאו</string>
-    <string name="all_videos">כל הוידאו</string>
+    <string name="all_videos">כל הסרטונים</string>
     <string name="not_played_yet_videos">לא הופעל עדיין</string>
     <string name="video_folder">תיקיות</string>
     <string name="movies">סרטים</string>
@@ -115,6 +119,7 @@
     <string name="date_view_year">שנה</string>
     <string name="all_movies_and_tv_shows">סרטים וסדרות</string>
     <string name="non_scraped_videos">קבצי וידאו ללא מידע מדיה</string>
+    <string name="non_scraped_videos_format">קבצי וידאו ללא מידע מדיה - %d</string>
     <string name="cannot_open_video">לא ניתן לפתוח וידאו זה</string>
     <string name="confirm_delete">האם אתה בטוח שברצונך למחוק אותו?</string>
     <string name="deleting">אנא המתן בזמן המחיקה…</string>
@@ -128,7 +133,7 @@
     <string name="mark_as_watched">סמן כנצפה</string>
     <string name="mark_as_not_watched">סמן כלא נצפה</string>
     <string name="scrap_no_info">אין תיאור של סרט או סדרה עבור וידאו זה.</string>
-    <string name="scrap_remove">הסר מידע זה</string>
+    <string name="scrap_remove">הסר מידע</string>
     <string name="scrap_remove_short">הסר</string>
     <!-- for small screens -->
     <string name="scrap_change">שנה תיאור לכל הפרקים</string>
@@ -218,7 +223,7 @@
     <!-- VIDEO COVER ROLL -->
     <string name="you_have_no_recently_added_video">לא נוסף וידאו לאחרונה</string>
     <string name="you_have_no_recently_played_video">לא הופעל וידאו לאחרונה</string>
-    <string name="you_have_no_video">אין וידאו</string>
+    <string name="you_have_no_video">אין סרטונים</string>
     <string name="you_have_no_video_yet">מחפש וידאו&#8230;</string>
     <string name="you_have_no_movies">אין סרטים</string>
     <string name="you_have_no_animes">אין סרטי אנימציה</string>
@@ -254,7 +259,8 @@
     <string name="player_loading_video">טוען וידאו\u2026</string>
     <string name="player_audio_track_toast">רצועת שמע:</string>
     <string name="player_subtitle_track_toast">רצועת כתוביות:</string>
-    <string name="player_bookmark_set">הגדרת סימניה ב- </string>
+    <string name="player_audio_delay_toast">השהיית שמע: %1$d מ\"ש</string>
+    <string name="player_bookmark_set">הגדרת סימניה ב-</string>
     <string name="player_pref_subtitle_delay_title">רווח</string>
     <string name="player_pref_audio_speed_title">מהירות ניגון</string>
     <string name="floating_player_restore" tools:ignore="UnusedResources">שחזר</string>
@@ -269,7 +275,14 @@
     <string name="pref_play_mode_entry_repeat_folder">חזרה על תיקייה</string>
     <string name="pref_play_mode_entry_repeat_single">חזרת בודד</string>
     <string name="pref_play_mode_entry_binge">צפיית בינג\'</string>
+    <string name="pref_introdb_autoskip_title">דלג על פתיחה\סיום</string>
+    <string name="introdb_autoskip">דילוג אוטומטי</string>
+    <string name="introdb_skipped_format">דולג: %1$s</string>
+    <string name="introdb_segment_intro">פתיחה</string>
+    <string name="introdb_segment_outro">סיום</string>
+    <string name="introdb_segment_end">סוף</string>
     <!-- Skip prompt button labels, shown over the video; keep them short. -->
+    <string name="skip_intro_button">דלג על פתיחה</string>
     <string name="pref_audio_parameters_title">צליל</string>
     <string name="pref_audio_filt_title">הגברת אודיו</string>
     <string name="pref_audio_filt_night_mode">מצב לילה</string>
@@ -279,7 +292,7 @@
     <string name="pref_s3d_mode_title">מצב תלת-ממד</string>
     <string name="pref_s3d_mode_entry_sbs">אחד ליד השני</string>
     <string name="pref_s3d_mode_entry_topbottom">אחד מעל השני</string>
-    <string name="pref_s3d_mode_entry_anaglyph">אנגליף</string>
+    <string name="pref_s3d_mode_entry_anaglyph">אנאגליף</string>
     <string name="pref_s3d_mode_entry_off">כבוי</string>
     <string name="menu_info">מידע</string>
     <string name="menu_subtitles">רצועות כתוביות</string>
@@ -291,7 +304,7 @@
     <string name="menu_change_folder">החלף תיקייה</string>
     <string name="menu_change_folder_details">בחר תיקייה שממנה יש להתחיל</string>
     <string name="unlock_instructions">לחיצה ארוכה על הסמל כדי לשחרר נעילה</string>
-    <string name="seek_to_percentage">סורק ל-%%%s</string>
+    <string name="seek_to_percentage">סורק ל-%s%%</string>
     <!-- Subtitles/Audio languages -->
     <!-- Subtitles in filename HI = Hearing Impaired -->
     <string name="subs_HI">לקויי שמיעה</string>
@@ -356,7 +369,7 @@
     <string name="subtitles_wizard_cache">מטמון</string>
     <!-- Subloader -->
     <string name="get_subtitles_online">קבל כתוביות באופן מקוון</string>
-    <string name="toast_subloader_service_unreachable">הופסק שירות חיפוש כתוביות</string>
+    <string name="toast_subloader_service_unreachable">שירות חיפוש כתוביות לא נגיש</string>
     <string name="dialog_subloader_copying">מעתיק כתוביות…</string>
     <string name="dialog_subloader_fails">כתוביות לא נמצאו עבור:</string>
     <string name="dialog_subloader_nonetwork_title">אין חיבור אינטרנט</string>
@@ -369,6 +382,13 @@
     <string name="toast_subloader_login_failed">פרטי משתמש opensubtitles לא נכונים, או שהשרות לא זמין</string>
     <string name="toast_subloader_quota_exceeded">חריגה ממכסת ההורדה של OpenSubtitles</string>
     <string name="opensubtitles_quota_reset_time_remaining">מכסה מתאפסת תוך %s</string>
+    <string name="opensubtitles_summary_anonymous">אנונימי</string>
+    <string name="opensubtitles_summary_user_account">חשבון משתמש</string>
+    <string name="opensubtitles_summary_not_checked">עדיין לא נבדק</string>
+    <string name="opensubtitles_summary_credentials_verified">חשבון אומת</string>
+    <string name="opensubtitles_summary_login_failed">כניסה נכשלה</string>
+    <string name="opensubtitles_summary_service_unavailable">שירות לא זמין</string>
+    <string name="opensubtitles_summary_quota_exhausted">המכסה מוצתה</string>
     <!-- Subtitle Delay Dialog -->
     <string name="subtitle_delay_speed">כוונון מהירות</string>
     <string name="subtitle_delay_radio_none">ללא</string>
@@ -400,7 +420,7 @@
     <string name="protocol_prompt">סוג פרוטוקול</string>
     <string name="remove_from_shortcuts">הסר קיצור דרך</string>
     <string name="shortcut_removed">קיצור דרך %s הוסר</string>
-    <string name="server_not_available" tools:ignore="UnusedResources">השרת כעת אינו זמין</string>
+    <string name="server_not_available" tools:ignore="UnusedResources">השרת אינו זמין כעת</string>
     <string name="network_shortcuts">קיצורי דרך רשת</string>
     <string name="shortcut_list_empty">לא נוצרו קיצורי דרך לרשת.\n\nכדי ליצור קיצורי דרך לתיקיות מרוחקות מועדפות, לחץ לחיצה ארוכה על תיקייה ובחר \"%s\" בתפריט הראשי.</string>
     <string name="ftp_shortcut_list_empty">כדי ליצור קיצורי דרך לתיקיות מרוחקות מועדפות, בחר \"%s\" בתפריט הראשי כאשר אתה מדפדף בשרת.</string>
@@ -450,6 +470,9 @@
     <string name="preferences_stream_max_iframe_size_summary">גודל מקסימלי ל i-frame דחוס ב-MB</string>
     <string name="preferences_force_passthrough">כפה העברת אודיו ישירה</string>
     <string name="preferences_force_passthrough_summary">אם העברה ישירה מופעלת, כפה אותה למרות שלא אושרה כנתמכת על ידי הרסיבר, במקום לבדוק את יכולות הרסיבר</string>
+    <string name="preferences_audio_speed_mode_title">מהירות שמע</string>
+    <string name="preferences_audio_speed_mode_summary">בחר את סנן מהירות השמע כדי לשנות את מהירות הניגון. ⚠ נסיוני, יכול לגרום לוידאו קטוע או שמע מעוות</string>
+    <string name="audio_speed_mode_disabled">כבוי</string>
     <string name="preferences_disable_downmix_title">השבת שנמוך אודיו לסטריאו</string>
     <string name="preferences_disable_downmix_summary">פענח תמיד את כל הערוצים ותן לאנדרואיד לבצע שנמוך כתלות ביכולות פלט האודיו (יכול לגרום לאיבוד ערוצי קול)</string>
     <string name="preferences_enable_downmix_androidtv_title">כפה שנמוך אודיו לסטריאו</string>
@@ -468,6 +491,9 @@
     <string name="preference_cutout_short_edges_summary">אפשר תצוגה על מסך מלא במכשיר עם חורים במסך</string>
     <string name="category_languages">כתוביות</string>
     <string name="subtitles_hide_default">הסתר כתוביות כברירת מחדל</string>
+    <string name="subtitle_use_margins_title">הצגת כתוביות בפסים שחורים</string>
+    <string name="subtitle_fonts_folder_title">תיקיית גופנים מותאמים אישית</string>
+    <string name="subtitle_fonts_folder_summary">בחר תיקייה עם קבצי .ttf\.otf\.ttc לשימוש במקום הגופנים המובנים</string>
     <string name="subtitles_credentials_title">פרטי משתמש OpenSubtitles</string>
     <string name="subtitles_credentials_summary">הזן את פרטי משתמש ה-opensubtitles שלך על מנת שתוכל להוריד כתוביות</string>
     <string name="preferences_languages">הורדת שפות כתוביות</string>
@@ -476,8 +502,13 @@
     <string name="favSubLang_summary">בחר את השפה המועדפת לקריאת כתוביות</string>
     <string name="favAudioLang_title">שפת שמע מועדפת</string>
     <string name="favAudioLang_summary">בחר את שפת השמע המועדפת</string>
+    <string name="prefer_original_audio_track_title">העדף רצועת שמע מקורית</string>
+    <string name="ui_language_title">בחר שפת ממשק משתמש</string>
+    <string name="UiLang_title">שפת ממשק משתמש</string>
     <string name="ui_mode_title">מצב ממשק משתמש</string>
     <string name="ui_mode_summary">בחר בין ממשק טלוויזיה וטבלט/טלפון</string>
+    <string name="theme_blue">כחול</string>
+    <string name="theme_black">שחור</string>
     <string name="preferences_video_about">אודות</string>
     <string name="preferences_video_os_text">כתוביות מסופקות ע\"י</string>
     <string name="preferences_video_tmdb_text">מידע סרט/סדרה מסופק ע\"י</string>
@@ -487,6 +518,7 @@
     <string name="preferences_network_mobile_vpn_title">אפשר שיתוף רשת בחיבור סלולרי</string>
     <string name="preferences_network_prefer_vpn_summary">השתמש ב-VPN בממשק רשת מקומית.</string>
     <string name="preferences_network_prefer_vpn_title">עדיפות לרשת VPN</string>
+    <string name="preferences_network_shares">שיתופי רשת</string>
     <string name="preferences_video_advanced">הגדרות מתקדמות</string>
     <string name="preferences_video_advanced_quit_title">הגדרות רגילות</string>
     <string name="preferences_video_advanced_quit_summary">חזור להגדרות רגילות</string>
@@ -515,6 +547,8 @@
     <string name="format_optimized">אופטימלי</string>
     <string name="format_original">מקורי</string>
     <string name="format_stretched">מתוח</string>
+    <string name="zoom_width">רוחב</string>
+    <string name="zoom_height">אורך</string>
     <string name="rotation_unlock">אפשר סיבוב מסך אוטומטי</string>
     <string name="rotation_locked">סיבוב מסך אוטומטי מושבת</string>
     <string name="rotation_unlocked">סיבוב מסך אוטומטי מופעל</string>
@@ -523,7 +557,7 @@
     <string name="help_overlay_menu">לחץ על חץ למעלה\nכדי להציג את תפריט הטלוויזיה</string>
     <string name="help_overlay_network_indexing_text1">לחץ על תפריט זה כדי לשלב את תוכן תיקייה זו ותת-התיקיות שלה לספרית הוידאו.</string>
     <string name="help_overlay_network_indexing_text2">יאפשר לך להשיג פוסטרים ותיאורים לסרטים וסדרות.</string>
-    <string name="help_overlay_scraper_text">לחץ על תפריט זה כדי לחפש פוסטרים ותיאורים לוידאו שלך ברשת.</string>
+    <string name="help_overlay_scraper_text">לחץ על תפריט זה כדי לחפש פוסטרים ותיאורים לוידאו שלך ברשת. </string>
     <string name="help_overlay_network_shortcut_text1_lb">השתמש בכפתור + כדי להוסיף תיקייה זו כקיצור דרך לרשת, כך שתהיה אפשרות להוסיף את התוכן שלה ושל תת-התיקיות שלה לספרית הוידאו.</string>
     <string name="new_videos_count">וידאו חדש: %d</string>
     <string name="new_videos_scrape_message">יש לך קבצי וידאו חדשים ללא תיאורים ופוסטרים.</string>
@@ -531,6 +565,7 @@
     <string name="network_thumbnails">צור תמונות ממוזערות מרוחקות</string>
     <string name="network_thumbnails_summary">צור תמונות ממוזערות מקבצי וידאו מרוחקים כשאין פוסטר זמין</string>
     <string name="network_bookmarks_summary">שמור ובדוק נקודות המשך וסימניות מיקום ברשת אם מתאפשר</string>
+    <string name="share_folders_smbj">השתמש במימוש SMB חלופי (SMB2+)</string>
     <string name="share_folders_sshj">השתמש בישום SFTP חדש יותר</string>
     <string name="share_folders_sshj_summary">אפשר ישום SFTP חדש יותר עבור קישורי SFTP</string>
     <string name="share_folders_smbv2">אפשר תמיכה ב-SMBv2</string>
@@ -591,13 +626,22 @@
     <string name="dec_android">נגן מדיה של אנדרואיד</string>
     <string name="audio_interface_choice_title">בחר ממשק אודיו</string>
     <string name="audio_interface_choice_summary">העדפה מתקדמת, תיתכן פגיעה בפיענוח האודיו.</string>
+    <string name="audio_decoder_choice_title">בחר מפענח צליל</string>
+    <string name="audio_decoder_auto">אוטומטי</string>
     <string name="audio_interface_opensles">כפה OpenSL ES</string>
     <string name="audio_interface_audiotrack">כפה ערוץ אודיו</string>
     <string name="audio_interface_any">לוגיקת ברירת מחדל</string>
+    <string name="status_not_supported">לא נתמך</string>
+    <string name="status_supported">נתמך</string>
+    <string name="status_available">זמין</string>
+    <string name="status_unavailable">לא זמין</string>
+    <string name="status_enabled">מאופשר</string>
+    <string name="status_disabled">מושבת</string>
     <string name="preferences_user_interface">ממשק משתמש</string>
     <string name="preferences_display_resume_box_summary">הצג או הסתר את הכפתור של המשך הווידאו האחרון במסך הראשי</string>
     <string name="preferences_display_resume_box">הצג תיבת המשך</string>
-    <string name="preferences_leanback_user_interface">ממשק משמתש לטלוויזיה</string>
+    <string name="reset_brightness_on_start">זכור בהירות וידאו</string>
+    <string name="preferences_leanback_user_interface">ממשק משתמש לטלוויזיה</string>
     <string name="preferences_separate_animation_from_movies_summary">סמן כדי להפריד את האנימציות מהסרטים והסדרות, ולהוסיף שורת אנימציות</string>
     <string name="preferences_separate_animation_from_movies">הפרד אנימציות מסרטים וסדרות</string>
     <string name="preferences_show_watching_up_next_row_summary">סמן כדי להציג שורה עם קבצים בצפייה הבאים בתור</string>

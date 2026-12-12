@@ -278,7 +278,7 @@
     <string name="pref_play_mode_entry_single">Pojedynczy</string>
     <string name="pref_play_mode_entry_folder">Folder</string>
     <string name="pref_play_mode_entry_repeat_folder">Powtórz folder</string>
-    <string name="pref_play_mode_entry_repeat_single">Potwórz pojedynczy</string>
+    <string name="pref_play_mode_entry_repeat_single">Powtórz pojedynczy</string>
     <string name="pref_play_mode_entry_binge">Odcinek po odcinku</string>
     <string name="pref_introdb_autoskip_title">Przycisk pomijania</string>
     <string name="introdb_autoskip">Pomiń automatycznie</string>

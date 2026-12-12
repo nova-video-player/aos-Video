@@ -443,6 +443,7 @@
     <string name="add_to_library">Pridať do knižnice</string>
     <string name="add_all_items_to_library">Pridať všetky videá do knižnice hneď?</string>
     <string name="invalid_host">Neplatný formát adresy hostiteľa</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">ID zón IPv6 (za znakom %) nie sú podporované: zadajte názov servera alebo globálnu či jedinečnú lokálnu adresu IPv6</string>
     <string name="invalid_port">Neplatný formát portu</string>
     <string name="invalid_path">Neplatný formát cesty</string>
     <string name="shortcut_folder_added">Priečinok %s pridaný ako odkaz</string>
@@ -508,6 +509,9 @@
     <string name="hide_watched_videos_summary">Skryť videá z mediálnej knižnice, ak sú označené ako prehraté.</string>
     <string name="enable_projector_mode">Aktivovať režim projektora</string>
     <string name="enable_projector_mode_summary">Prehrať videá v hornej časti obrazovky, aby ste ich mohli premietať na projektore.</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">Prepnite na 50 Hz, aby ste mohli prehrávať videá s rýchlosťou 23,976/24 fps pri 25 fps pomocou úpravy rýchlosti zvuku</string>
+    <string name="film_50hz_requires_audio_speed">Je potrebné, aby bola povolená funkcia „Rýchlosť zvuku“.</string>
+    <string name="audio_speed_adapted_50hz">%1$s · prispôsobené na 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Zapnúť automatické prepínanie obnovovacej frekvencie</string>
     <string name="preference_tv_refreshrate_switch_summary">Odstránenie efektu trhania prispôsobením optimálnej obnovovacej frekvencie obrazovky frekvencii snímok videa (podpora jednotlivých zariadení sa môže líšiť)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">Vypnutý</string>
@@ -1033,4 +1037,6 @@
     <string name="subtitle_panel_decrease">Zmenšiť </string>
     <string name="subtitle_panel_increase">Zväčšiť </string>
     <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">Pokračovať v sledovaní na domovskej obrazovke</string>
+    <string name="preferences_enable_watch_next_summary">Zobraziť čiastočne prehraté videá a ďalšie epizódy v riadku „Pokračovať v sledovaní“ v systéme Android TV / Google TV</string>
 </resources>
