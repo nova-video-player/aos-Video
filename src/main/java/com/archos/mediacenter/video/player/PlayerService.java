@@ -64,6 +64,7 @@ import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
 import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
+import com.archos.mediacenter.video.utils.HttpHeaders;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.BootupRecommandationService;
@@ -337,6 +338,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private int mNewSubtitleTrack;
     private boolean mAudioSubtitleNeedUpdate;
     private Intent mIntent;
+    // HTTP headers given by whoever started the playback, only valid for the URI they came with
+    private Map<String, String> mHttpHeaders;
+    private Uri mHttpHeadersUri;
     public int mPlayMode=0;
     private int mAudioDelay;
     private float mAudioSpeed = 1.0f;
@@ -710,6 +714,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlaybackSession.reset(mUri, launchGeneration);
             resetIntroLookup();
         }
+        Map<String, String> headers = HttpHeaders.from(intent);
+        // a frontend handoff of the same playback may come without them
+        if (headers != null || !continuingSession) {
+            mHttpHeaders = headers;
+            mHttpHeadersUri = mUri;
+        }
         PlaybackResumePolicy.StartupSource startupSource = PlaybackResumePolicy.chooseStartupSource(
                 continuingSession, sessionPosition, explicitPosition,
                 mPlaybackSession.lastKnownPositionMs);
@@ -1059,7 +1069,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     // initial tracks. Only the later rescan may see the sidecars.
                     mSubtitleLookupPendingAtOpen = subtitlesReady != null && subtitlesReady.getCount() != 0;
                     mIsPreparingSubs = false;
-                    player.setVideoURI(uri, null);
+                    player.setVideoURI(uri,
+                            Objects.equals(mUri, mHttpHeadersUri) ? mHttpHeaders : null);
                 }
             });
         }).start();
