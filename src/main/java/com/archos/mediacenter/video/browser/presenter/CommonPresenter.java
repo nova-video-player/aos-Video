@@ -30,6 +30,7 @@ import com.archos.mediacenter.utils.ImageLabel;
 import com.archos.mediacenter.utils.ThumbnailEngine;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.video.R;
+import com.archos.mediacenter.video.browser.Browser;
 import com.archos.mediacenter.video.browser.adapters.AdapterDefaultValues;
 import com.archos.mediacenter.video.browser.filebrowsing.ListingAdapter;
 import com.archos.mediacenter.video.utils.ThemeManager;
@@ -91,6 +92,13 @@ public class CommonPresenter implements Presenter {
             if (view instanceof CardView) {
                 CardView cardView = (CardView) view;
                 cardView.setCardBackgroundColor(ThemeManager.getInstance(mContext).getGridItemBackgroundColor());
+                if (inflate == R.layout.browser_item_grid && !Browser.isResponsivePhoneGrid(mContext, mContext.getResources())) {
+                    ViewGroup.LayoutParams lp = cardView.getLayoutParams();
+                    if (lp != null) {
+                        lp.width = mContext.getResources().getDimensionPixelSize(R.dimen.video_grid_poster_width);
+                        cardView.setLayoutParams(lp);
+                    }
+                }
             }
         }
         // -------------------------------------------------

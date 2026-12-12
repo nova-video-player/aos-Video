@@ -118,7 +118,7 @@
     <dimen name="video_details_poster_margin_left">10dip</dimen>
     <dimen name="video_details_poster_margin_top">2dip</dimen>
     <dimen name="video_details_poster_width">116dip</dimen>
-    <dimen name="video_grid_column_width">124dip</dimen>
+    <dimen name="video_grid_column_width">110dip</dimen>
     <dimen name="video_grid_poster_height">186dip</dimen>
     <dimen name="video_grid_poster_margin_left">2dip</dimen>
     <dimen name="video_grid_poster_margin_right">2dip</dimen>

@@ -38,6 +38,7 @@ import android.os.IBinder;
 import android.os.Parcelable;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -639,6 +640,14 @@ public abstract class Browser extends Fragment implements AbsListView.OnScrollLi
         return 0;
     }
 
+    public static boolean isResponsivePhoneGrid(Context context, Resources res) {
+        Configuration config = res.getConfiguration();
+        boolean isTV = context != null && TVUtils.isTV(context);
+        boolean isTablet = (config.screenLayout & Configuration.SCREENLAYOUT_SIZE_MASK) >= Configuration.SCREENLAYOUT_SIZE_LARGE
+                || config.smallestScreenWidthDp >= 600;
+        return !isTV && !isTablet;
+    }
+
     protected void setViewMode(int mode) {
         Resources res = getResources();
         if (mode != mViewMode)
@@ -665,17 +674,42 @@ public abstract class Browser extends Fragment implements AbsListView.OnScrollLi
                 mArchosGridView = (AbsListView) mRootView.findViewById(R.id.archos_grid_view);
                 mRootView.findViewById(R.id.archos_list_view).setVisibility(View.GONE);
                 mArchosGridView.setVisibility(View.VISIBLE);
-                if(mArchosGridView instanceof GridView)
-                    ((GridView)mArchosGridView).setNumColumns(GridView.AUTO_FIT);
                 verticalSpacing = res.getDimensionPixelSize(R.dimen.content_grid_vertical_spacing_between_items);
-                // setHorizontalSpacing() doesn't allow to have well-centered column. Having larger
-                // columns and making sure the items are centered in it makes it.
-                if(mArchosGridView instanceof GridView&&mode==VideoUtils.VIEW_MODE_GRID)
-                    ((GridView)mArchosGridView).setColumnWidth(res.getDimensionPixelSize(R.dimen.video_grid_column_width) +
-                            res.getDimensionPixelSize(R.dimen.content_grid_horizontal_minimal_spacing_between_items));
-                else if(mArchosGridView instanceof GridView&&mode==VideoUtils.VIEW_MODE_GRID_SHORT)
-                    ((GridView)mArchosGridView).setColumnWidth(res.getDimensionPixelSize(R.dimen.video_info_grid_column_width));
-                stretchMode = GridView.STRETCH_SPACING_UNIFORM;
+                if (mArchosGridView instanceof GridView) {
+                    GridView gridView = (GridView) mArchosGridView;
+                    gridView.setNumColumns(GridView.AUTO_FIT);
+                    int leftMargin = res.getDimensionPixelSize(R.dimen.content_list_left_margin);
+                    int rightMargin = res.getDimensionPixelSize(R.dimen.content_list_right_margin);
+                    if (mode == VideoUtils.VIEW_MODE_GRID) {
+                        int horizontalSpacing = res.getDimensionPixelSize(R.dimen.content_grid_horizontal_minimal_spacing_between_items);
+                        Context context = getActivity() != null ? getActivity() : mContext;
+                        if (isResponsivePhoneGrid(context, res)) {
+                            gridView.setHorizontalSpacing(horizontalSpacing);
+                            gridView.setColumnWidth(res.getDimensionPixelSize(R.dimen.video_grid_column_width));
+                            gridView.setPadding(leftMargin, gridView.getPaddingTop(), leftMargin, gridView.getPaddingBottom());
+                            stretchMode = GridView.STRETCH_COLUMN_WIDTH;
+                        } else {
+                            // Keep previous tablet/TV geometry: zero requested horizontalSpacing
+                            // with STRETCH_SPACING_UNIFORM so rows stay centered, and wider cells
+                            // containing fixed-width posters.
+                            gridView.setHorizontalSpacing(0);
+                            int columnWidth = Math.max(
+                                    res.getDimensionPixelSize(R.dimen.video_grid_column_width),
+                                    res.getDimensionPixelSize(R.dimen.video_grid_poster_width));
+                            gridView.setColumnWidth(columnWidth + horizontalSpacing);
+                            gridView.setPadding(leftMargin, gridView.getPaddingTop(), rightMargin, gridView.getPaddingBottom());
+                            gridView.setGravity(Gravity.CENTER_HORIZONTAL);
+                            stretchMode = GridView.STRETCH_SPACING_UNIFORM;
+                        }
+                    } else {
+                        gridView.setHorizontalSpacing(0);
+                        gridView.setColumnWidth(res.getDimensionPixelSize(R.dimen.video_info_grid_column_width));
+                        gridView.setPadding(leftMargin, gridView.getPaddingTop(), rightMargin, gridView.getPaddingBottom());
+                        stretchMode = GridView.STRETCH_SPACING_UNIFORM;
+                    }
+                } else {
+                    stretchMode = GridView.STRETCH_SPACING_UNIFORM;
+                }
                 break;
         }
 

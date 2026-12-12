@@ -43,7 +43,8 @@
     
     <!-- ============ VIDEO BROWSER ============ -->
     <dimen name="video_grid_column_width">152dip</dimen>
-    <dimen name="video_grid_poster_width">148dip</dimen>    <!-- (video_grid_column_width - 2 - 2) for the left and right margin -->   
+    <dimen name="video_grid_poster_width">148dip</dimen>    <!-- (video_grid_column_width - 2 - 2) for the left and right margin -->
+    <dimen name="video_grid_poster_height">222dip</dimen>   <!-- video_grid_poster_height = 3 / 2 * video_grid_poster_width -->
     <dimen name="video_grid_poster_margin_top">2dip</dimen> <!-- margin to have background visible around the thumbnail when pressed -->
     <dimen name="video_grid_poster_margin_left">2dip</dimen> <!-- margin to have background visible around the thumbnail when pressed -->
     <dimen name="video_grid_poster_margin_right">2dip</dimen> <!-- margin to have background visible around the thumbnail when pressed -->
