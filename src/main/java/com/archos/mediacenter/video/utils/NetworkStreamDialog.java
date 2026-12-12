@@ -14,166 +14,243 @@
 
 package com.archos.mediacenter.video.utils;
 
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
-import android.text.InputType;
-import android.text.TextUtils;
+import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
+import androidx.fragment.app.DialogFragment;
+import androidx.fragment.app.FragmentActivity;
+import androidx.fragment.app.FragmentManager;
 
 import com.archos.mediacenter.video.R;
-import com.archos.mediacenter.video.player.PlayerActivity;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** "Open network stream" dialog, shared by the phone/tablet and TV interfaces. */
-public final class NetworkStreamDialog {
+public class NetworkStreamDialog extends DialogFragment {
 
-    private NetworkStreamDialog() {}
+    private static final String TAG = "NetworkStreamDialog";
+    private static final String STATE_OPTIONS = "options";
 
-    /** Plays a URL already checked by {@link NetworkStreamUrl} in the Nova player. */
-    public static void play(Context context, String url) {
-        NetworkStreamHistory.add(context, url);
-        // explicit intent: an implicit ACTION_VIEW on a web link ends up in the browser
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        intent.setClass(context, PlayerActivity.class);
-        context.startActivity(intent);
+    private final List<NetworkStream> mHistory = new ArrayList<>();
+    private ArrayAdapter<NetworkStream> mAdapter;
+    private EditText mUrl, mName, mUserAgent, mReferer;
+    private View mOptions, mRecent;
+
+    public static void show(FragmentActivity activity) {
+        FragmentManager manager = activity.getSupportFragmentManager();
+        if (manager.isStateSaved() || manager.findFragmentByTag(TAG) != null) return;
+        new NetworkStreamDialog().show(manager, TAG);
     }
 
-    public static void show(Context activity) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        // views must take their style from the dialog theme, not from the activity one
-        final Context context = builder.getContext();
-        final int padding = (int) (20 * context.getResources().getDisplayMetrics().density);
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(Bundle savedInstanceState) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext());
+        // inflated with the dialog context so that the views follow the dialog theme
+        View view = LayoutInflater.from(builder.getContext())
+                .inflate(R.layout.network_stream_dialog, null);
+        mUrl = view.findViewById(R.id.network_stream_url);
+        mName = view.findViewById(R.id.network_stream_name);
+        mUserAgent = view.findViewById(R.id.network_stream_user_agent);
+        mReferer = view.findViewById(R.id.network_stream_referer);
+        mOptions = view.findViewById(R.id.network_stream_options);
+        mRecent = view.findViewById(R.id.network_stream_recent);
 
-        final EditText input = new EditText(context);
-        input.setHint(R.string.open_network_stream_hint);
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_VARIATION_URI
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        input.setImeOptions(EditorInfo.IME_ACTION_GO);
-        input.setText(urlFromClipboard(activity));
-        input.selectAll();
+        View more = view.findViewById(R.id.network_stream_more);
+        more.setOnClickListener(v -> showOptions(mOptions.getVisibility() != View.VISIBLE));
+        showOptions(savedInstanceState != null && savedInstanceState.getBoolean(STATE_OPTIONS));
 
-        final LinearLayout layout = new LinearLayout(context);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(padding, padding / 2, padding, 0);
-        layout.addView(input, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        final List<String> history = NetworkStreamHistory.get(activity);
-        if (!history.isEmpty()) builder.setNeutralButton(R.string.open_network_stream_clear, null);
-
-        final AlertDialog dialog = builder
-                .setTitle(R.string.open_network_stream_title)
-                .setView(layout)
-                .setPositiveButton(R.string.open_network_stream_play, null)
-                .setNegativeButton(R.string.open_network_stream_cancel, null)
-                .create();
-
-        final Runnable submit = () -> {
-            String url = NetworkStreamUrl.normalize(input.getText().toString());
-            if (url == null) {
-                input.setError(activity.getString(R.string.open_network_stream_invalid_url));
-                input.requestFocus();
-            } else {
-                dialog.dismiss();
-                play(activity, url);
-            }
-        };
-        input.setOnEditorActionListener((view, actionId, event) -> {
+        // on rotation the dialog restores what was typed, the clipboard must not replace it
+        if (savedInstanceState == null) {
+            mUrl.setText(urlFromClipboard());
+            mUrl.selectAll();
+        }
+        mUrl.setOnEditorActionListener((v, actionId, event) -> {
             boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
                     && event.getAction() == KeyEvent.ACTION_DOWN;
             if (actionId != EditorInfo.IME_ACTION_GO && !enter) return false;
-            submit.run();
+            submit();
             return true;
         });
 
-        if (!history.isEmpty()) addHistory(activity, dialog, layout, input, history);
+        setUpHistory(view.findViewById(R.id.network_stream_history));
 
-        dialog.show();
-        // set after show() so that an invalid URL does not close the dialog
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> submit.run());
-        if (!history.isEmpty()) {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                NetworkStreamHistory.clear(activity);
-                history.clear();
-                for (int i = layout.getChildCount() - 1; i > 0; i--) layout.removeViewAt(i);
-                v.setVisibility(View.GONE);
-                input.requestFocus();
-            });
+        return builder
+                .setTitle(R.string.open_network_stream_title)
+                .setView(view)
+                .setPositiveButton(R.string.open_network_stream_play, null)
+                .setNegativeButton(R.string.open_network_stream_cancel, null)
+                .setNeutralButton(R.string.open_network_stream_clear, null)
+                .create();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        AlertDialog dialog = (AlertDialog) requireDialog();
+        // set once shown so that the buttons do not close the dialog by themselves
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> submit());
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> confirmClear());
+        refreshHistory();
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (mOptions != null) {
+            outState.putBoolean(STATE_OPTIONS, mOptions.getVisibility() == View.VISIBLE);
         }
     }
 
-    /** Recent streams: click to play, long click to edit or remove. */
-    private static void addHistory(Context activity, AlertDialog dialog, LinearLayout layout,
-                                   EditText input, List<String> history) {
-        final Context context = layout.getContext();
+    private void showOptions(boolean show) {
+        mOptions.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
 
-        TextView header = new TextView(context);
-        header.setText(R.string.open_network_stream_recent);
-        header.setPadding(0, layout.getPaddingTop(), 0, 0);
-        layout.addView(header);
+    private void submit() {
+        NetworkStream stream = NetworkStream.parse(mUrl.getText().toString(),
+                mName.getText().toString(), mUserAgent.getText().toString(),
+                mReferer.getText().toString());
+        if (stream == null) {
+            mUrl.setError(getString(R.string.open_network_stream_invalid_url));
+            mUrl.requestFocus();
+            return;
+        }
+        // a known URL typed or pasted again keeps its name and headers, unless they were shown
+        boolean untouched = mOptions.getVisibility() != View.VISIBLE && stream.name.isEmpty()
+                && stream.userAgent.isEmpty() && stream.referer.isEmpty();
+        NetworkStream known = untouched
+                ? NetworkStreamHistory.find(requireContext(), stream.url) : null;
+        open(known != null ? known : stream);
+    }
 
-        final ArrayAdapter<String> adapter = new ArrayAdapter<String>(context,
-                android.R.layout.simple_list_item_1, history) {
+    private void open(NetworkStream stream) {
+        FragmentActivity activity = requireActivity();
+        dismiss();
+        NetworkStreams.open(activity, stream);
+    }
+
+    /** Recent streams: click to play, long click for the other actions. */
+    private void setUpHistory(ListView list) {
+        mAdapter = new ArrayAdapter<NetworkStream>(list.getContext(),
+                android.R.layout.simple_list_item_2, android.R.id.text1, mHistory) {
+            @NonNull
             @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
-                TextView view = (TextView) super.getView(position, convertView, parent);
-                view.setSingleLine(true);
-                view.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-                return view;
+            public View getView(int position, View convertView, @NonNull ViewGroup parent) {
+                View row = super.getView(position, convertView, parent);
+                NetworkStream stream = mHistory.get(position);
+                TextView title = row.findViewById(android.R.id.text1);
+                title.setSingleLine(true);
+                title.setText(stream.name.isEmpty() ? stream.url : stream.name);
+                TextView detail = row.findViewById(android.R.id.text2);
+                detail.setSingleLine(true);
+                detail.setText(detail(stream));
+                detail.setVisibility(detail.length() == 0 ? View.GONE : View.VISIBLE);
+                return row;
             }
         };
-        ListView list = new ListView(context);
-        list.setAdapter(adapter);
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            dialog.dismiss();
-            play(activity, history.get(position));
-        });
+        list.setAdapter(mAdapter);
+        list.setOnItemClickListener((parent, view, position, id) -> open(mHistory.get(position)));
         list.setOnItemLongClickListener((parent, view, position, id) -> {
-            final String url = history.get(position);
-            CharSequence[] actions = {
-                    context.getString(R.string.open_network_stream_edit),
-                    context.getString(R.string.open_network_stream_remove)
-            };
-            new AlertDialog.Builder(dialog.getContext())
-                    .setItems(actions, (menu, which) -> {
-                        if (which == 0) {
-                            input.setText(url);
-                            input.setSelection(input.length());
-                            input.requestFocus();
-                        } else {
-                            NetworkStreamHistory.remove(context, url);
-                            history.remove(url);
-                            adapter.notifyDataSetChanged();
-                        }
-                    })
-                    .show();
+            showActions(mHistory.get(position));
             return true;
         });
-        // the weight lets the list shrink and scroll when the screen is too small for it
-        layout.addView(list, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    }
+
+    private String detail(NetworkStream stream) {
+        String url = stream.name.isEmpty() ? "" : stream.url;
+        if (stream.position == 0) return url;
+        int seconds = stream.position / 1000;
+        String time = seconds >= 3600
+                ? String.format(Locale.ROOT, "%d:%02d:%02d",
+                        seconds / 3600, seconds / 60 % 60, seconds % 60)
+                : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+        String resume = getString(R.string.open_network_stream_resume, time);
+        return url.isEmpty() ? resume : resume + " · " + url;
+    }
+
+    private void showActions(NetworkStream stream) {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        labels.add(getString(R.string.open_network_stream_edit));
+        actions.add(() -> edit(stream));
+        labels.add(getString(R.string.open_network_stream_copy));
+        actions.add(() -> copy(stream.url));
+        if (stream.position > 0) {
+            labels.add(getString(R.string.open_network_stream_from_start));
+            actions.add(() -> {
+                NetworkStreamHistory.resetPosition(requireContext(), stream.url);
+                open(stream.withPosition(0));
+            });
+        }
+        labels.add(getString(R.string.open_network_stream_remove));
+        actions.add(() -> {
+            NetworkStreamHistory.remove(requireContext(), stream.url);
+            refreshHistory();
+        });
+        new AlertDialog.Builder(requireDialog().getContext())
+                .setItems(labels.toArray(new CharSequence[0]),
+                        (dialog, which) -> actions.get(which).run())
+                .show();
+    }
+
+    private void edit(NetworkStream stream) {
+        mUrl.setText(stream.url);
+        mName.setText(stream.name);
+        mUserAgent.setText(stream.userAgent);
+        mReferer.setText(stream.referer);
+        showOptions(true);
+        mUrl.setSelection(mUrl.length());
+        mUrl.requestFocus();
+    }
+
+    private void copy(String url) {
+        ClipboardManager clipboard =
+                (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("URL", url));
+    }
+
+    private void confirmClear() {
+        new AlertDialog.Builder(requireDialog().getContext())
+                .setMessage(R.string.open_network_stream_clear_confirm)
+                .setPositiveButton(R.string.open_network_stream_clear, (dialog, which) -> {
+                    NetworkStreamHistory.clear(requireContext());
+                    refreshHistory();
+                    mUrl.requestFocus();
+                })
+                .setNegativeButton(R.string.open_network_stream_cancel, null)
+                .show();
+    }
+
+    private void refreshHistory() {
+        mHistory.clear();
+        mHistory.addAll(NetworkStreamHistory.get(requireContext()));
+        mAdapter.notifyDataSetChanged();
+        int visibility = mHistory.isEmpty() ? View.GONE : View.VISIBLE;
+        mRecent.setVisibility(visibility);
+        ((AlertDialog) requireDialog()).getButton(AlertDialog.BUTTON_NEUTRAL)
+                .setVisibility(visibility);
     }
 
     /** @return the clipboard content if it is a stream URL, or an empty string */
-    private static String urlFromClipboard(Context context) {
+    private String urlFromClipboard() {
         ClipboardManager clipboard =
-                (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+                (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard == null || !clipboard.hasPrimaryClip()) return "";
         ClipData clip = clipboard.getPrimaryClip();
         if (clip == null || clip.getItemCount() == 0) return "";

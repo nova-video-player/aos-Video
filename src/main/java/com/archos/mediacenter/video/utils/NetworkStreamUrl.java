@@ -31,6 +31,8 @@ public final class NetworkStreamUrl {
             "rtsp", "rtp", "udp", "rtmp", "rtmpe", "rtmps", "mms", "mmsh", "mmst",
             "ftp", "ftps", "sftp", "sshj", "smb", "smbj", "webdav", "webdavs"));
 
+    private static final int MAX_LENGTH = 8192;
+
     private NetworkStreamUrl() {}
 
     /**
@@ -42,8 +44,10 @@ public final class NetworkStreamUrl {
      */
     public static String normalize(String input) {
         if (input == null) return null;
-        String url = input.trim();
-        if (url.isEmpty()) return null;
+        // copying from web pages and chats often brings invisible characters along
+        String url = input.replaceAll("[\\u200B-\\u200F\\u2060\\uFEFF]", "")
+                .replace('\u00A0', ' ').trim();
+        if (url.isEmpty() || url.length() > MAX_LENGTH) return null;
         for (int i = 0; i < url.length(); i++) {
             if (Character.isISOControl(url.charAt(i))) return null;
         }
@@ -69,6 +73,11 @@ public final class NetworkStreamUrl {
             boolean hasPort = host != null && host.length() < authority.length();
             if (host == null || (!hasPort && host.indexOf('.') < 0 && !host.startsWith("[")
                     && !host.equalsIgnoreCase("localhost"))) {
+                return null;
+            }
+            // "movie.mp4" is a file name, not a server
+            if (!hasPort && authority.length() == rest.length() && host.toLowerCase(Locale.ROOT)
+                    .matches(".*\\.(mp4|mkv|avi|mov|webm|ts|m4v|m3u8?|mpd|mp3|flv)")) {
                 return null;
             }
             boolean local = hasPort || host.startsWith("[") || host.equalsIgnoreCase("localhost")
@@ -97,7 +106,7 @@ public final class NetworkStreamUrl {
             int start = separator;
             while (start > 0 && isSchemeChar(word.charAt(start - 1))) start--;
             int end = word.length();
-            while (end > separator + 3 && ".,;:!?')".indexOf(word.charAt(end - 1)) >= 0) end--;
+            while (end > separator + 3 && isTrailingPunctuation(word.substring(start, end))) end--;
             String url = normalize(word.substring(start, end));
             if (url != null) return url;
         }
@@ -111,6 +120,20 @@ public final class NetworkStreamUrl {
         String authority = authorityOf(url.substring(separator + 3));
         int at = authority.lastIndexOf('@');
         return at >= 0 && authority.substring(0, at).indexOf(':') >= 0;
+    }
+
+    /** A closing parenthesis belongs to the URL when it closes one opened inside it. */
+    private static boolean isTrailingPunctuation(String url) {
+        char last = url.charAt(url.length() - 1);
+        if (last == ')') {
+            int depth = 0;
+            for (int i = 0; i < url.length(); i++) {
+                if (url.charAt(i) == '(') depth++;
+                else if (url.charAt(i) == ')') depth--;
+            }
+            return depth < 0;
+        }
+        return ".,;:!?'".indexOf(last) >= 0;
     }
 
     private static boolean isSchemeChar(char c) {

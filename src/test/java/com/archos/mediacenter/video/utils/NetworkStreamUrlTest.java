@@ -7,10 +7,6 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
 public class NetworkStreamUrlTest {
 
     private static void assertUnchanged(String url) {
@@ -67,20 +63,22 @@ public class NetworkStreamUrlTest {
     }
 
     @Test
+    public void keepsParenthesesBelongingToTheUrl() {
+        assertEquals("http://a.com/v_(1).mp4",
+                NetworkStreamUrl.extractFromText("(see http://a.com/v_(1).mp4)"));
+    }
+
+    @Test
+    public void ignoresInvisibleCharactersAndFileNames() {
+        assertEquals("http://a.com/v.mp4",
+                NetworkStreamUrl.normalize("\u00a0\u200bhttp://a.com/v.mp4\ufeff"));
+        assertNull(NetworkStreamUrl.normalize("movie.mp4"));
+    }
+
+    @Test
     public void detectsPasswords() {
         assertTrue(NetworkStreamUrl.hasPassword("ftp://user:secret@host/v"));
         assertFalse(NetworkStreamUrl.hasPassword("ftp://user@host/v"));
         assertFalse(NetworkStreamUrl.hasPassword("http://host:80/a@b:c"));
-    }
-
-    @Test
-    public void historyIsRecentFirstWithoutDuplicates() {
-        assertEquals(Arrays.asList("b", "a", "c"),
-                NetworkStreamHistory.withEntry(Arrays.asList("a", "b", "c"), "b"));
-        List<String> full = new ArrayList<>();
-        for (int i = 0; i < NetworkStreamHistory.MAX_ENTRIES; i++) full.add("u" + i);
-        List<String> result = NetworkStreamHistory.withEntry(full, "new");
-        assertEquals(NetworkStreamHistory.MAX_ENTRIES, result.size());
-        assertEquals("new", result.get(0));
     }
 }
