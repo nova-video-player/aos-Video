@@ -1152,8 +1152,14 @@
     <!-- Network stream dialog -->
     <string name="open_network_stream">Open Network Stream</string>
     <string name="open_network_stream_title">Enter URL</string>
-    <string name="open_network_stream_hint">https://example.com/video.mp4</string>
+    <string name="open_network_stream_hint">https://example.com/video.m3u8</string>
     <string name="open_network_stream_play">Play</string>
     <string name="open_network_stream_cancel">Cancel</string>
+    <string name="open_network_stream_recent">Recent streams</string>
+    <string name="open_network_stream_clear">Clear history</string>
+    <string name="open_network_stream_edit">Edit</string>
+    <string name="open_network_stream_remove">Remove from history</string>
+    <string name="open_network_stream_invalid_url">This is not a valid stream URL</string>
+    <string name="open_network_stream_no_url">No stream URL found in the shared text</string>
 
 </resources>
