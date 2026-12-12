@@ -67,6 +67,7 @@ import com.archos.mediacenter.utils.videodb.IndexHelper;
 import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
 import com.archos.mediacenter.video.utils.HttpHeaders;
+import com.archos.mediacenter.video.utils.NetworkStreamHistory;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.BootupRecommandationService;
@@ -1299,6 +1300,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         : captureCurrentPosition(mPlayer != null && !mPlayer.isPaused());
                 if (log.isDebugEnabled()) log.debug("saveVideoStateIfReady: source={} position={} completed={}",
                         mPlaybackSession.selectedSource, resumePosition, mPlaybackSession.completed);
+                // streams are not in the media database, their position is kept with their history
+                if (mUri != null && mPlayer != null) {
+                    NetworkStreamHistory.savePosition(this, mUri.toString(), resumePosition,
+                            mPlayer.getDuration(), mPlaybackSession.completed);
+                }
                 if (mVideoInfo != null && !PrivateMode.isActive()) {
                     mVideoInfo.resume = resumePosition;
                     mVideoInfo.creditsStartMs = getCreditsStartMs();

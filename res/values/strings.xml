@@ -1155,10 +1155,22 @@
     <string name="open_network_stream_hint">https://example.com/video.m3u8</string>
     <string name="open_network_stream_play">Play</string>
     <string name="open_network_stream_cancel">Cancel</string>
+    <string name="open_network_stream_options">More options</string>
+    <string name="open_network_stream_name">Name (optional)</string>
+    <string name="open_network_stream_user_agent">User-Agent (optional)</string>
+    <string name="open_network_stream_referer">Referer (optional)</string>
     <string name="open_network_stream_recent">Recent streams</string>
-    <string name="open_network_stream_clear">Clear history</string>
+    <string name="open_network_stream_resume">Resume at %1$s</string>
     <string name="open_network_stream_edit">Edit</string>
+    <string name="open_network_stream_copy">Copy URL</string>
+    <string name="open_network_stream_from_start">Play from the beginning</string>
     <string name="open_network_stream_remove">Remove from history</string>
+    <string name="open_network_stream_clear">Clear history</string>
+    <string name="open_network_stream_clear_confirm">Clear all recent streams?</string>
+    <string name="open_network_stream_channels">Channels</string>
+    <string name="open_network_stream_search">Search channels</string>
+    <string name="open_network_stream_loading">Loading playlist…</string>
+    <string name="open_network_stream_load_failed">Could not load the playlist</string>
     <string name="open_network_stream_invalid_url">This is not a valid stream URL</string>
     <string name="open_network_stream_no_url">No stream URL found in the shared text</string>
 
