@@ -22,8 +22,6 @@ import android.annotation.SuppressLint;
 import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentUris;
@@ -47,7 +45,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.view.DisplayCutout;
 import android.view.InputDevice;
 import android.view.InputEvent;
@@ -61,7 +58,6 @@ import android.view.ViewStub;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -102,6 +98,7 @@ import com.archos.mediacenter.video.browser.filebrowsing.BrowserByVideoFolder;
 import com.archos.mediacenter.video.info.SingleVideoLoader;
 import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediacenter.video.player.PrivateMode;
+import com.archos.mediacenter.video.utils.NetworkStreamDialog;
 import com.archos.mediacenter.video.utils.ActiveOperationMonitor;
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener;
 import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter;
@@ -774,7 +771,7 @@ public class MainActivity extends BrowserActivity implements ExternalPlayerWithR
                 //setHomeButton();
                 break;
             case MENU_STREAM_ITEM:
-                showNetworkStreamDialog();
+                NetworkStreamDialog.show(this);
                 break;
             case android.R.id.home:
                 boolean drawerHandled = false;
@@ -1198,39 +1195,5 @@ public class MainActivity extends BrowserActivity implements ExternalPlayerWithR
              !getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) { // no UI choice to do on actual AndroidTV devices
             new UiChoiceDialog().show(getSupportFragmentManager(), "UiChoiceDialog");
         }
-    }
-
-    private void showNetworkStreamDialog() {
-        final EditText urlInput = new EditText(this);
-        urlInput.setHint(R.string.open_network_stream_hint);
-        urlInput.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
-        urlInput.setSingleLine(true);
-
-        // Paste from clipboard if available
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null && clipboard.hasPrimaryClip()) {
-            ClipData clip = clipboard.getPrimaryClip();
-            if (clip != null && clip.getItemCount() > 0) {
-                CharSequence pasteData = clip.getItemAt(0).getText();
-                if (pasteData != null) {
-                    urlInput.setText(pasteData);
-                    urlInput.selectAll();
-                }
-            }
-        }
-
-        new AlertDialog.Builder(this)
-            .setTitle(R.string.open_network_stream_title)
-            .setView(urlInput)
-            .setPositiveButton(R.string.open_network_stream_play, (dialog, which) -> {
-                String url = urlInput.getText().toString().trim();
-                if (!url.isEmpty()) {
-                    Uri uri = Uri.parse(url);
-                    Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-                    startActivity(intent);
-                }
-            })
-            .setNegativeButton(R.string.open_network_stream_cancel, null)
-            .show();
     }
 }
