@@ -264,6 +264,67 @@ public class PlaybackRouteRecoveryTest {
     }
 
     @Test
+    public void ac3RecodeUsesOnlyTheFilmRatioOnConfirmed50Hz() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        set("mContext", context);
+        var prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.edit().putString("force_audio_passthrough_multiple", "3")
+                .putString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE, VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED)
+                .putString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH,
+                        VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ).apply();
+        set("mFilmSpeedPreferences", prefs);
+        set("mFilmSpeedFactor", 1f);
+        var resume = field("mResumeCtx").getType().getDeclaredConstructor(Player.class);
+        resume.setAccessible(true);
+        set("mResumeCtx", resume.newInstance(player));
+        player.setAvSpeed(1f);
+        clearInvocations(media);
+        var data = mock(MediaMetadata.class);
+        int track = IMediaPlayer.METADATA_KEY_VIDEO_TRACK;
+        when(data.has(anyInt())).thenReturn(true);
+        when(data.getInt(IMediaPlayer.METADATA_KEY_NB_VIDEO_TRACK)).thenReturn(1);
+        when(data.getInt(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_FPS_RATE)).thenReturn(24000);
+        when(data.getInt(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_FPS_SCALE)).thenReturn(1001);
+        when(data.getBoolean(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_CONSTANT_FPS)).thenReturn(true);
+        var metadata = new VideoMetadata();
+        metadata.setData(data);
+        set("mVideoMetadata", metadata);
+        Display display = observeDisplay();
+        changeMode(display, 2, 50f);
+        int output = IMediaPlayer.MEDIA_INFO_AUDIO_OUTPUT_COMPRESSED;
+        for (String mode : new String[]{"0", "1", "2"}) {
+            prefs.edit().putString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, mode).apply();
+            player.onInfo(media, output, 2000);
+            player.observePlaybackDisplay();
+            assertFalse(player.isFilmSpeedAdapted());
+            player.onInfo(media, output, 1);
+        }
+        verifyNoInteractions(media);
+        prefs.edit().putString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH,
+                VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ).apply();
+        player.observePlaybackDisplay();
+        player.onInfo(media, output, 1);
+        player.onInfo(media, output, 0);
+        verifyNoInteractions(media);
+        player.onInfo(media, output, 2000);
+        player.onInfo(media, output, 2000);
+        verify(media, only()).setAvSpeed(25025f / 24000);
+        player.onInfo(media, IMediaPlayer.MEDIA_INFO_AUDIO_SPEED_APPLIED, 1043);
+        assertTrue(player.isFilmSpeedAdapted());
+        changeMode(display, 3, 60f);
+        player.observePlaybackDisplay();
+        verify(media).setAvSpeed(1f);
+        assertFalse(player.isFilmSpeedAdapted());
+        when(data.getInt(track + IMediaPlayer.METADATA_KEY_VIDEO_TRACK_FPS_SCALE)).thenReturn(1000);
+        metadata.setData(data);
+        changeMode(display, 2, 50f);
+        player.observePlaybackDisplay();
+        verify(media).setAvSpeed(25f / 24);
+        player.onInfo(media, output, 1);
+        verify(media, times(2)).setAvSpeed(1f);
+    }
+
+    @Test
     public void positiveAudioDelayFollowsOpenedSinkWithPassthroughConfigured() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         set("mContext", context);

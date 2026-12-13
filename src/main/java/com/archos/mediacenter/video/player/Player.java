@@ -1547,10 +1547,19 @@ public class Player implements IPlayerControl,
     }
 
     private boolean canAdaptFilmSpeed(VideoMetadata.VideoTrack track) {
-        return track != null && track.constantFps && mHasAudio && mFilmSpeedPreferences != null
-                && VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ.equals(mFilmSpeedPreferences.getString(
-                        VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, "0"))
-                && VideoPreferencesCommon.isAudioSpeedEnabled(mFilmSpeedPreferences);
+        if (track == null || !track.constantFps || !mHasAudio || mFilmSpeedPreferences == null
+                || !VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ.equals(mFilmSpeedPreferences.getString(
+                        VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, "0"))) return false;
+        if (VideoPreferencesCommon.canAdaptAc3Film(mFilmSpeedPreferences))
+            return mMaxPositiveAudioDelay == null || isAc3RecodeOutput();
+        return VideoPreferencesCommon.isAudioSpeedEnabled(mFilmSpeedPreferences)
+                && (mMaxPositiveAudioDelay == null || mMaxPositiveAudioDelay == Integer.MAX_VALUE);
+    }
+
+    private boolean isAc3RecodeOutput() {
+        // MEDIA_INFO_AUDIO_OUTPUT_COMPRESSED carries the encoder's finite delay limit.
+        return mMaxPositiveAudioDelay != null && mMaxPositiveAudioDelay > 0
+                && mMaxPositiveAudioDelay != Integer.MAX_VALUE;
     }
 
     private void updateFilmSpeed() {
@@ -1558,8 +1567,7 @@ public class Player implements IPlayerControl,
                 || mCurrentState < STATE_REFRESH_PREPARED || mCurrentState == STATE_PLAYBACK_COMPLETED) return;
         float factor = 1f;
         VideoMetadata.VideoTrack track = mVideoMetadata.getVideoTrack();
-        if (canAdaptFilmSpeed(track) && mMaxPositiveAudioDelay != null
-                && mMaxPositiveAudioDelay == Integer.MAX_VALUE) {
+        if (canAdaptFilmSpeed(track) && mMaxPositiveAudioDelay != null) {
             Display display = mWindow == null ? null : mWindow.getDecorView().getDisplay();
             if (display != null)
                 factor = filmSpeedFactor(track.fpsRate, track.fpsScale, display.getMode().getRefreshRate());
@@ -1572,6 +1580,7 @@ public class Player implements IPlayerControl,
     }
 
     private float effectivePlaybackSpeed() {
+        if (mFilmSpeedUsed && isAc3RecodeOutput()) return mFilmSpeedFactor;
         float scaled = mResumeCtx.mAvSpeed * mFilmSpeedFactor;
         // The user can still select the native maximum of 2x.
         return scaled <= 2f ? scaled : mResumeCtx.mAvSpeed;
@@ -1772,9 +1781,8 @@ public class Player implements IPlayerControl,
                             wantedModeId = selectRefreshModeId(wantedFps, currentMode, supportedModes);
 
                             // The output route can be confirmed after prepare. Only change tempo
-                            // once both decoded audio and the actual display mode are confirmed.
-                            if (canAdaptFilmSpeed(video)
-                                    && (mMaxPositiveAudioDelay == null || mMaxPositiveAudioDelay == Integer.MAX_VALUE)) {
+                            // once both a compatible route and the actual display mode are confirmed.
+                            if (canAdaptFilmSpeed(video)) {
                                 wantedModeId = preferredFilmModeId(video.fpsRate, video.fpsScale,
                                         currentMode, supportedModes, wantedModeId);
                             }

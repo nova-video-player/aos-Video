@@ -112,6 +112,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class CustomApplication extends Application implements DefaultLifecycleObserver {
+    // Internal AVOS request. Never offered as a manual speed backend.
+    private static final int AUDIO_SPEED_AC3_FILM = 3;
 
     private static final String LOGBACK_DIR_PROPERTY = "nova.logback.dir";
     private static final String LOGBACK_BOOTSTRAP_CONFIG = "logback.xml";
@@ -295,6 +297,14 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
         LibAvos.setPcmChannelMasks(getHdmiChannelMasks());
         LibAvos.setHdmiSupportedAudioCodecs(codecs);
         LibAvos.setPassthrough(mode);
+        if (VideoPreferencesCommon.isAc3FilmSelected(prefs)) {
+            // Re-evaluate the route on every open, including HDMI recovery.
+            // Start at unity until Player confirms the film rate and display.
+            boolean film = mode == 3 && ArchosFeatures.isAndroidTV(context);
+            LibAvos.setAudioSpeed(1f);
+            LibAvos.enableAudioSpeed(film);
+            if (film) LibAvos.setAudioSpeedBackend(AUDIO_SPEED_AC3_FILM);
+        }
         LibAvos.setMediaCodecAudioCapabilities(getMediaCodecAudioCapabilitiesFlag());
         int spatial = getSpatializerCapabilities();
         LibAvos.setSpatializerCapabilities(spatial);

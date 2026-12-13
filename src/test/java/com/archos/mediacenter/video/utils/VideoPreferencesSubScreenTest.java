@@ -152,6 +152,22 @@ public class VideoPreferencesSubScreenTest {
             assertTrue(film.isChecked());
             assertTrue(film.isEnabled());
             prefs.edit().putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED).apply();
+            String passthrough = "force_audio_passthrough_multiple";
+            String preset = app.getString(R.string.save_audio_speed_setting_pref_key);
+            prefs.edit().putString(passthrough, "3").putFloat(preset, 1.25f).apply();
+            VideoPreferencesCommon.resetPassthroughPref(prefs);
+            assertTrue(film.isEnabled());
+            assertFalse(VideoPreferencesCommon.isAudioSpeedEnabled(prefs));
+            assertEquals(1.25f, prefs.getFloat(preset, 0), 0);
+            prefs.edit().putString(VideoPreferencesCommon.KEY_AUDIO_DECODER_CHOICE, "2").apply();
+            assertFalse(film.isEnabled());
+            prefs.edit().putString(VideoPreferencesCommon.KEY_AUDIO_DECODER_CHOICE, "1")
+                    .putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_ATEMPO).apply();
+            assertTrue(film.isEnabled());
+            for (String mode : new String[]{"1", "2"}) {
+                prefs.edit().putString(passthrough, mode).apply();
+                assertFalse(film.isEnabled());
+            }
             ordinary.performClick();
             fragments.executePendingTransactions();
             assertEquals("1", prefs.getString(modeKey, null));

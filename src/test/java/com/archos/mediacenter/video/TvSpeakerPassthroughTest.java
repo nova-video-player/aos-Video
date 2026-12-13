@@ -105,6 +105,44 @@ public class TvSpeakerPassthroughTest {
     }
 
     @Test
+    public void ac3FilmStartsAtUnityWithAtempoAndPreservesManualPreferences() {
+        refresh("startup", device(2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioFormat.ENCODING_AC3));
+        preferences.edit().putString("force_audio_passthrough_multiple", "3")
+                .putString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH,
+                        VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ)
+                .putString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE, VideoPreferencesCommon.AUDIO_SPEED_MODE_SONIC)
+                .putFloat("save_audio_speed_setting_pref_key", 1.5f).commit();
+        nativeApi.clearInvocations();
+        CustomApplication.applyAudioOutputToNative(context);
+        nativeApi.verify(() -> LibAvos.setPassthrough(3));
+        nativeApi.verify(() -> LibAvos.setAudioSpeed(1f));
+        nativeApi.verify(() -> LibAvos.enableAudioSpeed(true));
+        nativeApi.verify(() -> LibAvos.setAudioSpeedBackend(3)); // AC3 film only
+        assertEquals(1.5f, preferences.getFloat("save_audio_speed_setting_pref_key", 0), 0);
+        assertEquals(VideoPreferencesCommon.AUDIO_SPEED_MODE_SONIC,
+                preferences.getString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE, null));
+    }
+
+    @Test
+    public void ac3FilmOffLeavesSpeedConfigurationToPlayerActivity() {
+        refresh("startup", device(2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioFormat.ENCODING_AC3));
+        for (String mode : new String[]{"0", "1", "2"}) {
+            preferences.edit().putString("force_audio_passthrough_multiple", "3")
+                    .putString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, mode)
+                    .putFloat("save_audio_speed_setting_pref_key", 1.5f).commit();
+            VideoPreferencesCommon.resetPassthroughPref(preferences);
+            assertEquals(1f, preferences.getFloat("save_audio_speed_setting_pref_key", 0), 0);
+            assertFalse(VideoPreferencesCommon.isAudioSpeedEnabled(preferences));
+            nativeApi.clearInvocations();
+            CustomApplication.applyAudioOutputToNative(context);
+            nativeApi.verify(() -> LibAvos.setPassthrough(3));
+            nativeApi.verify(() -> LibAvos.enableAudioSpeed(anyBoolean()), never());
+            nativeApi.verify(() -> LibAvos.setAudioSpeedBackend(anyInt()), never());
+            nativeApi.verify(() -> LibAvos.setAudioSpeed(anyFloat()), never());
+        }
+    }
+
+    @Test
     public void atmosSpeakerRouteKeepsCapabilitiesAndModeAcrossPlaybackStart() {
         long advertised = flags(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_AC3,
                 AudioFormat.ENCODING_E_AC3, AudioFormat.ENCODING_E_AC3_JOC);

@@ -1023,7 +1023,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
         if (log.isDebugEnabled()) log.debug("onStart: Setting audio transformer");
         if (LibAvos.isAvailable()) {
-            VideoPreferencesCommon.resetPassthroughPref(mPreferences); // note this resets the audio_speed if in passthrough to 1.0f in prefs
+            VideoPreferencesCommon.resetPassthroughPref(mPreferences);
             int passthroughMode = CustomApplication.isPassthroughSupported()
                     ? Integer.parseInt(mPreferences.getString("force_audio_passthrough_multiple", "0")) : 0;
             mPreferences = PreferenceManager.getDefaultSharedPreferences(this);
@@ -1053,18 +1053,21 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 finalSize = DEFAULT_MAX_IFRAME_SIZE;
             }
             LibAvos.setStreamMaxIframeSize(finalSize);
-            LibAvos.enableAudioSpeed(VideoPreferencesCommon.isAudioSpeedEnabled(mPreferences));
-            String audioSpeedMode = mPreferences.getString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE, VideoPreferencesCommon.AUDIO_SPEED_MODE_ATEMPO);
-            // Native backend: 0=atempo, 1=AudioTrack PlaybackParams, 2=Sonic
-            int audioSpeedBackend = 0;
-            if (VideoPreferencesCommon.AUDIO_SPEED_MODE_AUDIOTRACK.equals(audioSpeedMode)) {
-                audioSpeedBackend = 1;
-            } else if (VideoPreferencesCommon.AUDIO_SPEED_MODE_SONIC.equals(audioSpeedMode)) {
-                audioSpeedBackend = 2;
+            // The AC3 film backend is selected per output open, including HDMI recovery.
+            if (!VideoPreferencesCommon.isAc3FilmSelected(mPreferences)) {
+                LibAvos.enableAudioSpeed(VideoPreferencesCommon.isAudioSpeedEnabled(mPreferences));
+                String audioSpeedMode = mPreferences.getString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE, VideoPreferencesCommon.AUDIO_SPEED_MODE_ATEMPO);
+                // Native backend: 0=atempo, 1=AudioTrack PlaybackParams, 2=Sonic
+                int audioSpeedBackend = 0;
+                if (VideoPreferencesCommon.AUDIO_SPEED_MODE_AUDIOTRACK.equals(audioSpeedMode)) {
+                    audioSpeedBackend = 1;
+                } else if (VideoPreferencesCommon.AUDIO_SPEED_MODE_SONIC.equals(audioSpeedMode)) {
+                    audioSpeedBackend = 2;
+                }
+                LibAvos.setAudioSpeedBackend(audioSpeedBackend);
+                if (mPlayer == null || !mPlayer.hasFilmSpeedAdjustment())
+                    LibAvos.setAudioSpeed(audioSpeed); // A retained film may already be running at its adjusted speed.
             }
-            LibAvos.setAudioSpeedBackend(audioSpeedBackend);
-            if (mPlayer == null || !mPlayer.hasFilmSpeedAdjustment())
-                LibAvos.setAudioSpeed(audioSpeed); // A retained film may already be running at its adjusted speed.
             LibAvos.setDynamicAudioDelay(mPreferences.getBoolean(VideoPreferencesCommon.KEY_ENABLE_DYNAMIC_AUDIO_DELAY, true)); // AVOS applies it only when the active sink path can use dynamic delay.
             LibAvos.parserSyncMode(Integer.parseInt(mPreferences.getString(KEY_PARSER_SYNC_MODE,"0"))); // set lavc parser sync mode (0: PTS, 1 samples)
             applyDownmixPreferenceToAvos();
