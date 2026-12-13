@@ -33,6 +33,7 @@ import com.archos.filecorelibrary.MimeUtils;
 import com.archos.mediacenter.filecoreextension.UriUtils;
 import com.archos.mediacenter.filecoreextension.upnp2.RawListerFactoryWithUpnp;
 import com.archos.mediacenter.filecoreextension.upnp2.UpnpFile2;
+import com.archos.mediacenter.video.utils.SubtitleLink;
 import com.archos.mediacenter.utils.MediaUtils;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
@@ -797,6 +798,17 @@ public class SubtitleManager {
     public static String getSubLanguageFromSubPathAndVideoPath(Context context, String subPath, String videoPath) {
         String subFilenameWithoutExtension = stripExtensionFromName(getName(subPath));
         String videoFilenameWithoutExtension = stripExtensionFromName(getName(videoPath));
+        // subtitles downloaded from a link are named after the link, not after the video
+        if (subFilenameWithoutExtension.startsWith(SubtitleLink.PREFIX)) {
+            int dot = subFilenameWithoutExtension.indexOf('.');
+            videoFilenameWithoutExtension = dot < 0 ? subFilenameWithoutExtension
+                    : subFilenameWithoutExtension.substring(0, dot);
+            String number = dot < 0 ? "" : subFilenameWithoutExtension.substring(dot + 1);
+            String extension = MimeUtils.getExtension(getName(subPath));
+            if (extension != null && number.matches("\\d+")) {
+                return extension.toUpperCase(Locale.US) + " " + number;
+            }
+        }
         if (subFilenameWithoutExtension.equals(videoFilenameWithoutExtension)) {
             String extension = MimeUtils.getExtension(getName(subPath));
             String formatName = extension != null ? extension.toUpperCase(Locale.US) : "SRT";

@@ -36,7 +36,8 @@ public class NetworkStreamTest {
 
     @Test
     public void survivesSerialization() {
-        NetworkStream stream = new NetworkStream("http://a.com/v?a=1&b=%20+", "Ch\u00e4nnel\t1", "UA/1.0", "", 42000);
+        NetworkStream stream = new NetworkStream("http://a.com/v?a=1&b=%20+", "Ch\u00e4nnel\t1", "UA/1.0", "",
+                "http://a.com/v.en.srt?t=1&u=2", 42000);
         NetworkStream copy = NetworkStream.deserialize(stream.serialize());
         assertEquals(stream.url, copy.url);
         assertEquals("Ch\u00e4nnel 1", copy.name);
@@ -44,6 +45,7 @@ public class NetworkStreamTest {
         assertEquals(42000, copy.position);
         assertNull(NetworkStream.deserialize(""));
         assertNull(NetworkStream.deserialize("http://a.com/v"));
+        assertEquals(stream.subtitles, copy.subtitles);
     }
 
     @Test
@@ -82,9 +84,9 @@ public class NetworkStreamTest {
     @Test
     public void historyIsRecentFirstAndKeepsPositions() {
         List<NetworkStream> history = Arrays.asList(new NetworkStream("http://a"),
-                new NetworkStream("http://b", "", "", "", 30000));
+                new NetworkStream("http://b", "", "", "", "", 30000));
         List<NetworkStream> result =
-                NetworkStreamHistory.withEntry(history, new NetworkStream("http://b", "B", "", "", 0));
+                NetworkStreamHistory.withEntry(history, new NetworkStream("http://b", "B", "", "", "", 0));
         assertEquals(2, result.size());
         assertEquals("B", result.get(0).name);
         assertEquals(30000, result.get(0).position);
@@ -101,5 +103,13 @@ public class NetworkStreamTest {
         assertEquals(0, NetworkStreamHistory.resumePosition(5000, 600000));
         assertEquals(60000, NetworkStreamHistory.resumePosition(60000, 600000));
         assertEquals(0, NetworkStreamHistory.resumePosition(595000, 600000));
+    }
+
+    @Test
+    public void readsEntriesSavedWithoutSubtitles() {
+        NetworkStream old = NetworkStream.deserialize("http%3A%2F%2Fa.com%2Fv\tName\t\t\t42000");
+        assertEquals("http://a.com/v", old.url);
+        assertEquals(42000, old.position);
+        assertEquals("", old.subtitles);
     }
 }

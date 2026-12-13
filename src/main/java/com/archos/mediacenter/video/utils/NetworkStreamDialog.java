@@ -49,7 +49,7 @@ public class NetworkStreamDialog extends DialogFragment {
 
     private final List<NetworkStream> mHistory = new ArrayList<>();
     private ArrayAdapter<NetworkStream> mAdapter;
-    private EditText mUrl, mName, mUserAgent, mReferer;
+    private EditText mUrl, mName, mUserAgent, mReferer, mSubtitles;
     private View mOptions, mRecent;
 
     public static void show(FragmentActivity activity) {
@@ -69,6 +69,7 @@ public class NetworkStreamDialog extends DialogFragment {
         mName = view.findViewById(R.id.network_stream_name);
         mUserAgent = view.findViewById(R.id.network_stream_user_agent);
         mReferer = view.findViewById(R.id.network_stream_referer);
+        mSubtitles = view.findViewById(R.id.network_stream_subtitles);
         mOptions = view.findViewById(R.id.network_stream_options);
         mRecent = view.findViewById(R.id.network_stream_recent);
 
@@ -123,17 +124,28 @@ public class NetworkStreamDialog extends DialogFragment {
     }
 
     private void submit() {
+        String subtitles = mSubtitles.getText().toString().trim();
+        if (!subtitles.isEmpty()) {
+            subtitles = SubtitleLink.normalize(subtitles);
+            if (subtitles == null) {
+                showOptions(true);
+                mSubtitles.setError(getString(R.string.open_network_stream_invalid_url));
+                mSubtitles.requestFocus();
+                return;
+            }
+        }
         NetworkStream stream = NetworkStream.parse(mUrl.getText().toString(),
                 mName.getText().toString(), mUserAgent.getText().toString(),
-                mReferer.getText().toString());
+                mReferer.getText().toString(), subtitles);
         if (stream == null) {
             mUrl.setError(getString(R.string.open_network_stream_invalid_url));
             mUrl.requestFocus();
             return;
         }
-        // a known URL typed or pasted again keeps its name and headers, unless they were shown
+        // a known URL typed or pasted again keeps its name and options, unless they were shown
         boolean untouched = mOptions.getVisibility() != View.VISIBLE && stream.name.isEmpty()
-                && stream.userAgent.isEmpty() && stream.referer.isEmpty();
+                && stream.userAgent.isEmpty() && stream.referer.isEmpty()
+                && stream.subtitles.isEmpty();
         NetworkStream known = untouched
                 ? NetworkStreamHistory.find(requireContext(), stream.url) : null;
         open(known != null ? known : stream);
@@ -214,6 +226,7 @@ public class NetworkStreamDialog extends DialogFragment {
         mName.setText(stream.name);
         mUserAgent.setText(stream.userAgent);
         mReferer.setText(stream.referer);
+        mSubtitles.setText(stream.subtitles);
         showOptions(true);
         mUrl.setSelection(mUrl.length());
         mUrl.requestFocus();

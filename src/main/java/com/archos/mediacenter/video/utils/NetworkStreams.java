@@ -17,6 +17,7 @@ package com.archos.mediacenter.video.utils;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Parcelable;
 
 import androidx.fragment.app.FragmentActivity;
 
@@ -47,6 +48,10 @@ public final class NetworkStreams {
         if (!stream.name.isEmpty()) intent.putExtra(Intent.EXTRA_TITLE, stream.name);
         Map<String, String> headers = stream.headers();
         if (!headers.isEmpty()) intent.putExtra(HttpHeaders.EXTRA, HttpHeaders.toBundle(headers));
+        if (!stream.subtitles.isEmpty()) {
+            intent.putExtra(LinkedSubtitles.EXTRA_SUBS,
+                    new Parcelable[] {Uri.parse(stream.subtitles)});
+        }
         NetworkStream known = NetworkStreamHistory.find(context, stream.url);
         if (known != null && known.position > 0) intent.putExtra("position", known.position);
         context.startActivity(intent);

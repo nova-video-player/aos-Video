@@ -135,6 +135,7 @@ import com.archos.mediacenter.video.player.tvmenu.TVMenuItem;
 import com.archos.mediacenter.video.player.tvmenu.TVUtils;
 import com.archos.mediacenter.video.player.tvmenu.TimerDelayTVPicker;
 import com.archos.mediacenter.video.utils.HttpHeaders;
+import com.archos.mediacenter.video.utils.LinkedSubtitles;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
 import com.archos.mediacenter.video.utils.CodecDiscovery;
 import com.archos.mediacenter.video.utils.MiscUtils;
@@ -3602,6 +3603,13 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             if (log.isDebugEnabled()) log.debug("setVideoInfo mVideoId: {}", mVideoId);
 
             if (getIntent() != null && mUri != null) {
+                // headers and subtitles given at launch do not apply to another video
+                if (!mUri.equals(getIntent().getData())) {
+                    for (String extra : new String[] {HttpHeaders.EXTRA, LinkedSubtitles.EXTRA_SUBS,
+                            "subs.name", "subs.enable", "subtitles_location"}) {
+                        getIntent().removeExtra(extra);
+                    }
+                }
                 getIntent().setData(mUri);
                 getIntent().removeExtra("title");
                 getIntent().removeExtra(Intent.EXTRA_TITLE);

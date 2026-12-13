@@ -21,4 +21,6 @@ A User-Agent and a Referer can be set under "More options", or appended to the U
 
 `.m3u` IPTV playlists (and URLs with `type=m3u`) show a searchable channel list.
 
+Subtitles listed inside an HLS playlist (WebVTT) appear in the subtitle menu. A separate subtitle file (SRT, VTT, ASS/SSA, SAMI...) can be given by its URL under "More options". Apps starting the player may pass `subs`, `subs.name` and `subs.enable` as in the MX Player API, or `subtitles_location` as in the VLC one. These are shown for web and streaming videos, not for local files or network shares.
+
 MPEG-DASH (`.mpd`) is not supported yet: the bundled FFmpeg is built without its DASH demuxer.
