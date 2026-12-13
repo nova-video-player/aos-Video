@@ -351,6 +351,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     // subtitle addresses given in the same way, and the file downloaded from the first one
     private List<SubtitleLink> mSubtitleLinks = Collections.emptyList();
     private String mLinkedSubtitleFile;
+    // set when the video is opened before the subtitle search has ended
+    private volatile boolean mSubtitleWaitExpired;
+    private boolean mRescanSubtitlesWhenPrepared;
     public int mPlayMode=0;
     private int mAudioDelay;
     private float mAudioSpeed = 1.0f;
@@ -370,6 +373,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private CountDownLatch mSubtitlesReadyLatch = null;
     private int mSourceRequestGeneration;
     private static final long SUBTITLE_ENUMERATION_TIMEOUT_MS = 5000; // 5 second timeout for subtitle enumeration before starting video
+    // web streams do not wait that long: what is found later is picked up once prepared
+    private static final long WEB_SUBTITLE_WAIT_MS = 1000;
 
     public enum PlayerState {
         INIT,
@@ -1063,6 +1068,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                                     onSubtitleMetadataUpdated(cachedMetadata, cachedMetadata.getSubtitleTrack(0) != null ? 0 : -1);
                                 } else {
                                     if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess - no cached metadata, calling checkSubtitles");
+                                    mRescanSubtitlesWhenPrepared =
+                                            mSubtitleWaitExpired && !mPlayer.isInPlaybackState();
                                     mPlayer.checkSubtitles(); // will trigger subs reload
                                 }
                             }
@@ -1104,17 +1111,23 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         final List<SubtitleLink> links = launched && LinkedSubtitles.canAttachTo(videoUri)
                 ? mSubtitleLinks : Collections.emptyList();
         mLinkedSubtitleFile = null;
+        mSubtitleWaitExpired = false;
+        mRescanSubtitlesWhenPrepared = false;
+        final String scheme = videoUri.getScheme();
+        final long subtitlesWait = "http".equals(scheme) || "https".equals(scheme)
+                ? WEB_SUBTITLE_WAIT_MS : SUBTITLE_ENUMERATION_TIMEOUT_MS;
         new Thread(() -> {
             // Wait for subtitle enumeration to complete before starting video playback
             // This prevents glitches caused by subtitle track selection during playback
             if (subtitlesReady != null) {
                 try {
-                    if (log.isDebugEnabled()) log.debug("onStreamingUriOK: waiting for subtitles enumeration (timeout={}ms)", SUBTITLE_ENUMERATION_TIMEOUT_MS);
-                    boolean finished = subtitlesReady.await(SUBTITLE_ENUMERATION_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (log.isDebugEnabled()) log.debug("onStreamingUriOK: waiting for subtitles enumeration (timeout={}ms)", subtitlesWait);
+                    boolean finished = subtitlesReady.await(subtitlesWait, java.util.concurrent.TimeUnit.MILLISECONDS);
                     if (finished) {
                         if (log.isDebugEnabled()) log.debug("onStreamingUriOK: subtitles enumeration completed successfully");
                     } else {
-                        log.warn("onStreamingUriOK: subtitles enumeration timeout after {}ms, proceeding with video start", SUBTITLE_ENUMERATION_TIMEOUT_MS);
+                        mSubtitleWaitExpired = true;
+                        log.warn("onStreamingUriOK: subtitles enumeration timeout after {}ms, proceeding with video start", subtitlesWait);
                     }
                 } catch (InterruptedException e) {
                     log.error("onStreamingUriOK: interrupted while waiting for subtitles", e);
@@ -2175,6 +2188,10 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         // A later failure belongs to the active playback. Switching copies here would lose its position.
         mNextBingeCopy = null;
         mPlayerState = PlayerState.PREPARED;
+        if (mRescanSubtitlesWhenPrepared) {
+            mRescanSubtitlesWhenPrepared = false;
+            mPlayer.checkSubtitles();
+        }
         if (!PrivateMode.isActive()) {
             updateNowPlayingState();
         }
