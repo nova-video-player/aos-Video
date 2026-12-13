@@ -52,49 +52,111 @@ extension; `EXTENSION_RENDERER_MODE_OFF`). Audio passthrough settings of avos do
 
 ## Subtitles: one route, avos
 
-Media3's text and image track types are disabled in the track selector and the metadata always
-reports `NB_SUBTITLE_TRACK = 0`, so in this first step **no subtitle is shown while ExoPlayer plays**.
+Subtitles are rendered by the avos engine (`SUB_ENGINE`: libass for ASS/SSA, the GFX path for
+PGS/VobSub/DVB, custom fonts, style overrides, 3D duplication) and nowhere else. Media3's own
+subtitle stack cannot replace it: its ASS support is a limited parser rather than libass, there is
+no sign of per-style or embedded font support, and VobSub is not among its parsers. In this first
+step Media3's text and image tracks are disabled and the metadata reports `NB_SUBTITLE_TRACK = 0`,
+so **no subtitle is shown while ExoPlayer plays**. The sections below are the plan to fix that
+without a second subtitle implementation.
 
-Keeping avos as the only subtitle engine while ExoPlayer plays A/V is feasible, but it needs native
-work in `aos-avos` (and a small MediaLib API), because of how the engine is wired today:
+### How the engine is wired today (aos-avos, read from source)
 
-* The renderer, `SUB_ENGINE` (`Include/sub_engine.h`), is already decoupled and process-global:
-  `open_track`, `feed(pts_ms)`, plus a clock callback. `SubtitleEngine.java` owns it.
-* Its only producers are avos `STREAM`s: the stream demuxer feeds embedded cues, `stream_sub_ext`
-  parses external files, and the clock callback (`engine_clock_cb` in `Source/avos_mp_video.c`)
-  reads the stream's video/audio time.
-* There is no subtitle-only open mode (no flag to disable video/audio decoding for a `STREAM`).
+* `SUB_ENGINE` (`Include/sub_engine.h`) is decoupled and process-global: `open_track`, `feed(pts_ms,
+  duration_ms)`, `feed_bitmap`, `flush`, generation-token variants (`feed_gen`/`flush_gen`) and a
+  clock callback registered with `sub_engine_start()`. `SubtitleEngine.java` owns it.
+* The engine clock is `engine_clock_cb` (`Source/avos_mp_video.c`): it reads `s->video_time` or
+  `s->audio_time` of the avos `STREAM`, minus the subtitle offset.
+* `_get_next_int_sub()` (`Source/stream_subtitle.c`) turns demuxed packets into engine input in
+  three cases that do not need the demuxer:
+  1. raw text (ASS/SSA/SRT...): packet straight into `sub_engine_feed`, codec private data given
+     once to `sub_engine_open_track`;
+  2. ffmpeg-decoded text (mov_text, WebVTT): `codec_ffsub` decode, then text to the engine;
+  3. bitmap (PGS, VobSub, DVB): `codec_ffsub` decode to BGRA, then `feed_bitmap`.
+* `codec_ffsub.c` touches the `STREAM` in only a few places (video size, VobSub aspect).
+* There is no subtitle-only `STREAM` mode. The parser does have a precedent for restricted modes:
+  the thumbnail path sets `AVDISCARD_ALL` on streams it does not want.
+* External subtitle discovery and loading (`stream_sub_ext.c`) is owned by the `STREAM`; the text
+  parsers themselves (`sub_format_srt.c`, `sub_format_ssa.c`) are not.
 
-### Option A: subtitle sidecar (matches "avos only")
+### Three levels at which ExoPlayer could hand subtitles to avos
 
-Open the same source in a second avos `STREAM` with A/V decoding off, keep only subtitle streams,
-and slave the engine clock to ExoPlayer's position.
+| Level | avos receives | Verdict |
+|---|---|---|
+| Whole file (sidecar `STREAM`) | the container | works, but a second demux and a second read of the source |
+| **Demuxed packets (recommended)** | raw cue bytes, timestamps, codec-private header | same code path as today, nothing is re-parsed |
+| Media3-decoded `Cue` objects | Media3's parsed cues | lossy: ASS is flattened before libass sees it, VobSub is not parsed, and PGS would bypass avos's own GFX layout and recovery logic |
 
-* Native: a "subtitles only" open flag; a clock source that reads an atomic position written from
-  Java instead of the stream's own time; a pause/seek/rate hint.
-* MediaLib: `IMediaPlayer`-level or `LibAvos` entry points to start/stop the sidecar and push the
-  ExoPlayer position (e.g. every ~100 ms and on seek/pause).
-* Video: `ExoMediaPlayer` starts the sidecar after prepare, pushes position, tears it down on
-  release, and reports the sidecar's subtitle tracks in `ExoMetadata` so the existing subtitle UI
-  works.
-* Costs: the file is opened twice (matters on SMB/SFTP: two readers), A/V and subtitle clocks can
-  drift on seek/rebuffer, extra memory/CPU for the idle demuxer.
+### Recommended: packet pass-through (ExoPlayer demuxes and keeps the clock, avos decodes and renders)
 
-### Option B: Exo demuxes, avos renders
+aos-avos:
+* Extract the three cases of `_get_next_int_sub()` into a `STREAM`-free feeder that takes (format,
+  codec private data, packet, pts, duration, video size/aspect). `STREAM` calls the same feeder, so
+  avos playback is unchanged; the host tests in `test/integration/subtitles` should guard this.
+* External clock: a lock-free anchor (position, monotonic time, speed, playing) written by the
+  ExoPlayer playback thread and extrapolated by the engine render thread, replacing the
+  `engine_clock_cb` read of `STREAM` fields when the feeder is used.
+* JNI in `jni_sub_engine.c`: feeder open/close, feed, flush, set clock. The existing generation
+  tokens drop stale cues across seeks.
 
-Let Media3 extract subtitle samples and hand them to `SUB_ENGINE` through new JNI calls
-(`open_track(codec_private)`, `feed(pts)`, `flush`, `setClock`). Single file open, but embedded
-ASS styling, fonts, PGS and VobSub need care, and external subtitle files would need a parser
-path that does not depend on a `STREAM`.
+aos-MediaLib: a real `TYPE_EXO`, LibAvos bindings for the new calls.
 
-Neither option can be built or tested without the NDK and the avos/ffmpeg toolchain.
+aos-Video: a custom Media3 text `Renderer` (via `DefaultRenderersFactory.buildTextRenderers`) that
+forwards raw samples and `Format.initializationData` to the feeder and reports its playback
+position as the clock; `ExoMetadata` exposes Exo's text track groups under the existing subtitle
+keys so the current track menu and auto-selection keep working.
+
+Efficiency: direct `ByteBuffer`s from Media3 (`DecoderInputBuffer` direct replacement mode) go to
+JNI by address with no `byte[]` copy; text cues can be fed ahead of time because the engine owns the
+timeline, bitmaps at presentation time; no second file open, no extra demux/decode threads, no
+clock drift between two pipelines.
+
+Known limits and open questions (none of this is verified against Media3 here):
+* Media3 parses subtitles during extraction by default since 1.4, so raw sample emission has to be
+  switched on. An extractor flag for it exists as far as the author recalls (`FLAG_EMIT_RAW_...`);
+  confirm the name. Also confirm that Matroska ASS samples then arrive in the block form libass
+  expects; if Media3 still rewrites them to `Dialogue:` lines, convert on the Java side.
+* After a seek Exo's text track restarts at the new position, so a PGS display set or a long ASS
+  line that began earlier stays hidden until the next cue. avos covers this today with its subtitle
+  packet cache; a short history ring in the renderer would be the mitigation.
+* Embedded fonts: Media3 ignores Matroska attachments, so fonts need a short avos header probe.
+* External subtitles: discovery and loading must be lifted out of `STREAM` (or done on the Java
+  side and bulk-fed with `sub_engine_feed_text`).
+* One text track is active at a time (as with avos).
+
+### Alternatives and workarounds
+
+* **Per-file engine choice, no native work:** use ExoPlayer only when no subtitle will be shown
+  (no external file, nothing picked by auto-selection); switch to avos at the same position when
+  the user turns subtitles on. `Player`'s resume context makes the restart cheap.
+* **Sidecar `STREAM`:** open the same source in a second avos stream with audio/video discarded and
+  slave its clock to ExoPlayer. Reuses all existing selection, discovery and font logic, but needs a
+  sink-less stream mode, reads the source twice (for SMB a shared window cache in the loopback proxy
+  would be needed) and can drift on seek/rebuffer.
+* **Peerless `ass-media` Media3 extension:** libass in Media3, but no graphic subtitles, so it does
+  not replace the avos engine.
+
+### The 3D bridge
+
+`nativeFillBitmap` lets Java pull a CPU-blended bitmap once per video frame in 3D mode, with a
+content-changed push when paused. It is an output-side mechanism only: it needs neither a native GL
+surface nor avos video frames, so 3D subtitle compositing should keep working with ExoPlayer, since
+ExoPlayer feeds the same `VideoEffectRenderer`. It still needs a track and a clock, so it does not
+replace any of the options above.
 
 ## Verification status
 
 * Pure logic (`PlayerBackend`, `ExoMediaInfo`) is unit tested: `src/test/.../exo/`.
+* The native analysis above comes from reading aos-avos and aos-MediaLib sources; nothing native
+  was built or run. Media3 behaviour is partly from memory and a secondary article (see Sources).
 * `ExoMediaPlayer`, `ExoMetadata`, `PlayerBackendFactory` and the `Player` change were written
   against the Media3 1.8 API but **have not been compiled or run**; the authoring environment could
   not reach Maven. The pieces most worth checking first: the `@OptIn(UnstableApi)` lint
   requirements, `Tracks.Group.isTrackSupported(int, boolean)`, and playback of an MKV and an SMB
   source end to end (seek, audio track switch, resume, rotate/suspend).
 * Media3 `1.8.0` is the version known to the author; bump freely.
+
+## Sources
+
+* [How AndroidX Media3 Renders Subtitles: A Deep Dive into the Pipeline](https://onseok.github.io/posts/media3-subtitle-deep-dive)
+  (parse-during-extraction since 1.4, PGS/ASS parsers, no VobSub parser).
