@@ -21,9 +21,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.util.Base64;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -43,16 +43,11 @@ import com.archos.mediacenter.video.R;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /** Channels of an M3U playlist. It stays open behind the player to switch channels. */
 public class NetworkPlaylistDialog extends DialogFragment {
@@ -65,8 +60,7 @@ public class NetworkPlaylistDialog extends DialogFragment {
     private static final String ARG_USER_AGENT = "user_agent";
     private static final String ARG_REFERER = "referer";
 
-    private static final int TIMEOUT_MS = 15000;
-    private static final int MAX_REDIRECTS = 5;
+    private static final int BUDGET_MS = 30000;
     private static final int MAX_BYTES = 16 * 1024 * 1024;
 
     /** Implemented by an activity which only exists to show this dialog. */
@@ -100,7 +94,7 @@ public class NetworkPlaylistDialog extends DialogFragment {
     public Dialog onCreateDialog(Bundle savedInstanceState) {
         Bundle args = requireArguments();
         mPlaylist = new NetworkStream(args.getString(ARG_URL), args.getString(ARG_NAME),
-                args.getString(ARG_USER_AGENT), args.getString(ARG_REFERER), 0);
+                args.getString(ARG_USER_AGENT), args.getString(ARG_REFERER), "", 0);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(requireContext());
         View view = LayoutInflater.from(builder.getContext())
@@ -171,7 +165,7 @@ public class NetworkPlaylistDialog extends DialogFragment {
         NetworkStream stream = channel.stream;
         return new NetworkStream(stream.url, stream.name,
                 stream.userAgent.isEmpty() ? mPlaylist.userAgent : stream.userAgent,
-                stream.referer.isEmpty() ? mPlaylist.referer : stream.referer, 0);
+                stream.referer.isEmpty() ? mPlaylist.referer : stream.referer, "", 0);
     }
 
     private void filter() {
@@ -227,48 +221,8 @@ public class NetworkPlaylistDialog extends DialogFragment {
     }
 
     private static String download(NetworkStream playlist) throws IOException {
-        URL url = new URL(playlist.url);
-        for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
-            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-            try {
-                connection.setConnectTimeout(TIMEOUT_MS);
-                connection.setReadTimeout(TIMEOUT_MS);
-                // followed by hand: HttpURLConnection stops at http to https redirections
-                connection.setInstanceFollowRedirects(false);
-                for (Map.Entry<String, String> header : playlist.headers().entrySet()) {
-                    connection.setRequestProperty(header.getKey(), header.getValue());
-                }
-                if (url.getUserInfo() != null) {
-                    connection.setRequestProperty("Authorization", "Basic " + Base64.encodeToString(
-                            Uri.decode(url.getUserInfo()).getBytes(StandardCharsets.UTF_8),
-                            Base64.NO_WRAP));
-                }
-                int code = connection.getResponseCode();
-                String location = connection.getHeaderField("Location");
-                if (code >= 300 && code < 400 && location != null) {
-                    url = new URL(url, location);
-                    if (!url.getProtocol().startsWith("http")) throw new IOException("redirect");
-                    continue;
-                }
-                if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
-                try (InputStream input = connection.getInputStream()) {
-                    return read(input);
-                }
-            } finally {
-                connection.disconnect();
-            }
-        }
-        throw new IOException("too many redirects");
-    }
-
-    private static String read(InputStream input) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        byte[] buffer = new byte[16384];
-        int count;
-        while ((count = input.read(buffer)) != -1) {
-            if (bytes.size() + count > MAX_BYTES) throw new IOException("playlist too large");
-            bytes.write(buffer, 0, count);
-        }
-        return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        return new String(HttpDownload.get(playlist.url, playlist.headers(),
+                Uri.parse(playlist.url).getHost(), MAX_BYTES,
+                SystemClock.elapsedRealtime() + BUDGET_MS).content, StandardCharsets.UTF_8);
     }
 }

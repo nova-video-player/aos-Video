@@ -1159,6 +1159,7 @@
     <string name="open_network_stream_name">Name (optional)</string>
     <string name="open_network_stream_user_agent">User-Agent (optional)</string>
     <string name="open_network_stream_referer">Referer (optional)</string>
+    <string name="open_network_stream_subtitles">Subtitle URL (optional)</string>
     <string name="open_network_stream_recent">Recent streams</string>
     <string name="open_network_stream_resume">Resume at %1$s</string>
     <string name="open_network_stream_edit">Edit</string>
@@ -1173,5 +1174,6 @@
     <string name="open_network_stream_load_failed">Could not load the playlist</string>
     <string name="open_network_stream_invalid_url">This is not a valid stream URL</string>
     <string name="open_network_stream_no_url">No stream URL found in the shared text</string>
+    <string name="open_network_stream_subtitle_failed">Could not load the subtitle</string>
 
 </resources>

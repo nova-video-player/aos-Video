@@ -57,7 +57,10 @@ public final class NetworkStreamHistory {
      * remembered in private mode, or for a URL holding a password.
      */
     public static void add(Context context, NetworkStream stream) {
-        if (PrivateMode.isActive() || NetworkStreamUrl.hasPassword(stream.url)) return;
+        if (PrivateMode.isActive() || NetworkStreamUrl.hasPassword(stream.url)
+                || NetworkStreamUrl.hasPassword(stream.subtitles)) {
+            return;
+        }
         save(context, withEntry(get(context), stream));
     }
 

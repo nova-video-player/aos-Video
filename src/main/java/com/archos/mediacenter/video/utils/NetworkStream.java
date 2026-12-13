@@ -36,23 +36,27 @@ public final class NetworkStream {
     public final String name;
     public final String userAgent;
     public final String referer;
+    /** Address of a subtitle file to show with the video, or empty. */
+    public final String subtitles;
     /** Where to resume playback, in milliseconds; 0 to start from the beginning. */
     public final int position;
 
-    public NetworkStream(String url, String name, String userAgent, String referer, int position) {
+    public NetworkStream(String url, String name, String userAgent, String referer,
+                         String subtitles, int position) {
         this.url = url;
         this.name = clean(name);
         this.userAgent = clean(userAgent);
         this.referer = clean(referer);
+        this.subtitles = clean(subtitles);
         this.position = Math.max(position, 0);
     }
 
     public NetworkStream(String url) {
-        this(url, "", "", "", 0);
+        this(url, "", "", "", "", 0);
     }
 
     public NetworkStream withPosition(int newPosition) {
-        return new NetworkStream(url, name, userAgent, referer, newPosition);
+        return new NetworkStream(url, name, userAgent, referer, subtitles, newPosition);
     }
 
     /**
@@ -62,6 +66,12 @@ public final class NetworkStream {
      * @return the stream, or null if the URL is not valid
      */
     public static NetworkStream parse(String input, String name, String userAgent, String referer) {
+        return parse(input, name, userAgent, referer, "");
+    }
+
+    /** @param subtitles the address of a subtitle file, already checked, or empty */
+    public static NetworkStream parse(String input, String name, String userAgent, String referer,
+                                      String subtitles) {
         if (input == null) return null;
         String[] parts = HEADER_SUFFIX.split(input, 2);
         String url = NetworkStreamUrl.normalize(parts[0]);
@@ -78,7 +88,7 @@ public final class NetworkStream {
                 else if (key.startsWith("refer") && from.isEmpty()) from = value;
             }
         }
-        return new NetworkStream(url, name, agent, from, 0);
+        return new NetworkStream(url, name, agent, from, subtitles, 0);
     }
 
     /** @return the HTTP headers to send, empty when the defaults apply */
@@ -92,15 +102,17 @@ public final class NetworkStream {
     /** @return this stream as a single line of text */
     String serialize() {
         return encode(url) + '\t' + encode(name) + '\t' + encode(userAgent) + '\t'
-                + encode(referer) + '\t' + position;
+                + encode(referer) + '\t' + position + '\t' + encode(subtitles);
     }
 
     static NetworkStream deserialize(String line) {
         String[] fields = line.split("\t", -1);
-        if (fields.length != 5 || fields[0].isEmpty()) return null;
+        // entries saved before subtitles could be given have one field less
+        if (fields.length < 5 || fields.length > 6 || fields[0].isEmpty()) return null;
         try {
             return new NetworkStream(decode(fields[0]), decode(fields[1]), decode(fields[2]),
-                    decode(fields[3]), Integer.parseInt(fields[4]));
+                    decode(fields[3]), fields.length > 5 ? decode(fields[5]) : "",
+                    Integer.parseInt(fields[4]));
         } catch (NumberFormatException e) {
             return null;
         }
