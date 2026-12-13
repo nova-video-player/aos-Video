@@ -510,7 +510,6 @@
     <string name="enable_projector_mode">Включить режим проектора</string>
     <string name="enable_projector_mode_summary">Воспроизводить видео в верхней части экрана для просмотра на проекторе.</string>
     <string name="preferences_tv_refreshrate_switch_film_50hz">Переключитесь на 50 Гц для воспроизведения видео с частотой 23,976/24 кадра в секунду со скоростью 25 кадров в секунду, отрегулировав скорость звука</string>
-    <string name="film_50hz_requires_audio_speed">Требуется включить функцию регулировки скорости воспроизведения аудио.</string>
     <string name="audio_speed_adapted_50hz">%1$s · адаптировано для 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Включить автоматическое переключение частоты обновления</string>
     <string name="preference_tv_refreshrate_switch_summary">Устранение подергивания изображения путём синхронизации частоты кадров экрана и файла (зависит от поддержки устройством)</string>

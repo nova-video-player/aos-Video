@@ -498,7 +498,6 @@
     <string name="enable_projector_mode">启用投影仪模式</string>
     <string name="enable_projector_mode_summary">将视频播放置于屏幕顶部，以便在投影仪上观看。</string>
     <string name="preferences_tv_refreshrate_switch_film_50hz">切换至50赫兹，通过调整音频速度，将23.976/24帧每秒的视频以25帧每秒播放</string>
-    <string name="film_50hz_requires_audio_speed">需要启用音频速度调节功能</string>
     <string name="audio_speed_adapted_50hz">%1$s · 适配50赫兹</string>
     <string name="preference_tv_refreshrate_switch">启用自动刷新率切换</string>
     <string name="preference_tv_refreshrate_switch_summary">通过匹配最佳屏幕刷新率与视频帧率去除抖动效果(可能受设备支持限制)</string>

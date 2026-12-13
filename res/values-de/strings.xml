@@ -502,7 +502,6 @@
     <string name="enable_projector_mode">Projektor-Modus aktivieren</string>
     <string name="enable_projector_mode_summary">Spiele Videos am oberen Bildschirmrand ab, um sie auf einem Projektor anzusehen.</string>
     <string name="preferences_tv_refreshrate_switch_film_50hz">Wechseln Sie zu 50 Hz, um Videos mit 23,976/24 fps bei 25 fps wiederzugeben – durch entsprechende Anpassung der Audiogeschwindigkeit.</string>
-    <string name="film_50hz_requires_audio_speed">Erfordert, dass die Audiogeschwindigkeit aktiviert ist.</string>
     <string name="audio_speed_adapted_50hz">%1$s · an 50 Hz angepasst</string>
     <string name="preference_tv_refreshrate_switch">Automatische Aktualisierungsrate aktivieren</string>
     <string name="preference_tv_refreshrate_switch_summary">Judder-Effekt entfernen durch Anpassung der besten Bildschirmaktualisierungsrate an die Videobildrate (Geräteunterstützung kann variieren)</string>
