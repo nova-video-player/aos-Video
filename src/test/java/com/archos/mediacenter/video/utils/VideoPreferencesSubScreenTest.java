@@ -118,13 +118,14 @@ public class VideoPreferencesSubScreenTest {
     }
 
     @Test
-    public void filmModeRemainsSelectedWhileAudioSpeedIsDisabled() {
+    public void filmModeCanBeSelectedWithoutEnablingManualAudioSpeed() {
         Application app = ApplicationProvider.getApplicationContext();
         ArchosUtils.setGlobalContext(app);
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
         String modeKey = VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH;
         String speedKey = VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE;
-        prefs.edit().putString(modeKey, VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ)
+        String preset = app.getString(R.string.save_audio_speed_setting_pref_key);
+        prefs.edit().putString(modeKey, "1").putFloat(preset, 1.25f)
                 .putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED).apply();
 
         try (MockedStatic<CustomApplication> application = mockStatic(CustomApplication.class);
@@ -141,11 +142,22 @@ public class VideoPreferencesSubScreenTest {
             fragments.executePendingTransactions();
             var picker = (VideoPreferencesFragment) fragments.findFragmentById(R.id.preferencesFragment);
             CheckBoxPreference film = picker.findPreference("refresh_rate_mode_3");
-            Preference ordinary = picker.findPreference("refresh_rate_mode_1");
             assertTrue(film.isVisible());
+            assertFalse(film.isChecked());
+            assertTrue(film.isEnabled());
+            film.performClick();
+            fragments.executePendingTransactions();
+            assertEquals(VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ, prefs.getString(modeKey, null));
+            assertEquals(VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED, prefs.getString(speedKey, null));
+            assertFalse(VideoPreferencesCommon.isAudioSpeedEnabled(prefs));
+            assertEquals(1.25f, prefs.getFloat(preset, 0), 0);
+
+            activity.onPreferenceStartScreen(root, screen);
+            fragments.executePendingTransactions();
+            picker = (VideoPreferencesFragment) fragments.findFragmentById(R.id.preferencesFragment);
+            film = picker.findPreference("refresh_rate_mode_3");
+            Preference ordinary = picker.findPreference("refresh_rate_mode_1");
             assertTrue(film.isChecked());
-            assertFalse(film.isEnabled());
-            assertEquals(app.getString(R.string.film_50hz_requires_audio_speed), film.getSummary());
             assertTrue(ordinary.isEnabled());
 
             prefs.edit().putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_ATEMPO).apply();
@@ -153,14 +165,14 @@ public class VideoPreferencesSubScreenTest {
             assertTrue(film.isEnabled());
             prefs.edit().putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED).apply();
             String passthrough = "force_audio_passthrough_multiple";
-            String preset = app.getString(R.string.save_audio_speed_setting_pref_key);
-            prefs.edit().putString(passthrough, "3").putFloat(preset, 1.25f).apply();
+            prefs.edit().putString(passthrough, "3").apply();
             VideoPreferencesCommon.resetPassthroughPref(prefs);
             assertTrue(film.isEnabled());
             assertFalse(VideoPreferencesCommon.isAudioSpeedEnabled(prefs));
             assertEquals(1.25f, prefs.getFloat(preset, 0), 0);
             prefs.edit().putString(VideoPreferencesCommon.KEY_AUDIO_DECODER_CHOICE, "2").apply();
             assertFalse(film.isEnabled());
+            assertEquals(app.getString(R.string.film_50hz_requires_audio_speed), film.getSummary());
             prefs.edit().putString(VideoPreferencesCommon.KEY_AUDIO_DECODER_CHOICE, "1")
                     .putString(speedKey, VideoPreferencesCommon.AUDIO_SPEED_MODE_ATEMPO).apply();
             assertTrue(film.isEnabled());

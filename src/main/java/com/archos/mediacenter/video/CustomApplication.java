@@ -297,13 +297,14 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
         LibAvos.setPcmChannelMasks(getHdmiChannelMasks());
         LibAvos.setHdmiSupportedAudioCodecs(codecs);
         LibAvos.setPassthrough(mode);
-        if (VideoPreferencesCommon.isAc3FilmSelected(prefs)) {
+        if (VideoPreferencesCommon.isAutomaticFilmSpeedSelected(prefs)) {
             // Re-evaluate the route on every open, including HDMI recovery.
             // Start at unity until Player confirms the film rate and display.
-            boolean film = mode == 3 && ArchosFeatures.isAndroidTV(context);
+            boolean recode = VideoPreferencesCommon.canAdaptAc3Film(prefs);
+            boolean film = mode == (recode ? 3 : 0) && ArchosFeatures.isAndroidTV(context);
             LibAvos.setAudioSpeed(1f);
             LibAvos.enableAudioSpeed(film);
-            if (film) LibAvos.setAudioSpeedBackend(AUDIO_SPEED_AC3_FILM);
+            if (film) LibAvos.setAudioSpeedBackend(recode ? AUDIO_SPEED_AC3_FILM : 0); // PCM uses atempo
         }
         LibAvos.setMediaCodecAudioCapabilities(getMediaCodecAudioCapabilitiesFlag());
         int spatial = getSpatializerCapabilities();

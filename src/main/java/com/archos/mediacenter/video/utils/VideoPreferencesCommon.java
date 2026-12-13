@@ -648,7 +648,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             preferences.edit().putString("force_audio_passthrough_multiple","1").apply(); //set pref
         }
         if (Integer.parseInt(preferences.getString("force_audio_passthrough_multiple", "-1")) > 0
-                && !isAc3FilmSelected(preferences)) {
+                && !isAutomaticFilmSpeedSelected(preferences)) {
             // if passthrough is set audio_speed is reset to 1.0f
             if (log.isDebugEnabled()) log.debug("resetPassthroughPref: audio_speed to 1.0f since passthrough is {}", Integer.parseInt(preferences.getString("force_audio_passthrough_multiple","-1")));
             preferences.edit().putFloat("save_audio_speed_setting_pref_key", 1.0f).apply();
@@ -719,8 +719,13 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     }
 
     public static boolean isAudioSpeedEnabled(SharedPreferences preferences) {
-        if (preferences == null) return false;
-        if (AUDIO_SPEED_MODE_DISABLED.equals(preferences.getString(KEY_AUDIO_SPEED_MODE, AUDIO_SPEED_MODE_ATEMPO))) return false;
+        return preferences != null
+                && !AUDIO_SPEED_MODE_DISABLED.equals(preferences.getString(KEY_AUDIO_SPEED_MODE, AUDIO_SPEED_MODE_ATEMPO))
+                && supportsPcmSpeed(preferences);
+    }
+
+    // Film adaptation can use decoded PCM even with the manual speed control off.
+    public static boolean supportsPcmSpeed(SharedPreferences preferences) {
         try {
             if (Integer.parseInt(preferences.getString("force_audio_passthrough_multiple", "0")) > 0) return false;
         } catch (NumberFormatException e) {}
@@ -740,9 +745,11 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                 && !"2".equals(preferences.getString(KEY_AUDIO_DECODER_CHOICE, "1"));
     }
 
-    public static boolean isAc3FilmSelected(SharedPreferences preferences) {
-        return REFRESH_RATE_FILM_50HZ.equals(preferences.getString(KEY_ACTIVATE_REFRESHRATE_SWITCH, "0"))
-                && canAdaptAc3Film(preferences);
+    public static boolean isAutomaticFilmSpeedSelected(SharedPreferences preferences) {
+        if (!REFRESH_RATE_FILM_50HZ.equals(preferences.getString(KEY_ACTIVATE_REFRESHRATE_SWITCH, "0")))
+            return false;
+        return canAdaptAc3Film(preferences) || (supportsPcmSpeed(preferences)
+                && AUDIO_SPEED_MODE_DISABLED.equals(preferences.getString(KEY_AUDIO_SPEED_MODE, AUDIO_SPEED_MODE_ATEMPO)));
     }
 
     private void updateAudioDecoderChoiceState(boolean passthroughEnabled) {
@@ -968,7 +975,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             option.setChecked(selectedKey.equals(option.getKey()));
         }
         Preference film = screen.findPreference("refresh_rate_mode_" + REFRESH_RATE_FILM_50HZ);
-        boolean available = isAudioSpeedEnabled(mSharedPreferences) || canAdaptAc3Film(mSharedPreferences);
+        boolean available = supportsPcmSpeed(mSharedPreferences) || canAdaptAc3Film(mSharedPreferences);
         film.setEnabled(available);
         film.setSummary(available ? null : getString(R.string.film_50hz_requires_audio_speed));
     }

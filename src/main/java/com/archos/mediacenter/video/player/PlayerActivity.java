@@ -1053,8 +1053,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 finalSize = DEFAULT_MAX_IFRAME_SIZE;
             }
             LibAvos.setStreamMaxIframeSize(finalSize);
-            // The AC3 film backend is selected per output open, including HDMI recovery.
-            if (!VideoPreferencesCommon.isAc3FilmSelected(mPreferences)) {
+            // Automatic film speed is configured per output open, including HDMI recovery.
+            if (!VideoPreferencesCommon.isAutomaticFilmSpeedSelected(mPreferences)) {
                 LibAvos.enableAudioSpeed(VideoPreferencesCommon.isAudioSpeedEnabled(mPreferences));
                 String audioSpeedMode = mPreferences.getString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE, VideoPreferencesCommon.AUDIO_SPEED_MODE_ATEMPO);
                 // Native backend: 0=atempo, 1=AudioTrack PlaybackParams, 2=Sonic

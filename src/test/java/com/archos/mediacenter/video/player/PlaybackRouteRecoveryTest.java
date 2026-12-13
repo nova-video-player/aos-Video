@@ -201,7 +201,9 @@ public class PlaybackRouteRecoveryTest {
         Context context = RuntimeEnvironment.getApplication();
         set("mContext", context);
         var prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        prefs.edit().putString("force_audio_passthrough_multiple", "0").apply();
+        prefs.edit().putString("force_audio_passthrough_multiple", "0")
+                .putString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE, VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED)
+                .putFloat("save_audio_speed_setting_pref_key", 1.5f).apply();
         set("mFilmSpeedPreferences", prefs);
         set("mFilmSpeedFactor", 1f);
         var resume = field("mResumeCtx").getType().getDeclaredConstructor(Player.class);
@@ -239,6 +241,18 @@ public class PlaybackRouteRecoveryTest {
         assertFalse(player.isFilmSpeedAdapted());
         player.onInfo(media, IMediaPlayer.MEDIA_INFO_AUDIO_SPEED_APPLIED, 1043);
         assertTrue(player.isFilmSpeedAdapted());
+        assertFalse(VideoPreferencesCommon.isAudioSpeedEnabled(prefs));
+        changeMode(display, 3, 60f);
+        player.observePlaybackDisplay();
+        verify(media, times(2)).setAvSpeed(1f);
+        assertFalse(player.isFilmSpeedAdapted());
+        assertEquals(1.5f, prefs.getFloat("save_audio_speed_setting_pref_key", 0), 0);
+
+        prefs.edit().putString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE,
+                VideoPreferencesCommon.AUDIO_SPEED_MODE_ATEMPO).apply();
+        changeMode(display, 2, 50f);
+        player.observePlaybackDisplay();
+        verify(media, times(2)).setAvSpeed(factor);
         player.setAvSpeed(1.25f);
         verify(media).setAvSpeed(1.25f * factor);
         player.onInfo(media, IMediaPlayer.MEDIA_INFO_AUDIO_SPEED_APPLIED, 1303);

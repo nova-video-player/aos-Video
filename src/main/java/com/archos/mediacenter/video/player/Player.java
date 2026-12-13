@@ -393,6 +393,9 @@ public class Player implements IPlayerControl,
                 mMediaPlayer.setAudioFilter(mAudioFilter, mNightModeOn);
             if (mAvDelay != 0)
                 mMediaPlayer.setAvDelay(effectiveAvDelay(mAvDelay));
+            // Do not restore a previous manual multiplier on a film-only open.
+            if (mFilmSpeedPreferences != null && VideoPreferencesCommon.isAutomaticFilmSpeedSelected(mFilmSpeedPreferences))
+                mAvSpeed = 1f;
             if (mAvSpeed != 1.0f)
                 mMediaPlayer.setAvSpeed(mAvSpeed);
             if (log.isTraceEnabled()) log.trace("onPrepared: audioTrack={}", mAudioTrack);
@@ -1552,7 +1555,7 @@ public class Player implements IPlayerControl,
                         VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, "0"))) return false;
         if (VideoPreferencesCommon.canAdaptAc3Film(mFilmSpeedPreferences))
             return mMaxPositiveAudioDelay == null || isAc3RecodeOutput();
-        return VideoPreferencesCommon.isAudioSpeedEnabled(mFilmSpeedPreferences)
+        return VideoPreferencesCommon.supportsPcmSpeed(mFilmSpeedPreferences)
                 && (mMaxPositiveAudioDelay == null || mMaxPositiveAudioDelay == Integer.MAX_VALUE);
     }
 

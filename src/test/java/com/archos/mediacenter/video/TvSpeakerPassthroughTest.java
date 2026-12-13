@@ -105,6 +105,37 @@ public class TvSpeakerPassthroughTest {
     }
 
     @Test
+    public void pcmFilmUsesAtempoAtUnityOnlyWhenManualSpeedIsOff() {
+        refresh("startup", device(2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioFormat.ENCODING_PCM_16BIT));
+        preferences.edit().putString("force_audio_passthrough_multiple", "0")
+                .putString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE, VideoPreferencesCommon.AUDIO_SPEED_MODE_DISABLED)
+                .putFloat("save_audio_speed_setting_pref_key", 1.5f).commit();
+        for (String mode : new String[]{"0", "1", "2", VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ}) {
+            preferences.edit().putString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, mode).commit();
+            nativeApi.clearInvocations();
+            CustomApplication.applyAudioOutputToNative(context);
+            nativeApi.verify(() -> LibAvos.setPassthrough(0));
+            if (VideoPreferencesCommon.REFRESH_RATE_FILM_50HZ.equals(mode)) {
+                nativeApi.verify(() -> LibAvos.setAudioSpeed(1f));
+                nativeApi.verify(() -> LibAvos.enableAudioSpeed(true));
+                nativeApi.verify(() -> LibAvos.setAudioSpeedBackend(0));
+            } else {
+                nativeApi.verify(() -> LibAvos.enableAudioSpeed(anyBoolean()), never());
+                nativeApi.verify(() -> LibAvos.setAudioSpeedBackend(anyInt()), never());
+                nativeApi.verify(() -> LibAvos.setAudioSpeed(anyFloat()), never());
+            }
+            assertFalse(VideoPreferencesCommon.isAudioSpeedEnabled(preferences));
+            assertEquals(1.5f, preferences.getFloat("save_audio_speed_setting_pref_key", 0), 0);
+        }
+        preferences.edit().putString(VideoPreferencesCommon.KEY_AUDIO_SPEED_MODE,
+                VideoPreferencesCommon.AUDIO_SPEED_MODE_SONIC).commit();
+        nativeApi.clearInvocations();
+        CustomApplication.applyAudioOutputToNative(context);
+        nativeApi.verify(() -> LibAvos.setAudioSpeedBackend(anyInt()), never());
+        nativeApi.verify(() -> LibAvos.setAudioSpeed(anyFloat()), never());
+    }
+
+    @Test
     public void ac3FilmStartsAtUnityWithAtempoAndPreservesManualPreferences() {
         refresh("startup", device(2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioFormat.ENCODING_AC3));
         preferences.edit().putString("force_audio_passthrough_multiple", "3")
