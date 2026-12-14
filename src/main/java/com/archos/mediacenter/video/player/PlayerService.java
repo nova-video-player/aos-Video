@@ -79,6 +79,9 @@ import com.archos.mediacenter.video.leanback.channels.WatchNextManager;
 import com.archos.mediacenter.video.utils.MiscUtils;
 import com.archos.mediacenter.video.utils.SubtitleLink;
 import com.archos.mediacenter.video.utils.LinkedSubtitles;
+import com.archos.mediacenter.video.utils.HlsPlaylist;
+import com.archos.mediacenter.video.utils.StreamQualities;
+import java.io.IOException;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
@@ -348,6 +351,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     // HTTP headers given by whoever started the playback, only valid for the URI they came with
     private Map<String, String> mHttpHeaders;
     private Uri mHttpHeadersUri;
+    // the qualities the web stream being played offers, and the one the user picked
+    private Uri mStreamQualityUri;
+    private List<HlsPlaylist.Variant> mStreamQualities = Collections.emptyList();
+    private HlsPlaylist.Variant mStreamQuality; // null: automatic
+    private boolean mStreamQualitiesRequested;
     // subtitle addresses given in the same way, and the file downloaded from the first one
     private List<SubtitleLink> mSubtitleLinks = Collections.emptyList();
     private String mLinkedSubtitleFile;
@@ -733,6 +741,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mSubtitleLinks = subtitleLinks;
             mHttpHeadersUri = mUri;
         }
+        // a new viewing starts again with the automatic quality
+        if (!continuingSession) mStreamQualityUri = null;
         PlaybackResumePolicy.StartupSource startupSource = PlaybackResumePolicy.chooseStartupSource(
                 continuingSession, sessionPosition, explicitPosition,
                 mPlaybackSession.lastKnownPositionMs);
@@ -1110,6 +1120,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         final Map<String, String> headers = launched ? mHttpHeaders : null;
         final List<SubtitleLink> links = launched && LinkedSubtitles.canAttachTo(videoUri)
                 ? mSubtitleLinks : Collections.emptyList();
+        if (!Objects.equals(videoUri, mStreamQualityUri)) {
+            mStreamQualityUri = videoUri;
+            mStreamQualities = Collections.emptyList();
+            mStreamQuality = null;
+            mStreamQualitiesRequested = false;
+        }
         mLinkedSubtitleFile = null;
         mSubtitleWaitExpired = false;
         mRescanSubtitlesWhenPrepared = false;
@@ -1161,9 +1177,84 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     Toast.makeText(this, R.string.open_network_stream_subtitle_failed,
                             Toast.LENGTH_LONG).show();
                 }
+                if (StreamQualities.isWeb(videoUri)) {
+                    extras = StreamQualities.options(extras, preferredStreamHeight(), mStreamQuality);
+                }
                 player.setVideoURI(uri, extras);
             });
         }).start();
+    }
+
+    private int preferredStreamHeight() {
+        try {
+            return Integer.parseInt(mPreferences.getString(
+                    VideoPreferencesCommon.KEY_STREAM_MAX_HEIGHT,
+                    String.valueOf(StreamQualities.DEFAULT_MAX_HEIGHT)));
+        } catch (NumberFormatException e) {
+            return StreamQualities.DEFAULT_MAX_HEIGHT;
+        }
+    }
+
+    /** Looks up the qualities of an HLS stream, once it plays. */
+    private void loadStreamQualities() {
+        final Uri uri = mStreamQualityUri;
+        if (mStreamQualitiesRequested || !Objects.equals(uri, mUri) || !StreamQualities.isWeb(uri)
+                || !HlsPlaylist.looksLikeHls(uri.toString(),
+                        mIntent != null ? mIntent.getType() : null)) {
+            return;
+        }
+        mStreamQualitiesRequested = true;
+        final Map<String, String> headers = Objects.equals(uri, mHttpHeadersUri)
+                ? mHttpHeaders : null;
+        new Thread(() -> {
+            List<HlsPlaylist.Variant> found = null;
+            try {
+                found = StreamQualities.fetch(uri, headers);
+            } catch (IOException | RuntimeException e) {
+                log.warn("loadStreamQualities: could not read the playlist", e);
+            }
+            final List<HlsPlaylist.Variant> qualities = found;
+            mHandler.post(() -> {
+                if (mDestroyed || !Objects.equals(uri, mStreamQualityUri)) return;
+                if (qualities == null) {
+                    mStreamQualitiesRequested = false; // try again with the next opening
+                    return;
+                }
+                mStreamQualities = qualities;
+                if (mPlayerFrontend != null) mPlayerFrontend.onStreamQualitiesChanged();
+            });
+        }).start();
+    }
+
+    /** @return the qualities to choose from, empty when the video offers no choice */
+    public List<HlsPlaylist.Variant> getStreamQualities() {
+        return Objects.equals(mUri, mStreamQualityUri) && mStreamQualities.size() > 1
+                ? mStreamQualities : Collections.emptyList();
+    }
+
+    /** @return the quality the user picked, or null when it is chosen automatically */
+    public HlsPlaylist.Variant getStreamQuality() {
+        return mStreamQuality;
+    }
+
+    /**
+     * Picks a quality, null for the automatic one. The video must be opened again for it.
+     *
+     * @return true if the caller has to stop its frontend and call {@link #retryPlayback()}
+     */
+    public boolean selectStreamQuality(HlsPlaylist.Variant quality) {
+        if (Objects.equals(quality, mStreamQuality) || mPlayer == null || mVideoInfo == null
+                || getStreamQualities().isEmpty()) {
+            return false;
+        }
+        // live streams have no position to come back to
+        if (mPlayer.getDuration() > 0) {
+            prepareRetryFromCurrentPosition();
+        } else {
+            mPlaybackSession.select(ResumeSource.LIVE, 0);
+        }
+        mStreamQuality = quality;
+        return true;
     }
 
     public void setPlayer(){
@@ -1186,6 +1277,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     public interface PlayerFrontend extends Player.Listener{
         void onAudioError(boolean isNotSupported, String msg);
+
+        /** The qualities of the stream became known. */
+        default void onStreamQualitiesChanged() {}
 
         void onVideoDb(VideoDbInfo info, VideoDbInfo remoteInfo);
 
@@ -2199,6 +2293,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlayerFrontend.onPrepared();
         }
         postPreparedAndVideoDb();
+        loadStreamQualities();
     }
 
     /**

@@ -130,6 +130,9 @@ import com.archos.mediacenter.video.player.tvmenu.SubtitleDelayTVPicker;
 import com.archos.mediacenter.video.player.tvmenu.TVCardDialog;
 import com.archos.mediacenter.video.player.tvmenu.TVCardView;
 import com.archos.mediacenter.video.player.tvmenu.TVMenu;
+import com.archos.mediacenter.video.utils.HlsPlaylist;
+import java.util.Collections;
+import java.util.List;
 import com.archos.mediacenter.video.player.tvmenu.TVMenuAdapter;
 import com.archos.mediacenter.video.player.tvmenu.TVMenuItem;
 import com.archos.mediacenter.video.player.tvmenu.TVUtils;
@@ -280,6 +283,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private static final int MENU_AUDIO_SPEED_ID = 307;
     private static final int MENU_SPATIALIZATION_ID = 308;
     private static final int MENU_ZOOM_ID = 309;
+    private static final int MENU_STREAM_QUALITY_ID = 310;
 
     // Notification types (keep in sync with res/values/arrays.xml:pref_notification_mode_entries)
     private static final int NOTIFICATION_MODE_ALL = 0;
@@ -470,6 +474,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private TVCardView mPlayModeTVCardView;
     private TVMenu mAudioTracksTVMenu;
     private TVMenu mPlayModeTVMenu;
+    private TVCardView mStreamQualityTVCardView;
+    private TVMenu mStreamQualityTVMenu;
+    private List<HlsPlaylist.Variant> mStreamQualityTVItems; // what the menu lists
+    private HlsPlaylist.Variant mStreamQualityTVChoice;
     private TVMenuItem mPlayModeAutoSkipMenuItem;
     private TVMenuItem mPlayModeAutoSkipAlwaysMenuItem;
     private TVMenuItem mIntroSummaryMenuItem;
@@ -2498,9 +2506,94 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         }
     }
 
+    private List<HlsPlaylist.Variant> streamQualities() {
+        return PlayerService.sPlayerService != null
+                ? PlayerService.sPlayerService.getStreamQualities() : Collections.emptyList();
+    }
+
+    /** @return the entries of the quality menus, the automatic one first */
+    private CharSequence[] streamQualityNames(List<HlsPlaylist.Variant> qualities) {
+        List<CharSequence> names = new ArrayList<>();
+        names.add(getString(R.string.stream_quality_auto));
+        names.addAll(HlsPlaylist.labels(qualities));
+        return names.toArray(new CharSequence[0]);
+    }
+
+    private void showStreamQualityDialog() {
+        final List<HlsPlaylist.Variant> qualities = streamQualities();
+        if (qualities.isEmpty()) return;
+        int checked = qualities.indexOf(PlayerService.sPlayerService.getStreamQuality()) + 1;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.stream_quality)
+                .setSingleChoiceItems(streamQualityNames(qualities), checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    switchStreamQuality(which == 0 ? null : qualities.get(which - 1));
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Opens the stream again, at the same position, with another quality. */
+    private void switchStreamQuality(HlsPlaylist.Variant quality) {
+        PlayerService service = PlayerService.sPlayerService;
+        if (service == null || !service.selectStreamQuality(quality)) return;
+        stop();
+        mResumeFromLast = true;
+        start();
+        service.retryPlayback();
+    }
+
+    /**
+     * Keeps the TV quality tile in line with the stream. The tile is only there for streams
+     * offering a choice, which is known some time after they start.
+     */
+    public void refreshStreamQualityTVMenu() {
+        if (mPlayerController == null) return;
+        TVMenuAdapter tma = mPlayerController.getTVMenuAdapter();
+        if (tma == null || !tma.isCreated()) return;
+        final List<HlsPlaylist.Variant> qualities = streamQualities();
+        if (qualities.isEmpty()) {
+            if (mStreamQualityTVCardView != null) {
+                tma.setCardViewVisibility(View.GONE, mStreamQualityTVCardView);
+            }
+            return;
+        }
+        if (mStreamQualityTVCardView == null) {
+            mStreamQualityTVCardView = tma.createAndAddView(null,
+                    ContextCompat.getDrawable(this, R.drawable.tv_quality),
+                    getString(R.string.stream_quality));
+            mStreamQualityTVMenu = tma.createTVMenu();
+            mStreamQualityTVCardView.addOtherView(mStreamQualityTVMenu);
+            mStreamQualityTVItems = null;
+        }
+        tma.setCardViewVisibility(View.VISIBLE, mStreamQualityTVCardView);
+        HlsPlaylist.Variant choice = PlayerService.sPlayerService.getStreamQuality();
+        if (qualities.equals(mStreamQualityTVItems)
+                && Objects.equals(choice, mStreamQualityTVChoice)) {
+            return;
+        }
+        mStreamQualityTVItems = qualities;
+        mStreamQualityTVChoice = choice;
+        mStreamQualityTVMenu.clean();
+        CharSequence[] names = streamQualityNames(qualities);
+        for (int i = 0; i < names.length; i++) {
+            final HlsPlaylist.Variant quality = i == 0 ? null : qualities.get(i - 1);
+            mStreamQualityTVMenu.createAndAddTVMenuItem(names[i].toString(), true,
+                    Objects.equals(quality, choice))
+                    .setOnClickListener(v -> v.postDelayed(() -> {
+                        mStreamQualityTVItems = null; // the click may have toggled the mark
+                        mPlayerController.showTVMenu(false);
+                        switchStreamQuality(quality);
+                    }, 20)); // or the same key press pauses the player
+        }
+    }
+
     public void createPlayerTVMenu() {
         if (mPlayerController != null && mPlayerController.getTVMenuAdapter() != null) {
             TVMenuAdapter tma = mPlayerController.getTVMenuAdapter();
+            // added by refreshStreamQualityTVMenu() when the menu is shown
+            mStreamQualityTVCardView = null;
+            mStreamQualityTVMenu = null;
 
             //[subtitles]
             mSubtitleTVCardView = tma.createAndAddView(null, ResourcesCompat.getDrawable(getResources(), R.drawable.tv_subtitles, null),
@@ -2888,6 +2981,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             }
             menu.add(MENU_OTHER_GROUP, MENU_ZOOM_ID, Menu.NONE, R.string.zoom)
                     .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+            menu.add(MENU_OTHER_GROUP, MENU_STREAM_QUALITY_ID, Menu.NONE, R.string.stream_quality)
+                    .setVisible(!streamQualities().isEmpty())
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
             menuItem = menu.add(MENU_OTHER_GROUP, MENU_AUDIO_SPEED_ID, Menu.NONE, R.string.player_pref_audio_speed_title);
             if (menuItem != null) {
                 menuItem.setIcon(R.drawable.ic_baseline_speed_24);
@@ -2949,6 +3045,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             menu.findItem(MENU_SPATIALIZATION_ID).setChecked(isSpatializationEnabledForPlayback());
             menu.findItem(MENU_SPATIALIZATION_ID).setEnabled(isSpatializationToggleAvailable());
         }
+        if (menu.findItem(MENU_STREAM_QUALITY_ID) != null)
+            menu.findItem(MENU_STREAM_QUALITY_ID).setVisible(!streamQualities().isEmpty());
         /*if(menu.findItem(MENU_WINDOW_MODE)!=null)
             menu.findItem(MENU_WINDOW_MODE).setVisible(mPreferences.getBoolean(KEY_ADVANCED_VIDEO_ENABLED, false));*/
         return super.onPrepareOptionsMenu(menu);
@@ -3190,6 +3288,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             }
             case MENU_ZOOM_ID:
                 myShowDialog(DIALOG_ZOOM);
+                return true;
+            case MENU_STREAM_QUALITY_ID:
+                showStreamQualityDialog();
                 return true;
             case MENU_AUDIO_SPEED_ID: {
                 myShowDialog(DIALOG_AUDIO_SPEED);
@@ -4621,6 +4722,12 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
      */
     public class PlayerListener implements PlayerService.PlayerFrontend {
+        @Override
+        public void onStreamQualitiesChanged() {
+            invalidateOptionsMenu();
+            refreshStreamQualityTVMenu();
+        }
+
 
         public void onPrepared() {
             if (log.isDebugEnabled()) log.debug("onPrepared");

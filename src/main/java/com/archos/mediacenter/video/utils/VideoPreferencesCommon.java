@@ -167,6 +167,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String KEY_DISABLE_DOLBY_VISION = "disable_dolby_vision";
     public static final String KEY_STREAM_BUFFER_SIZE = "stream_buffer_size";
     public static final String KEY_STREAM_MAX_IFRAME_SIZE = "stream_max_iframe_size";
+    public static final String KEY_STREAM_MAX_HEIGHT = "stream_max_height";
     public static final String KEY_AUDIO_SPEED_MODE = "audio_speed_mode";
     public static final String AUDIO_SPEED_MODE_DISABLED = "0";
     public static final String AUDIO_SPEED_MODE_AUDIOTRACK = "1";

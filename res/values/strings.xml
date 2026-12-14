@@ -1175,5 +1175,10 @@
     <string name="open_network_stream_invalid_url">This is not a valid stream URL</string>
     <string name="open_network_stream_no_url">No stream URL found in the shared text</string>
     <string name="open_network_stream_subtitle_failed">Could not load the subtitle</string>
+    <string name="stream_quality">Quality</string>
+    <string name="stream_quality_auto">Auto</string>
+    <string name="stream_quality_best">Best available</string>
+    <string name="preferences_stream_max_height_title">Preferred streaming quality</string>
+    <string name="preferences_stream_max_height_summary">Highest resolution played automatically when a stream offers several</string>
 
 </resources>

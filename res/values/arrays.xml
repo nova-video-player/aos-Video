@@ -97,6 +97,24 @@
         <item>system</item>
     </string-array>
 
+    <string-array name="stream_max_height_entries">
+        <item>@string/stream_quality_best</item>
+        <item>1080p</item>
+        <item>720p</item>
+        <item>480p</item>
+        <item>360p</item>
+        <item>240p</item>
+    </string-array>
+
+    <string-array name="stream_max_height_entryvalues">
+        <item>0</item>
+        <item>1080</item>
+        <item>720</item>
+        <item>480</item>
+        <item>360</item>
+        <item>240</item>
+    </string-array>
+
     <string-array name="dec_choice_entries">
         <item>@string/dec_any</item>
         <item>@string/dec_hw_mediacodec</item>
