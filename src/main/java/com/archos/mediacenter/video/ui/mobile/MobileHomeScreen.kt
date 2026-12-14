@@ -122,6 +122,17 @@ fun MobileHomeScreen(
         CategoryTile(HomeDestination.CLASSIC_UI, "Classic UI", R.drawable.ic_tablet_cellphone, tintWithTheme = true)
     )
 
+    val lastAddedTitle = if (uiState.isSmartRecentlyRows) {
+        stringResource(R.string.new_and_unwatched)
+    } else {
+        stringResource(R.string.recently_added)
+    }
+    val lastPlayedTitle = if (uiState.isSmartRecentlyRows) {
+        stringResource(R.string.keep_watching)
+    } else {
+        stringResource(R.string.recently_played)
+    }
+
     val colors = NovaTheme.colors
     val navItemColors = NavigationBarItemDefaults.colors(
         selectedIconColor = colors.onPrimary,
@@ -258,7 +269,7 @@ fun MobileHomeScreen(
             if (uiState.showLastAdded && uiState.lastAdded.isNotEmpty()) {
                 item(key = "last_added") {
                     MobileVideoRow(
-                        title = stringResource(R.string.recently_added),
+                        title = lastAddedTitle,
                         items = uiState.lastAdded,
                         onClick = onVideoClick
                     )
@@ -268,7 +279,7 @@ fun MobileHomeScreen(
             if (uiState.showLastPlayed && uiState.lastPlayed.isNotEmpty()) {
                 item(key = "last_played") {
                     MobileVideoRow(
-                        title = stringResource(R.string.recently_played),
+                        title = lastPlayedTitle,
                         items = uiState.lastPlayed,
                         onClick = onVideoClick
                     )

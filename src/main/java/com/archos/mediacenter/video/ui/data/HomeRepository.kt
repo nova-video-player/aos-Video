@@ -103,6 +103,7 @@ class HomeRepository(context: Context) {
         val showWatchingUpNext = prefs.getBoolean(PREF_SHOW_WATCHING_UP_NEXT, true)
         val showLastAdded = prefs.getBoolean(PREF_SHOW_LAST_ADDED, true)
         val showLastPlayed = prefs.getBoolean(PREF_SHOW_LAST_PLAYED, true)
+        val isSmartRecentlyRows = prefs.getBoolean(PREF_SMART_RECENTLY_ROWS, false)
         val showAnimesRow = prefs.getBoolean(PREF_SEPARATE_ANIME, true)
         val isPrivateMode = PrivateMode.isActive()
 
@@ -133,6 +134,7 @@ class HomeRepository(context: Context) {
                 showWatchingUpNext = showWatchingUpNext,
                 showLastAdded = showLastAdded,
                 showLastPlayed = showLastPlayed,
+                isSmartRecentlyRows = isSmartRecentlyRows,
                 showAnimesRow = showAnimesRow,
                 isPrivateMode = isPrivateMode
             )

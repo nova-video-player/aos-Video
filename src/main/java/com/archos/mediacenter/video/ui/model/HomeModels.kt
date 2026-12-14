@@ -42,6 +42,7 @@ data class HomeUiState(
     val showWatchingUpNext: Boolean = true,
     val showLastAdded: Boolean = true,
     val showLastPlayed: Boolean = true,
+    val isSmartRecentlyRows: Boolean = false,
     val showAnimesRow: Boolean = true,
     val isPrivateMode: Boolean = false
 ) {

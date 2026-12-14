@@ -13,7 +13,13 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.tv
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,12 +36,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,11 +51,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,6 +87,17 @@ import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import kotlinx.coroutines.launch
 
+private enum class TvHomeSection {
+    WATCHING,
+    LAST_ADDED,
+    LAST_PLAYED,
+    MOVIES,
+    TV_SHOWS,
+    ANIMES,
+    FILES,
+    TOOLS
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvHomeScreen(
@@ -83,9 +106,18 @@ fun TvHomeScreen(
     onNavigate: (HomeDestination) -> Unit
 ) {
     var focusedItem by remember { mutableStateOf<HomeVideoItem?>(null) }
+    var isVideoRowFocused by remember { mutableStateOf(true) }
+    var activeSection by remember { mutableStateOf<TvHomeSection?>(null) }
+    var initialFocusApplied by remember { mutableStateOf(false) }
     val heroItem = focusedItem ?: uiState.firstAvailableItem
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    val railFocusRequesters = remember {
+        TvHomeSection.entries.associateWith { FocusRequester() }
+    }
+    val rowFocusRequesters = remember {
+        TvHomeSection.entries.associateWith { FocusRequester() }
+    }
 
     val movieTiles = listOf(
         CategoryTile(HomeDestination.ALL_MOVIES, stringResource(R.string.all_movies), R.drawable.movies_banner, isBanner = true),
@@ -145,205 +177,381 @@ fun TvHomeScreen(
         CategoryTile(HomeDestination.CLASSIC_UI, "Classic UI", R.drawable.ic_tablet_cellphone, tintWithTheme = true)
     )
 
+    val watchingTitle = stringResource(R.string.watching_up_next)
+    val lastAddedTitle = if (uiState.isSmartRecentlyRows) {
+        stringResource(R.string.new_and_unwatched)
+    } else {
+        stringResource(R.string.recently_added)
+    }
+    val lastPlayedTitle = if (uiState.isSmartRecentlyRows) {
+        stringResource(R.string.keep_watching)
+    } else {
+        stringResource(R.string.recently_played)
+    }
+
     // Track row indices so the left rail smoothly jumps to each section
     val hasWatching = uiState.showWatchingUpNext && uiState.watchingUpNext.isNotEmpty()
     val hasLastAdded = uiState.showLastAdded && uiState.lastAdded.isNotEmpty()
     val hasLastPlayed = uiState.showLastPlayed && uiState.lastPlayed.isNotEmpty()
-    var nextIdx = 1 // 0 = hero
-    if (hasWatching) nextIdx++
-    if (hasLastAdded) nextIdx++
-    if (hasLastPlayed) nextIdx++
+    var nextIdx = 0
+    val watchingRowIndex = if (hasWatching) nextIdx++ else -1
+    val lastAddedRowIndex = if (hasLastAdded) nextIdx++ else -1
+    val lastPlayedRowIndex = if (hasLastPlayed) nextIdx++ else -1
     val moviesRowIndex = nextIdx++
     val tvShowsRowIndex = nextIdx++
     val animesRowIndex = if (uiState.showAnimesRow) nextIdx++ else -1
     val filesRowIndex = nextIdx++
     val toolsRowIndex = nextIdx
 
-    Row(
+    val defaultSection = when {
+        hasWatching -> TvHomeSection.WATCHING
+        hasLastAdded -> TvHomeSection.LAST_ADDED
+        hasLastPlayed -> TvHomeSection.LAST_PLAYED
+        else -> TvHomeSection.MOVIES
+    }
+    val currentSection = activeSection ?: defaultSection
+
+    LaunchedEffect(uiState.isLoading, defaultSection) {
+        if (!uiState.isLoading && !initialFocusApplied) {
+            initialFocusApplied = true
+            activeSection = defaultSection
+            isVideoRowFocused = defaultSection == TvHomeSection.WATCHING ||
+                defaultSection == TvHomeSection.LAST_ADDED ||
+                defaultSection == TvHomeSection.LAST_PLAYED
+            listState.scrollToItem(0)
+            runCatching { railFocusRequesters[defaultSection]?.requestFocus() }
+        }
+    }
+
+    val sectionIndexMap = buildMap {
+        if (watchingRowIndex >= 0) put(TvHomeSection.WATCHING, watchingRowIndex)
+        if (lastAddedRowIndex >= 0) put(TvHomeSection.LAST_ADDED, lastAddedRowIndex)
+        if (lastPlayedRowIndex >= 0) put(TvHomeSection.LAST_PLAYED, lastPlayedRowIndex)
+        put(TvHomeSection.MOVIES, moviesRowIndex)
+        put(TvHomeSection.TV_SHOWS, tvShowsRowIndex)
+        if (animesRowIndex >= 0) put(TvHomeSection.ANIMES, animesRowIndex)
+        put(TvHomeSection.FILES, filesRowIndex)
+        put(TvHomeSection.TOOLS, toolsRowIndex)
+    }
+
+    fun selectSection(section: TvHomeSection, enterRow: Boolean) {
+        val rowIndex = sectionIndexMap[section] ?: return
+        activeSection = section
+        isVideoRowFocused = section == TvHomeSection.WATCHING ||
+            section == TvHomeSection.LAST_ADDED ||
+            section == TvHomeSection.LAST_PLAYED
+        coroutineScope.launch {
+            listState.animateScrollToItem(rowIndex)
+            if (enterRow) {
+                runCatching { rowFocusRequesters[section]?.requestFocus() }
+            }
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(NovaTheme.colors.background)
     ) {
-        TvSidebarRail(
+        Row(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            TvSidebarRail(
+            watchingLabel = if (hasWatching) watchingTitle else null,
+            lastAddedLabel = if (hasLastAdded) lastAddedTitle else null,
+            lastPlayedLabel = if (hasLastPlayed) lastPlayedTitle else null,
             showAnimes = uiState.showAnimesRow,
-            onJumpToTop = { coroutineScope.launch { listState.animateScrollToItem(0) } },
-            onJumpToMovies = { coroutineScope.launch { listState.animateScrollToItem(moviesRowIndex) } },
-            onJumpToTvShows = { coroutineScope.launch { listState.animateScrollToItem(tvShowsRowIndex) } },
-            onJumpToAnimes = {
-                if (animesRowIndex >= 0) {
-                    coroutineScope.launch { listState.animateScrollToItem(animesRowIndex) }
-                }
-            },
-            onJumpToFiles = { coroutineScope.launch { listState.animateScrollToItem(filesRowIndex) } },
-            onJumpToTools = { coroutineScope.launch { listState.animateScrollToItem(toolsRowIndex) } },
+            activeSection = currentSection,
+            railFocusRequesters = railFocusRequesters,
+            rowFocusRequesters = rowFocusRequesters,
+            onSectionFocused = { section -> selectSection(section, enterRow = false) },
+            onSectionClicked = { section -> selectSection(section, enterRow = true) },
             onSearch = { onNavigate(HomeDestination.SEARCH) },
-            onSettings = { onNavigate(HomeDestination.SETTINGS) },
             onClassicUi = { onNavigate(HomeDestination.CLASSIC_UI) }
         )
 
-        LazyColumn(
-            state = listState,
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight(),
-            contentPadding = PaddingValues(bottom = 44.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+                .fillMaxHeight()
         ) {
-            item(key = "hero") {
+            AnimatedVisibility(
+                visible = isVideoRowFocused && uiState.hasAnyVideos,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
                 TvHeroHeader(item = heroItem)
             }
 
-            if (hasWatching) {
-                item(key = "watching_up_next") {
-                    TvVideoRow(
-                        title = stringResource(R.string.watching_up_next),
-                        items = uiState.watchingUpNext,
-                        onFocus = { focusedItem = it },
-                        onClick = onVideoClick
-                    )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 44.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
+            ) {
+                if (hasWatching) {
+                    item(key = "watching_up_next") {
+                        TvVideoRow(
+                            title = watchingTitle,
+                            items = uiState.watchingUpNext,
+                            rowFocusRequester = rowFocusRequesters[TvHomeSection.WATCHING],
+                            leftFocusRequester = railFocusRequesters[TvHomeSection.WATCHING],
+                            onFocus = {
+                                focusedItem = it
+                                activeSection = TvHomeSection.WATCHING
+                                isVideoRowFocused = true
+                            },
+                            onClick = onVideoClick
+                        )
+                    }
                 }
-            }
 
-            if (hasLastAdded) {
-                item(key = "last_added") {
-                    TvVideoRow(
-                        title = stringResource(R.string.recently_added),
-                        items = uiState.lastAdded,
-                        onFocus = { focusedItem = it },
-                        onClick = onVideoClick
-                    )
+                if (hasLastAdded) {
+                    item(key = "last_added") {
+                        TvVideoRow(
+                            title = lastAddedTitle,
+                            items = uiState.lastAdded,
+                            rowFocusRequester = rowFocusRequesters[TvHomeSection.LAST_ADDED],
+                            leftFocusRequester = railFocusRequesters[TvHomeSection.LAST_ADDED],
+                            onFocus = {
+                                focusedItem = it
+                                activeSection = TvHomeSection.LAST_ADDED
+                                isVideoRowFocused = true
+                            },
+                            onClick = onVideoClick
+                        )
+                    }
                 }
-            }
 
-            if (hasLastPlayed) {
-                item(key = "last_played") {
-                    TvVideoRow(
-                        title = stringResource(R.string.recently_played),
-                        items = uiState.lastPlayed,
-                        onFocus = { focusedItem = it },
-                        onClick = onVideoClick
-                    )
+                if (hasLastPlayed) {
+                    item(key = "last_played") {
+                        TvVideoRow(
+                            title = lastPlayedTitle,
+                            items = uiState.lastPlayed,
+                            rowFocusRequester = rowFocusRequesters[TvHomeSection.LAST_PLAYED],
+                            leftFocusRequester = railFocusRequesters[TvHomeSection.LAST_PLAYED],
+                            onFocus = {
+                                focusedItem = it
+                                activeSection = TvHomeSection.LAST_PLAYED
+                                isVideoRowFocused = true
+                            },
+                            onClick = onVideoClick
+                        )
+                    }
                 }
-            }
 
-            item(key = "movies_row") {
-                TvCategoryRow(
-                    title = stringResource(R.string.movies),
-                    tiles = movieTiles,
-                    onClick = onNavigate
-                )
-            }
-
-            item(key = "tvshows_row") {
-                TvCategoryRow(
-                    title = stringResource(R.string.all_tv_shows),
-                    tiles = tvShowTiles,
-                    onClick = onNavigate
-                )
-            }
-
-            if (uiState.showAnimesRow) {
-                item(key = "animes_row") {
+                item(key = "movies_row") {
                     TvCategoryRow(
-                        title = stringResource(R.string.animes),
-                        tiles = animeTiles,
+                        title = stringResource(R.string.movies),
+                        tiles = movieTiles,
+                        rowFocusRequester = rowFocusRequesters[TvHomeSection.MOVIES],
+                        leftFocusRequester = railFocusRequesters[TvHomeSection.MOVIES],
+                        onFocus = {
+                            activeSection = TvHomeSection.MOVIES
+                            isVideoRowFocused = false
+                        },
+                        onClick = onNavigate
+                    )
+                }
+
+                item(key = "tvshows_row") {
+                    TvCategoryRow(
+                        title = stringResource(R.string.all_tv_shows),
+                        tiles = tvShowTiles,
+                        rowFocusRequester = rowFocusRequesters[TvHomeSection.TV_SHOWS],
+                        leftFocusRequester = railFocusRequesters[TvHomeSection.TV_SHOWS],
+                        onFocus = {
+                            activeSection = TvHomeSection.TV_SHOWS
+                            isVideoRowFocused = false
+                        },
+                        onClick = onNavigate
+                    )
+                }
+
+                if (uiState.showAnimesRow) {
+                    item(key = "animes_row") {
+                        TvCategoryRow(
+                            title = stringResource(R.string.animes),
+                            tiles = animeTiles,
+                            rowFocusRequester = rowFocusRequesters[TvHomeSection.ANIMES],
+                            leftFocusRequester = railFocusRequesters[TvHomeSection.ANIMES],
+                            onFocus = {
+                                activeSection = TvHomeSection.ANIMES
+                                isVideoRowFocused = false
+                            },
+                            onClick = onNavigate
+                        )
+                    }
+                }
+
+                item(key = "files_row") {
+                    TvCategoryRow(
+                        title = stringResource(R.string.leanback_browsing),
+                        tiles = fileTiles,
+                        rowFocusRequester = rowFocusRequesters[TvHomeSection.FILES],
+                        leftFocusRequester = railFocusRequesters[TvHomeSection.FILES],
+                        onFocus = {
+                            activeSection = TvHomeSection.FILES
+                            isVideoRowFocused = false
+                        },
+                        onClick = onNavigate
+                    )
+                }
+
+                item(key = "tools_row") {
+                    TvCategoryRow(
+                        title = stringResource(R.string.preferences),
+                        tiles = toolTiles,
+                        rowFocusRequester = rowFocusRequesters[TvHomeSection.TOOLS],
+                        leftFocusRequester = railFocusRequesters[TvHomeSection.TOOLS],
+                        onFocus = {
+                            activeSection = TvHomeSection.TOOLS
+                            isVideoRowFocused = false
+                        },
                         onClick = onNavigate
                     )
                 }
             }
-
-            item(key = "files_row") {
-                TvCategoryRow(
-                    title = stringResource(R.string.leanback_browsing),
-                    tiles = fileTiles,
-                    onClick = onNavigate
-                )
-            }
-
-            item(key = "tools_row") {
-                TvCategoryRow(
-                    title = stringResource(R.string.preferences),
-                    tiles = toolTiles,
-                    onClick = onNavigate
-                )
-            }
         }
+        }
+
+        TvStatusOverlay(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 20.dp)
+        )
     }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvSidebarRail(
+    watchingLabel: String?,
+    lastAddedLabel: String?,
+    lastPlayedLabel: String?,
     showAnimes: Boolean,
-    onJumpToTop: () -> Unit,
-    onJumpToMovies: () -> Unit,
-    onJumpToTvShows: () -> Unit,
-    onJumpToAnimes: () -> Unit,
-    onJumpToFiles: () -> Unit,
-    onJumpToTools: () -> Unit,
+    activeSection: TvHomeSection,
+    railFocusRequesters: Map<TvHomeSection, FocusRequester>,
+    rowFocusRequesters: Map<TvHomeSection, FocusRequester>,
+    onSectionFocused: (TvHomeSection) -> Unit,
+    onSectionClicked: (TvHomeSection) -> Unit,
     onSearch: () -> Unit,
-    onSettings: () -> Unit,
     onClassicUi: () -> Unit
 ) {
     Column(
         modifier = Modifier
-            .width(220.dp)
+            .width(244.dp)
             .fillMaxHeight()
             .background(NovaTheme.colors.surface)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(
-            text = "NOVA",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = NovaTheme.colors.onSurface,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        Image(
+            painter = painterResource(id = R.drawable.leanback_title),
+            contentDescription = "Nova Video Player",
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart,
+            colorFilter = ColorFilter.tint(NovaTheme.colors.onSurface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp)
+                .padding(horizontal = 4.dp)
         )
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        TvRailItem(
-            label = stringResource(R.string.recently_added),
-            onClick = onJumpToTop
-        )
+        watchingLabel?.let { label ->
+            TvRailItem(
+                label = label,
+                isSelected = activeSection == TvHomeSection.WATCHING,
+                focusRequester = railFocusRequesters[TvHomeSection.WATCHING],
+                rightFocusRequester = rowFocusRequesters[TvHomeSection.WATCHING],
+                onFocused = { onSectionFocused(TvHomeSection.WATCHING) },
+                onClick = { onSectionClicked(TvHomeSection.WATCHING) }
+            )
+        }
+        lastAddedLabel?.let { label ->
+            TvRailItem(
+                label = label,
+                isSelected = activeSection == TvHomeSection.LAST_ADDED,
+                focusRequester = railFocusRequesters[TvHomeSection.LAST_ADDED],
+                rightFocusRequester = rowFocusRequesters[TvHomeSection.LAST_ADDED],
+                onFocused = { onSectionFocused(TvHomeSection.LAST_ADDED) },
+                onClick = { onSectionClicked(TvHomeSection.LAST_ADDED) }
+            )
+        }
+        lastPlayedLabel?.let { label ->
+            TvRailItem(
+                label = label,
+                isSelected = activeSection == TvHomeSection.LAST_PLAYED,
+                focusRequester = railFocusRequesters[TvHomeSection.LAST_PLAYED],
+                rightFocusRequester = rowFocusRequesters[TvHomeSection.LAST_PLAYED],
+                onFocused = { onSectionFocused(TvHomeSection.LAST_PLAYED) },
+                onClick = { onSectionClicked(TvHomeSection.LAST_PLAYED) }
+            )
+        }
         TvRailItem(
             label = stringResource(R.string.movies),
-            onClick = onJumpToMovies
+            isSelected = activeSection == TvHomeSection.MOVIES,
+            focusRequester = railFocusRequesters[TvHomeSection.MOVIES],
+            rightFocusRequester = rowFocusRequesters[TvHomeSection.MOVIES],
+            onFocused = { onSectionFocused(TvHomeSection.MOVIES) },
+            onClick = { onSectionClicked(TvHomeSection.MOVIES) }
         )
         TvRailItem(
             label = stringResource(R.string.all_tv_shows),
-            onClick = onJumpToTvShows
+            isSelected = activeSection == TvHomeSection.TV_SHOWS,
+            focusRequester = railFocusRequesters[TvHomeSection.TV_SHOWS],
+            rightFocusRequester = rowFocusRequesters[TvHomeSection.TV_SHOWS],
+            onFocused = { onSectionFocused(TvHomeSection.TV_SHOWS) },
+            onClick = { onSectionClicked(TvHomeSection.TV_SHOWS) }
         )
         if (showAnimes) {
             TvRailItem(
                 label = stringResource(R.string.animes),
-                onClick = onJumpToAnimes
+                isSelected = activeSection == TvHomeSection.ANIMES,
+                focusRequester = railFocusRequesters[TvHomeSection.ANIMES],
+                rightFocusRequester = rowFocusRequesters[TvHomeSection.ANIMES],
+                onFocused = { onSectionFocused(TvHomeSection.ANIMES) },
+                onClick = { onSectionClicked(TvHomeSection.ANIMES) }
             )
         }
         TvRailItem(
             label = stringResource(R.string.leanback_browsing),
-            onClick = onJumpToFiles
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        TvRailItem(
-            label = stringResource(R.string.search_title),
-            onClick = onSearch
+            isSelected = activeSection == TvHomeSection.FILES,
+            focusRequester = railFocusRequesters[TvHomeSection.FILES],
+            rightFocusRequester = rowFocusRequesters[TvHomeSection.FILES],
+            onFocused = { onSectionFocused(TvHomeSection.FILES) },
+            onClick = { onSectionClicked(TvHomeSection.FILES) }
         )
         TvRailItem(
             label = stringResource(R.string.preferences),
-            onClick = onSettings
+            isSelected = activeSection == TvHomeSection.TOOLS,
+            focusRequester = railFocusRequesters[TvHomeSection.TOOLS],
+            rightFocusRequester = rowFocusRequesters[TvHomeSection.TOOLS],
+            onFocused = { onSectionFocused(TvHomeSection.TOOLS) },
+            onClick = { onSectionClicked(TvHomeSection.TOOLS) }
         )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         TvRailItem(
-            label = stringResource(R.string.rescan),
-            onClick = onJumpToTools
+            label = stringResource(R.string.search_title),
+            isSelected = false,
+            focusRequester = null,
+            rightFocusRequester = rowFocusRequesters[activeSection],
+            onFocused = null,
+            onClick = onSearch
         )
         TvRailItem(
             label = "Classic UI",
+            isSelected = false,
+            focusRequester = null,
+            rightFocusRequester = rowFocusRequesters[activeSection],
+            onFocused = null,
             onClick = onClassicUi
         )
     }
@@ -353,29 +561,65 @@ private fun TvSidebarRail(
 @Composable
 private fun TvRailItem(
     label: String,
+    isSelected: Boolean,
+    focusRequester: FocusRequester?,
+    rightFocusRequester: FocusRequester?,
+    onFocused: (() -> Unit)?,
     onClick: () -> Unit
 ) {
     val colors = NovaTheme.colors
+    var itemModifier: Modifier = Modifier.fillMaxWidth()
+    if (focusRequester != null) {
+        itemModifier = itemModifier.focusRequester(focusRequester)
+    }
+    if (rightFocusRequester != null) {
+        itemModifier = itemModifier.focusProperties { right = rightFocusRequester }
+    }
+    if (onFocused != null) {
+        itemModifier = itemModifier.onFocusChanged { state ->
+            if (state.isFocused) onFocused()
+        }
+    }
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
-            contentColor = colors.onSurface.copy(alpha = 0.85f),
+            containerColor = if (isSelected) {
+                colors.secondary.copy(alpha = 0.28f)
+            } else {
+                Color.Transparent
+            },
+            contentColor = if (isSelected) {
+                colors.onBackground
+            } else {
+                colors.onSurface.copy(alpha = 0.78f)
+            },
             focusedContainerColor = colors.secondary,
             focusedContentColor = colors.onSecondary
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
-        modifier = Modifier.fillMaxWidth()
+        modifier = itemModifier
     ) {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (isSelected) colors.primary else Color.Transparent)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -507,6 +751,8 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
 private fun TvVideoRow(
     title: String,
     items: List<HomeVideoItem>,
+    rowFocusRequester: FocusRequester?,
+    leftFocusRequester: FocusRequester?,
     onFocus: (HomeVideoItem) -> Unit,
     onClick: (HomeVideoItem) -> Unit
 ) {
@@ -523,9 +769,11 @@ private fun TvVideoRow(
             contentPadding = PaddingValues(horizontal = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            items(items = items, key = { it.id }) { item ->
+            itemsIndexed(items = items, key = { _, item -> item.id }) { index, item ->
                 TvPosterCard(
                     item = item,
+                    rowFocusRequester = if (index == 0) rowFocusRequester else null,
+                    leftFocusRequester = if (index == 0) leftFocusRequester else null,
                     onFocus = { onFocus(item) },
                     onClick = { onClick(item) }
                 )
@@ -539,6 +787,9 @@ private fun TvVideoRow(
 private fun TvCategoryRow(
     title: String,
     tiles: List<CategoryTile>,
+    rowFocusRequester: FocusRequester?,
+    leftFocusRequester: FocusRequester?,
+    onFocus: () -> Unit,
     onClick: (HomeDestination) -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -555,7 +806,16 @@ private fun TvCategoryRow(
             contentPadding = PaddingValues(horizontal = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            items(items = tiles, key = { it.destination.name }) { tile ->
+            itemsIndexed(items = tiles, key = { _, tile -> tile.destination.name }) { index, tile ->
+                var cardModifier: Modifier = Modifier
+                    .width(172.dp)
+                    .height(102.dp)
+                if (index == 0 && rowFocusRequester != null) {
+                    cardModifier = cardModifier.focusRequester(rowFocusRequester)
+                }
+                if (index == 0 && leftFocusRequester != null) {
+                    cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
+                }
                 Card(
                     onClick = { onClick(tile.destination) },
                     shape = CardDefaults.shape(shape = RoundedCornerShape(10.dp)),
@@ -566,9 +826,9 @@ private fun TvCategoryRow(
                             shape = RoundedCornerShape(10.dp)
                         )
                     ),
-                    modifier = Modifier
-                        .width(172.dp)
-                        .height(102.dp)
+                    modifier = cardModifier.onFocusChanged { state ->
+                        if (state.isFocused) onFocus()
+                    }
                 ) {
                     CategoryTileArtwork(
                         tile = tile,
@@ -584,10 +844,21 @@ private fun TvCategoryRow(
 @Composable
 private fun TvPosterCard(
     item: HomeVideoItem,
+    rowFocusRequester: FocusRequester?,
+    leftFocusRequester: FocusRequester?,
     onFocus: () -> Unit,
     onClick: () -> Unit
 ) {
     val colors = NovaTheme.colors
+    var cardModifier: Modifier = Modifier
+        .fillMaxWidth()
+        .aspectRatio(2f / 3f)
+    if (rowFocusRequester != null) {
+        cardModifier = cardModifier.focusRequester(rowFocusRequester)
+    }
+    if (leftFocusRequester != null) {
+        cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
+    }
     Column(
         modifier = Modifier.width(132.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -602,12 +873,9 @@ private fun TvPosterCard(
                     shape = RoundedCornerShape(8.dp)
                 )
             ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .onFocusChanged { state ->
-                    if (state.isFocused) onFocus()
-                }
+            modifier = cardModifier.onFocusChanged { state ->
+                if (state.isFocused) onFocus()
+            }
         ) {
             PosterArtwork(
                 item = item,
