@@ -221,6 +221,17 @@ public class MainActivityLeanback extends LeanbackActivity {
 
 
     @Override
+    public void onResume() {
+        super.onResume();
+        if (UiChoiceDialog.applicationUsesModernUi(this)) {
+            Intent i = new Intent(this, EntryActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+            finish();
+        }
+    }
+
+    @Override
     protected void onDestroy(){
         log.warn("onDestroy: MainActivityLeanback instance destroyed: {}", this.hashCode());
         // Unregister theme change listener

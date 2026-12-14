@@ -136,7 +136,7 @@ fun CategoryTileArtwork(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(12.dp)
-                    .size(36.dp)
+                    .size(30.dp)
             )
         }
 
@@ -161,13 +161,14 @@ fun CategoryTileArtwork(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = tile.title,
                 color = colors.onBackground,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis

@@ -601,6 +601,13 @@ public class MainActivity extends BrowserActivity implements ExternalPlayerWithR
     @Override
     public void onResume() {
         super.onResume();
+        if (UiChoiceDialog.applicationUsesModernUi(this)) {
+            Intent i = new Intent(this, EntryActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+            finish();
+            return;
+        }
         ((CustomApplication) getApplication()).loadLocale();
 
         mPermissionChecker.checkAndRequestPermission(this);

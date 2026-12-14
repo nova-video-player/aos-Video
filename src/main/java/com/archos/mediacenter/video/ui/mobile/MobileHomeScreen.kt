@@ -22,14 +22,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +42,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,63 +122,118 @@ fun MobileHomeScreen(
         CategoryTile(HomeDestination.CLASSIC_UI, "Classic UI", R.drawable.ic_tablet_cellphone, tintWithTheme = true)
     )
 
+    val colors = NovaTheme.colors
+    val navItemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = colors.onPrimary,
+        selectedTextColor = colors.onSurface,
+        indicatorColor = colors.primary,
+        unselectedIconColor = colors.textSecondary,
+        unselectedTextColor = colors.textSecondary
+    )
+
     Scaffold(
-        containerColor = NovaTheme.colors.background,
+        containerColor = colors.background,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = stringResource(R.string.nova),
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = NovaTheme.colors.surface,
-                    titleContentColor = NovaTheme.colors.onSurface
+                    containerColor = colors.surface,
+                    titleContentColor = colors.onSurface,
+                    actionIconContentColor = colors.onSurface
                 ),
                 actions = {
-                    TextButton(onClick = { onNavigate(HomeDestination.SEARCH) }) {
+                    TextButton(
+                        onClick = { onNavigate(HomeDestination.SEARCH) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface)
+                    ) {
                         Text(text = stringResource(R.string.search_title))
                     }
-                    TextButton(onClick = { onNavigate(HomeDestination.SETTINGS) }) {
-                        Text(text = stringResource(R.string.preferences))
+                    IconButton(onClick = { onNavigate(HomeDestination.SETTINGS) }) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_cog_outline),
+                            contentDescription = stringResource(R.string.preferences),
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             )
         },
         bottomBar = {
             NavigationBar(
-                containerColor = NovaTheme.colors.surface
+                containerColor = colors.surface
             ) {
                 NavigationBarItem(
                     selected = true,
                     onClick = {},
-                    icon = {},
-                    label = { Text(text = "Home", maxLines = 1) }
+                    colors = navItemColors,
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.filetype_new_playlist),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = { Text(text = "Home", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
                 NavigationBarItem(
                     selected = false,
                     onClick = { onNavigate(HomeDestination.ALL_MOVIES) },
-                    icon = {},
-                    label = { Text(text = stringResource(R.string.movies), maxLines = 1) }
+                    colors = navItemColors,
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.filetype_new_video),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = { Text(text = stringResource(R.string.movies), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
                 NavigationBarItem(
                     selected = false,
                     onClick = { onNavigate(HomeDestination.ALL_TV_SHOWS) },
-                    icon = {},
-                    label = { Text(text = stringResource(R.string.all_tv_shows), maxLines = 1) }
+                    colors = navItemColors,
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.filetype_new_video_poster),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = { Text(text = stringResource(R.string.all_tv_shows), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
                 NavigationBarItem(
                     selected = false,
                     onClick = { onNavigate(HomeDestination.NETWORK) },
-                    icon = {},
-                    label = { Text(text = stringResource(R.string.network_storage), maxLines = 1) }
+                    colors = navItemColors,
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.filetype_new_server),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = { Text(text = stringResource(R.string.network_storage), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
                 NavigationBarItem(
                     selected = false,
                     onClick = { onNavigate(HomeDestination.FILES) },
-                    icon = {},
-                    label = { Text(text = stringResource(R.string.internal_storage), maxLines = 1) }
+                    colors = navItemColors,
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.filetype_new_folder),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = { Text(text = stringResource(R.string.internal_storage), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
             }
         }
@@ -282,8 +343,8 @@ private fun MobileCategoryRow(
                 CategoryTileArtwork(
                     tile = tile,
                     modifier = Modifier
-                        .width(148.dp)
-                        .height(88.dp)
+                        .width(152.dp)
+                        .height(96.dp)
                         .clickable { onClick(tile.destination) }
                 )
             }
