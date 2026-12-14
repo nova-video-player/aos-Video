@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -54,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +66,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -114,16 +121,36 @@ fun TvHomeScreen(
 ) {
     var focusedItemId by remember { mutableStateOf<Long?>(null) }
     val lastFocusedIdBySection = remember { mutableStateMapOf<TvHomeSection, Long>() }
+    val lastFocusedIndexBySection = remember { mutableStateMapOf<TvHomeSection, Int>() }
     var isVideoRowFocused by remember { mutableStateOf(true) }
     var isRailFocused by remember { mutableStateOf(true) }
     var activeSection by remember { mutableStateOf<TvHomeSection?>(null) }
     var initialFocusApplied by remember { mutableStateOf(false) }
+
+    val rowListStates = remember {
+        mapOf(
+            TvHomeSection.WATCHING to LazyListState(),
+            TvHomeSection.LAST_ADDED to LazyListState(),
+            TvHomeSection.LAST_PLAYED to LazyListState()
+        )
+    }
 
     fun itemsForSection(section: TvHomeSection): List<HomeVideoItem> = when (section) {
         TvHomeSection.WATCHING -> uiState.watchingUpNext
         TvHomeSection.LAST_ADDED -> uiState.lastAdded
         TvHomeSection.LAST_PLAYED -> uiState.lastPlayed
         else -> emptyList()
+    }
+
+    fun resolveTargetIndex(section: TvHomeSection, items: List<HomeVideoItem>): Int {
+        if (items.isEmpty()) return 0
+        val savedId = lastFocusedIdBySection[section]
+        if (savedId != null) {
+            val idx = items.indexOfFirst { it.id == savedId }
+            if (idx >= 0) return idx
+        }
+        val savedIndex = lastFocusedIndexBySection[section] ?: 0
+        return savedIndex.coerceIn(0, items.lastIndex)
     }
 
     val allVideoItems = uiState.watchingUpNext + uiState.lastAdded + uiState.lastPlayed
@@ -253,6 +280,17 @@ fun TvHomeScreen(
         put(TvHomeSection.TOOLS, toolsRowIndex)
     }
 
+    LaunchedEffect(sectionIndexMap.keys, defaultSection) {
+        if (activeSection != null && activeSection !in sectionIndexMap) {
+            activeSection = defaultSection
+            val fallbackItems = itemsForSection(defaultSection)
+            if (fallbackItems.isNotEmpty()) {
+                val targetIndex = resolveTargetIndex(defaultSection, fallbackItems)
+                focusedItemId = fallbackItems[targetIndex].id
+            }
+        }
+    }
+
     fun selectSection(section: TvHomeSection, enterRow: Boolean) {
         val rowIndex = sectionIndexMap[section] ?: return
         activeSection = section
@@ -260,24 +298,30 @@ fun TvHomeScreen(
             section == TvHomeSection.LAST_ADDED ||
             section == TvHomeSection.LAST_PLAYED
         isVideoRowFocused = isVideoSection
-        if (isVideoSection) {
-            val sectionItems = itemsForSection(section)
-            val savedId = lastFocusedIdBySection[section]
-            val resolvedItem = savedId?.let { id -> sectionItems.firstOrNull { it.id == id } }
-                ?: sectionItems.firstOrNull()
-            focusedItemId = resolvedItem?.id
+        val sectionItems = if (isVideoSection) itemsForSection(section) else emptyList()
+        val targetIndex = if (sectionItems.isNotEmpty()) resolveTargetIndex(section, sectionItems) else 0
+        if (sectionItems.isNotEmpty()) {
+            val resolvedItem = sectionItems[targetIndex]
+            focusedItemId = resolvedItem.id
+            lastFocusedIdBySection[section] = resolvedItem.id
+            lastFocusedIndexBySection[section] = targetIndex
         }
         coroutineScope.launch {
             listState.animateScrollToItem(rowIndex)
             if (enterRow) {
+                if (sectionItems.isNotEmpty()) {
+                    rowListStates[section]?.scrollToItem(targetIndex)
+                }
+                withFrameNanos { }
                 runCatching { rowFocusRequesters[section]?.requestFocus() }
             }
         }
     }
 
-    fun onVideoCardFocused(section: TvHomeSection, item: HomeVideoItem) {
+    fun onVideoCardFocused(section: TvHomeSection, index: Int, item: HomeVideoItem) {
         focusedItemId = item.id
         lastFocusedIdBySection[section] = item.id
+        lastFocusedIndexBySection[section] = index
         activeSection = section
         isVideoRowFocused = true
     }
@@ -343,39 +387,48 @@ fun TvHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
                 if (hasWatching) {
+                    val watchingTargetIndex = resolveTargetIndex(TvHomeSection.WATCHING, uiState.watchingUpNext)
                     item(key = "watching_up_next") {
                         TvVideoRow(
                             title = watchingTitle,
                             items = uiState.watchingUpNext,
+                            rowListState = rowListStates.getValue(TvHomeSection.WATCHING),
+                            targetFocusIndex = watchingTargetIndex,
                             rowFocusRequester = rowFocusRequesters[TvHomeSection.WATCHING],
                             leftFocusRequester = railFocusRequesters[TvHomeSection.WATCHING],
-                            onFocus = { onVideoCardFocused(TvHomeSection.WATCHING, it) },
+                            onFocus = { idx, item -> onVideoCardFocused(TvHomeSection.WATCHING, idx, item) },
                             onClick = onVideoClick
                         )
                     }
                 }
 
                 if (hasLastAdded) {
+                    val lastAddedTargetIndex = resolveTargetIndex(TvHomeSection.LAST_ADDED, uiState.lastAdded)
                     item(key = "last_added") {
                         TvVideoRow(
                             title = lastAddedTitle,
                             items = uiState.lastAdded,
+                            rowListState = rowListStates.getValue(TvHomeSection.LAST_ADDED),
+                            targetFocusIndex = lastAddedTargetIndex,
                             rowFocusRequester = rowFocusRequesters[TvHomeSection.LAST_ADDED],
                             leftFocusRequester = railFocusRequesters[TvHomeSection.LAST_ADDED],
-                            onFocus = { onVideoCardFocused(TvHomeSection.LAST_ADDED, it) },
+                            onFocus = { idx, item -> onVideoCardFocused(TvHomeSection.LAST_ADDED, idx, item) },
                             onClick = onVideoClick
                         )
                     }
                 }
 
                 if (hasLastPlayed) {
+                    val lastPlayedTargetIndex = resolveTargetIndex(TvHomeSection.LAST_PLAYED, uiState.lastPlayed)
                     item(key = "last_played") {
                         TvVideoRow(
                             title = lastPlayedTitle,
                             items = uiState.lastPlayed,
+                            rowListState = rowListStates.getValue(TvHomeSection.LAST_PLAYED),
+                            targetFocusIndex = lastPlayedTargetIndex,
                             rowFocusRequester = rowFocusRequesters[TvHomeSection.LAST_PLAYED],
                             leftFocusRequester = railFocusRequesters[TvHomeSection.LAST_PLAYED],
-                            onFocus = { onVideoCardFocused(TvHomeSection.LAST_PLAYED, it) },
+                            onFocus = { idx, item -> onVideoCardFocused(TvHomeSection.LAST_PLAYED, idx, item) },
                             onClick = onVideoClick
                         )
                     }
@@ -585,6 +638,7 @@ private fun TvSidebarRail(
             isSelected = false,
             focusRequester = null,
             rightFocusRequester = rowFocusRequesters[activeSection],
+            onEnterRow = { onSectionClicked(activeSection) },
             onFocused = null,
             onClick = onSearch
         )
@@ -593,6 +647,7 @@ private fun TvSidebarRail(
             isSelected = false,
             focusRequester = null,
             rightFocusRequester = rowFocusRequesters[activeSection],
+            onEnterRow = { onSectionClicked(activeSection) },
             onFocused = null,
             onClick = onClassicUi
         )
@@ -606,6 +661,7 @@ private fun TvRailItem(
     isSelected: Boolean,
     focusRequester: FocusRequester?,
     rightFocusRequester: FocusRequester?,
+    onEnterRow: (() -> Unit)? = null,
     onFocused: (() -> Unit)?,
     onClick: () -> Unit
 ) {
@@ -615,7 +671,17 @@ private fun TvRailItem(
         itemModifier = itemModifier.focusRequester(focusRequester)
     }
     if (rightFocusRequester != null) {
-        itemModifier = itemModifier.focusProperties { right = rightFocusRequester }
+        val enterAction = onEnterRow ?: onClick
+        itemModifier = itemModifier
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                    enterAction()
+                    true
+                } else {
+                    false
+                }
+            }
+            .focusProperties { right = rightFocusRequester }
     }
     if (onFocused != null) {
         itemModifier = itemModifier.onFocusChanged { state ->
@@ -793,9 +859,11 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
 private fun TvVideoRow(
     title: String,
     items: List<HomeVideoItem>,
+    rowListState: LazyListState,
+    targetFocusIndex: Int,
     rowFocusRequester: FocusRequester?,
     leftFocusRequester: FocusRequester?,
-    onFocus: (HomeVideoItem) -> Unit,
+    onFocus: (Int, HomeVideoItem) -> Unit,
     onClick: (HomeVideoItem) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -808,15 +876,16 @@ private fun TvVideoRow(
         )
 
         LazyRow(
+            state = rowListState,
             contentPadding = PaddingValues(horizontal = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             itemsIndexed(items = items, key = { _, item -> item.id }) { index, item ->
                 TvPosterCard(
                     item = item,
-                    rowFocusRequester = if (index == 0) rowFocusRequester else null,
+                    rowFocusRequester = if (index == targetFocusIndex) rowFocusRequester else null,
                     leftFocusRequester = if (index == 0) leftFocusRequester else null,
-                    onFocus = { onFocus(item) },
+                    onFocus = { onFocus(index, item) },
                     onClick = { onClick(item) }
                 )
             }

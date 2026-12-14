@@ -31,24 +31,184 @@ import com.archos.mediacenter.video.browser.loader.NonScrapedVideosCountLoader
 import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediacenter.video.browser.loader.WatchingUpNextLoader
 import com.archos.mediacenter.video.player.PrivateMode
+import com.archos.mediacenter.video.ui.model.HomeRowState
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.model.RowLoadStatus
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+
+internal data class HomePrefSnapshot(
+    val showWatchingUpNextPref: Boolean,
+    val showLastAdded: Boolean,
+    val showLastPlayed: Boolean,
+    val isSmartRecentlyRows: Boolean,
+    val showAnimesRow: Boolean,
+    val isPrivateMode: Boolean
+)
+
+internal fun isWatchingUpNextEnabled(
+    prefEnabled: Boolean,
+    featureGuardEnabled: Boolean = HomeRepository.FEATURE_WATCHING_UP_NEXT
+): Boolean = featureGuardEnabled && prefEnabled
+
+internal fun streamHomeRows(
+    previousState: HomeUiState,
+    prefs: HomePrefSnapshot,
+    featureWatchingUpNext: Boolean = HomeRepository.FEATURE_WATCHING_UP_NEXT,
+    loadWatchingUpNext: suspend () -> List<HomeVideoItem>,
+    loadLastAdded: suspend () -> List<HomeVideoItem>,
+    loadLastPlayed: suspend () -> List<HomeVideoItem>,
+    loadNonScrapedCount: suspend () -> Int
+): Flow<HomeUiState> = channelFlow {
+    val showWatchingUpNext = isWatchingUpNextEnabled(prefs.showWatchingUpNextPref, featureWatchingUpNext)
+
+    val mutex = Mutex()
+    var current = previousState.copy(
+        watchingUpNextState = if (!showWatchingUpNext) {
+            HomeRowState(items = emptyList(), status = RowLoadStatus.EMPTY)
+        } else if (previousState.watchingUpNext.isNotEmpty()) {
+            previousState.watchingUpNextState
+        } else {
+            HomeRowState(items = emptyList(), status = RowLoadStatus.LOADING)
+        },
+        lastAddedState = if (!prefs.showLastAdded) {
+            HomeRowState(items = emptyList(), status = RowLoadStatus.EMPTY)
+        } else if (previousState.lastAdded.isNotEmpty()) {
+            previousState.lastAddedState
+        } else {
+            HomeRowState(items = emptyList(), status = RowLoadStatus.LOADING)
+        },
+        lastPlayedState = if (!prefs.showLastPlayed) {
+            HomeRowState(items = emptyList(), status = RowLoadStatus.EMPTY)
+        } else if (previousState.lastPlayed.isNotEmpty()) {
+            previousState.lastPlayedState
+        } else {
+            HomeRowState(items = emptyList(), status = RowLoadStatus.LOADING)
+        },
+        nonScrapedStatus = if (previousState.nonScrapedStatus == RowLoadStatus.CONTENT) {
+            RowLoadStatus.CONTENT
+        } else {
+            RowLoadStatus.LOADING
+        },
+        showWatchingUpNext = showWatchingUpNext,
+        showLastAdded = prefs.showLastAdded,
+        showLastPlayed = prefs.showLastPlayed,
+        isSmartRecentlyRows = prefs.isSmartRecentlyRows,
+        showAnimesRow = prefs.showAnimesRow,
+        isPrivateMode = prefs.isPrivateMode
+    )
+
+    suspend fun publish(update: (HomeUiState) -> HomeUiState) {
+        val next = mutex.withLock {
+            current = update(current)
+            current
+        }
+        send(next)
+    }
+
+    if (showWatchingUpNext) {
+        launch {
+            val result = runCatching { loadWatchingUpNext() }
+            publish { state ->
+                result.fold(
+                    onSuccess = { items ->
+                        state.copy(
+                            watchingUpNextState = HomeRowState(
+                                items = items,
+                                status = if (items.isEmpty()) RowLoadStatus.EMPTY else RowLoadStatus.CONTENT
+                            )
+                        )
+                    },
+                    onFailure = {
+                        state.copy(
+                            watchingUpNextState = state.watchingUpNextState.copy(status = RowLoadStatus.ERROR)
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    if (prefs.showLastAdded) {
+        launch {
+            val result = runCatching { loadLastAdded() }
+            publish { state ->
+                result.fold(
+                    onSuccess = { items ->
+                        state.copy(
+                            lastAddedState = HomeRowState(
+                                items = items,
+                                status = if (items.isEmpty()) RowLoadStatus.EMPTY else RowLoadStatus.CONTENT
+                            )
+                        )
+                    },
+                    onFailure = {
+                        state.copy(
+                            lastAddedState = state.lastAddedState.copy(status = RowLoadStatus.ERROR)
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    if (prefs.showLastPlayed) {
+        launch {
+            val result = runCatching { loadLastPlayed() }
+            publish { state ->
+                result.fold(
+                    onSuccess = { items ->
+                        state.copy(
+                            lastPlayedState = HomeRowState(
+                                items = items,
+                                status = if (items.isEmpty()) RowLoadStatus.EMPTY else RowLoadStatus.CONTENT
+                            )
+                        )
+                    },
+                    onFailure = {
+                        state.copy(
+                            lastPlayedState = state.lastPlayedState.copy(status = RowLoadStatus.ERROR)
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    launch {
+        val result = runCatching { loadNonScrapedCount() }
+        publish { state ->
+            result.fold(
+                onSuccess = { count ->
+                    state.copy(
+                        nonScrapedCount = count,
+                        nonScrapedStatus = if (count > 0) RowLoadStatus.CONTENT else RowLoadStatus.EMPTY
+                    )
+                },
+                onFailure = {
+                    state.copy(nonScrapedStatus = RowLoadStatus.ERROR)
+                }
+            )
+        }
+    }
+}
 
 class HomeRepository(context: Context) {
 
@@ -89,10 +249,21 @@ class HomeRepository(context: Context) {
         }
 
         val isInitialEmission = AtomicBoolean(true)
+        var lastPublishedState = HomeUiState()
         return kotlinx.coroutines.flow.merge(changeEvents, refreshTriggers)
             .conflate()
             .debounce { if (isInitialEmission.getAndSet(false)) 0L else 250L }
-            .mapLatest { loadHomeState() }
+            .flatMapLatest {
+                streamHomeState(lastPublishedState)
+            }
+            .let { upstream ->
+                channelFlow {
+                    upstream.collect { state ->
+                        lastPublishedState = state
+                        send(state)
+                    }
+                }
+            }
     }
 
     private data class QuerySpec(
@@ -103,15 +274,18 @@ class HomeRepository(context: Context) {
         val sortOrder: String?
     )
 
-    suspend fun loadHomeState(): HomeUiState {
-        // Match Classic MainFragment: Watching Up Next stays disabled by default until
-        // validated on large watched libraries.
-        val showWatchingUpNext = prefs.getBoolean(PREF_SHOW_WATCHING_UP_NEXT, false)
-        val showLastAdded = prefs.getBoolean(PREF_SHOW_LAST_ADDED, true)
-        val showLastPlayed = prefs.getBoolean(PREF_SHOW_LAST_PLAYED, true)
-        val isSmartRecentlyRows = prefs.getBoolean(PREF_SMART_RECENTLY_ROWS, false)
-        val showAnimesRow = prefs.getBoolean(PREF_SEPARATE_ANIME, true)
-        val isPrivateMode = PrivateMode.isActive()
+    private fun readPrefSnapshot(): HomePrefSnapshot = HomePrefSnapshot(
+        showWatchingUpNextPref = prefs.getBoolean(PREF_SHOW_WATCHING_UP_NEXT, false),
+        showLastAdded = prefs.getBoolean(PREF_SHOW_LAST_ADDED, true),
+        showLastPlayed = prefs.getBoolean(PREF_SHOW_LAST_PLAYED, true),
+        isSmartRecentlyRows = prefs.getBoolean(PREF_SMART_RECENTLY_ROWS, false),
+        showAnimesRow = prefs.getBoolean(PREF_SEPARATE_ANIME, true),
+        isPrivateMode = PrivateMode.isActive()
+    )
+
+    private suspend fun streamHomeState(previousState: HomeUiState): Flow<HomeUiState> {
+        val prefSnapshot = readPrefSnapshot()
+        val showWatchingUpNext = isWatchingUpNextEnabled(prefSnapshot.showWatchingUpNextPref)
 
         // CursorLoader's constructor creates a ForceLoadContentObserver Handler on the calling
         // thread, so build the loader specs on Main, then run the ContentResolver queries on IO.
@@ -119,42 +293,36 @@ class HomeRepository(context: Context) {
             syncLoaderPreferences()
             HomeQuerySpecs(
                 watchingUpNext = if (showWatchingUpNext) WatchingUpNextLoader(appContext).toQuerySpec() else null,
-                lastAdded = if (showLastAdded) LastAddedLoader(appContext).toQuerySpec() else null,
-                lastPlayed = if (showLastPlayed) LastPlayedLoader(appContext).toQuerySpec() else null,
+                lastAdded = if (prefSnapshot.showLastAdded) LastAddedLoader(appContext).toQuerySpec() else null,
+                lastPlayed = if (prefSnapshot.showLastPlayed) LastPlayedLoader(appContext).toQuerySpec() else null,
                 nonScraped = NonScrapedVideosCountLoader(appContext).toQuerySpec()
             )
         }
 
-        return withContext(Dispatchers.IO) {
-            coroutineScope {
-                val watchingUpNextDeferred = async {
-                    specs.watchingUpNext?.let { runCatching { queryVideos(it) }.getOrDefault(emptyList()) } ?: emptyList()
+        return streamHomeRows(
+            previousState = previousState,
+            prefs = prefSnapshot,
+            loadWatchingUpNext = {
+                withContext(Dispatchers.IO) {
+                    specs.watchingUpNext?.let { queryVideos(it) } ?: emptyList()
                 }
-                val lastAddedDeferred = async {
-                    specs.lastAdded?.let { runCatching { queryVideos(it) }.getOrDefault(emptyList()) } ?: emptyList()
+            },
+            loadLastAdded = {
+                withContext(Dispatchers.IO) {
+                    specs.lastAdded?.let { queryVideos(it) } ?: emptyList()
                 }
-                val lastPlayedDeferred = async {
-                    specs.lastPlayed?.let { runCatching { queryVideos(it) }.getOrDefault(emptyList()) } ?: emptyList()
+            },
+            loadLastPlayed = {
+                withContext(Dispatchers.IO) {
+                    specs.lastPlayed?.let { queryVideos(it) } ?: emptyList()
                 }
-                val nonScrapedDeferred = async {
-                    runCatching { queryNonScrapedCount(specs.nonScraped) }.getOrDefault(0)
+            },
+            loadNonScrapedCount = {
+                withContext(Dispatchers.IO) {
+                    queryNonScrapedCount(specs.nonScraped)
                 }
-
-                HomeUiState(
-                    isLoading = false,
-                    watchingUpNext = watchingUpNextDeferred.await(),
-                    lastAdded = lastAddedDeferred.await(),
-                    lastPlayed = lastPlayedDeferred.await(),
-                    nonScrapedCount = nonScrapedDeferred.await(),
-                    showWatchingUpNext = showWatchingUpNext,
-                    showLastAdded = showLastAdded,
-                    showLastPlayed = showLastPlayed,
-                    isSmartRecentlyRows = isSmartRecentlyRows,
-                    showAnimesRow = showAnimesRow,
-                    isPrivateMode = isPrivateMode
-                )
             }
-        }
+        )
     }
 
     private data class HomeQuerySpecs(
@@ -189,15 +357,13 @@ class HomeRepository(context: Context) {
 
     private fun queryVideos(spec: QuerySpec): List<HomeVideoItem> {
         val result = ArrayList<HomeVideoItem>()
-        val cursor = runCatching {
-            appContext.contentResolver.query(
-                spec.uri,
-                spec.projection,
-                spec.selection,
-                spec.selectionArgs,
-                spec.sortOrder
-            )
-        }.getOrNull() ?: return emptyList()
+        val cursor = appContext.contentResolver.query(
+            spec.uri,
+            spec.projection,
+            spec.selection,
+            spec.selectionArgs,
+            spec.sortOrder
+        ) ?: return emptyList()
 
         cursor.use { c ->
             if (!c.moveToFirst()) return emptyList()
@@ -337,6 +503,10 @@ class HomeRepository(context: Context) {
     }
 
     companion object {
+        // Matches Classic MainFragment.FEATURE_WATCHING_UP_NEXT: keep disabled until the
+        // query is validated on large watched libraries while preserving stored preferences.
+        const val FEATURE_WATCHING_UP_NEXT = false
+
         private const val PREF_SHOW_LAST_ADDED = "show_last_added_row"
         private const val PREF_SHOW_LAST_PLAYED = "show_last_played_row"
         private const val PREF_SHOW_WATCHING_UP_NEXT = "show_watching_up_next_row"

@@ -33,19 +33,49 @@ data class HomeVideoItem(
 )
 
 @Immutable
+enum class RowLoadStatus {
+    LOADING,
+    CONTENT,
+    EMPTY,
+    ERROR
+}
+
+@Immutable
+data class HomeRowState(
+    val items: List<HomeVideoItem> = emptyList(),
+    val status: RowLoadStatus = RowLoadStatus.LOADING
+)
+
+@Immutable
 data class HomeUiState(
-    val isLoading: Boolean = true,
-    val watchingUpNext: List<HomeVideoItem> = emptyList(),
-    val lastAdded: List<HomeVideoItem> = emptyList(),
-    val lastPlayed: List<HomeVideoItem> = emptyList(),
+    val watchingUpNextState: HomeRowState = HomeRowState(status = RowLoadStatus.EMPTY),
+    val lastAddedState: HomeRowState = HomeRowState(),
+    val lastPlayedState: HomeRowState = HomeRowState(),
     val nonScrapedCount: Int = 0,
-    val showWatchingUpNext: Boolean = true,
+    val nonScrapedStatus: RowLoadStatus = RowLoadStatus.LOADING,
+    val showWatchingUpNext: Boolean = false,
     val showLastAdded: Boolean = true,
     val showLastPlayed: Boolean = true,
     val isSmartRecentlyRows: Boolean = false,
     val showAnimesRow: Boolean = true,
     val isPrivateMode: Boolean = false
 ) {
+    val watchingUpNext: List<HomeVideoItem>
+        get() = watchingUpNextState.items
+
+    val lastAdded: List<HomeVideoItem>
+        get() = lastAddedState.items
+
+    val lastPlayed: List<HomeVideoItem>
+        get() = lastPlayedState.items
+
+    val isLoading: Boolean
+        get() = !hasAnyVideos && (
+            (showWatchingUpNext && watchingUpNextState.status == RowLoadStatus.LOADING) ||
+                (showLastAdded && lastAddedState.status == RowLoadStatus.LOADING) ||
+                (showLastPlayed && lastPlayedState.status == RowLoadStatus.LOADING)
+            )
+
     val hasAnyVideos: Boolean
         get() = watchingUpNext.isNotEmpty() || lastAdded.isNotEmpty() || lastPlayed.isNotEmpty()
 
