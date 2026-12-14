@@ -34,6 +34,7 @@ import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvVideoDetailsScreen
 import com.archos.mediacenter.video.ui.viewmodel.VideoDetailsViewModel
+import com.archos.mediacenter.video.utils.ExternalPlayerResultListener
 import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter
 import com.archos.mediacenter.video.utils.PlayUtils
 import com.archos.mediacenter.video.utils.SubtitlesDownloaderActivity2
@@ -42,11 +43,21 @@ import com.archos.mediacenter.video.utils.ThemeManager
 class ModernVideoDetailsActivity : ComponentActivity(), ExternalPlayerWithResultStarter {
 
     private val viewModel: VideoDetailsViewModel by viewModels()
+    private var skipNextResumeRefresh: Boolean = false
 
     private val externalPlayerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) {
+    ) { result ->
+        ExternalPlayerResultListener.getInstance().onActivityResult(
+            PLAY_ACTIVITY_REQUEST_CODE,
+            result.resultCode,
+            result.data
+        )
         viewModel.refresh()
+    }
+
+    companion object {
+        private const val PLAY_ACTIVITY_REQUEST_CODE = 1
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +70,7 @@ class ModernVideoDetailsActivity : ComponentActivity(), ExternalPlayerWithResult
             finish()
             return
         }
+        skipNextResumeRefresh = true
         viewModel.load(video)
 
         val isTvMode = UiChoiceDialog.applicationIsInLeanbackMode(this)
@@ -94,7 +106,11 @@ class ModernVideoDetailsActivity : ComponentActivity(), ExternalPlayerWithResult
     override fun onResume() {
         super.onResume()
         (application as CustomApplication).loadLocale()
-        viewModel.refresh()
+        if (skipNextResumeRefresh) {
+            skipNextResumeRefresh = false
+        } else {
+            viewModel.refresh()
+        }
     }
 
     override fun startActivityWithResultListener(intent: Intent) {

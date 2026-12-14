@@ -1159,4 +1159,6 @@
     <string name="modern_theme_emerald">Emerald</string>
     <string name="modern_theme_crimson">Crimson</string>
     <string name="modern_theme_purple">Purple</string>
+    <string name="modern_classic_ui">Classic UI</string>
+    <string name="modern_classic_details">Classic Details</string>
 </resources>

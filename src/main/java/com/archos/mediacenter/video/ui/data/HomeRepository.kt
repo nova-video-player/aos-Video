@@ -37,7 +37,9 @@ import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class HomeRepository(context: Context) {
 
@@ -85,9 +88,10 @@ class HomeRepository(context: Context) {
             }
         }
 
+        val isInitialEmission = AtomicBoolean(true)
         return kotlinx.coroutines.flow.merge(changeEvents, refreshTriggers)
             .conflate()
-            .debounce(250L)
+            .debounce { if (isInitialEmission.getAndSet(false)) 0L else 250L }
             .mapLatest { loadHomeState() }
     }
 
@@ -100,7 +104,9 @@ class HomeRepository(context: Context) {
     )
 
     suspend fun loadHomeState(): HomeUiState {
-        val showWatchingUpNext = prefs.getBoolean(PREF_SHOW_WATCHING_UP_NEXT, true)
+        // Match Classic MainFragment: Watching Up Next stays disabled by default until
+        // validated on large watched libraries.
+        val showWatchingUpNext = prefs.getBoolean(PREF_SHOW_WATCHING_UP_NEXT, false)
         val showLastAdded = prefs.getBoolean(PREF_SHOW_LAST_ADDED, true)
         val showLastPlayed = prefs.getBoolean(PREF_SHOW_LAST_PLAYED, true)
         val isSmartRecentlyRows = prefs.getBoolean(PREF_SMART_RECENTLY_ROWS, false)
@@ -120,24 +126,34 @@ class HomeRepository(context: Context) {
         }
 
         return withContext(Dispatchers.IO) {
-            val watchingUpNext = specs.watchingUpNext?.let { queryVideos(it) } ?: emptyList()
-            val lastAdded = specs.lastAdded?.let { queryVideos(it) } ?: emptyList()
-            val lastPlayed = specs.lastPlayed?.let { queryVideos(it) } ?: emptyList()
-            val nonScrapedCount = queryNonScrapedCount(specs.nonScraped)
+            coroutineScope {
+                val watchingUpNextDeferred = async {
+                    specs.watchingUpNext?.let { runCatching { queryVideos(it) }.getOrDefault(emptyList()) } ?: emptyList()
+                }
+                val lastAddedDeferred = async {
+                    specs.lastAdded?.let { runCatching { queryVideos(it) }.getOrDefault(emptyList()) } ?: emptyList()
+                }
+                val lastPlayedDeferred = async {
+                    specs.lastPlayed?.let { runCatching { queryVideos(it) }.getOrDefault(emptyList()) } ?: emptyList()
+                }
+                val nonScrapedDeferred = async {
+                    runCatching { queryNonScrapedCount(specs.nonScraped) }.getOrDefault(0)
+                }
 
-            HomeUiState(
-                isLoading = false,
-                watchingUpNext = watchingUpNext,
-                lastAdded = lastAdded,
-                lastPlayed = lastPlayed,
-                nonScrapedCount = nonScrapedCount,
-                showWatchingUpNext = showWatchingUpNext,
-                showLastAdded = showLastAdded,
-                showLastPlayed = showLastPlayed,
-                isSmartRecentlyRows = isSmartRecentlyRows,
-                showAnimesRow = showAnimesRow,
-                isPrivateMode = isPrivateMode
-            )
+                HomeUiState(
+                    isLoading = false,
+                    watchingUpNext = watchingUpNextDeferred.await(),
+                    lastAdded = lastAddedDeferred.await(),
+                    lastPlayed = lastPlayedDeferred.await(),
+                    nonScrapedCount = nonScrapedDeferred.await(),
+                    showWatchingUpNext = showWatchingUpNext,
+                    showLastAdded = showLastAdded,
+                    showLastPlayed = showLastPlayed,
+                    isSmartRecentlyRows = isSmartRecentlyRows,
+                    showAnimesRow = showAnimesRow,
+                    isPrivateMode = isPrivateMode
+                )
+            }
         }
     }
 

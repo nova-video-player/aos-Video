@@ -250,7 +250,7 @@ fun MobileVideoDetailsScreen(
                         Text(text = stringResource(R.string.get_subtitles_on_drive))
                     }
                     OutlinedButton(onClick = onOpenClassicDetails) {
-                        Text(text = "Classic Details")
+                        Text(text = stringResource(R.string.modern_classic_details))
                     }
                 }
 

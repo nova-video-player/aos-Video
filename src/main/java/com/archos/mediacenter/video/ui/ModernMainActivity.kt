@@ -18,13 +18,17 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.preference.PreferenceManager
+import com.archos.filecorelibrary.FileUtils
 import com.archos.mediacenter.video.CustomApplication
+import com.archos.mediacenter.video.DensityTweak
 import com.archos.mediacenter.video.EntryActivity
 import com.archos.mediacenter.video.UiChoiceDialog
+import com.archos.mediacenter.video.browser.PermissionChecker
 import com.archos.mediacenter.video.leanback.VideosByListActivity
 import com.archos.mediacenter.video.leanback.animes.AllAnimesGridActivity
 import com.archos.mediacenter.video.leanback.animes.AnimesByGenreActivity
@@ -41,6 +45,7 @@ import com.archos.mediacenter.video.leanback.movies.MoviesByYearActivity
 import com.archos.mediacenter.video.leanback.network.NetworkRootActivity
 import com.archos.mediacenter.video.leanback.nonscraped.NonScrapedVideosActivity
 import com.archos.mediacenter.video.leanback.search.VideoSearchActivity
+import com.archos.mediacenter.video.leanback.settings.VideoSettingsActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllAnimeShowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllTvshowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.EpisodesByDateActivity
@@ -57,18 +62,53 @@ import com.archos.mediacenter.video.ui.tv.TvHomeScreen
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
 import com.archos.mediacenter.video.utils.ThemeManager
 import com.archos.mediacenter.video.utils.VideoPreferencesActivity
+import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.NetworkAutoRefresh
 
 class ModernMainActivity : ComponentActivity() {
 
     private val homeViewModel: HomeViewModel by viewModels()
+    private lateinit var permissionChecker: PermissionChecker
+    private var isTvMode: Boolean = false
+    private var currentUiModeLeanback: String? = null
+
+    private val preferencesLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        when (result.resultCode) {
+            VideoPreferencesCommon.ACTIVITY_RESULT_UI_MODE_CHANGED -> {
+                val newUiModeLeanback = PreferenceManager.getDefaultSharedPreferences(this)
+                    .getString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, "-")
+                if (newUiModeLeanback != currentUiModeLeanback) {
+                    relaunchEntry()
+                }
+                currentUiModeLeanback = null
+            }
+            VideoPreferencesCommon.ACTIVITY_RESULT_UI_ZOOM_CHANGED -> {
+                if (isTvMode) {
+                    DensityTweak(this).forceDensityDialogAtNextStart()
+                }
+                relaunchEntry()
+            }
+            VideoPreferencesCommon.ACTIVITY_RESULT_THEME_CHANGED -> {
+                ThemeManager.getInstance(this).applyWindowTheme(this)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeManager.getInstance(this).applyWindowTheme(this)
         (application as CustomApplication).loadLocale()
         super.onCreate(savedInstanceState)
 
-        val isTvMode = UiChoiceDialog.applicationIsInLeanbackMode(this)
+        isTvMode = UiChoiceDialog.applicationIsInLeanbackMode(this)
+        permissionChecker = PermissionChecker(
+            FileUtils.hasManageExternalStoragePermission(applicationContext)
+        )
+        if (isTvMode) {
+            DensityTweak(this).applyUserDensity()
+        }
+
         setContent {
             val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
             if (isTvMode) {
@@ -98,7 +138,21 @@ class ModernMainActivity : ComponentActivity() {
             relaunchEntry()
             return
         }
+        if (isTvMode) {
+            DensityTweak(this).applyUserDensity()
+        }
+        permissionChecker.checkAndRequestPermission(this)
         homeViewModel.refresh()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        permissionChecker.onRequestPermissionsResult(requestCode, permissions, grantResults, this)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -164,8 +218,16 @@ class ModernMainActivity : ComponentActivity() {
                 }
                 startActivity(intent)
             }
-            HomeDestination.SETTINGS ->
-                startActivity(Intent(this, VideoPreferencesActivity::class.java))
+            HomeDestination.SETTINGS -> {
+                currentUiModeLeanback = PreferenceManager.getDefaultSharedPreferences(this)
+                    .getString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, "-")
+                val settingsClass = if (isTvMode) {
+                    VideoSettingsActivity::class.java
+                } else {
+                    VideoPreferencesActivity::class.java
+                }
+                preferencesLauncher.launch(Intent(this, settingsClass))
+            }
             HomeDestination.RESCAN ->
                 NetworkAutoRefresh.forceRescan(this)
             HomeDestination.PRIVATE_MODE -> {

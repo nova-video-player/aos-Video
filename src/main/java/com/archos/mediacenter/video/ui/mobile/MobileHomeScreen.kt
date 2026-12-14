@@ -119,7 +119,7 @@ fun MobileHomeScreen(
             tintWithTheme = true,
             badge = if (uiState.isPrivateMode) "ON" else null
         ),
-        CategoryTile(HomeDestination.CLASSIC_UI, "Classic UI", R.drawable.ic_tablet_cellphone, tintWithTheme = true)
+        CategoryTile(HomeDestination.CLASSIC_UI, stringResource(R.string.modern_classic_ui), R.drawable.ic_tablet_cellphone, tintWithTheme = true)
     )
 
     val lastAddedTitle = if (uiState.isSmartRecentlyRows) {
