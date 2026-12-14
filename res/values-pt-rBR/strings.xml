@@ -502,6 +502,7 @@
     <string name="enable_projector_mode">Ativar modo projetor</string>
     <string name="enable_projector_mode_summary">Reproduz vídeos na parte superior da tela para visualização em projetor.</string>
     <string name="preferences_tv_refreshrate_switch_film_50hz">Alterne para 50Hz para reproduzir vídeos 23.976/24fps a 25fps ajustando a velocidade do áudio</string>
+    <string name="film_50hz_requires_audio_speed">Requer decodificação PCM ou passagem direta universal (recodificação AC3) ativada.</string>
     <string name="audio_speed_adapted_50hz">%1$s · adaptado a 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Ativar alternância automática da taxa de atualização</string>
     <string name="preference_tv_refreshrate_switch_summary">Remova o efeito \'judder\' ajustando a melhor taxa de atualização da tela à taxa de quadros do vídeo (o suporte varia conforme o dispositivo).</string>

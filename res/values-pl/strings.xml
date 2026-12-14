@@ -510,6 +510,7 @@
     <string name="enable_projector_mode">Włącz tryb projektora</string>
     <string name="enable_projector_mode_summary">Wyświetlaj filmy panoramiczne od góry ekranu (szerszy pas od dołu)</string>
     <string name="preferences_tv_refreshrate_switch_film_50hz">Przełącz na 50 Hz, aby filmy z klatkażem 23.976 oraz 24 kl./s odtwarzać z prędkością 25 kl./s poprzez dostosowanie tempa dźwięku</string>
+    <string name="film_50hz_requires_audio_speed">Wymaga dekodowania PCM lub włączonej funkcji uniwersalnego przesyłania sygnału (transkodowanie do AC3).</string>
     <string name="audio_speed_adapted_50hz">%1$s · dostosowany do 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Włącz automatyczne dostosowanie częstotliwości odświeżania</string>
     <string name="preference_tv_refreshrate_switch_summary">Usuń efekt drgania, dostosowując najlepszą częstotliwość odświeżania ekranu do liczby klatek na sekundę wideo (skuteczność zależy od urządzenia)</string>
@@ -593,7 +594,7 @@
     <string name="pref_format_mode_title">Proporcje ekranu</string>
     <string name="format_fullscreen">Przycięcie</string>
     <string name="format_optimized">Zoptymalizowany</string>
-    <string name="format_original">Oryginalny</string>
+    <string name="format_original">Oryginalne</string>
     <string name="format_stretched">Wypełnienie</string>
     <string name="format_43">4:3</string>
     <string name="format_169">16:9</string>
