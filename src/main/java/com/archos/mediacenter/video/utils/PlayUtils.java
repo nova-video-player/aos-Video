@@ -286,7 +286,8 @@ public class PlayUtils implements IndexHelper.Listener {
         Intent intent = new Intent(Intent.ACTION_VIEW);
         Uri dataUri = video.getUri();
         Uri fileUri = null;
-        if (!allow3rdPartyPlayer(context)) {
+        boolean externalPlayer = allow3rdPartyPlayer(context);
+        if (!externalPlayer) {
             if (log.isDebugEnabled()) log.debug("onResumeReady: nova player");
             intent.putExtra(PlayerService.VIDEO, video);
             intent.setClass(context, PlayerActivity.class);
@@ -384,19 +385,26 @@ public class PlayUtils implements IndexHelper.Listener {
         intent.putExtra(PlayerService.PLAYLIST_ID, playlistId);
 
         ExternalPlayerResultListener.ExternalPositionExtra.setAllPositionExtras(intent,resumePosition );
+        if (((Activity) context).isFinishing()) return;
+        ExternalPlayerWithResultStarter resultStarter = externalPlayer ? externalPlayerWithResultStarter : null;
+        if (resultStarter != null) {
+            ExternalPlayerResultListener.getInstance().init(context, video.getUri(), dataUri, mVideoDbInfo);
+        }
+        launchPlayerActivity(context, intent, resultStarter);
+    }
+
+    static void launchPlayerActivity(Context context, Intent intent, ExternalPlayerWithResultStarter resultStarter) {
+        if (resultStarter != null) ExternalPlayerService.startService(context);
         try {
-            if(externalPlayerWithResultStarter==null||!allow3rdPartyPlayer(context)) {
-                if (!((Activity) context).isFinishing()) {
-                    context.startActivity(intent);
-                }
+            if (resultStarter != null) {
+                resultStarter.startActivityWithResultListener(intent);
             } else {
-                ExternalPlayerResultListener.getInstance().init(context, video.getUri(), dataUri, mVideoDbInfo);
-                if (!((Activity) context).isFinishing()) {
-                    ExternalPlayerService.startService(context);
-                    externalPlayerWithResultStarter.startActivityWithResultListener(intent);
-                }
+                context.startActivity(intent);
             }
-        } catch (ActivityNotFoundException e) {
+        } catch (ActivityNotFoundException | SecurityException e) {
+            // A rejected launch never delivers the activity result that normally stops the service.
+            if (resultStarter != null) ExternalPlayerService.stopService(context);
+            log.warn("Unable to launch video player ({})", e.getClass().getSimpleName());
             Toast.makeText(context, R.string.no_application_to_open_file, Toast.LENGTH_SHORT).show();
         }
     }
