@@ -223,21 +223,21 @@
     <string name="you_have_no_anime_shows">Nėra animacinių serialų</string>
     <string name="you_have_no_non_scraped_videos">Visi video atpažinti</string>
     <plurals name="Nmovies">
-        <item quantity="one">1 filmas</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> filmas</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> filmai</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> filmų</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> filmai</item>
     </plurals>
     <plurals name="Nepisodes">
         <!-- number of episodes is one -->
-        <item quantity="one">1 serija</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> serija</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> serijos</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> serijų</item>
         <!-- number of episodes is not equal to one -->
         <item quantity="other"><xliff:g id="count">%d</xliff:g> serijų</item>
     </plurals>
     <plurals name="Nseasons">
-        <item quantity="one">1 sezonas</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> sezonas</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> sezonai</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> sezonų</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> sezonai</item>

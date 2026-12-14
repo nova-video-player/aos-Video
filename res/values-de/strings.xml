@@ -918,10 +918,10 @@
     <string name="media_library_export_error">Fehler beim Exportieren der Medienbibliothek</string>
     <string name="media_library_export_dir_not_found">Exportverzeichnis nicht gefunden</string>
     <string name="media_library_no_backup_found">Keine Sicherungsdatei gefunden. Bitte zuerst exportieren.</string>
-    <string name="media_library_backup_info">Sicherungsdatei gefunden: backup.zip\nGröße: %d MB\n\n:Warnung: Enthält: Metadaten, Anmeldeinformationen, Verknüpfungen, Bilder\n\nMit Importieren fortfahren?</string>
+    <string name="media_library_backup_info">Sicherungsdatei gefunden: backup.zip\nGröße: %d MB\n\n⚠️ Enthält: Metadaten, Anmeldeinformationen, Verknüpfungen, Bilder\n\nMit Importieren fortfahren?</string>
     <string name="media_library_import_dialog_title">Importiere Medienbibliothek + Zugangsdaten + Verknüpfungen</string>
-    <string name="media_library_import_confirm_title">:Warnung: BESTÄTIGE VOLLSTÄNDIGE ERSETZUNG</string>
-    <string name="media_library_import_warning">:warnung: WARNUNG: VOLLSTÄNDIGE ERSETZUNG :Warnung:\n\nDies wird Ihre aktuelle Medienbibliothek VOLLSTÄNDIG LÖSCHEN und sie durch die Sicherung ersetzen.\n\nALLE aktuellen Daten werden PERMANENT ÜBERSCHRIEBEN:\n• Alle gescrapten Film-/Fernsehsendungs-Metadaten\n• Alle zwischengespeicherten Poster und Hintergründe\n• Alle Fortsetzungspunkte und Verlauf\n• Alle Netzwerk-Anmeldeinformationen (SMB/FTP/SFTP/WebDAV)\n• Alle Netzwerk-Verknüpfungen/Lesezeichen\n• Alle benutzerdefinierten Änderungen und Einstellungen\n\nDiese Aktion kann NICHT rückgängig gemacht werden!\n\nDie App wird nach dem Import automatisch neu gestartet.\n\nSind Sie sicher, dass Sie fortfahren möchten?</string>
+    <string name="media_library_import_confirm_title">⚠️ BESTÄTIGE VOLLSTÄNDIGE ERSETZUNG</string>
+    <string name="media_library_import_warning">⚠️ WARNUNG: VOLLSTÄNDIGE ERSETZUNG ⚠️\n\nDies wird Ihre aktuelle Medienbibliothek VOLLSTÄNDIG LÖSCHEN und sie durch die Sicherung ersetzen.\n\nALLE aktuellen Daten werden PERMANENT ÜBERSCHRIEBEN:\n• Alle gescrapten Film-/Fernsehsendungs-Metadaten\n• Alle zwischengespeicherten Poster und Hintergründe\n• Alle Fortsetzungspunkte und Verlauf\n• Alle Netzwerk-Anmeldeinformationen (SMB/FTP/SFTP/WebDAV)\n• Alle Netzwerk-Verknüpfungen/Lesezeichen\n• Alle benutzerdefinierten Änderungen und Einstellungen\n\nDiese Aktion kann NICHT rückgängig gemacht werden!\n\nDie App wird nach dem Import automatisch neu gestartet.\n\nSind Sie sicher, dass Sie fortfahren möchten?</string>
     <string name="media_library_import_button_confirm">JA, LÖSCHEN UND ERSETZEN</string>
     <string name="system">System</string>
     <string name="keep_setting">Diese Einstellung global beibehalten</string>

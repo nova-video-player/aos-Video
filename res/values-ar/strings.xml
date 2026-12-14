@@ -41,7 +41,7 @@
     <string name="play_from_beginning">تشغيل من البداية</string>
     <!-- Dialog box button -->
     <!--The fast scroll thumb will show one character from this string depending on the position in the list -->
-    <string name="fast_scroll_alphabet">أ ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي</string>
+    <string name="fast_scroll_alphabet">\u0020أبتثجحخدذرزسشصضطظعغفقكلمنهوي</string>
     <!-- The string used in file/folder infos dialog. -->
     <string name="video_sources">المصدر</string>
     <!-- Infos dialog tabs -->

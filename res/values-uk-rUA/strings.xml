@@ -233,21 +233,21 @@
     <string name="you_have_no_anime_shows">Немає мультсеріалів</string>
     <string name="you_have_no_non_scraped_videos">Немає нерозпізнаних відео</string>
     <plurals name="Nmovies">
-        <item quantity="one">1 фільм</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> фільм</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> фільми</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> фільмів</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> фільмів</item>
     </plurals>
     <plurals name="Nepisodes">
         <!-- number of episodes is one -->
-        <item quantity="one">1 епізод</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> епізод</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> епізоди</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> епізодів</item>
         <!-- number of episodes is not equal to one -->
         <item quantity="other"><xliff:g id="count">%d</xliff:g> епізодів</item>
     </plurals>
     <plurals name="Nseasons">
-        <item quantity="one">1 сезон</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> сезон</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> сезони</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> сезонів</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> сезонів</item>
@@ -763,10 +763,10 @@
     <string name="private_mode_is_on">Приватний режим УВІМКНЕНО</string>
     <string name="private_mode_is_off">Приватний режим ВИМКНЕНО</string>
     <string name="private_mode">Приватний режим</string>
-    <string name="private_mode_description">Під час приватного режиму, наступні функції вимкнено:
-        - Автоіндексування та автопрокручування відтворюваних відео
-        - Недавно відтворені
-        - Продовжити з точки
+    <string name="private_mode_description">Під час приватного режиму, наступні функції вимкнено:\n
+        - Автоіндексування та автопрокручування відтворюваних відео\n
+        - Недавно відтворені\n
+        - Продовжити з точки\n
         - Синхронізація Trakt</string>
     <string name="dont_show_again">Більше не показувати</string>
     <string name="leanback_browsing" comment="header for network, internal, usb, sdcard">Мережа та файли</string>

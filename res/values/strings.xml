@@ -257,19 +257,19 @@
     <string name="you_have_no_non_scraped_videos">No non scraped videos</string>
 
     <plurals name="Nmovies">
-        <item quantity="one">1 movie</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> movie</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> movies</item>
     </plurals>
 
     <plurals name="Nepisodes">
         <!-- number of episodes is one -->
-        <item quantity="one">1 episode</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> episode</item>
         <!-- number of episodes is not equal to one -->
         <item quantity="other"><xliff:g id="count">%d</xliff:g> episodes</item>
     </plurals>
 
     <plurals name="Nseasons">
-        <item quantity="one">1 season</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> season</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> seasons</item>
     </plurals>
 

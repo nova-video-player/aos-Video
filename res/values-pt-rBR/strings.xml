@@ -232,17 +232,17 @@
     <string name="you_have_no_anime_shows">Nenhuma animação</string>
     <string name="you_have_no_non_scraped_videos">Nenhum vídeo sem metadados</string>
     <plurals name="Nmovies">
-        <item quantity="one">1 filme</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> filme</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> filmes</item>
     </plurals>
     <plurals name="Nepisodes">
         <!-- number of episodes is one -->
-        <item quantity="one">1 Episódio</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> Episódio</item>
         <!-- number of episodes is not equal to one -->
         <item quantity="other"><xliff:g id="count">%d</xliff:g> episódios</item>
     </plurals>
     <plurals name="Nseasons">
-        <item quantity="one">1 temporada</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> temporada</item>
         <item quantity="other"><xliff:g id="count">%d </xliff:g> temporadas</item>
     </plurals>
     <!-- Media Center -->

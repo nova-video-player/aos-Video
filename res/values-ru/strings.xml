@@ -41,7 +41,7 @@
     <string name="play_from_beginning">Смотреть с начала</string>
     <!-- Dialog box button -->
     <!--The fast scroll thumb will show one character from this string depending on the position in the list -->
-    <string name="fast_scroll_alphabet"> АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ</string>
+    <string name="fast_scroll_alphabet">\u0020АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ</string>
     <!-- The string used in file/folder infos dialog. -->
     <string name="video_sources">Источники</string>
     <!-- Infos dialog tabs -->
@@ -234,21 +234,21 @@
     <string name="you_have_no_anime_shows">Нет мультсериалов</string>
     <string name="you_have_no_non_scraped_videos">Нет нераспознанных видео</string>
     <plurals name="Nmovies">
-        <item quantity="one">1 фильм</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> фильм</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> фильма</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> фильмов</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> фильма</item>
     </plurals>
     <plurals name="Nepisodes">
         <!-- number of episodes is one -->
-        <item quantity="one">1 эпизод</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> эпизод</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> эпизода</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> эпизодов</item>
         <!-- number of episodes is not equal to one -->
         <item quantity="other"><xliff:g id="count">%d</xliff:g> эпизода</item>
     </plurals>
     <plurals name="Nseasons">
-        <item quantity="one">1 сезон</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> сезон</item>
         <item quantity="few"><xliff:g id="count">%d</xliff:g> сезона</item>
         <item quantity="many"><xliff:g id="count">%d</xliff:g> сезонов</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> сезона</item>

@@ -56,7 +56,7 @@
     <string name="recently_added_videos">اخیراً افزوده شده</string>
     <string name="recently_played">اخیراً پخش شده</string>
     <string name="recently_played_videos">اخیراً پخش شده</string>
-    <string name="new_and_unwatched"></string>
+    <string name="new_and_unwatched">تازه برای تماشا</string>
     <string name="video_lists">لیست های پخش</string>
     <!-- The string used in main storage list -->
     <string name="external_storage" tools:ignore="UnusedResources">کارت SD خارجی</string>
@@ -228,17 +228,17 @@
     <string name="you_have_no_anime_shows">بدون هیچ سریال انیمیشنی</string>
     <string name="you_have_no_non_scraped_videos">بدون هیچ ویدیو استراج نشده‌ای</string>
     <plurals name="Nmovies">
-        <item quantity="one">۱ فیلم</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> فیلم</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> فیلم</item>
     </plurals>
     <plurals name="Nepisodes">
         <!-- number of episodes is one -->
-        <item quantity="one">۱ قسمت</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> قسمت</item>
         <!-- number of episodes is not equal to one -->
         <item quantity="other"><xliff:g id="count">%d</xliff:g> قسمت</item>
     </plurals>
     <plurals name="Nseasons">
-        <item quantity="one">۱ فصل</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> فصل</item>
         <item quantity="other"><xliff:g id="count">%d</xliff:g> فصل</item>
     </plurals>
     <!-- Media Center -->
@@ -521,9 +521,9 @@
     <string name="rotation_unlock">فعال‌سازی چرخش خودکار صفحه</string>
     <string name="rotation_locked">غیر‌فعال‌سازی چرخش خودکار صفحه</string>
     <!-- Help overlay -->
-    <string name="network_thumbnails_summary"></string>
-    <string name="network_bookmarks_summary"></string>
-    <string name="share_folders_smbv2_summary"></string>
+    <string name="network_thumbnails_summary">اگر پوستری موجود نباشد، از ویدیوهای روی شبکه تصویر بندانگشتی بساز</string>
+    <string name="network_bookmarks_summary">در صورت امکان، نقطهٔ ادامهٔ پخش و نشانک‌های موقعیت پخش را روی شبکه ذخیره و بررسی کن</string>
+    <string name="share_folders_smbv2_summary">فعال کردن پشتیبانی از نسخهٔ ۲ پروتکل اشتراک‌گذاری شبکهٔ SMB</string>
     <string name="connection_reset">بازنشانی</string>
     <!-- Info dialog, not indexed file -->
     <!-- Brightness -->

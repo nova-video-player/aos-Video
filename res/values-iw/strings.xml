@@ -275,7 +275,7 @@
     <string name="pref_play_mode_entry_repeat_folder">חזרה על תיקייה</string>
     <string name="pref_play_mode_entry_repeat_single">חזרת בודד</string>
     <string name="pref_play_mode_entry_binge">צפיית בינג\'</string>
-    <string name="pref_introdb_autoskip_title">דלג על פתיחה\סיום</string>
+    <string name="pref_introdb_autoskip_title">דלג על פתיחה/סיום</string>
     <string name="introdb_autoskip">דילוג אוטומטי</string>
     <string name="introdb_skipped_format">דולג: %1$s</string>
     <string name="introdb_segment_intro">פתיחה</string>
@@ -493,7 +493,7 @@
     <string name="subtitles_hide_default">הסתר כתוביות כברירת מחדל</string>
     <string name="subtitle_use_margins_title">הצגת כתוביות בפסים שחורים</string>
     <string name="subtitle_fonts_folder_title">תיקיית גופנים מותאמים אישית</string>
-    <string name="subtitle_fonts_folder_summary">בחר תיקייה עם קבצי .ttf\.otf\.ttc לשימוש במקום הגופנים המובנים</string>
+    <string name="subtitle_fonts_folder_summary">בחר תיקייה עם קבצי .ttf/.otf/.ttc לשימוש במקום הגופנים המובנים</string>
     <string name="subtitles_credentials_title">פרטי משתמש OpenSubtitles</string>
     <string name="subtitles_credentials_summary">הזן את פרטי משתמש ה-opensubtitles שלך על מנת שתוכל להוריד כתוביות</string>
     <string name="preferences_languages">הורדת שפות כתוביות</string>
