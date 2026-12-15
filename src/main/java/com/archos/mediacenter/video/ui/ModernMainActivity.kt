@@ -59,6 +59,8 @@ import com.archos.mediacenter.video.leanback.settings.VideoSettingsActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllAnimeShowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllTvshowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.EpisodesByDateActivity
+import com.archos.mediacenter.video.leanback.tvshow.TvshowActivity
+import com.archos.mediacenter.video.leanback.tvshow.TvshowFragment
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByAlphaActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByGenreActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByRatingActivity
@@ -71,7 +73,10 @@ import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvHomeScreen
 import com.archos.mediacenter.video.ui.tv.TvVideoDetailsScreen
+import com.archos.mediacenter.video.ui.viewmodel.AnimesViewModel
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
+import com.archos.mediacenter.video.ui.viewmodel.MoviesViewModel
+import com.archos.mediacenter.video.ui.viewmodel.TvShowsViewModel
 import com.archos.mediacenter.video.ui.viewmodel.VideoDetailsViewModel
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener
 import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter
@@ -85,6 +90,9 @@ import com.archos.mediaprovider.video.NetworkAutoRefresh
 class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter {
 
     private val homeViewModel: HomeViewModel by viewModels()
+    private val moviesViewModel: MoviesViewModel by viewModels()
+    private val tvShowsViewModel: TvShowsViewModel by viewModels()
+    private val animesViewModel: AnimesViewModel by viewModels()
     private lateinit var permissionChecker: PermissionChecker
     private var isTvMode: Boolean = false
     private var currentUiModeLeanback: String? = null
@@ -99,6 +107,9 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
             result.data
         )
         homeViewModel.refresh()
+        moviesViewModel.refresh()
+        tvShowsViewModel.refresh()
+        animesViewModel.refresh()
         activeDetailsRefresh?.invoke()
     }
 
@@ -142,6 +153,9 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
         setContent {
             val navController = rememberNavController()
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+            val moviesUiState by moviesViewModel.uiState.collectAsStateWithLifecycle()
+            val tvShowsUiState by tvShowsViewModel.uiState.collectAsStateWithLifecycle()
+            val animesUiState by animesViewModel.uiState.collectAsStateWithLifecycle()
 
             val content = @androidx.compose.runtime.Composable {
                 NavHost(
@@ -153,9 +167,19 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                         if (isTvMode) {
                             TvHomeScreen(
                                 uiState = homeUiState,
+                                moviesUiState = moviesUiState,
+                                moviesViewModel = moviesViewModel,
+                                tvShowsUiState = tvShowsUiState,
+                                tvShowsViewModel = tvShowsViewModel,
+                                animesUiState = animesUiState,
+                                animesViewModel = animesViewModel,
                                 focusStore = homeViewModel,
                                 onVideoClick = { item ->
-                                    navController.navigate(detailsRoute(item.id))
+                                    if (item.isTvShow) {
+                                        openTvShowDetails(item.id)
+                                    } else {
+                                        navController.navigate(detailsRoute(item.id))
+                                    }
                                 },
                                 onNavigate = ::handleNavigation
                             )
@@ -245,6 +269,9 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
         }
         permissionChecker.checkAndRequestPermission(this)
         homeViewModel.refresh()
+        moviesViewModel.refresh()
+        tvShowsViewModel.refresh()
+        animesViewModel.refresh()
         activeDetailsRefresh?.invoke()
     }
 
@@ -295,6 +322,13 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
             if (!video.name.isNullOrBlank()) {
                 putExtra(SubtitlesDownloaderActivity2.FILE_NAME, video.name)
             }
+        }
+        startActivity(intent)
+    }
+
+    private fun openTvShowDetails(showId: Long) {
+        val intent = Intent(this, TvshowActivity::class.java).apply {
+            putExtra(TvshowFragment.EXTRA_TV_SHOW_ID, showId)
         }
         startActivity(intent)
     }

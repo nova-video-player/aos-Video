@@ -96,10 +96,18 @@ import com.archos.mediacenter.video.ui.common.CategoryTile
 import com.archos.mediacenter.video.ui.common.CategoryTileArtwork
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.PosterArtwork
+import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.model.LibraryPaneUiState
+import com.archos.mediacenter.video.ui.model.MovieViewTab
+import com.archos.mediacenter.video.ui.model.MoviesUiState
+import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import com.archos.mediacenter.video.ui.viewmodel.AnimesViewModel
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
+import com.archos.mediacenter.video.ui.viewmodel.MoviesViewModel
+import com.archos.mediacenter.video.ui.viewmodel.TvShowsViewModel
 import kotlinx.coroutines.launch
 
 private enum class TvHomeSection {
@@ -117,6 +125,12 @@ private enum class TvHomeSection {
 @Composable
 fun TvHomeScreen(
     uiState: HomeUiState,
+    moviesUiState: MoviesUiState,
+    moviesViewModel: MoviesViewModel,
+    tvShowsUiState: LibraryPaneUiState<TvShowViewTab>,
+    tvShowsViewModel: TvShowsViewModel,
+    animesUiState: LibraryPaneUiState<AnimeViewTab>,
+    animesViewModel: AnimesViewModel,
     focusStore: HomeViewModel? = null,
     onVideoClick: (HomeVideoItem) -> Unit,
     onNavigate: (HomeDestination) -> Unit
@@ -265,7 +279,12 @@ fun TvHomeScreen(
         stringResource(R.string.recently_played)
     }
 
-    // Track row indices so the left rail smoothly jumps to each section
+    fun isLibraryPaneSection(section: TvHomeSection): Boolean =
+        section == TvHomeSection.MOVIES ||
+            section == TvHomeSection.TV_SHOWS ||
+            section == TvHomeSection.ANIMES
+
+    // Track Home LazyColumn row indices (Movies, TV Shows, and Animes use dedicated 3D TvLibraryPane)
     val hasWatching = uiState.showWatchingUpNext && uiState.watchingUpNext.isNotEmpty()
     val hasLastAdded = uiState.showLastAdded && uiState.lastAdded.isNotEmpty()
     val hasLastPlayed = uiState.showLastPlayed && uiState.lastPlayed.isNotEmpty()
@@ -273,9 +292,6 @@ fun TvHomeScreen(
     val watchingRowIndex = if (hasWatching) nextIdx++ else -1
     val lastAddedRowIndex = if (hasLastAdded) nextIdx++ else -1
     val lastPlayedRowIndex = if (hasLastPlayed) nextIdx++ else -1
-    val moviesRowIndex = nextIdx++
-    val tvShowsRowIndex = nextIdx++
-    val animesRowIndex = if (uiState.showAnimesRow) nextIdx++ else -1
     val filesRowIndex = nextIdx++
     val toolsRowIndex = nextIdx
 
@@ -291,9 +307,6 @@ fun TvHomeScreen(
         if (watchingRowIndex >= 0) put(TvHomeSection.WATCHING, watchingRowIndex)
         if (lastAddedRowIndex >= 0) put(TvHomeSection.LAST_ADDED, lastAddedRowIndex)
         if (lastPlayedRowIndex >= 0) put(TvHomeSection.LAST_PLAYED, lastPlayedRowIndex)
-        put(TvHomeSection.MOVIES, moviesRowIndex)
-        put(TvHomeSection.TV_SHOWS, tvShowsRowIndex)
-        if (animesRowIndex >= 0) put(TvHomeSection.ANIMES, animesRowIndex)
         put(TvHomeSection.FILES, filesRowIndex)
         put(TvHomeSection.TOOLS, toolsRowIndex)
     }
@@ -301,38 +314,60 @@ fun TvHomeScreen(
     LaunchedEffect(uiState.isLoading, defaultSection) {
         if (!uiState.isLoading && !initialFocusApplied) {
             initialFocusApplied = true
-            val targetSection = restoredSection?.takeIf { it in sectionIndexMap } ?: defaultSection
-            val targetRowIndex = sectionIndexMap[targetSection] ?: 0
+            val targetSection = restoredSection?.takeIf {
+                isLibraryPaneSection(it) || it in sectionIndexMap
+            } ?: defaultSection
             val isVideoSec = targetSection == TvHomeSection.WATCHING ||
                 targetSection == TvHomeSection.LAST_ADDED ||
                 targetSection == TvHomeSection.LAST_PLAYED
             activeSection = targetSection
             isVideoRowFocused = isVideoSec
-            val sectionItems = if (isVideoSec) itemsForSection(targetSection) else emptyList()
-            val targetCardIndex = if (sectionItems.isNotEmpty()) {
-                resolveTargetIndex(targetSection, sectionItems)
-            } else {
-                0
-            }
-            if (sectionItems.isNotEmpty()) {
-                focusedItemId = sectionItems[targetCardIndex].id
-            }
-            listState.scrollToItem(targetRowIndex)
-            if (focusStore?.savedTvFocusedInContent == true) {
-                if (sectionItems.isNotEmpty()) {
-                    rowListStates[targetSection]?.scrollToItem(targetCardIndex)
+
+            if (isLibraryPaneSection(targetSection)) {
+                val savedInGrid = when (targetSection) {
+                    TvHomeSection.MOVIES -> moviesViewModel.savedFocusInGrid
+                    TvHomeSection.TV_SHOWS -> tvShowsViewModel.savedFocusInGrid
+                    TvHomeSection.ANIMES -> animesViewModel.savedFocusInGrid
+                    else -> false
                 }
-                withFrameNanos { }
-                runCatching { rowFocusRequesters[targetSection]?.requestFocus() }
+                if (focusStore?.savedTvFocusedInContent == true && !savedInGrid) {
+                    withFrameNanos { }
+                    runCatching { rowFocusRequesters[targetSection]?.requestFocus() }
+                } else if (focusStore?.savedTvFocusedInContent != true) {
+                    withFrameNanos { }
+                    runCatching { railFocusRequesters[targetSection]?.requestFocus() }
+                }
             } else {
-                withFrameNanos { }
-                runCatching { railFocusRequesters[targetSection]?.requestFocus() }
+                val targetRowIndex = sectionIndexMap[targetSection] ?: 0
+                val sectionItems = if (isVideoSec) itemsForSection(targetSection) else emptyList()
+                val targetCardIndex = if (sectionItems.isNotEmpty()) {
+                    resolveTargetIndex(targetSection, sectionItems)
+                } else {
+                    0
+                }
+                if (sectionItems.isNotEmpty()) {
+                    focusedItemId = sectionItems[targetCardIndex].id
+                }
+                listState.scrollToItem(targetRowIndex)
+                if (focusStore?.savedTvFocusedInContent == true) {
+                    if (sectionItems.isNotEmpty()) {
+                        rowListStates[targetSection]?.scrollToItem(targetCardIndex)
+                    }
+                    withFrameNanos { }
+                    runCatching { rowFocusRequesters[targetSection]?.requestFocus() }
+                } else {
+                    withFrameNanos { }
+                    runCatching { railFocusRequesters[targetSection]?.requestFocus() }
+                }
             }
         }
     }
 
     LaunchedEffect(sectionIndexMap.keys, defaultSection) {
-        if (activeSection != null && activeSection !in sectionIndexMap) {
+        if (activeSection != null &&
+            !isLibraryPaneSection(activeSection!!) &&
+            activeSection !in sectionIndexMap
+        ) {
             activeSection = defaultSection
             val fallbackItems = itemsForSection(defaultSection)
             if (fallbackItems.isNotEmpty()) {
@@ -343,10 +378,28 @@ fun TvHomeScreen(
     }
 
     fun selectSection(section: TvHomeSection, enterRow: Boolean) {
-        val rowIndex = sectionIndexMap[section] ?: return
         activeSection = section
         focusStore?.savedTvSectionName = section.name
         focusStore?.savedTvFocusedInContent = enterRow
+
+        if (isLibraryPaneSection(section)) {
+            isVideoRowFocused = false
+            when (section) {
+                TvHomeSection.MOVIES -> moviesViewModel.ensureLoaded()
+                TvHomeSection.TV_SHOWS -> tvShowsViewModel.ensureLoaded()
+                TvHomeSection.ANIMES -> animesViewModel.ensureLoaded()
+                else -> Unit
+            }
+            if (enterRow) {
+                coroutineScope.launch {
+                    withFrameNanos { }
+                    runCatching { rowFocusRequesters[section]?.requestFocus() }
+                }
+            }
+            return
+        }
+
+        val rowIndex = sectionIndexMap[section] ?: return
         val isVideoSection = section == TvHomeSection.WATCHING ||
             section == TvHomeSection.LAST_ADDED ||
             section == TvHomeSection.LAST_PLAYED
@@ -428,6 +481,150 @@ fun TvHomeScreen(
                 onClassicUi = { onNavigate(HomeDestination.CLASSIC_UI) }
             )
 
+        if (isLibraryPaneSection(currentSection)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                when (currentSection) {
+                    TvHomeSection.MOVIES -> TvLibraryPane(
+                        title = stringResource(R.string.movies),
+                        emptyMessage = stringResource(R.string.you_have_no_movies),
+                        tabs = remember {
+                            listOf(
+                                MovieViewTab.ALL to R.string.all_movies,
+                                MovieViewTab.BY_GENRE to R.string.movies_by_genre,
+                                MovieViewTab.BY_YEAR to R.string.movies_by_year,
+                                MovieViewTab.BY_RATING to R.string.movies_by_rating,
+                                MovieViewTab.BY_ALPHA to R.string.movies_by_alpha,
+                                MovieViewTab.COLLECTIONS to R.string.movie_collections
+                            )
+                        },
+                        activeTab = moviesUiState.activeTab,
+                        buckets = moviesUiState.buckets,
+                        selectedBucketId = moviesUiState.selectedBucketId,
+                        items = moviesUiState.movies,
+                        isLoadingItems = moviesUiState.isLoadingMovies,
+                        savedItemId = moviesViewModel.savedFocusedMovieId,
+                        savedItemIndex = moviesViewModel.savedFocusedMovieIndex,
+                        savedFocusInGrid = moviesViewModel.savedFocusInGrid,
+                        onEnsureLoaded = { moviesViewModel.ensureLoaded() },
+                        onSaveGridFocus = { id, idx, inGrid ->
+                            moviesViewModel.savedFocusedMovieId = id
+                            moviesViewModel.savedFocusedMovieIndex = idx
+                            moviesViewModel.savedFocusInGrid = inGrid
+                        },
+                        entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.MOVIES),
+                        leftRailFocusRequester = railFocusRequesters[TvHomeSection.MOVIES],
+                        onSelectTab = { tab -> moviesViewModel.selectTab(tab) },
+                        onSelectBucket = { bucket -> moviesViewModel.selectBucket(bucket) },
+                        onItemClick = { movie ->
+                            focusStore?.savedTvSectionName = TvHomeSection.MOVIES.name
+                            focusStore?.savedTvFocusedInContent = true
+                            onVideoClick(movie)
+                        },
+                        onContentFocusChanged = { inContent ->
+                            if (inContent) {
+                                isRailFocused = false
+                                focusStore?.savedTvSectionName = TvHomeSection.MOVIES.name
+                                focusStore?.savedTvFocusedInContent = true
+                            }
+                        }
+                    )
+
+                    TvHomeSection.TV_SHOWS -> TvLibraryPane(
+                        title = stringResource(R.string.all_tv_shows),
+                        emptyMessage = stringResource(R.string.you_have_no_tv_shows),
+                        tabs = remember {
+                            listOf(
+                                TvShowViewTab.ALL to R.string.all_tvshows,
+                                TvShowViewTab.BY_GENRE to R.string.tvshows_by_genre,
+                                TvShowViewTab.BY_RATING to R.string.tvshows_by_rating,
+                                TvShowViewTab.BY_ALPHA to R.string.tvshows_by_alpha,
+                                TvShowViewTab.EPISODES_BY_DATE to R.string.episodes_by_date
+                            )
+                        },
+                        activeTab = tvShowsUiState.activeTab,
+                        buckets = tvShowsUiState.buckets,
+                        selectedBucketId = tvShowsUiState.selectedBucketId,
+                        items = tvShowsUiState.items,
+                        isLoadingItems = tvShowsUiState.isLoadingItems,
+                        savedItemId = tvShowsViewModel.savedFocusedItemId,
+                        savedItemIndex = tvShowsViewModel.savedFocusedItemIndex,
+                        savedFocusInGrid = tvShowsViewModel.savedFocusInGrid,
+                        onEnsureLoaded = { tvShowsViewModel.ensureLoaded() },
+                        onSaveGridFocus = { id, idx, inGrid ->
+                            tvShowsViewModel.savedFocusedItemId = id
+                            tvShowsViewModel.savedFocusedItemIndex = idx
+                            tvShowsViewModel.savedFocusInGrid = inGrid
+                        },
+                        entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.TV_SHOWS),
+                        leftRailFocusRequester = railFocusRequesters[TvHomeSection.TV_SHOWS],
+                        onSelectTab = { tab -> tvShowsViewModel.selectTab(tab) },
+                        onSelectBucket = { bucket -> tvShowsViewModel.selectBucket(bucket) },
+                        onItemClick = { item ->
+                            focusStore?.savedTvSectionName = TvHomeSection.TV_SHOWS.name
+                            focusStore?.savedTvFocusedInContent = true
+                            onVideoClick(item)
+                        },
+                        onContentFocusChanged = { inContent ->
+                            if (inContent) {
+                                isRailFocused = false
+                                focusStore?.savedTvSectionName = TvHomeSection.TV_SHOWS.name
+                                focusStore?.savedTvFocusedInContent = true
+                            }
+                        }
+                    )
+
+                    TvHomeSection.ANIMES -> TvLibraryPane(
+                        title = stringResource(R.string.animes),
+                        emptyMessage = stringResource(R.string.you_have_no_animes),
+                        tabs = remember {
+                            listOf(
+                                AnimeViewTab.ALL_MOVIES to R.string.all_animes,
+                                AnimeViewTab.ALL_SHOWS to R.string.all_animeshows,
+                                AnimeViewTab.BY_GENRE to R.string.animes_by_genre,
+                                AnimeViewTab.BY_YEAR to R.string.animes_by_year,
+                                AnimeViewTab.COLLECTIONS to R.string.anime_collections
+                            )
+                        },
+                        activeTab = animesUiState.activeTab,
+                        buckets = animesUiState.buckets,
+                        selectedBucketId = animesUiState.selectedBucketId,
+                        items = animesUiState.items,
+                        isLoadingItems = animesUiState.isLoadingItems,
+                        savedItemId = animesViewModel.savedFocusedItemId,
+                        savedItemIndex = animesViewModel.savedFocusedItemIndex,
+                        savedFocusInGrid = animesViewModel.savedFocusInGrid,
+                        onEnsureLoaded = { animesViewModel.ensureLoaded() },
+                        onSaveGridFocus = { id, idx, inGrid ->
+                            animesViewModel.savedFocusedItemId = id
+                            animesViewModel.savedFocusedItemIndex = idx
+                            animesViewModel.savedFocusInGrid = inGrid
+                        },
+                        entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.ANIMES),
+                        leftRailFocusRequester = railFocusRequesters[TvHomeSection.ANIMES],
+                        onSelectTab = { tab -> animesViewModel.selectTab(tab) },
+                        onSelectBucket = { bucket -> animesViewModel.selectBucket(bucket) },
+                        onItemClick = { item ->
+                            focusStore?.savedTvSectionName = TvHomeSection.ANIMES.name
+                            focusStore?.savedTvFocusedInContent = true
+                            onVideoClick(item)
+                        },
+                        onContentFocusChanged = { inContent ->
+                            if (inContent) {
+                                isRailFocused = false
+                                focusStore?.savedTvSectionName = TvHomeSection.ANIMES.name
+                                focusStore?.savedTvFocusedInContent = true
+                            }
+                        }
+                    )
+
+                    else -> Unit
+                }
+            }
+        } else {
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -498,50 +695,6 @@ fun TvHomeScreen(
                     }
                 }
 
-                item(key = "movies_row") {
-                    TvCategoryRow(
-                        title = stringResource(R.string.movies),
-                        tiles = movieTiles,
-                        rowFocusRequester = rowFocusRequesters[TvHomeSection.MOVIES],
-                        leftFocusRequester = railFocusRequesters[TvHomeSection.MOVIES],
-                        onFocus = {
-                            activeSection = TvHomeSection.MOVIES
-                            isVideoRowFocused = false
-                        },
-                        onClick = onNavigate
-                    )
-                }
-
-                item(key = "tvshows_row") {
-                    TvCategoryRow(
-                        title = stringResource(R.string.all_tv_shows),
-                        tiles = tvShowTiles,
-                        rowFocusRequester = rowFocusRequesters[TvHomeSection.TV_SHOWS],
-                        leftFocusRequester = railFocusRequesters[TvHomeSection.TV_SHOWS],
-                        onFocus = {
-                            activeSection = TvHomeSection.TV_SHOWS
-                            isVideoRowFocused = false
-                        },
-                        onClick = onNavigate
-                    )
-                }
-
-                if (uiState.showAnimesRow) {
-                    item(key = "animes_row") {
-                        TvCategoryRow(
-                            title = stringResource(R.string.animes),
-                            tiles = animeTiles,
-                            rowFocusRequester = rowFocusRequesters[TvHomeSection.ANIMES],
-                            leftFocusRequester = railFocusRequesters[TvHomeSection.ANIMES],
-                            onFocus = {
-                                activeSection = TvHomeSection.ANIMES
-                                isVideoRowFocused = false
-                            },
-                            onClick = onNavigate
-                        )
-                    }
-                }
-
                 item(key = "files_row") {
                     TvCategoryRow(
                         title = stringResource(R.string.leanback_browsing),
@@ -571,6 +724,7 @@ fun TvHomeScreen(
                 }
             }
             }
+        }
         }
         }
 

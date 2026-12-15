@@ -27,7 +27,8 @@ data class HomeVideoItem(
     val backdropModel: Any?,
     val progressFraction: Float,
     val isWatched: Boolean,
-    val resolutionBadge: String?
+    val resolutionBadge: String?,
+    val isTvShow: Boolean = false
 )
 
 @Immutable

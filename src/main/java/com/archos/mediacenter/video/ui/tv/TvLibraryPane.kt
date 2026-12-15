@@ -1,0 +1,401 @@
+// Copyright 2026 Nova Video Player
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package com.archos.mediacenter.video.ui.tv
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.archos.mediacenter.video.ui.common.PosterArtwork
+import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.model.MovieFilterBucket
+import com.archos.mediacenter.video.ui.theme.NovaTheme
+
+private const val LIBRARY_GRID_COLUMNS = 4
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun <T> TvLibraryPane(
+    title: String,
+    emptyMessage: String,
+    tabs: List<Pair<T, Int>>,
+    activeTab: T,
+    buckets: List<MovieFilterBucket>,
+    selectedBucketId: Long?,
+    items: List<HomeVideoItem>,
+    isLoadingItems: Boolean,
+    savedItemId: Long?,
+    savedItemIndex: Int,
+    savedFocusInGrid: Boolean,
+    onEnsureLoaded: () -> Unit,
+    onSaveGridFocus: (itemId: Long?, index: Int, inGrid: Boolean) -> Unit,
+    entryFocusRequester: FocusRequester,
+    leftRailFocusRequester: FocusRequester?,
+    onSelectTab: (T) -> Unit,
+    onSelectBucket: (MovieFilterBucket) -> Unit,
+    onItemClick: (HomeVideoItem) -> Unit,
+    onContentFocusChanged: (Boolean) -> Unit
+) {
+    val colors = NovaTheme.colors
+    val gridState = rememberLazyGridState()
+    val gridTargetFocusRequester = remember { FocusRequester() }
+    var restoredGridFocus by remember(title) { mutableStateOf(false) }
+
+    LaunchedEffect(title) {
+        onEnsureLoaded()
+    }
+
+    val targetItemIndex = remember(items, savedItemId, savedItemIndex) {
+        if (items.isEmpty()) {
+            0
+        } else {
+            val byId = savedItemId?.let { id ->
+                items.indexOfFirst { it.id == id }
+            }?.takeIf { it >= 0 }
+            byId ?: savedItemIndex.coerceIn(0, items.lastIndex)
+        }
+    }
+
+    LaunchedEffect(isLoadingItems, items.size, title) {
+        if (!isLoadingItems &&
+            items.isNotEmpty() &&
+            savedFocusInGrid &&
+            !restoredGridFocus
+        ) {
+            restoredGridFocus = true
+            gridState.scrollToItem(targetItemIndex)
+            withFrameNanos { }
+            runCatching { gridTargetFocusRequester.requestFocus() }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .padding(top = 18.dp)
+            .onFocusChanged { state ->
+                if (state.hasFocus) onContentFocusChanged(true)
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 28.dp, end = 120.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.onBackground,
+                maxLines = 1
+            )
+            if (!isLoadingItems) {
+                Text(
+                    text = "${items.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.textMuted
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Dimension 2: Horizontal view tabs
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            itemsIndexed(items = tabs, key = { _, pair -> pair.first.toString() }) { index, (tab, labelRes) ->
+                val isSelected = activeTab == tab
+                var chipModifier: Modifier = Modifier
+                if (isSelected) {
+                    chipModifier = chipModifier.focusRequester(entryFocusRequester)
+                }
+                if (index == 0 && leftRailFocusRequester != null) {
+                    chipModifier = chipModifier.focusProperties { left = leftRailFocusRequester }
+                }
+                TvLibraryChip(
+                    label = stringResource(labelRes),
+                    isSelected = isSelected,
+                    modifier = chipModifier.onFocusChanged { state ->
+                        if (state.isFocused) {
+                            onSaveGridFocus(savedItemId, savedItemIndex, false)
+                            onSelectTab(tab)
+                        }
+                    },
+                    onClick = {
+                        onSaveGridFocus(savedItemId, savedItemIndex, false)
+                        onSelectTab(tab)
+                    }
+                )
+            }
+        }
+
+        // Dimension 2b: Secondary sub-filter chips when a grouped tab has buckets
+        if (buckets.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                itemsIndexed(
+                    items = buckets,
+                    key = { _, bucket -> "${activeTab}_${bucket.id}" }
+                ) { index, bucket ->
+                    val isSelected = (selectedBucketId ?: buckets.firstOrNull()?.id) == bucket.id
+                    var bucketModifier: Modifier = Modifier
+                    if (index == 0 && leftRailFocusRequester != null) {
+                        bucketModifier = bucketModifier.focusProperties { left = leftRailFocusRequester }
+                    }
+                    TvLibraryChip(
+                        label = "${bucket.label} (${bucket.count})",
+                        isSelected = isSelected,
+                        compact = true,
+                        modifier = bucketModifier.onFocusChanged { state ->
+                            if (state.isFocused) {
+                                onSaveGridFocus(savedItemId, savedItemIndex, false)
+                                onSelectBucket(bucket)
+                            }
+                        },
+                        onClick = {
+                            onSaveGridFocus(savedItemId, savedItemIndex, false)
+                            onSelectBucket(bucket)
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Dimension 3: Vertical 4-column poster tile grid
+        when {
+            isLoadingItems && items.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(36.dp),
+                        color = colors.primary,
+                        strokeWidth = 3.dp
+                    )
+                }
+            }
+            items.isEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = emptyMessage,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textMuted
+                    )
+                }
+            }
+            else -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(LIBRARY_GRID_COLUMNS),
+                    state = gridState,
+                    contentPadding = PaddingValues(
+                        start = 28.dp,
+                        end = 28.dp,
+                        top = 6.dp,
+                        bottom = 44.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    itemsIndexed(
+                        items = items,
+                        key = { _, item -> "${item.isTvShow}_${item.id}" }
+                    ) { index, item ->
+                        val isTarget = index == targetItemIndex
+                        val isFirstColumn = index % LIBRARY_GRID_COLUMNS == 0
+                        TvLibraryGridCard(
+                            item = item,
+                            focusRequester = if (isTarget) gridTargetFocusRequester else null,
+                            leftFocusRequester = if (isFirstColumn) leftRailFocusRequester else null,
+                            onFocus = { onSaveGridFocus(item.id, index, true) },
+                            onClick = {
+                                onSaveGridFocus(item.id, index, true)
+                                onItemClick(item)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvLibraryChip(
+    label: String,
+    isSelected: Boolean,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = NovaTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(18.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (isSelected) {
+                colors.secondary.copy(alpha = 0.35f)
+            } else {
+                colors.surface
+            },
+            contentColor = if (isSelected) {
+                colors.onBackground
+            } else {
+                colors.onSurface.copy(alpha = 0.8f)
+            },
+            focusedContainerColor = colors.secondary,
+            focusedContentColor = colors.onSecondary
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            fontSize = if (compact) 12.sp else 13.sp,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(
+                horizontal = if (compact) 12.dp else 14.dp,
+                vertical = if (compact) 6.dp else 8.dp
+            )
+        )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvLibraryGridCard(
+    item: HomeVideoItem,
+    focusRequester: FocusRequester?,
+    leftFocusRequester: FocusRequester?,
+    onFocus: () -> Unit,
+    onClick: () -> Unit
+) {
+    val colors = NovaTheme.colors
+    var cardModifier: Modifier = Modifier
+        .fillMaxWidth()
+        .aspectRatio(2f / 3f)
+    if (focusRequester != null) {
+        cardModifier = cardModifier.focusRequester(focusRequester)
+    }
+    if (leftFocusRequester != null) {
+        cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
+    }
+    cardModifier = cardModifier.onFocusChanged { state ->
+        if (state.isFocused) onFocus()
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Card(
+            onClick = onClick,
+            shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp)),
+            scale = CardDefaults.scale(focusedScale = 1.05f),
+            border = CardDefaults.border(
+                focusedBorder = Border(
+                    border = BorderStroke(2.5.dp, colors.focusBorder),
+                    shape = RoundedCornerShape(8.dp)
+                )
+            ),
+            colors = CardDefaults.colors(containerColor = colors.surfaceVariant),
+            modifier = cardModifier
+        ) {
+            PosterArtwork(
+                item = item,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = colors.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (item.subtitle.isNotBlank()) {
+            Text(
+                text = item.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
