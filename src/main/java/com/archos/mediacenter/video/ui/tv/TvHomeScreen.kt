@@ -108,6 +108,7 @@ import com.archos.mediacenter.video.ui.viewmodel.AnimesViewModel
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
 import com.archos.mediacenter.video.ui.viewmodel.MoviesViewModel
 import com.archos.mediacenter.video.ui.viewmodel.TvShowsViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class TvHomeSection {
@@ -951,15 +952,29 @@ private fun TvRailItem(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvHeroHeader(item: HomeVideoItem?) {
+internal fun TvHeroHeader(
+    item: HomeVideoItem?,
+    compact: Boolean = false
+) {
     val colors = NovaTheme.colors
     val scrim = colors.scrim
     val context = LocalContext.current
 
+    var debouncedBackdrop by remember { mutableStateOf(item?.backdropModel) }
+    LaunchedEffect(item?.backdropModel) {
+        val next = item?.backdropModel
+        if (debouncedBackdrop == null || next == null) {
+            debouncedBackdrop = next
+        } else if (debouncedBackdrop != next) {
+            delay(120L)
+            debouncedBackdrop = next
+        }
+    }
+
     val heroHeight = if (item?.backdropModel != null || !item?.plot.isNullOrBlank()) {
-        210.dp
+        if (compact) 174.dp else 210.dp
     } else {
-        110.dp
+        if (compact) 96.dp else 110.dp
     }
 
     Box(
@@ -967,10 +982,10 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
             .fillMaxWidth()
             .height(heroHeight)
     ) {
-        if (item?.backdropModel != null) {
+        if (debouncedBackdrop != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(item.backdropModel)
+                    .data(debouncedBackdrop)
                     .crossfade(true)
                     .build(),
                 contentDescription = null,
@@ -1008,9 +1023,9 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .fillMaxWidth(0.72f)
-                .padding(horizontal = 28.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .fillMaxWidth(0.75f)
+                .padding(horizontal = 28.dp, vertical = if (compact) 12.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
         ) {
             if (item != null) {
                 Row(
@@ -1019,7 +1034,11 @@ private fun TvHeroHeader(item: HomeVideoItem?) {
                 ) {
                     Text(
                         text = item.title,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = if (compact) {
+                            MaterialTheme.typography.headlineSmall
+                        } else {
+                            MaterialTheme.typography.headlineMedium
+                        },
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onBackground,
                         maxLines = 1,

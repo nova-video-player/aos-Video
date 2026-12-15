@@ -66,7 +66,7 @@ import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
-private const val LIBRARY_GRID_COLUMNS = 4
+private const val LIBRARY_GRID_COLUMNS = 5
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -95,6 +95,7 @@ fun <T> TvLibraryPane(
     val gridState = rememberLazyGridState()
     val gridTargetFocusRequester = remember { FocusRequester() }
     var restoredGridFocus by remember(title) { mutableStateOf(false) }
+    var focusedItemId by remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
 
     LaunchedEffect(title) {
         onEnsureLoaded()
@@ -109,6 +110,12 @@ fun <T> TvLibraryPane(
             }?.takeIf { it >= 0 }
             byId ?: savedItemIndex.coerceIn(0, items.lastIndex)
         }
+    }
+
+    val heroItem = remember(items, focusedItemId, targetItemIndex) {
+        focusedItemId?.let { id -> items.firstOrNull { it.id == id } }
+            ?: items.getOrNull(targetItemIndex)
+            ?: items.firstOrNull()
     }
 
     LaunchedEffect(isLoadingItems, items.size, title) {
@@ -128,35 +135,14 @@ fun <T> TvLibraryPane(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(top = 18.dp)
             .onFocusChanged { state ->
                 if (state.hasFocus) onContentFocusChanged(true)
             }
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 28.dp, end = 120.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.onBackground,
-                maxLines = 1
-            )
-            if (!isLoadingItems) {
-                Text(
-                    text = "${items.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.textMuted
-                )
-            }
-        }
+        // Unified cinematic hero banner anchored at the top (matches Home video rows)
+        TvHeroHeader(item = heroItem, compact = true)
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         // Dimension 2: Horizontal view tabs
         LazyRow(
@@ -166,6 +152,12 @@ fun <T> TvLibraryPane(
         ) {
             itemsIndexed(items = tabs, key = { _, pair -> pair.first.toString() }) { index, (tab, labelRes) ->
                 val isSelected = activeTab == tab
+                val baseLabel = stringResource(labelRes)
+                val tabLabel = if (isSelected && buckets.isEmpty() && !isLoadingItems) {
+                    "$baseLabel (${items.size})"
+                } else {
+                    baseLabel
+                }
                 var chipModifier: Modifier = Modifier
                 if (isSelected) {
                     chipModifier = chipModifier.focusRequester(entryFocusRequester)
@@ -174,7 +166,7 @@ fun <T> TvLibraryPane(
                     chipModifier = chipModifier.focusProperties { left = leftRailFocusRequester }
                 }
                 TvLibraryChip(
-                    label = stringResource(labelRes),
+                    label = tabLabel,
                     isSelected = isSelected,
                     modifier = chipModifier.onFocusChanged { state ->
                         if (state.isFocused) {
@@ -192,7 +184,7 @@ fun <T> TvLibraryPane(
 
         // Dimension 2b: Secondary sub-filter chips when a grouped tab has buckets
         if (buckets.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -226,9 +218,9 @@ fun <T> TvLibraryPane(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Dimension 3: Vertical 4-column poster tile grid
+        // Dimension 3: Vertical 5-column poster tile grid
         when {
             isLoadingItems && items.isEmpty() -> {
                 Box(
@@ -264,8 +256,8 @@ fun <T> TvLibraryPane(
                         top = 6.dp,
                         bottom = 44.dp
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -280,8 +272,12 @@ fun <T> TvLibraryPane(
                             item = item,
                             focusRequester = if (isTarget) gridTargetFocusRequester else null,
                             leftFocusRequester = if (isFirstColumn) leftRailFocusRequester else null,
-                            onFocus = { onSaveGridFocus(item.id, index, true) },
+                            onFocus = {
+                                focusedItemId = item.id
+                                onSaveGridFocus(item.id, index, true)
+                            },
                             onClick = {
+                                focusedItemId = item.id
                                 onSaveGridFocus(item.id, index, true)
                                 onItemClick(item)
                             }

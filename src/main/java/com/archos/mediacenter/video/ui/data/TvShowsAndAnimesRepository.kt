@@ -89,8 +89,13 @@ class TvShowsAndAnimesRepository(context: Context) {
         queryTvShows(spec)
     }
 
-    suspend fun loadRecentEpisodes(): List<HomeVideoItem> = withContext(Dispatchers.IO) {
-        val spec = buildRecentEpisodesSpec(hideWatched = hideWatched())
+    suspend fun loadEpisodesForBucket(episodeIdsCsv: String): List<HomeVideoItem> = withContext(Dispatchers.IO) {
+        val sanitized = MoviesRepository.sanitizeCsvIds(episodeIdsCsv)
+        if (sanitized.isEmpty()) return@withContext emptyList()
+        val spec = buildEpisodesByIdsSpec(
+            episodeIdsCsv = sanitized,
+            hideWatched = hideWatched()
+        )
         queryVideos(spec)
     }
 
@@ -203,6 +208,8 @@ class TvShowsAndAnimesRepository(context: Context) {
             val idCol = c.getColumnIndex(BaseColumns._ID)
             val titleCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_TITLE)
             val coverCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_COVER)
+            val backdropFileCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
+            val backdropUrlCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
             val plotCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_PLOT)
             val ratingCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_RATING)
             val seasonCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_SEASON_COUNT)
@@ -212,6 +219,8 @@ class TvShowsAndAnimesRepository(context: Context) {
                 val id = if (idCol >= 0) c.getLong(idCol) else continue
                 val title = if (titleCol >= 0) c.getString(titleCol).orEmpty() else ""
                 val coverPath = if (coverCol >= 0) c.getString(coverCol) else null
+                val backdropFile = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null
+                val backdropUrl = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
                 val plot = if (plotCol >= 0) c.getString(plotCol).orEmpty() else ""
                 val rating = if (ratingCol >= 0) c.getFloat(ratingCol) else 0f
                 val seasons = if (seasonCountCol >= 0) c.getInt(seasonCountCol) else 0
@@ -228,6 +237,7 @@ class TvShowsAndAnimesRepository(context: Context) {
                     parts.add(String.format(Locale.US, "★ %.1f", rating))
                 }
                 val posterModel = resolveImageModel(coverPath, null)
+                val backdropModel = resolveImageModel(backdropFile, backdropUrl) ?: posterModel
                 val progress = if (episodes > 0 && watched > 0 && watched < episodes) {
                     (watched.toFloat() / episodes.toFloat()).coerceIn(0f, 1f)
                 } else {
@@ -242,7 +252,7 @@ class TvShowsAndAnimesRepository(context: Context) {
                         year = 0,
                         rating = rating,
                         posterModel = posterModel,
-                        backdropModel = posterModel,
+                        backdropModel = backdropModel,
                         progressFraction = progress,
                         isWatched = episodes > 0 && watched >= episodes,
                         resolutionBadge = null,
@@ -374,6 +384,8 @@ class TvShowsAndAnimesRepository(context: Context) {
             VideoStore.Video.VideoColumns.SCRAPER_TITLE,
             VideoStore.Video.VideoColumns.SCRAPER_S_SORT_NAME,
             VideoStore.Video.VideoColumns.SCRAPER_S_COVER,
+            VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE,
+            VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL,
             VideoStore.Video.VideoColumns.SCRAPER_S_PLOT,
             VideoStore.Video.VideoColumns.SCRAPER_S_RATING,
             "max(${VideoStore.Video.VideoColumns.DATE_ADDED}) AS ${AllTvshowsLoader.SORT_COUMN_LAST_ADDED}",
@@ -411,14 +423,18 @@ class TvShowsAndAnimesRepository(context: Context) {
             )
         }
 
-        internal fun buildRecentEpisodesSpec(hideWatched: Boolean): VideoQuerySpec {
+        internal fun buildEpisodesByIdsSpec(
+            episodeIdsCsv: String,
+            hideWatched: Boolean
+        ): VideoQuerySpec {
             val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
-            val epFilter = "${VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID} IS NOT NULL"
-            val selection = if (base.isEmpty()) epFilter else "$base AND $epFilter"
+            val idsFilter = "${VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID} IN ($episodeIdsCsv)"
+            val selection = if (base.isEmpty()) idsFilter else "$base AND $idsFilter"
             return VideoQuerySpec(
                 projection = VideoLoader.mProjection,
                 selection = selection,
-                sortOrder = "${VideoStore.Video.VideoColumns.SCRAPER_E_AIRED} DESC LIMIT 100"
+                sortOrder = "${VideoStore.Video.VideoColumns.SCRAPER_E_AIRED} DESC",
+                groupBy = VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID
             )
         }
 
@@ -430,7 +446,21 @@ class TvShowsAndAnimesRepository(context: Context) {
             val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
             val commonAnd = if (base.isEmpty()) "" else " AND $base"
             return when (tab) {
-                TvShowViewTab.ALL, TvShowViewTab.EPISODES_BY_DATE -> null
+                TvShowViewTab.ALL -> null
+                TvShowViewTab.EPISODES_BY_DATE -> """
+                    SELECT
+                        MAX(e_aired) AS _id,
+                        strftime('%Y %m/%d', e_aired / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1') || strftime('-%m/%d', e_aired / 1000, 'unixepoch', 'localtime', 'weekday 0') AS name,
+                        group_concat(e_id) AS list,
+                        count(DISTINCT e_id) AS number
+                    FROM (
+                        SELECT e_id, e_aired
+                        FROM video
+                        WHERE e_id IS NOT NULL AND e_aired > 0$commonAnd
+                    )
+                    GROUP BY name
+                    ORDER BY _id DESC
+                """.trimIndent()
                 TvShowViewTab.BY_GENRE -> """
                     SELECT
                         _id,

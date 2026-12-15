@@ -76,7 +76,14 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
             hasError = false
         )
         activeLoadJob = viewModelScope.launch {
-            val result = runCatching { repository.loadTvShowsForBucket(bucket.movieIdsCsv) }
+            val currentTab = _uiState.value.activeTab
+            val result = runCatching {
+                if (currentTab == TvShowViewTab.EPISODES_BY_DATE) {
+                    repository.loadEpisodesForBucket(bucket.movieIdsCsv)
+                } else {
+                    repository.loadTvShowsForBucket(bucket.movieIdsCsv)
+                }
+            }
             _uiState.value = result.fold(
                 onSuccess = { items ->
                     _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
@@ -90,7 +97,7 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
 
     private fun loadTab(tab: TvShowViewTab, preferredBucketId: Long?) {
         activeLoadJob?.cancel()
-        if (tab == TvShowViewTab.ALL || tab == TvShowViewTab.EPISODES_BY_DATE) {
+        if (tab == TvShowViewTab.ALL) {
             _uiState.value = _uiState.value.copy(
                 activeTab = tab,
                 buckets = emptyList(),
@@ -100,13 +107,7 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
                 hasError = false
             )
             activeLoadJob = viewModelScope.launch {
-                val result = runCatching {
-                    if (tab == TvShowViewTab.ALL) {
-                        repository.loadAllTvShows()
-                    } else {
-                        repository.loadRecentEpisodes()
-                    }
-                }
+                val result = runCatching { repository.loadAllTvShows() }
                 _uiState.value = result.fold(
                     onSuccess = { items ->
                         _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
@@ -137,7 +138,13 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
                         if (chosen == null) {
                             _uiState.value = _uiState.value.copy(items = emptyList(), isLoadingItems = false)
                         } else {
-                            val itemsResult = runCatching { repository.loadTvShowsForBucket(chosen.movieIdsCsv) }
+                            val itemsResult = runCatching {
+                                if (tab == TvShowViewTab.EPISODES_BY_DATE) {
+                                    repository.loadEpisodesForBucket(chosen.movieIdsCsv)
+                                } else {
+                                    repository.loadTvShowsForBucket(chosen.movieIdsCsv)
+                                }
+                            }
                             _uiState.value = itemsResult.fold(
                                 onSuccess = { items ->
                                     _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)

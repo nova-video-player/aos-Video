@@ -35,7 +35,14 @@ class TvShowsAndAnimesRepositoryTest {
     @Test
     fun buildTvShowBucketsRawSqlCoversEveryTab() {
         assertNull(TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.ALL, hideWatched = false))
-        assertNull(TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.EPISODES_BY_DATE, hideWatched = false))
+
+        val episodesByWeekSql = TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.EPISODES_BY_DATE, hideWatched = false)!!
+        assertTrue(episodesByWeekSql.contains("weekday 1"))
+        assertTrue(episodesByWeekSql.contains("weekday 0"))
+        assertTrue(episodesByWeekSql.contains("e_aired > 0"))
+
+        val epIdsSpec = TvShowsAndAnimesRepository.buildEpisodesByIdsSpec("10,20", hideWatched = false)
+        assertTrue(epIdsSpec.selection!!.contains("${VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID} IN (10,20)"))
 
         val genreSql = TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.BY_GENRE, hideWatched = false)!!
         assertTrue(genreSql.contains("JOIN belongs_show"))
