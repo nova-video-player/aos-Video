@@ -106,6 +106,15 @@
             android:summary="@string/dec_choice_summary"
             android:title="@string/dec_choice_title"
             app:iconSpaceReserved="false"/>
+        <ListPreference
+            android:defaultValue="avos"
+            android:entries="@array/player_backend_entries"
+            android:entryValues="@array/player_backend_entryvalues"
+            android:key="player_backend"
+            android:persistent="true"
+            android:summary="@string/player_backend_summary"
+            android:title="@string/player_backend_title"
+            app:iconSpaceReserved="false"/>
         <EditTextPreference
             android:defaultValue="24"
             android:title="@string/preferences_stream_buffer_size_title"

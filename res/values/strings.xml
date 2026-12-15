@@ -756,6 +756,11 @@
     <string name="dec_any">Default</string>
     <string name="dec_android">Android MediaPlayer</string>
 
+    <string name="player_backend_title">Playback engine</string>
+    <string name="player_backend_summary">Experimental. ExoPlayer plays audio and video only: subtitles and some audio features are not available with it.</string>
+    <string name="player_backend_avos">Nova (avos)</string>
+    <string name="player_backend_exoplayer">ExoPlayer (experimental)</string>
+
     <string name="audio_interface_choice_title">Choose audio interface</string>
     <string name="audio_interface_choice_summary">Advanced preference, may break audio decoding.</string>
     <string name="audio_decoder_choice_title">Choose audio decoder</string>
