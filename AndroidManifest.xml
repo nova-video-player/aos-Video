@@ -148,11 +148,6 @@
             android:theme="@style/ArchosThemeLauncher" />
 
         <activity
-            android:name=".ui.ModernVideoDetailsActivity"
-            android:exported="false"
-            android:theme="@style/ArchosThemeLauncher" />
-
-        <activity
             android:name=".browser.MainActivity"
             android:configChanges="keyboard|keyboardHidden"
             android:launchMode="singleTask"

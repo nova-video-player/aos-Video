@@ -15,13 +15,11 @@ package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
 import android.net.Uri
-import android.provider.BaseColumns
 import android.text.format.Formatter
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
-import com.archos.mediacenter.video.browser.loader.LastAddedLoader
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.utils.DbUtils
 import com.archos.mediaprovider.video.VideoStore
@@ -33,30 +31,32 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+data class VideoDetailsLoadResult(
+    val uiState: VideoDetailsUiState,
+    val playbackVideo: Video?
+)
+
 class VideoDetailsRepository(context: Context) {
 
     private val appContext = context.applicationContext
 
-    suspend fun loadDetails(initialVideo: Video): VideoDetailsUiState {
-        val projection = withContext(Dispatchers.Main.immediate) {
-            LastAddedLoader(appContext).projection
-        }
-        val freshVideoAndBackdrop = withContext(Dispatchers.IO) {
-            reloadVideoById(initialVideo.id, projection) ?: Pair(initialVideo, null)
-        }
-        val video = freshVideoAndBackdrop.first
-        val cursorBackdrop = freshVideoAndBackdrop.second
-
-        return withContext(Dispatchers.IO) {
-            val tags: BaseTags? = runCatching {
-                if (video.hasScraperData()) video.getFullScraperTags(appContext) else null
-            }.getOrNull()
-
-            buildUiState(video, cursorBackdrop, tags)
-        }
+    suspend fun loadDetailsById(videoId: Long): VideoDetailsLoadResult = withContext(Dispatchers.IO) {
+        val loaded = reloadVideoById(videoId)
+            ?: return@withContext VideoDetailsLoadResult(
+                uiState = VideoDetailsUiState(isLoading = false, videoId = videoId),
+                playbackVideo = null
+            )
+        val (video, cursorBackdrop) = loaded
+        val tags: BaseTags? = runCatching {
+            if (video.hasScraperData()) video.getFullScraperTags(appContext) else null
+        }.getOrNull()
+        VideoDetailsLoadResult(
+            uiState = buildUiState(video, cursorBackdrop, tags),
+            playbackVideo = video
+        )
     }
 
-    suspend fun toggleWatched(video: Video): VideoDetailsUiState {
+    suspend fun toggleWatched(video: Video): VideoDetailsLoadResult {
         withContext(Dispatchers.IO) {
             if (video.isWatched) {
                 DbUtils.markAsNotRead(appContext, video)
@@ -64,18 +64,19 @@ class VideoDetailsRepository(context: Context) {
                 DbUtils.markAsRead(appContext, video)
             }
         }
-        return loadDetails(video)
+        return loadDetailsById(video.id)
     }
 
-    private fun reloadVideoById(videoId: Long, projection: Array<String>?): Pair<Video, Any?>? {
+    private fun reloadVideoById(videoId: Long): Pair<Video, Any?>? {
         if (videoId < 0) return null
+        val spec = VideoQuerySpec.videoById(videoId)
         val cursor = runCatching {
             appContext.contentResolver.query(
-                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                "${BaseColumns._ID}=?",
-                arrayOf(videoId.toString()),
-                null
+                spec.buildUri(),
+                spec.projection,
+                spec.selection,
+                spec.selectionArgs,
+                spec.sortOrder
             )
         }.getOrNull() ?: return null
 
@@ -178,7 +179,7 @@ class VideoDetailsRepository(context: Context) {
 
         return VideoDetailsUiState(
             isLoading = false,
-            video = video,
+            videoId = video.id,
             title = title,
             subtitle = subtitleParts.joinToString(" · "),
             plot = plot,

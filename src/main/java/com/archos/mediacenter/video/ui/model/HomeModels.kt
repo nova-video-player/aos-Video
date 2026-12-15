@@ -14,7 +14,6 @@
 package com.archos.mediacenter.video.ui.model
 
 import androidx.compose.runtime.Immutable
-import com.archos.mediacenter.video.browser.adapters.`object`.Video
 
 @Immutable
 data class HomeVideoItem(
@@ -28,8 +27,7 @@ data class HomeVideoItem(
     val backdropModel: Any?,
     val progressFraction: Float,
     val isWatched: Boolean,
-    val resolutionBadge: String?,
-    val video: Video
+    val resolutionBadge: String?
 )
 
 @Immutable

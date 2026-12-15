@@ -14,12 +14,11 @@
 package com.archos.mediacenter.video.ui.model
 
 import androidx.compose.runtime.Immutable
-import com.archos.mediacenter.video.browser.adapters.`object`.Video
 
 @Immutable
 data class VideoDetailsUiState(
     val isLoading: Boolean = true,
-    val video: Video? = null,
+    val videoId: Long = -1L,
     val title: String = "",
     val subtitle: String = "",
     val plot: String = "",

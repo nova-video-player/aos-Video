@@ -15,13 +15,21 @@ package com.archos.mediacenter.video.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.preference.PreferenceManager
 import com.archos.filecorelibrary.FileUtils
 import com.archos.mediacenter.video.CustomApplication
@@ -29,12 +37,14 @@ import com.archos.mediacenter.video.DensityTweak
 import com.archos.mediacenter.video.EntryActivity
 import com.archos.mediacenter.video.UiChoiceDialog
 import com.archos.mediacenter.video.browser.PermissionChecker
+import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.leanback.VideosByListActivity
 import com.archos.mediacenter.video.leanback.animes.AllAnimesGridActivity
 import com.archos.mediacenter.video.leanback.animes.AnimesByGenreActivity
 import com.archos.mediacenter.video.leanback.animes.AnimesByYearActivity
 import com.archos.mediacenter.video.leanback.collections.AllAnimeCollectionsGridActivity
 import com.archos.mediacenter.video.leanback.collections.AllCollectionsGridActivity
+import com.archos.mediacenter.video.leanback.details.VideoDetailsActivity
 import com.archos.mediacenter.video.leanback.details.VideoDetailsFragment
 import com.archos.mediacenter.video.leanback.filebrowsing.LocalListingActivity
 import com.archos.mediacenter.video.leanback.movies.AllMoviesGridActivity
@@ -52,25 +62,45 @@ import com.archos.mediacenter.video.leanback.tvshow.EpisodesByDateActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByAlphaActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByGenreActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByRatingActivity
+import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.mobile.MobileHomeScreen
-import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.mobile.MobileVideoDetailsScreen
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvHomeScreen
+import com.archos.mediacenter.video.ui.tv.TvVideoDetailsScreen
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
+import com.archos.mediacenter.video.ui.viewmodel.VideoDetailsViewModel
+import com.archos.mediacenter.video.utils.ExternalPlayerResultListener
+import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter
+import com.archos.mediacenter.video.utils.PlayUtils
+import com.archos.mediacenter.video.utils.SubtitlesDownloaderActivity2
 import com.archos.mediacenter.video.utils.ThemeManager
 import com.archos.mediacenter.video.utils.VideoPreferencesActivity
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.NetworkAutoRefresh
 
-class ModernMainActivity : ComponentActivity() {
+class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter {
 
     private val homeViewModel: HomeViewModel by viewModels()
     private lateinit var permissionChecker: PermissionChecker
     private var isTvMode: Boolean = false
     private var currentUiModeLeanback: String? = null
+    private var activeDetailsRefresh: (() -> Unit)? = null
+
+    private val externalPlayerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        ExternalPlayerResultListener.getInstance().onActivityResult(
+            PLAY_ACTIVITY_REQUEST_CODE,
+            result.resultCode,
+            result.data
+        )
+        homeViewModel.refresh()
+        activeDetailsRefresh?.invoke()
+    }
 
     private val preferencesLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -110,23 +140,95 @@ class ModernMainActivity : ComponentActivity() {
         }
 
         setContent {
-            val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+            val navController = rememberNavController()
+            val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+
+            val content = @androidx.compose.runtime.Composable {
+                NavHost(
+                    navController = navController,
+                    startDestination = ROUTE_HOME
+                ) {
+                    composable(ROUTE_HOME) {
+                        activeDetailsRefresh = null
+                        if (isTvMode) {
+                            TvHomeScreen(
+                                uiState = homeUiState,
+                                focusStore = homeViewModel,
+                                onVideoClick = { item ->
+                                    navController.navigate(detailsRoute(item.id))
+                                },
+                                onNavigate = ::handleNavigation
+                            )
+                        } else {
+                            MobileHomeScreen(
+                                uiState = homeUiState,
+                                onVideoClick = { item ->
+                                    navController.navigate(detailsRoute(item.id))
+                                },
+                                onNavigate = ::handleNavigation
+                            )
+                        }
+                    }
+
+                    composable(
+                        route = ROUTE_DETAILS,
+                        arguments = listOf(
+                            navArgument(ARG_VIDEO_ID) { type = NavType.LongType }
+                        )
+                    ) { backStackEntry ->
+                        val videoId = backStackEntry.arguments?.getLong(ARG_VIDEO_ID) ?: -1L
+                        val detailsViewModel: VideoDetailsViewModel = viewModel(backStackEntry)
+                        val detailsUiState by detailsViewModel.uiState.collectAsStateWithLifecycle()
+
+                        LaunchedEffect(videoId) {
+                            detailsViewModel.load(videoId)
+                        }
+                        activeDetailsRefresh = { detailsViewModel.refresh() }
+
+                        if (isTvMode) {
+                            TvVideoDetailsScreen(
+                                uiState = detailsUiState,
+                                onPlayFromStart = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, resume = false) }
+                                },
+                                onResume = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, resume = true) }
+                                },
+                                onToggleWatched = { detailsViewModel.toggleWatched() },
+                                onDownloadSubtitles = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { downloadSubtitles(it) }
+                                },
+                                onOpenClassicDetails = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
+                                }
+                            )
+                        } else {
+                            MobileVideoDetailsScreen(
+                                uiState = detailsUiState,
+                                onBack = { navController.popBackStack() },
+                                onPlayFromStart = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, resume = false) }
+                                },
+                                onResume = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, resume = true) }
+                                },
+                                onToggleWatched = { detailsViewModel.toggleWatched() },
+                                onDownloadSubtitles = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { downloadSubtitles(it) }
+                                },
+                                onOpenClassicDetails = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             if (isTvMode) {
-                NovaTvTheme {
-                    TvHomeScreen(
-                        uiState = uiState,
-                        onVideoClick = ::openVideoDetails,
-                        onNavigate = ::handleNavigation
-                    )
-                }
+                NovaTvTheme { content() }
             } else {
-                NovaMobileTheme {
-                    MobileHomeScreen(
-                        uiState = uiState,
-                        onVideoClick = ::openVideoDetails,
-                        onNavigate = ::handleNavigation
-                    )
-                }
+                NovaMobileTheme { content() }
             }
         }
     }
@@ -143,6 +245,7 @@ class ModernMainActivity : ComponentActivity() {
         }
         permissionChecker.checkAndRequestPermission(this)
         homeViewModel.refresh()
+        activeDetailsRefresh?.invoke()
     }
 
     @Suppress("DEPRECATION")
@@ -163,9 +266,49 @@ class ModernMainActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    private fun openVideoDetails(item: HomeVideoItem) {
-        val intent = Intent(this, ModernVideoDetailsActivity::class.java).apply {
-            putExtra(VideoDetailsFragment.EXTRA_VIDEO, item.video)
+    override fun startActivityWithResultListener(intent: Intent) {
+        externalPlayerLauncher.launch(intent)
+    }
+
+    private fun startPlayback(video: Video, resume: Boolean) {
+        val resumeMode = if (resume) {
+            PlayerActivity.RESUME_FROM_LOCAL_POS
+        } else {
+            PlayerActivity.RESUME_NO
+        }
+        val resumePos = if (resume) video.resumeMs else 0
+        PlayUtils.startVideo(
+            this,
+            video,
+            resumeMode,
+            false,
+            resumePos,
+            this,
+            -1L
+        )
+    }
+
+    private fun downloadSubtitles(video: Video) {
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            setClass(this@ModernMainActivity, SubtitlesDownloaderActivity2::class.java)
+            putExtra(SubtitlesDownloaderActivity2.FILE_URL, video.filePath)
+            if (!video.name.isNullOrBlank()) {
+                putExtra(SubtitlesDownloaderActivity2.FILE_NAME, video.name)
+            }
+        }
+        startActivity(intent)
+    }
+
+    private fun openClassicDetails(video: Video) {
+        val intent = Intent(this, VideoDetailsActivity::class.java).apply {
+            putExtra(VideoDetailsFragment.EXTRA_VIDEO, video)
+            putExtra(VideoDetailsFragment.EXTRA_LIST_ID, -1L)
+            putExtra(VideoDetailsFragment.EXTRA_FORCE_VIDEO_SELECTION, true)
+            putExtra(VideoDetailsFragment.EXTRA_SHOULD_LOAD_BACKDROP, true)
+            putExtra(
+                VideoDetailsFragment.EXTRA_DETAILS_LAUNCH_UPTIME_MS,
+                SystemClock.elapsedRealtime()
+            )
         }
         startActivity(intent)
     }
@@ -255,5 +398,14 @@ class ModernMainActivity : ComponentActivity() {
         }
         startActivity(intent)
         finish()
+    }
+
+    companion object {
+        private const val PLAY_ACTIVITY_REQUEST_CODE = 1
+        private const val ROUTE_HOME = "home"
+        private const val ARG_VIDEO_ID = "videoId"
+        private const val ROUTE_DETAILS = "details/{$ARG_VIDEO_ID}"
+
+        private fun detailsRoute(videoId: Long): String = "details/$videoId"
     }
 }

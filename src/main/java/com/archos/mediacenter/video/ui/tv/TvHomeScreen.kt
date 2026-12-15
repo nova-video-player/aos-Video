@@ -99,6 +99,7 @@ import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
 import kotlinx.coroutines.launch
 
 private enum class TvHomeSection {
@@ -116,15 +117,44 @@ private enum class TvHomeSection {
 @Composable
 fun TvHomeScreen(
     uiState: HomeUiState,
+    focusStore: HomeViewModel? = null,
     onVideoClick: (HomeVideoItem) -> Unit,
     onNavigate: (HomeDestination) -> Unit
 ) {
-    var focusedItemId by remember { mutableStateOf<Long?>(null) }
-    val lastFocusedIdBySection = remember { mutableStateMapOf<TvHomeSection, Long>() }
-    val lastFocusedIndexBySection = remember { mutableStateMapOf<TvHomeSection, Int>() }
-    var isVideoRowFocused by remember { mutableStateOf(true) }
-    var isRailFocused by remember { mutableStateOf(true) }
-    var activeSection by remember { mutableStateOf<TvHomeSection?>(null) }
+    val restoredSection = remember(focusStore) {
+        focusStore?.savedTvSectionName?.let { name ->
+            TvHomeSection.entries.firstOrNull { it.name == name }
+        }
+    }
+    val lastFocusedIdBySection = remember(focusStore) {
+        mutableStateMapOf<TvHomeSection, Long>().apply {
+            focusStore?.savedTvItemIdBySection?.forEach { (k, v) ->
+                TvHomeSection.entries.firstOrNull { it.name == k }?.let { put(it, v) }
+            }
+        }
+    }
+    val lastFocusedIndexBySection = remember(focusStore) {
+        mutableStateMapOf<TvHomeSection, Int>().apply {
+            focusStore?.savedTvIndexBySection?.forEach { (k, v) ->
+                TvHomeSection.entries.firstOrNull { it.name == k }?.let { put(it, v) }
+            }
+        }
+    }
+    var focusedItemId by remember(focusStore) {
+        mutableStateOf(restoredSection?.let { lastFocusedIdBySection[it] })
+    }
+    var isVideoRowFocused by remember(focusStore) {
+        mutableStateOf(
+            restoredSection == null ||
+                restoredSection == TvHomeSection.WATCHING ||
+                restoredSection == TvHomeSection.LAST_ADDED ||
+                restoredSection == TvHomeSection.LAST_PLAYED
+        )
+    }
+    var isRailFocused by remember(focusStore) {
+        mutableStateOf(!(focusStore?.savedTvFocusedInContent ?: false))
+    }
+    var activeSection by remember(focusStore) { mutableStateOf(restoredSection) }
     var initialFocusApplied by remember { mutableStateOf(false) }
 
     val rowListStates = remember {
@@ -257,18 +287,6 @@ fun TvHomeScreen(
     }
     val currentSection = activeSection ?: defaultSection
 
-    LaunchedEffect(uiState.isLoading, defaultSection) {
-        if (!uiState.isLoading && !initialFocusApplied) {
-            initialFocusApplied = true
-            activeSection = defaultSection
-            isVideoRowFocused = defaultSection == TvHomeSection.WATCHING ||
-                defaultSection == TvHomeSection.LAST_ADDED ||
-                defaultSection == TvHomeSection.LAST_PLAYED
-            listState.scrollToItem(0)
-            runCatching { railFocusRequesters[defaultSection]?.requestFocus() }
-        }
-    }
-
     val sectionIndexMap = buildMap {
         if (watchingRowIndex >= 0) put(TvHomeSection.WATCHING, watchingRowIndex)
         if (lastAddedRowIndex >= 0) put(TvHomeSection.LAST_ADDED, lastAddedRowIndex)
@@ -278,6 +296,39 @@ fun TvHomeScreen(
         if (animesRowIndex >= 0) put(TvHomeSection.ANIMES, animesRowIndex)
         put(TvHomeSection.FILES, filesRowIndex)
         put(TvHomeSection.TOOLS, toolsRowIndex)
+    }
+
+    LaunchedEffect(uiState.isLoading, defaultSection) {
+        if (!uiState.isLoading && !initialFocusApplied) {
+            initialFocusApplied = true
+            val targetSection = restoredSection?.takeIf { it in sectionIndexMap } ?: defaultSection
+            val targetRowIndex = sectionIndexMap[targetSection] ?: 0
+            val isVideoSec = targetSection == TvHomeSection.WATCHING ||
+                targetSection == TvHomeSection.LAST_ADDED ||
+                targetSection == TvHomeSection.LAST_PLAYED
+            activeSection = targetSection
+            isVideoRowFocused = isVideoSec
+            val sectionItems = if (isVideoSec) itemsForSection(targetSection) else emptyList()
+            val targetCardIndex = if (sectionItems.isNotEmpty()) {
+                resolveTargetIndex(targetSection, sectionItems)
+            } else {
+                0
+            }
+            if (sectionItems.isNotEmpty()) {
+                focusedItemId = sectionItems[targetCardIndex].id
+            }
+            listState.scrollToItem(targetRowIndex)
+            if (focusStore?.savedTvFocusedInContent == true) {
+                if (sectionItems.isNotEmpty()) {
+                    rowListStates[targetSection]?.scrollToItem(targetCardIndex)
+                }
+                withFrameNanos { }
+                runCatching { rowFocusRequesters[targetSection]?.requestFocus() }
+            } else {
+                withFrameNanos { }
+                runCatching { railFocusRequesters[targetSection]?.requestFocus() }
+            }
+        }
     }
 
     LaunchedEffect(sectionIndexMap.keys, defaultSection) {
@@ -294,6 +345,8 @@ fun TvHomeScreen(
     fun selectSection(section: TvHomeSection, enterRow: Boolean) {
         val rowIndex = sectionIndexMap[section] ?: return
         activeSection = section
+        focusStore?.savedTvSectionName = section.name
+        focusStore?.savedTvFocusedInContent = enterRow
         val isVideoSection = section == TvHomeSection.WATCHING ||
             section == TvHomeSection.LAST_ADDED ||
             section == TvHomeSection.LAST_PLAYED
@@ -305,6 +358,8 @@ fun TvHomeScreen(
             focusedItemId = resolvedItem.id
             lastFocusedIdBySection[section] = resolvedItem.id
             lastFocusedIndexBySection[section] = targetIndex
+            focusStore?.savedTvItemIdBySection?.put(section.name, resolvedItem.id)
+            focusStore?.savedTvIndexBySection?.put(section.name, targetIndex)
         }
         coroutineScope.launch {
             listState.animateScrollToItem(rowIndex)
@@ -324,6 +379,10 @@ fun TvHomeScreen(
         lastFocusedIndexBySection[section] = index
         activeSection = section
         isVideoRowFocused = true
+        focusStore?.savedTvSectionName = section.name
+        focusStore?.savedTvFocusedInContent = true
+        focusStore?.savedTvItemIdBySection?.put(section.name, item.id)
+        focusStore?.savedTvIndexBySection?.put(section.name, index)
     }
 
     val topAlignOffsetPx = with(LocalDensity.current) { 46.dp.toPx() }
@@ -357,7 +416,12 @@ fun TvHomeScreen(
                 activeSection = currentSection,
                 railFocusRequesters = railFocusRequesters,
                 rowFocusRequesters = rowFocusRequesters,
-                onRailFocusChanged = { hasFocus -> isRailFocused = hasFocus },
+                onRailFocusChanged = { hasFocus ->
+                    isRailFocused = hasFocus
+                    if (hasFocus) {
+                        focusStore?.savedTvFocusedInContent = false
+                    }
+                },
                 onSectionFocused = { section -> selectSection(section, enterRow = false) },
                 onSectionClicked = { section -> selectSection(section, enterRow = true) },
                 onSearch = { onNavigate(HomeDestination.SEARCH) },

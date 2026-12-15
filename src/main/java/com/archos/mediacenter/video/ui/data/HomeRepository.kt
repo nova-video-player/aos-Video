@@ -25,18 +25,12 @@ import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
-import com.archos.mediacenter.video.browser.loader.LastAddedLoader
-import com.archos.mediacenter.video.browser.loader.LastPlayedLoader
-import com.archos.mediacenter.video.browser.loader.NonScrapedVideosCountLoader
-import com.archos.mediacenter.video.browser.loader.VideoLoader
-import com.archos.mediacenter.video.browser.loader.WatchingUpNextLoader
 import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.model.HomeRowState
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.RowLoadStatus
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
-import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -266,14 +260,6 @@ class HomeRepository(context: Context) {
             }
     }
 
-    private data class QuerySpec(
-        val uri: Uri,
-        val projection: Array<String>?,
-        val selection: String?,
-        val selectionArgs: Array<String>?,
-        val sortOrder: String?
-    )
-
     private fun readPrefSnapshot(): HomePrefSnapshot = HomePrefSnapshot(
         showWatchingUpNextPref = prefs.getBoolean(PREF_SHOW_WATCHING_UP_NEXT, false),
         showLastAdded = prefs.getBoolean(PREF_SHOW_LAST_ADDED, true),
@@ -283,82 +269,41 @@ class HomeRepository(context: Context) {
         isPrivateMode = PrivateMode.isActive()
     )
 
-    private suspend fun streamHomeState(previousState: HomeUiState): Flow<HomeUiState> {
+    private fun streamHomeState(previousState: HomeUiState): Flow<HomeUiState> {
         val prefSnapshot = readPrefSnapshot()
-        val showWatchingUpNext = isWatchingUpNextEnabled(prefSnapshot.showWatchingUpNextPref)
-
-        // CursorLoader's constructor creates a ForceLoadContentObserver Handler on the calling
-        // thread, so build the loader specs on Main, then run the ContentResolver queries on IO.
-        val specs = withContext(Dispatchers.Main.immediate) {
-            syncLoaderPreferences()
-            HomeQuerySpecs(
-                watchingUpNext = if (showWatchingUpNext) WatchingUpNextLoader(appContext).toQuerySpec() else null,
-                lastAdded = if (prefSnapshot.showLastAdded) LastAddedLoader(appContext).toQuerySpec() else null,
-                lastPlayed = if (prefSnapshot.showLastPlayed) LastPlayedLoader(appContext).toQuerySpec() else null,
-                nonScraped = NonScrapedVideosCountLoader(appContext).toQuerySpec()
-            )
-        }
+        val hideWatched = prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)
+        val smartRows = prefSnapshot.isSmartRecentlyRows
 
         return streamHomeRows(
             previousState = previousState,
             prefs = prefSnapshot,
             loadWatchingUpNext = {
                 withContext(Dispatchers.IO) {
-                    specs.watchingUpNext?.let { queryVideos(it) } ?: emptyList()
+                    queryVideos(VideoQuerySpec.watchingUpNext(hideWatched = hideWatched))
                 }
             },
             loadLastAdded = {
                 withContext(Dispatchers.IO) {
-                    specs.lastAdded?.let { queryVideos(it) } ?: emptyList()
+                    queryVideos(VideoQuerySpec.lastAdded(hideWatched = hideWatched, smartRecentlyRows = smartRows))
                 }
             },
             loadLastPlayed = {
                 withContext(Dispatchers.IO) {
-                    specs.lastPlayed?.let { queryVideos(it) } ?: emptyList()
+                    queryVideos(VideoQuerySpec.lastPlayed(hideWatched = hideWatched, smartRecentlyRows = smartRows))
                 }
             },
             loadNonScrapedCount = {
                 withContext(Dispatchers.IO) {
-                    queryNonScrapedCount(specs.nonScraped)
+                    queryNonScrapedCount(VideoQuerySpec.nonScrapedCount(hideWatched = hideWatched))
                 }
             }
         )
     }
 
-    private data class HomeQuerySpecs(
-        val watchingUpNext: QuerySpec?,
-        val lastAdded: QuerySpec?,
-        val lastPlayed: QuerySpec?,
-        val nonScraped: QuerySpec
-    )
-
-    private fun VideoLoader.toQuerySpec(): QuerySpec = QuerySpec(
-        uri = uri,
-        projection = projection,
-        selection = selection,
-        selectionArgs = selectionArgs,
-        sortOrder = sortOrder
-    )
-
-    private fun NonScrapedVideosCountLoader.toQuerySpec(): QuerySpec = QuerySpec(
-        uri = uri,
-        projection = projection,
-        selection = selection,
-        selectionArgs = selectionArgs,
-        sortOrder = sortOrder
-    )
-
-    private fun syncLoaderPreferences() {
-        LoaderUtils.mMustHideWatchedVideo =
-            prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)
-        LoaderUtils.mSmartRecentlyRows =
-            prefs.getBoolean(PREF_SMART_RECENTLY_ROWS, false)
-    }
-
-    private fun queryVideos(spec: QuerySpec): List<HomeVideoItem> {
+    private fun queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> {
         val result = ArrayList<HomeVideoItem>()
         val cursor = appContext.contentResolver.query(
-            spec.uri,
+            spec.buildUri(),
             spec.projection,
             spec.selection,
             spec.selectionArgs,
@@ -387,16 +332,14 @@ class HomeRepository(context: Context) {
         return result
     }
 
-    private fun queryNonScrapedCount(spec: QuerySpec): Int {
-        val cursor: Cursor = runCatching {
-            appContext.contentResolver.query(
-                spec.uri,
-                spec.projection,
-                spec.selection,
-                spec.selectionArgs,
-                spec.sortOrder
-            )
-        }.getOrNull() ?: return 0
+    private fun queryNonScrapedCount(spec: VideoQuerySpec): Int {
+        val cursor: Cursor = appContext.contentResolver.query(
+            spec.buildUri(),
+            spec.projection,
+            spec.selection,
+            spec.selectionArgs,
+            spec.sortOrder
+        ) ?: return 0
 
         cursor.use { c ->
             if (c.moveToFirst()) {
@@ -476,8 +419,7 @@ class HomeRepository(context: Context) {
             backdropModel = backdropModel ?: posterModel,
             progressFraction = progress,
             isWatched = video.isWatched,
-            resolutionBadge = resolutionBadge,
-            video = video
+            resolutionBadge = resolutionBadge
         )
     }
 

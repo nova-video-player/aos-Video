@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.ui.data.VideoDetailsRepository
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,26 +31,46 @@ class VideoDetailsViewModel(application: Application) : AndroidViewModel(applica
     private val _uiState = MutableStateFlow(VideoDetailsUiState())
     val uiState: StateFlow<VideoDetailsUiState> = _uiState.asStateFlow()
 
-    private var currentVideo: Video? = null
+    private var currentVideoId: Long = -1L
+    private var playbackVideo: Video? = null
+    private var activeJob: Job? = null
 
-    fun load(video: Video) {
-        currentVideo = video
-        viewModelScope.launch {
-            _uiState.value = repository.loadDetails(video)
+    fun currentPlaybackVideo(): Video? = playbackVideo
+
+    fun load(videoId: Long) {
+        if (videoId < 0L) return
+        val isNewVideo = currentVideoId != videoId
+        currentVideoId = videoId
+        if (isNewVideo) {
+            playbackVideo = null
+            _uiState.value = VideoDetailsUiState(isLoading = true, videoId = videoId)
+        }
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
+            val result = repository.loadDetailsById(videoId)
+            playbackVideo = result.playbackVideo
+            _uiState.value = result.uiState
         }
     }
 
     fun refresh() {
-        val video = _uiState.value.video ?: currentVideo ?: return
-        viewModelScope.launch {
-            _uiState.value = repository.loadDetails(video)
+        val videoId = currentVideoId
+        if (videoId < 0L) return
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
+            val result = repository.loadDetailsById(videoId)
+            playbackVideo = result.playbackVideo
+            _uiState.value = result.uiState
         }
     }
 
     fun toggleWatched() {
-        val video = _uiState.value.video ?: currentVideo ?: return
-        viewModelScope.launch {
-            _uiState.value = repository.toggleWatched(video)
+        val video = playbackVideo ?: return
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
+            val result = repository.toggleWatched(video)
+            playbackVideo = result.playbackVideo
+            _uiState.value = result.uiState
         }
     }
 }

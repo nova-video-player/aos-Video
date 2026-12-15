@@ -28,6 +28,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = HomeRepository(application)
     private val refreshTriggers = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    // Preserved across NavHost Home -> Details -> Back transitions and config changes
+    var savedTvSectionName: String? = null
+    var savedTvFocusedInContent: Boolean = false
+    val savedTvItemIdBySection = LinkedHashMap<String, Long>()
+    val savedTvIndexBySection = LinkedHashMap<String, Int>()
+
     val uiState: StateFlow<HomeUiState> = repository
         .observeHomeState(refreshTriggers)
         .stateIn(

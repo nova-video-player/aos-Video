@@ -13,7 +13,6 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
-import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.RowLoadStatus
@@ -25,7 +24,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.mockito.Mockito.mock
 
 class HomeRepositoryTest {
 
@@ -41,8 +39,7 @@ class HomeRepositoryTest {
             backdropModel = null,
             progressFraction = 0f,
             isWatched = false,
-            resolutionBadge = "1080p",
-            video = mock(Video::class.java)
+            resolutionBadge = "1080p"
         )
     }
 
