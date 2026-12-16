@@ -31,6 +31,9 @@ class VideoDetailsViewModel(application: Application) : AndroidViewModel(applica
     private val _uiState = MutableStateFlow(VideoDetailsUiState())
     val uiState: StateFlow<VideoDetailsUiState> = _uiState.asStateFlow()
 
+    private val _dataRevision = MutableStateFlow(0)
+    val dataRevision: StateFlow<Int> = _dataRevision.asStateFlow()
+
     private var currentVideoId: Long = -1L
     private var playbackVideo: Video? = null
     private var activeJob: Job? = null
@@ -71,6 +74,7 @@ class VideoDetailsViewModel(application: Application) : AndroidViewModel(applica
             val result = repository.toggleWatched(video)
             playbackVideo = result.playbackVideo
             _uiState.value = result.uiState
+            _dataRevision.value += 1
         }
     }
 }

@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -203,11 +204,25 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                         val videoId = backStackEntry.arguments?.getLong(ARG_VIDEO_ID) ?: -1L
                         val detailsViewModel: VideoDetailsViewModel = viewModel(backStackEntry)
                         val detailsUiState by detailsViewModel.uiState.collectAsStateWithLifecycle()
+                        val detailsRevision by detailsViewModel.dataRevision.collectAsStateWithLifecycle()
 
                         LaunchedEffect(videoId) {
                             detailsViewModel.load(videoId)
                         }
-                        activeDetailsRefresh = { detailsViewModel.refresh() }
+                        LaunchedEffect(detailsRevision) {
+                            if (detailsRevision > 0) {
+                                refreshLibraries()
+                            }
+                        }
+                        DisposableEffect(detailsViewModel) {
+                            activeDetailsRefresh = { detailsViewModel.refresh() }
+                            onDispose {
+                                activeDetailsRefresh = null
+                                if (detailsViewModel.dataRevision.value > 0) {
+                                    refreshLibraries()
+                                }
+                            }
+                        }
 
                         if (isTvMode) {
                             TvVideoDetailsScreen(
@@ -268,11 +283,15 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
             DensityTweak(this).applyUserDensity()
         }
         permissionChecker.checkAndRequestPermission(this)
+        refreshLibraries()
+        activeDetailsRefresh?.invoke()
+    }
+
+    private fun refreshLibraries() {
         homeViewModel.refresh()
         moviesViewModel.refresh()
         tvShowsViewModel.refresh()
         animesViewModel.refresh()
-        activeDetailsRefresh?.invoke()
     }
 
     @Suppress("DEPRECATION")

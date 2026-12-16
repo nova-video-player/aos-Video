@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.data
 import android.net.Uri
 import android.os.Environment
 import android.provider.BaseColumns
+import android.provider.MediaStore
 import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
@@ -43,6 +44,22 @@ data class VideoQuerySpec(
 
     companion object {
         private val COUNT_PROJECTION = arrayOf("count(*)")
+
+        /**
+         * Narrowly extends [VideoLoader.mProjection] with stored video/audio codec and
+         * probed resolution columns (without heavy Classic DETAIL_LINE_* SQL expressions).
+         */
+        val BADGE_PROJECTION: Array<String> = VideoLoader.concatTwoStringArrays(
+            VideoLoader.mProjection,
+            arrayOf(
+                VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_BEST_AUDIOTRACK_FORMAT,
+                VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_VIDEO_FORMAT,
+                VideoStore.Video.VideoColumns.ARCHOS_GUESSED_AUDIO_FORMAT,
+                VideoStore.Video.VideoColumns.ARCHOS_GUESSED_VIDEO_FORMAT,
+                MediaStore.Video.VideoColumns.HEIGHT,
+                MediaStore.Video.VideoColumns.WIDTH
+            )
+        )
 
         private val SMART_GROUP_BY =
             "COALESCE(${VideoStore.Video.VideoColumns.SCRAPER_M_IMDB_ID}, ${VideoStore.Video.VideoColumns.SCRAPER_S_IMDB_ID})"
@@ -110,7 +127,7 @@ data class VideoQuerySpec(
                 "${VideoStore.MediaColumns.DATE_ADDED} DESC LIMIT 50"
             }
             return VideoQuerySpec(
-                projection = VideoLoader.mProjection,
+                projection = BADGE_PROJECTION,
                 selection = selection,
                 sortOrder = sortOrder,
                 groupBy = if (smartRecentlyRows) SMART_GROUP_BY else null,
@@ -141,7 +158,7 @@ data class VideoQuerySpec(
                 null
             }
             return VideoQuerySpec(
-                projection = VideoLoader.mProjection,
+                projection = BADGE_PROJECTION,
                 selection = selection,
                 sortOrder = sortOrder,
                 groupBy = if (smartRecentlyRows) SMART_GROUP_BY else null,
@@ -155,7 +172,7 @@ data class VideoQuerySpec(
         ): VideoQuerySpec {
             val base = baseSelection(hideWatched = hideWatched, hideUserHidden = hideUserHidden)
             return VideoQuerySpec(
-                projection = VideoLoader.mProjection,
+                projection = BADGE_PROJECTION,
                 selection = appendSelection(base, WATCHING_UP_NEXT_SELECTION),
                 sortOrder = WATCHING_UP_NEXT_SORT
             )
@@ -179,7 +196,7 @@ data class VideoQuerySpec(
         }
 
         fun videoById(videoId: Long): VideoQuerySpec = VideoQuerySpec(
-            projection = VideoLoader.mProjection,
+            projection = BADGE_PROJECTION,
             selection = "${BaseColumns._ID}=?",
             selectionArgs = arrayOf(videoId.toString())
         )

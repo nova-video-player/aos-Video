@@ -443,7 +443,7 @@ class TvShowsAndAnimesRepository(context: Context) {
             val idsFilter = "${VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID} IN ($episodeIdsCsv)"
             val selection = if (base.isEmpty()) idsFilter else "$base AND $idsFilter"
             return VideoQuerySpec(
-                projection = VideoLoader.mProjection,
+                projection = VideoQuerySpec.BADGE_PROJECTION,
                 selection = selection,
                 sortOrder = "${VideoStore.Video.VideoColumns.SCRAPER_E_AIRED} DESC"
             )
@@ -529,7 +529,7 @@ class TvShowsAndAnimesRepository(context: Context) {
             val filter = "${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IS NOT NULL AND $animeSelection"
             val selection = if (base.isEmpty()) filter else "$base AND $filter"
             return VideoQuerySpec(
-                projection = VideoLoader.mProjection,
+                projection = VideoQuerySpec.BADGE_PROJECTION,
                 selection = selection,
                 sortOrder = sortOrder
             )

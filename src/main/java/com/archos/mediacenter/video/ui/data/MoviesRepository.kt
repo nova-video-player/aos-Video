@@ -233,7 +233,7 @@ class MoviesRepository(context: Context) {
             val movieFilter = "${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IS NOT NULL"
             val selection = if (base.isEmpty()) movieFilter else "$base AND $movieFilter"
             return VideoQuerySpec(
-                projection = VideoLoader.mProjection,
+                projection = VideoQuerySpec.BADGE_PROJECTION,
                 selection = selection,
                 sortOrder = sortOrder
             )
@@ -248,7 +248,7 @@ class MoviesRepository(context: Context) {
             val idsFilter = "${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IN ($movieIdsCsv)"
             val selection = if (base.isEmpty()) idsFilter else "$base AND $idsFilter"
             return VideoQuerySpec(
-                projection = VideoLoader.mProjection,
+                projection = VideoQuerySpec.BADGE_PROJECTION,
                 selection = selection,
                 sortOrder = sortOrder
             )
