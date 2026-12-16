@@ -66,7 +66,7 @@ import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
-private const val LIBRARY_GRID_COLUMNS = 5
+private const val LIBRARY_GRID_COLUMNS = 6
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -79,6 +79,7 @@ fun <T> TvLibraryPane(
     selectedBucketId: Long?,
     items: List<HomeVideoItem>,
     isLoadingItems: Boolean,
+    isRailExpanded: Boolean = false,
     savedItemId: Long?,
     savedItemIndex: Int,
     savedFocusInGrid: Boolean,
@@ -140,7 +141,7 @@ fun <T> TvLibraryPane(
             }
     ) {
         // Unified cinematic hero banner anchored at the top (matches Home video rows)
-        TvHeroHeader(item = heroItem, compact = true)
+        TvHeroHeader(item = heroItem, compact = true, isRailExpanded = isRailExpanded)
 
         Spacer(modifier = Modifier.height(6.dp))
 
