@@ -767,7 +767,6 @@ fun TvHomeScreen(
             onSectionFocused = { section -> selectSection(section, enterRow = false) },
             onSectionClicked = { section -> selectSection(section, enterRow = true) },
             onSearch = { onNavigate(HomeDestination.SEARCH) },
-            onClassicUi = { onNavigate(HomeDestination.CLASSIC_UI) },
             modifier = Modifier.align(Alignment.CenterStart)
         )
 
@@ -810,7 +809,6 @@ private fun TvSidebarRail(
     onSectionFocused: (TvHomeSection) -> Unit,
     onSectionClicked: (TvHomeSection) -> Unit,
     onSearch: () -> Unit,
-    onClassicUi: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val railWidth by animateDpAsState(
@@ -839,6 +837,21 @@ private fun TvSidebarRail(
             ),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
+        TvRailItem(
+            iconRes = R.drawable.android29_ic_menu_search_mtrl_alpha,
+            label = stringResource(R.string.search_title),
+            isExpanded = isExpanded,
+            labelAlpha = labelAlpha,
+            isSelected = false,
+            focusRequester = null,
+            rightFocusRequester = rowFocusRequesters[activeSection],
+            onEnterRow = { onSectionClicked(activeSection) },
+            onFocused = null,
+            onClick = onSearch
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         watchingLabel?.let { label ->
             TvRailItem(
                 iconRes = R.drawable.button_icon_play,
@@ -934,33 +947,6 @@ private fun TvSidebarRail(
             rightFocusRequester = rowFocusRequesters[TvHomeSection.TOOLS],
             onFocused = { onSectionFocused(TvHomeSection.TOOLS) },
             onClick = { onSectionClicked(TvHomeSection.TOOLS) }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        TvRailItem(
-            iconRes = R.drawable.android29_ic_menu_search_mtrl_alpha,
-            label = stringResource(R.string.search_title),
-            isExpanded = isExpanded,
-            labelAlpha = labelAlpha,
-            isSelected = false,
-            focusRequester = null,
-            rightFocusRequester = rowFocusRequesters[activeSection],
-            onEnterRow = { onSectionClicked(activeSection) },
-            onFocused = null,
-            onClick = onSearch
-        )
-        TvRailItem(
-            iconRes = R.drawable.ic_tablet_cellphone,
-            label = stringResource(R.string.modern_classic_ui),
-            isExpanded = isExpanded,
-            labelAlpha = labelAlpha,
-            isSelected = false,
-            focusRequester = null,
-            rightFocusRequester = rowFocusRequesters[activeSection],
-            onEnterRow = { onSectionClicked(activeSection) },
-            onFocused = null,
-            onClick = onClassicUi
         )
     }
 }
