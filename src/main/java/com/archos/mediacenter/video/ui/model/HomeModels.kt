@@ -28,6 +28,7 @@ data class HomeVideoItem(
     val progressFraction: Float,
     val isWatched: Boolean,
     val resolutionBadge: String?,
+    val technicalBadges: List<String> = emptyList(),
     val isTvShow: Boolean = false
 )
 

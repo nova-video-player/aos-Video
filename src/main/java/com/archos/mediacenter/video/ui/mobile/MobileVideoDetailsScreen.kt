@@ -177,19 +177,29 @@ fun MobileVideoDetailsScreen(
                             )
                         }
                         if (uiState.badges.isNotEmpty()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                uiState.badges.forEach { badge ->
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                uiState.badges.forEachIndexed { index, badge ->
+                                    val isResolution = index == 0 && (badge == "UHD" || badge == "FHD" || badge == "HD" || badge == "SD")
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(NovaTheme.colors.primary)
+                                            .background(
+                                                if (isResolution) {
+                                                    NovaTheme.colors.primary
+                                                } else {
+                                                    NovaTheme.colors.surfaceVariant.copy(alpha = 0.9f)
+                                                }
+                                            )
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = badge,
-                                            color = NovaTheme.colors.onPrimary,
+                                            color = if (isResolution) NovaTheme.colors.onPrimary else NovaTheme.colors.onSurface,
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = if (isResolution) FontWeight.Bold else FontWeight.SemiBold
                                         )
                                     }
                                 }

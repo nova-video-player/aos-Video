@@ -150,13 +150,7 @@ class VideoDetailsRepository(context: Context) {
             0f
         }
 
-        val badges = ArrayList<String>()
-        when (video.normalizedDefinition) {
-            VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_4K -> badges.add("4K")
-            VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_1080P -> badges.add("1080p")
-            VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_720P -> badges.add("720p")
-        }
-        if (video.is3D) badges.add("3D")
+        val badges = VideoBadgeFormatter.profileOf(video).toTechnicalBadges()
 
         val director = tags?.directorsFormatted.orEmpty()
         val actors = tags?.actorsFormatted.orEmpty()

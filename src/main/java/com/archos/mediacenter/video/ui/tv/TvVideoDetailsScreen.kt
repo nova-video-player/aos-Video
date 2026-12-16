@@ -217,7 +217,7 @@ fun TvVideoDetailsScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (uiState.subtitle.isNotBlank()) {
                         Text(
@@ -226,18 +226,25 @@ fun TvVideoDetailsScreen(
                             color = colors.textSecondary
                         )
                     }
-                    uiState.badges.forEach { badge ->
+                    uiState.badges.forEachIndexed { index, badge ->
+                        val isResolution = index == 0 && (badge == "UHD" || badge == "FHD" || badge == "HD" || badge == "SD")
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(colors.primary)
+                                .background(
+                                    if (isResolution) {
+                                        colors.primary
+                                    } else {
+                                        colors.surfaceVariant.copy(alpha = 0.88f)
+                                    }
+                                )
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = badge,
-                                color = colors.onPrimary,
+                                color = if (isResolution) colors.onPrimary else colors.onSurface,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = if (isResolution) FontWeight.Bold else FontWeight.SemiBold
                             )
                         }
                     }

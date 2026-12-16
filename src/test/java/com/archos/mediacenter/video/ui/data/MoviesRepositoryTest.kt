@@ -40,7 +40,7 @@ class MoviesRepositoryTest {
         assertTrue(selection.contains(LoaderUtils.HIDE_USER_HIDDEN_FILTER))
         assertTrue(selection.contains(LoaderUtils.HIDE_WATCHED_FILTER))
         assertTrue(selection.contains("${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IS NOT NULL"))
-        assertNotNull(spec.groupBy)
+        assertNull(spec.groupBy)
     }
 
     @Test

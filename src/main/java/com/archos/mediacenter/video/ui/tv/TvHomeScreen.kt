@@ -1130,47 +1130,60 @@ internal fun TvHeroHeader(
             verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
         ) {
             if (item != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = item.title,
-                        style = if (compact) {
-                            MaterialTheme.typography.headlineSmall
-                        } else {
-                            MaterialTheme.typography.headlineMedium
-                        },
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    item.resolutionBadge?.let { badge ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(colors.primary)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
+                Text(
+                    text = item.title,
+                    style = if (compact) {
+                        MaterialTheme.typography.headlineSmall
+                    } else {
+                        MaterialTheme.typography.headlineMedium
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val heroBadges = item.technicalBadges.ifEmpty {
+                    listOfNotNull(item.resolutionBadge)
+                }
+                if (item.subtitle.isNotBlank() || heroBadges.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (item.subtitle.isNotBlank()) {
                             Text(
-                                text = badge,
-                                color = colors.onPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                text = item.subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
+                        heroBadges.forEachIndexed { badgeIndex, badge ->
+                            val isPrimaryBadge = badgeIndex == 0 && badge == item.resolutionBadge
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        if (isPrimaryBadge) {
+                                            colors.primary
+                                        } else {
+                                            colors.surfaceVariant.copy(alpha = 0.88f)
+                                        }
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = badge,
+                                    color = if (isPrimaryBadge) colors.onPrimary else colors.onSurface,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isPrimaryBadge) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
-                }
-                if (item.subtitle.isNotBlank()) {
-                    Text(
-                        text = item.subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
                 if (item.plot.isNotBlank()) {
                     Text(

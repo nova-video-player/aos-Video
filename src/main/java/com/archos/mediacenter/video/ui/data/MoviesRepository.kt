@@ -114,7 +114,7 @@ class MoviesRepository(context: Context) {
     }
 
     private fun queryMovies(spec: VideoQuerySpec): List<HomeVideoItem> {
-        val result = ArrayList<HomeVideoItem>()
+        val rawRows = ArrayList<Pair<Video, Any?>>()
         val cursor = appContext.contentResolver.query(
             spec.buildUri(),
             spec.projection,
@@ -138,14 +138,31 @@ class MoviesRepository(context: Context) {
                         filePath = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null,
                         urlOrUri = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
                     )
-                    result.add(mapMovieToItem(obj, backdropModel))
+                    rawRows.add(obj to backdropModel)
                 }
             } while (c.moveToNext())
         }
-        return result
+        val selected = VideoBadgeFormatter.selectBestCandidates(
+            candidates = rawRows,
+            keySelector = { VideoBadgeFormatter.posterGroupKey(it.first) },
+            profileSelector = { VideoBadgeFormatter.profileOf(it.first) }
+        )
+        return selected.map { candidate ->
+            mapMovieToItem(
+                video = candidate.payload.first,
+                backdropModel = candidate.payload.second,
+                profile = candidate.profile,
+                versionCount = candidate.versionCount
+            )
+        }
     }
 
-    private fun mapMovieToItem(video: Video, backdropModel: Any?): HomeVideoItem {
+    private fun mapMovieToItem(
+        video: Video,
+        backdropModel: Any?,
+        profile: VideoQualityProfile,
+        versionCount: Int
+    ): HomeVideoItem {
         val year = if (video is Movie) video.year else 0
         val rating = if (video is Movie) video.rating else 0f
         val parts = ArrayList<String>(2)
@@ -160,12 +177,6 @@ class MoviesRepository(context: Context) {
             0f
         }
         val posterModel = resolveUriModel(video.posterUri)
-        val resolutionBadge = when (video.normalizedDefinition) {
-            VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_4K -> "4K"
-            VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_1080P -> "1080p"
-            VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_720P -> "720p"
-            else -> null
-        }
         return HomeVideoItem(
             id = video.id,
             title = video.name.orEmpty(),
@@ -177,7 +188,8 @@ class MoviesRepository(context: Context) {
             backdropModel = backdropModel ?: posterModel,
             progressFraction = progress,
             isWatched = video.isWatched,
-            resolutionBadge = resolutionBadge
+            resolutionBadge = profile.resolutionBadge,
+            technicalBadges = profile.toTechnicalBadges(versionCount)
         )
     }
 
@@ -223,8 +235,7 @@ class MoviesRepository(context: Context) {
             return VideoQuerySpec(
                 projection = VideoLoader.mProjection,
                 selection = selection,
-                sortOrder = sortOrder,
-                groupBy = MOVIE_ONLINE_ID_GROUP
+                sortOrder = sortOrder
             )
         }
 
@@ -239,8 +250,7 @@ class MoviesRepository(context: Context) {
             return VideoQuerySpec(
                 projection = VideoLoader.mProjection,
                 selection = selection,
-                sortOrder = sortOrder,
-                groupBy = MOVIE_ONLINE_ID_GROUP
+                sortOrder = sortOrder
             )
         }
 
