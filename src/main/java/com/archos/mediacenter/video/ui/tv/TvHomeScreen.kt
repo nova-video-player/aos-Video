@@ -1099,10 +1099,11 @@ internal fun TvHeroHeader(
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(
-                                scrim.copy(alpha = 0.96f),
-                                scrim.copy(alpha = 0.70f),
-                                scrim.copy(alpha = 0.25f)
+                            colorStops = arrayOf(
+                                0.00f to scrim.copy(alpha = 0.84f),
+                                0.42f to scrim.copy(alpha = 0.42f),
+                                0.72f to scrim.copy(alpha = 0.08f),
+                                1.00f to Color.Transparent
                             )
                         )
                     )
@@ -1112,10 +1113,11 @@ internal fun TvHeroHeader(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                scrim.copy(alpha = 0.45f),
-                                scrim
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.55f to Color.Transparent,
+                                0.82f to scrim.copy(alpha = 0.55f),
+                                1.00f to scrim
                             )
                         )
                     )

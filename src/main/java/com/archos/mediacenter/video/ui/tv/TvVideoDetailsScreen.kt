@@ -98,10 +98,11 @@ fun TvVideoDetailsScreen(
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(
-                                scrim.copy(alpha = 0.96f),
-                                scrim.copy(alpha = 0.82f),
-                                scrim.copy(alpha = 0.48f)
+                            colorStops = arrayOf(
+                                0.00f to scrim.copy(alpha = 0.82f),
+                                0.52f to scrim.copy(alpha = 0.50f),
+                                0.82f to scrim.copy(alpha = 0.16f),
+                                1.00f to scrim.copy(alpha = 0.08f)
                             )
                         )
                     )
@@ -111,10 +112,11 @@ fun TvVideoDetailsScreen(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                scrim.copy(alpha = 0.30f),
-                                scrim.copy(alpha = 0.75f),
-                                scrim
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.55f to scrim.copy(alpha = 0.20f),
+                                0.85f to scrim.copy(alpha = 0.72f),
+                                1.00f to scrim
                             )
                         )
                     )
