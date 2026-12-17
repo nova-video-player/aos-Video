@@ -527,8 +527,8 @@ fun TvHomeScreen(
                         },
                         entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.MOVIES),
                         leftRailFocusRequester = railFocusRequesters[TvHomeSection.MOVIES],
-                        onSelectTab = { tab -> moviesViewModel.selectTab(tab) },
-                        onSelectBucket = { bucket -> moviesViewModel.selectBucket(bucket) },
+                        onSelectTab = { tab, immediate -> moviesViewModel.selectTab(tab, immediate = immediate) },
+                        onSelectBucket = { bucket, immediate -> moviesViewModel.selectBucket(bucket, immediate = immediate) },
                         onItemClick = { movie ->
                             focusStore?.savedTvSectionName = TvHomeSection.MOVIES.name
                             focusStore?.savedTvFocusedInContent = true
@@ -572,8 +572,8 @@ fun TvHomeScreen(
                         },
                         entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.TV_SHOWS),
                         leftRailFocusRequester = railFocusRequesters[TvHomeSection.TV_SHOWS],
-                        onSelectTab = { tab -> tvShowsViewModel.selectTab(tab) },
-                        onSelectBucket = { bucket -> tvShowsViewModel.selectBucket(bucket) },
+                        onSelectTab = { tab, immediate -> tvShowsViewModel.selectTab(tab, immediate = immediate) },
+                        onSelectBucket = { bucket, immediate -> tvShowsViewModel.selectBucket(bucket, immediate = immediate) },
                         onItemClick = { item ->
                             focusStore?.savedTvSectionName = TvHomeSection.TV_SHOWS.name
                             focusStore?.savedTvFocusedInContent = true
@@ -617,8 +617,8 @@ fun TvHomeScreen(
                         },
                         entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.ANIMES),
                         leftRailFocusRequester = railFocusRequesters[TvHomeSection.ANIMES],
-                        onSelectTab = { tab -> animesViewModel.selectTab(tab) },
-                        onSelectBucket = { bucket -> animesViewModel.selectBucket(bucket) },
+                        onSelectTab = { tab, immediate -> animesViewModel.selectTab(tab, immediate = immediate) },
+                        onSelectBucket = { bucket, immediate -> animesViewModel.selectBucket(bucket, immediate = immediate) },
                         onItemClick = { item ->
                             focusStore?.savedTvSectionName = TvHomeSection.ANIMES.name
                             focusStore?.savedTvFocusedInContent = true
@@ -1349,7 +1349,6 @@ private fun TvPosterCard(
     ) {
         Box(
             modifier = cardModifier
-                .clip(RoundedCornerShape(8.dp))
                 .onFocusChanged { state ->
                     isFocused = state.isFocused
                     if (state.isFocused) onFocus()

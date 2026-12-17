@@ -17,10 +17,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.ui.data.TvShowsAndAnimesRepository
+import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryPaneUiState
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,20 +41,31 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
     private var activeLoadJob: Job? = null
     private var hasInitialized = false
 
+    private var cachedAllShows: List<HomeVideoItem>? = null
+    private val cachedBucketsByTab = HashMap<TvShowViewTab, List<MovieFilterBucket>>()
+    private val cachedEpisodesByBucket = HashMap<Long, List<HomeVideoItem>>()
+
     fun ensureLoaded() {
         if (!hasInitialized) {
             hasInitialized = true
-            selectTab(_uiState.value.activeTab, forceReload = true)
+            selectTab(_uiState.value.activeTab, forceReload = true, immediate = true)
         }
     }
 
     fun refresh() {
         if (!hasInitialized) return
+        cachedAllShows = null
+        cachedBucketsByTab.clear()
+        cachedEpisodesByBucket.clear()
         val state = _uiState.value
-        loadTab(state.activeTab, preferredBucketId = state.selectedBucketId)
+        loadTab(state.activeTab, preferredBucketId = state.selectedBucketId, immediate = true)
     }
 
-    fun selectTab(tab: TvShowViewTab, forceReload: Boolean = false) {
+    fun selectTab(
+        tab: TvShowViewTab,
+        forceReload: Boolean = false,
+        immediate: Boolean = true
+    ) {
         if (!forceReload && _uiState.value.activeTab == tab && !_uiState.value.isLoadingItems) {
             return
         }
@@ -60,23 +73,45 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
             savedFocusedItemId = null
             savedFocusedItemIndex = 0
         }
-        loadTab(tab, preferredBucketId = null)
+        loadTab(tab, preferredBucketId = null, immediate = immediate)
     }
 
-    fun selectBucket(bucket: MovieFilterBucket) {
+    fun selectBucket(bucket: MovieFilterBucket, immediate: Boolean = true) {
         if (_uiState.value.selectedBucketId == bucket.id && !_uiState.value.isLoadingItems) {
             return
         }
         savedFocusedItemId = null
         savedFocusedItemIndex = 0
         activeLoadJob?.cancel()
+
+        val currentTab = _uiState.value.activeTab
+        val instantItems = resolveCachedBucketItems(currentTab, bucket)
+        if (immediate && instantItems != null) {
+            _uiState.value = _uiState.value.copy(
+                selectedBucketId = bucket.id,
+                items = instantItems,
+                isLoadingItems = false,
+                hasError = false
+            )
+            return
+        }
+
         _uiState.value = _uiState.value.copy(
             selectedBucketId = bucket.id,
-            isLoadingItems = true,
+            isLoadingItems = instantItems == null,
             hasError = false
         )
         activeLoadJob = viewModelScope.launch {
-            val currentTab = _uiState.value.activeTab
+            if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
+            val cachedNow = resolveCachedBucketItems(currentTab, bucket)
+            if (cachedNow != null) {
+                _uiState.value = _uiState.value.copy(
+                    items = cachedNow,
+                    isLoadingItems = false,
+                    hasError = false
+                )
+                return@launch
+            }
             val result = runCatching {
                 if (currentTab == TvShowViewTab.EPISODES_BY_DATE) {
                     repository.loadEpisodesForBucket(bucket.movieIdsCsv)
@@ -86,6 +121,9 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
             }
             _uiState.value = result.fold(
                 onSuccess = { items ->
+                    if (currentTab == TvShowViewTab.EPISODES_BY_DATE) {
+                        cachedEpisodesByBucket[bucket.id] = items
+                    }
                     _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
                 },
                 onFailure = {
@@ -95,21 +133,60 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun loadTab(tab: TvShowViewTab, preferredBucketId: Long?) {
+    private fun resolveCachedBucketItems(
+        tab: TvShowViewTab,
+        bucket: MovieFilterBucket
+    ): List<HomeVideoItem>? {
+        if (tab == TvShowViewTab.EPISODES_BY_DATE) {
+            return cachedEpisodesByBucket[bucket.id]
+        }
+        val shows = cachedAllShows ?: return null
+        return filterItemsByScraperIdsCsv(shows, bucket.movieIdsCsv)
+    }
+
+    private fun loadTab(
+        tab: TvShowViewTab,
+        preferredBucketId: Long?,
+        immediate: Boolean
+    ) {
         activeLoadJob?.cancel()
         if (tab == TvShowViewTab.ALL) {
+            val allCached = cachedAllShows
+            if (immediate && allCached != null) {
+                _uiState.value = _uiState.value.copy(
+                    activeTab = tab,
+                    buckets = emptyList(),
+                    selectedBucketId = null,
+                    items = allCached,
+                    isLoadingBuckets = false,
+                    isLoadingItems = false,
+                    hasError = false
+                )
+                return
+            }
             _uiState.value = _uiState.value.copy(
                 activeTab = tab,
                 buckets = emptyList(),
                 selectedBucketId = null,
                 isLoadingBuckets = false,
-                isLoadingItems = _uiState.value.items.isEmpty(),
+                isLoadingItems = allCached == null && _uiState.value.items.isEmpty(),
                 hasError = false
             )
             activeLoadJob = viewModelScope.launch {
+                if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
+                val cachedNow = cachedAllShows
+                if (cachedNow != null) {
+                    _uiState.value = _uiState.value.copy(
+                        items = cachedNow,
+                        isLoadingItems = false,
+                        hasError = false
+                    )
+                    return@launch
+                }
                 val result = runCatching { repository.loadAllTvShows() }
                 _uiState.value = result.fold(
                     onSuccess = { items ->
+                        cachedAllShows = items
                         _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
                     },
                     onFailure = {
@@ -118,16 +195,20 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
         } else {
+            val cachedBuckets = cachedBucketsByTab[tab]
             _uiState.value = _uiState.value.copy(
                 activeTab = tab,
-                isLoadingBuckets = true,
+                isLoadingBuckets = cachedBuckets == null,
                 isLoadingItems = true,
                 hasError = false
             )
             activeLoadJob = viewModelScope.launch {
-                val bucketsResult = runCatching { repository.loadTvShowBuckets(tab) }
+                if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
+                val bucketsResult = cachedBuckets?.let { Result.success(it) }
+                    ?: runCatching { repository.loadTvShowBuckets(tab) }
                 bucketsResult.fold(
                     onSuccess = { buckets ->
+                        cachedBucketsByTab[tab] = buckets
                         val chosen = preferredBucketId?.let { id -> buckets.firstOrNull { it.id == id } }
                             ?: buckets.firstOrNull()
                         _uiState.value = _uiState.value.copy(
@@ -138,21 +219,33 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
                         if (chosen == null) {
                             _uiState.value = _uiState.value.copy(items = emptyList(), isLoadingItems = false)
                         } else {
-                            val itemsResult = runCatching {
-                                if (tab == TvShowViewTab.EPISODES_BY_DATE) {
-                                    repository.loadEpisodesForBucket(chosen.movieIdsCsv)
-                                } else {
-                                    repository.loadTvShowsForBucket(chosen.movieIdsCsv)
+                            val cachedItems = resolveCachedBucketItems(tab, chosen)
+                            if (cachedItems != null) {
+                                _uiState.value = _uiState.value.copy(
+                                    items = cachedItems,
+                                    isLoadingItems = false,
+                                    hasError = false
+                                )
+                            } else {
+                                val itemsResult = runCatching {
+                                    if (tab == TvShowViewTab.EPISODES_BY_DATE) {
+                                        repository.loadEpisodesForBucket(chosen.movieIdsCsv)
+                                    } else {
+                                        repository.loadTvShowsForBucket(chosen.movieIdsCsv)
+                                    }
                                 }
+                                _uiState.value = itemsResult.fold(
+                                    onSuccess = { items ->
+                                        if (tab == TvShowViewTab.EPISODES_BY_DATE) {
+                                            cachedEpisodesByBucket[chosen.id] = items
+                                        }
+                                        _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
+                                    },
+                                    onFailure = {
+                                        _uiState.value.copy(isLoadingItems = false, hasError = true)
+                                    }
+                                )
                             }
-                            _uiState.value = itemsResult.fold(
-                                onSuccess = { items ->
-                                    _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
-                                },
-                                onFailure = {
-                                    _uiState.value.copy(isLoadingItems = false, hasError = true)
-                                }
-                            )
                         }
                     },
                     onFailure = {

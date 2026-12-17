@@ -29,7 +29,8 @@ data class HomeVideoItem(
     val isWatched: Boolean,
     val resolutionBadge: String?,
     val technicalBadges: List<String> = emptyList(),
-    val isTvShow: Boolean = false
+    val isTvShow: Boolean = false,
+    val scraperId: Long = -1L
 )
 
 @Immutable

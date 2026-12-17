@@ -17,14 +17,31 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.ui.data.MoviesRepository
+import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.MoviesUiState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+internal const val LIBRARY_FOCUS_DEBOUNCE_MS = 160L
+
+internal fun filterItemsByScraperIdsCsv(
+    allItems: List<HomeVideoItem>,
+    idsCsv: String
+): List<HomeVideoItem> {
+    if (allItems.isEmpty() || idsCsv.isBlank()) return emptyList()
+    val idSet = HashSet<Long>()
+    idsCsv.split(',').forEach { token ->
+        token.trim().toLongOrNull()?.let { idSet.add(it) }
+    }
+    if (idSet.isEmpty()) return emptyList()
+    return allItems.filter { it.scraperId in idSet }
+}
 
 class MoviesViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -40,21 +57,30 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
     private var activeLoadJob: Job? = null
     private var hasInitialized = false
 
+    // In-memory caches cleared only on refresh()
+    private var cachedAllMovies: List<HomeVideoItem>? = null
+    private val cachedBucketsByTab = HashMap<MovieViewTab, List<MovieFilterBucket>>()
+
     fun ensureLoaded() {
         if (!hasInitialized) {
             hasInitialized = true
-            selectTab(_uiState.value.activeTab, forceReload = true)
+            selectTab(_uiState.value.activeTab, forceReload = true, immediate = true)
         }
     }
 
     fun refresh() {
         if (!hasInitialized) return
+        cachedAllMovies = null
+        cachedBucketsByTab.clear()
         val state = _uiState.value
-        val currentBucketId = state.selectedBucketId
-        loadTab(state.activeTab, preferredBucketId = currentBucketId)
+        loadTab(state.activeTab, preferredBucketId = state.selectedBucketId, immediate = true)
     }
 
-    fun selectTab(tab: MovieViewTab, forceReload: Boolean = false) {
+    fun selectTab(
+        tab: MovieViewTab,
+        forceReload: Boolean = false,
+        immediate: Boolean = true
+    ) {
         if (!forceReload && _uiState.value.activeTab == tab && !_uiState.value.isLoadingMovies) {
             return
         }
@@ -62,22 +88,44 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
             savedFocusedMovieId = null
             savedFocusedMovieIndex = 0
         }
-        loadTab(tab, preferredBucketId = null)
+        loadTab(tab, preferredBucketId = null, immediate = immediate)
     }
 
-    fun selectBucket(bucket: MovieFilterBucket) {
+    fun selectBucket(bucket: MovieFilterBucket, immediate: Boolean = true) {
         if (_uiState.value.selectedBucketId == bucket.id && !_uiState.value.isLoadingMovies) {
             return
         }
         savedFocusedMovieId = null
         savedFocusedMovieIndex = 0
         activeLoadJob?.cancel()
+
+        val allCached = cachedAllMovies
+        if (immediate && allCached != null) {
+            _uiState.value = _uiState.value.copy(
+                selectedBucketId = bucket.id,
+                movies = filterItemsByScraperIdsCsv(allCached, bucket.movieIdsCsv),
+                isLoadingMovies = false,
+                hasError = false
+            )
+            return
+        }
+
         _uiState.value = _uiState.value.copy(
             selectedBucketId = bucket.id,
-            isLoadingMovies = true,
+            isLoadingMovies = allCached == null,
             hasError = false
         )
         activeLoadJob = viewModelScope.launch {
+            if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
+            val cachedNow = cachedAllMovies
+            if (cachedNow != null) {
+                _uiState.value = _uiState.value.copy(
+                    movies = filterItemsByScraperIdsCsv(cachedNow, bucket.movieIdsCsv),
+                    isLoadingMovies = false,
+                    hasError = false
+                )
+                return@launch
+            }
             val moviesResult = runCatching { repository.loadMoviesForBucket(bucket.movieIdsCsv) }
             _uiState.value = moviesResult.fold(
                 onSuccess = { movies ->
@@ -97,21 +145,49 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun loadTab(tab: MovieViewTab, preferredBucketId: Long?) {
+    private fun loadTab(
+        tab: MovieViewTab,
+        preferredBucketId: Long?,
+        immediate: Boolean
+    ) {
         activeLoadJob?.cancel()
         if (tab == MovieViewTab.ALL) {
+            val allCached = cachedAllMovies
+            if (allCached != null && immediate) {
+                _uiState.value = _uiState.value.copy(
+                    activeTab = tab,
+                    buckets = emptyList(),
+                    selectedBucketId = null,
+                    movies = allCached,
+                    isLoadingBuckets = false,
+                    isLoadingMovies = false,
+                    hasError = false
+                )
+                return
+            }
             _uiState.value = _uiState.value.copy(
                 activeTab = tab,
                 buckets = emptyList(),
                 selectedBucketId = null,
                 isLoadingBuckets = false,
-                isLoadingMovies = _uiState.value.movies.isEmpty(),
+                isLoadingMovies = allCached == null && _uiState.value.movies.isEmpty(),
                 hasError = false
             )
             activeLoadJob = viewModelScope.launch {
+                if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
+                val cachedNow = cachedAllMovies
+                if (cachedNow != null) {
+                    _uiState.value = _uiState.value.copy(
+                        movies = cachedNow,
+                        isLoadingMovies = false,
+                        hasError = false
+                    )
+                    return@launch
+                }
                 val result = runCatching { repository.loadAllMovies() }
                 _uiState.value = result.fold(
                     onSuccess = { movies ->
+                        cachedAllMovies = movies
                         _uiState.value.copy(
                             movies = movies,
                             isLoadingMovies = false,
@@ -127,16 +203,41 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
         } else {
+            val cachedBuckets = cachedBucketsByTab[tab]
+            val allCached = cachedAllMovies
+            if (immediate && cachedBuckets != null && allCached != null) {
+                val chosen = preferredBucketId?.let { id -> cachedBuckets.firstOrNull { it.id == id } }
+                    ?: cachedBuckets.firstOrNull()
+                val filtered = if (chosen == null) {
+                    emptyList()
+                } else {
+                    filterItemsByScraperIdsCsv(allCached, chosen.movieIdsCsv)
+                }
+                _uiState.value = _uiState.value.copy(
+                    activeTab = tab,
+                    buckets = cachedBuckets,
+                    selectedBucketId = chosen?.id,
+                    movies = filtered,
+                    isLoadingBuckets = false,
+                    isLoadingMovies = false,
+                    hasError = false
+                )
+                return
+            }
+
             _uiState.value = _uiState.value.copy(
                 activeTab = tab,
-                isLoadingBuckets = true,
-                isLoadingMovies = true,
+                isLoadingBuckets = cachedBuckets == null,
+                isLoadingMovies = cachedBuckets == null || allCached == null,
                 hasError = false
             )
             activeLoadJob = viewModelScope.launch {
-                val bucketsResult = runCatching { repository.loadBuckets(tab) }
+                if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
+                val bucketsResult = cachedBuckets?.let { Result.success(it) }
+                    ?: runCatching { repository.loadBuckets(tab) }
                 bucketsResult.fold(
                     onSuccess = { buckets ->
+                        cachedBucketsByTab[tab] = buckets
                         val chosen = preferredBucketId?.let { id -> buckets.firstOrNull { it.id == id } }
                             ?: buckets.firstOrNull()
                         _uiState.value = _uiState.value.copy(
@@ -150,22 +251,31 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
                                 isLoadingMovies = false
                             )
                         } else {
-                            val moviesResult = runCatching { repository.loadMoviesForBucket(chosen.movieIdsCsv) }
-                            _uiState.value = moviesResult.fold(
-                                onSuccess = { movies ->
-                                    _uiState.value.copy(
-                                        movies = movies,
-                                        isLoadingMovies = false,
-                                        hasError = false
-                                    )
-                                },
-                                onFailure = {
-                                    _uiState.value.copy(
-                                        isLoadingMovies = false,
-                                        hasError = true
-                                    )
-                                }
-                            )
+                            val cachedNow = cachedAllMovies
+                            if (cachedNow != null) {
+                                _uiState.value = _uiState.value.copy(
+                                    movies = filterItemsByScraperIdsCsv(cachedNow, chosen.movieIdsCsv),
+                                    isLoadingMovies = false,
+                                    hasError = false
+                                )
+                            } else {
+                                val moviesResult = runCatching { repository.loadMoviesForBucket(chosen.movieIdsCsv) }
+                                _uiState.value = moviesResult.fold(
+                                    onSuccess = { movies ->
+                                        _uiState.value.copy(
+                                            movies = movies,
+                                            isLoadingMovies = false,
+                                            hasError = false
+                                        )
+                                    },
+                                    onFailure = {
+                                        _uiState.value.copy(
+                                            isLoadingMovies = false,
+                                            hasError = true
+                                        )
+                                    }
+                                )
+                            }
                         }
                     },
                     onFailure = {

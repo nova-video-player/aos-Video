@@ -93,8 +93,8 @@ fun <T> TvLibraryPane(
     onSaveGridFocus: (itemId: Long?, index: Int, inGrid: Boolean) -> Unit,
     entryFocusRequester: FocusRequester,
     leftRailFocusRequester: FocusRequester?,
-    onSelectTab: (T) -> Unit,
-    onSelectBucket: (MovieFilterBucket) -> Unit,
+    onSelectTab: (T, Boolean) -> Unit,
+    onSelectBucket: (MovieFilterBucket, Boolean) -> Unit,
     onItemClick: (HomeVideoItem) -> Unit,
     onContentFocusChanged: (Boolean) -> Unit
 ) {
@@ -186,12 +186,12 @@ fun <T> TvLibraryPane(
                     modifier = chipModifier.onFocusChanged { state ->
                         if (state.isFocused) {
                             onSaveGridFocus(savedItemId, savedItemIndex, false)
-                            onSelectTab(tab)
+                            onSelectTab(tab, false)
                         }
                     },
                     onClick = {
                         onSaveGridFocus(savedItemId, savedItemIndex, false)
-                        onSelectTab(tab)
+                        onSelectTab(tab, true)
                     }
                 )
             }
@@ -221,12 +221,12 @@ fun <T> TvLibraryPane(
                         modifier = bucketModifier.onFocusChanged { state ->
                             if (state.isFocused) {
                                 onSaveGridFocus(savedItemId, savedItemIndex, false)
-                                onSelectBucket(bucket)
+                                onSelectBucket(bucket, false)
                             }
                         },
                         onClick = {
                             onSaveGridFocus(savedItemId, savedItemIndex, false)
-                            onSelectBucket(bucket)
+                            onSelectBucket(bucket, true)
                         }
                     )
                 }
@@ -379,8 +379,6 @@ private fun TvLibraryGridCard(
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = cardModifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(colors.surfaceVariant)
                 .onFocusChanged { state ->
                     isFocused = state.isFocused
                     if (state.isFocused) onFocus()

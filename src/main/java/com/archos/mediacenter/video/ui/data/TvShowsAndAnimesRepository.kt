@@ -256,7 +256,8 @@ class TvShowsAndAnimesRepository(context: Context) {
                         progressFraction = progress,
                         isWatched = episodes > 0 && watched >= episodes,
                         resolutionBadge = null,
-                        isTvShow = true
+                        isTvShow = true,
+                        scraperId = id
                     )
                 )
             } while (c.moveToNext())
@@ -362,7 +363,8 @@ class TvShowsAndAnimesRepository(context: Context) {
             isWatched = video.isWatched,
             resolutionBadge = profile.resolutionBadge,
             technicalBadges = profile.toTechnicalBadges(versionCount),
-            isTvShow = false
+            isTvShow = false,
+            scraperId = if (video is Movie) video.movieId else -1L
         )
     }
 

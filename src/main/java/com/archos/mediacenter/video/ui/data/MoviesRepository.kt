@@ -189,7 +189,8 @@ class MoviesRepository(context: Context) {
             progressFraction = progress,
             isWatched = video.isWatched,
             resolutionBadge = profile.resolutionBadge,
-            technicalBadges = profile.toTechnicalBadges(versionCount)
+            technicalBadges = profile.toTechnicalBadges(versionCount),
+            scraperId = if (video is Movie) video.movieId else -1L
         )
     }
 

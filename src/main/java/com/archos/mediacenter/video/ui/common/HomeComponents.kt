@@ -44,12 +44,16 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.transformations
 import coil3.size.Scale
+import coil3.transform.RoundedCornersTransformation
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 private const val POSTER_DECODE_WIDTH_PX = 240
 private const val POSTER_DECODE_HEIGHT_PX = 360
+private const val POSTER_CORNER_RADIUS_PX = 12f
+private val POSTER_ROUNDED_TRANSFORMATION = RoundedCornersTransformation(POSTER_CORNER_RADIUS_PX)
 
 enum class HomeDestination {
     ALL_MOVIES,
@@ -210,6 +214,7 @@ fun PosterArtwork(
                 .data(model)
                 .size(POSTER_DECODE_WIDTH_PX, POSTER_DECODE_HEIGHT_PX)
                 .scale(Scale.FILL)
+                .transformations(POSTER_ROUNDED_TRANSFORMATION)
                 .crossfade(false)
                 .build()
         }
@@ -223,7 +228,13 @@ fun PosterArtwork(
 
     Box(
         modifier = containerModifier
-            .background(colors.surfaceVariant)
+            .then(
+                if (imageRequest == null) {
+                    Modifier.background(colors.surfaceVariant, RoundedCornerShape(8.dp))
+                } else {
+                    Modifier
+                }
+            )
     ) {
         if (imageRequest != null) {
             AsyncImage(
