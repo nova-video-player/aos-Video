@@ -99,7 +99,7 @@ public class HlsPlaylistTest {
 
     @Test
     public void readsWindowsLineEndingsAndAByteOrderMark() {
-        String playlist = "﻿" + master("BANDWIDTH=500000,RESOLUTION=426x240")
+        String playlist = "\uFEFF" + master("BANDWIDTH=500000,RESOLUTION=426x240")
                 .replace("\n", "\r\n");
         assertEquals(1, HlsPlaylist.parse(playlist).size());
     }

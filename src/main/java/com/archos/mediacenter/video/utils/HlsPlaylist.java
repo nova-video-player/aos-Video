@@ -77,7 +77,7 @@ public final class HlsPlaylist {
     public static List<Variant> parse(String playlist) {
         List<Variant> variants = new ArrayList<>();
         if (playlist == null) return variants;
-        String text = playlist.startsWith("﻿") ? playlist.substring(1) : playlist;
+        String text = playlist.startsWith("\uFEFF") ? playlist.substring(1) : playlist;
         if (!text.startsWith("#EXTM3U")) return variants;
 
         Variant pending = null;
