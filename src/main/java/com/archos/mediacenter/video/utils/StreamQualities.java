@@ -38,7 +38,7 @@ public final class StreamQualities {
     public static final int DEFAULT_MAX_HEIGHT = 1080;
 
     private static final String USER_AGENT = "Mozilla/5.0 (Linux; Android) Nova/1.0";
-    private static final int MAX_BYTES = 1024 * 1024;
+    private static final int MAX_BYTES = 4 * 1024 * 1024;
     private static final int BUDGET_MS = 10000;
 
     private StreamQualities() {}
@@ -70,7 +70,7 @@ public final class StreamQualities {
     }
 
     /**
-     * Reads the playlist of an HLS video again, so not to be called on the main thread.
+     * Reads the playlist or manifest of an HLS, DASH or Smooth Streaming video again, so not to be called on the main thread.
      *
      * @param headers those sent for the video, or null
      * @return the variants, empty when the video offers no choice
@@ -89,6 +89,8 @@ public final class StreamQualities {
         HttpDownload.Result playlist = HttpDownload.get(video.toString(), request,
                 video.getHost() != null ? video.getHost() : "", MAX_BYTES,
                 SystemClock.elapsedRealtime() + BUDGET_MS);
-        return HlsPlaylist.parse(new String(playlist.content, StandardCharsets.UTF_8));
+        String text = new String(playlist.content, StandardCharsets.UTF_8);
+        List<HlsPlaylist.Variant> variants = HlsPlaylist.parse(text);
+        return variants.isEmpty() ? StreamManifests.parse(text) : variants;
     }
 }

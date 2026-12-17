@@ -80,6 +80,7 @@ import com.archos.mediacenter.video.utils.MiscUtils;
 import com.archos.mediacenter.video.utils.SubtitleLink;
 import com.archos.mediacenter.video.utils.LinkedSubtitles;
 import com.archos.mediacenter.video.utils.HlsPlaylist;
+import com.archos.mediacenter.video.utils.StreamManifests;
 import com.archos.mediacenter.video.utils.StreamQualities;
 import java.io.IOException;
 import com.archos.mediacenter.video.utils.VideoMetadata;
@@ -1195,12 +1196,13 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
     }
 
-    /** Looks up the qualities of an HLS stream, once it plays. */
+    /** Looks up the qualities of an HLS, DASH or Smooth Streaming video, once it plays. */
     private void loadStreamQualities() {
         final Uri uri = mStreamQualityUri;
         if (mStreamQualitiesRequested || !Objects.equals(uri, mUri) || !StreamQualities.isWeb(uri)
-                || !HlsPlaylist.looksLikeHls(uri.toString(),
-                        mIntent != null ? mIntent.getType() : null)) {
+                || !(HlsPlaylist.looksLikeHls(uri.toString(), mIntent != null ? mIntent.getType() : null)
+                        || StreamManifests.looksLikeManifest(uri.toString(),
+                                mIntent != null ? mIntent.getType() : null))) {
             return;
         }
         mStreamQualitiesRequested = true;

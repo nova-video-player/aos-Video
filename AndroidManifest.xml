@@ -305,6 +305,7 @@
                 <data android:mimeType="application/x-ogg"/>
                 <data android:mimeType="audio/mpegurl"/>
                 <data android:mimeType="audio/x-mpegurl"/>
+                <data android:mimeType="application/dash+xml"/>
                 <data android:mimeType="application/x-shockwave-flash"/>
                 <data android:mimeType="application/x-bittorrent"/>
             </intent-filter>
@@ -338,6 +339,7 @@
                 <data android:mimeType="application/x-ogg"/>
                 <data android:mimeType="audio/mpegurl"/>
                 <data android:mimeType="audio/x-mpegurl"/>
+                <data android:mimeType="application/dash+xml"/>
                 <data android:mimeType="application/x-shockwave-flash"/>
                 <data android:mimeType="application/x-bittorrent"/>
             </intent-filter>
@@ -357,6 +359,23 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.m3u8" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.m3u8" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.m3u8" />
+            </intent-filter>
+            <!-- DASH manifest links carrying no mimeType -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="http"/>
+                <data android:scheme="https"/>
+                <data android:host="*"/>
+                <data android:pathPattern=".*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpd" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mpd" />
             </intent-filter>
             <!--
             such ugly explicit matching is required because Android primitive PatternMatcher where <data android:pathPattern=".*\\.mkv" />
