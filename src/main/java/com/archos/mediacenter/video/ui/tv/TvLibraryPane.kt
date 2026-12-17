@@ -141,7 +141,7 @@ fun <T> TvLibraryPane(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
@@ -149,13 +149,24 @@ fun <T> TvLibraryPane(
                 if (state.hasFocus) onContentFocusChanged(true)
             }
     ) {
-        // Unified cinematic hero banner anchored at the top (isolated scope so grid never recomposes on focus move)
-        TvLibraryHeroSlot(
+        // Top-right cinematic backdrop spilling softly behind the tabs and top poster row
+        TvLibraryBackdropSlot(
             focusedItemIdState = focusedItemIdState,
             itemsById = itemsById,
             defaultHeroItem = defaultHeroItem,
-            isRailExpanded = isRailExpanded
+            isRailExpanded = isRailExpanded,
+            modifier = Modifier.fillMaxSize()
         )
+
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Unified cinematic hero metadata anchored at the top (isolated scope so grid never recomposes on focus move)
+            TvLibraryHeroSlot(
+                focusedItemIdState = focusedItemIdState,
+                itemsById = itemsById,
+                defaultHeroItem = defaultHeroItem
+            )
 
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -301,6 +312,7 @@ fun <T> TvLibraryPane(
                 }
             }
         }
+        }
     }
 }
 
@@ -412,12 +424,27 @@ private fun TvLibraryGridCard(
 }
 
 @Composable
-private fun TvLibraryHeroSlot(
+private fun TvLibraryBackdropSlot(
     focusedItemIdState: State<Long?>,
     itemsById: Map<Long, HomeVideoItem>,
     defaultHeroItem: HomeVideoItem?,
-    isRailExpanded: Boolean
+    isRailExpanded: Boolean,
+    modifier: Modifier = Modifier
 ) {
     val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] } ?: defaultHeroItem
-    TvHeroHeader(item = activeHero, compact = true, isRailExpanded = isRailExpanded)
+    TvHeroBackdropLayer(
+        backdropModel = activeHero?.backdropModel,
+        isRailExpanded = isRailExpanded,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun TvLibraryHeroSlot(
+    focusedItemIdState: State<Long?>,
+    itemsById: Map<Long, HomeVideoItem>,
+    defaultHeroItem: HomeVideoItem?
+) {
+    val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] } ?: defaultHeroItem
+    TvHeroHeader(item = activeHero, compact = true)
 }

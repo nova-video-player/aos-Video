@@ -77,6 +77,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -637,6 +638,24 @@ fun TvHomeScreen(
                     else -> Unit
                 }
             } else {
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    AnimatedVisibility(
+                        visible = isVideoRowFocused && uiState.hasAnyVideos,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        val activeBackdrop = focusedItemIdState.value?.let { id -> itemsById[id]?.backdropModel }
+                            ?: uiState.firstAvailableItem?.backdropModel
+                        TvHeroBackdropLayer(
+                            backdropModel = activeBackdrop,
+                            isRailExpanded = isRailFocused,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
                 Column(
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -647,7 +666,7 @@ fun TvHomeScreen(
                     ) {
                         val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] }
                             ?: uiState.firstAvailableItem
-                        TvHeroHeader(item = activeHero, isRailExpanded = isRailFocused)
+                        TvHeroHeader(item = activeHero)
                     }
 
             CompositionLocalProvider(LocalBringIntoViewSpec provides topRowBringIntoViewSpec) {
@@ -737,6 +756,7 @@ fun TvHomeScreen(
             }
             }
             }
+                }
             }
         }
 
@@ -1038,15 +1058,13 @@ private fun TvRailItem(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun TvHeroHeader(
-    item: HomeVideoItem?,
-    compact: Boolean = false,
-    isRailExpanded: Boolean = false
+internal fun TvHeroBackdropLayer(
+    backdropModel: Any?,
+    isRailExpanded: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
-    val colors = NovaTheme.colors
-    val scrim = colors.scrim
+    val background = NovaTheme.colors.background
     val context = LocalContext.current
 
     val backdropScaleState = animateFloatAsState(
@@ -1055,14 +1073,13 @@ internal fun TvHeroHeader(
         label = "heroBackdropScale"
     )
 
-    var debouncedBackdrop by remember { mutableStateOf(item?.backdropModel) }
-    LaunchedEffect(item?.backdropModel) {
-        val next = item?.backdropModel
-        if (debouncedBackdrop == null || next == null) {
-            debouncedBackdrop = next
-        } else if (debouncedBackdrop != next) {
+    var debouncedBackdrop by remember { mutableStateOf(backdropModel) }
+    LaunchedEffect(backdropModel) {
+        if (debouncedBackdrop == null || backdropModel == null) {
+            debouncedBackdrop = backdropModel
+        } else if (debouncedBackdrop != backdropModel) {
             delay(150L)
-            debouncedBackdrop = next
+            debouncedBackdrop = backdropModel
         }
     }
 
@@ -1077,27 +1094,72 @@ internal fun TvHeroHeader(
                 .build()
         }
     }
-    val horizontalScrimBrush = remember(scrim) {
+    val horizontalFadeBrush = remember(background) {
         Brush.horizontalGradient(
             colorStops = arrayOf(
-                0.00f to scrim.copy(alpha = 0.84f),
-                0.42f to scrim.copy(alpha = 0.42f),
-                0.72f to scrim.copy(alpha = 0.08f),
+                0.00f to background,
+                0.16f to background.copy(alpha = 0.78f),
+                0.40f to background.copy(alpha = 0.28f),
+                0.66f to Color.Transparent,
                 1.00f to Color.Transparent
             )
         )
     }
-    val verticalScrimBrush = remember(scrim) {
+    val verticalFadeBrush = remember(background) {
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.00f to Color.Transparent,
-                0.55f to Color.Transparent,
-                0.82f to scrim.copy(alpha = 0.55f),
-                1.00f to scrim
+                0.46f to Color.Transparent,
+                0.74f to background.copy(alpha = 0.62f),
+                0.90f to background.copy(alpha = 0.90f),
+                1.00f to background
             )
         )
     }
 
+    Box(modifier = modifier) {
+        if (backdropRequest != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .fillMaxWidth(0.74f)
+                    .fillMaxHeight(0.68f)
+                    .clipToBounds()
+            ) {
+                AsyncImage(
+                    model = backdropRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val s = backdropScaleState.value
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                        }
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            drawRect(horizontalFadeBrush)
+                            drawRect(verticalFadeBrush)
+                        }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun TvHeroHeader(
+    item: HomeVideoItem?,
+    compact: Boolean = false
+) {
+    val colors = NovaTheme.colors
     val heroHeight = if (item?.backdropModel != null || !item?.plot.isNullOrBlank()) {
         if (compact) 174.dp else 210.dp
     } else {
@@ -1108,35 +1170,11 @@ internal fun TvHeroHeader(
         modifier = Modifier
             .fillMaxWidth()
             .height(heroHeight)
-            .clipToBounds()
     ) {
-        if (backdropRequest != null) {
-            AsyncImage(
-                model = backdropRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val s = backdropScaleState.value
-                        scaleX = s
-                        scaleY = s
-                    }
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        drawRect(horizontalScrimBrush)
-                        drawRect(verticalScrimBrush)
-                    }
-            )
-        }
-
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .fillMaxWidth(0.75f)
+                .fillMaxWidth(0.58f)
                 .padding(horizontal = 28.dp, vertical = if (compact) 12.dp else 18.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
         ) {
