@@ -15,6 +15,7 @@ package com.archos.mediacenter.video.ui.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.ui.data.VideoDetailsRepository
@@ -24,8 +25,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
-class VideoDetailsViewModel(application: Application) : AndroidViewModel(application) {
+class VideoDetailsViewModel(
+    application: Application,
+    private val savedStateHandle: SavedStateHandle
+) : AndroidViewModel(application) {
 
     private val repository = VideoDetailsRepository(application)
     private val _uiState = MutableStateFlow(VideoDetailsUiState())
@@ -34,47 +39,179 @@ class VideoDetailsViewModel(application: Application) : AndroidViewModel(applica
     private val _dataRevision = MutableStateFlow(0)
     val dataRevision: StateFlow<Int> = _dataRevision.asStateFlow()
 
-    private var currentVideoId: Long = -1L
+    private var currentVideoId: Long = savedStateHandle.get<Long>(KEY_ACTIVE_VIDEO_ID) ?: -1L
+    private var initialRouteVideoId: Long = savedStateHandle.get<Long>(KEY_INITIAL_ROUTE_ID) ?: -1L
     private var playbackVideo: Video? = null
-    private var activeJob: Job? = null
+    private var frozenVersionOrderIds: List<Long> = emptyList()
+
+    private val requestGeneration = AtomicLong(0L)
+    private var baseJob: Job? = null
+    private var tagsJob: Job? = null
+    private var probeJob: Job? = null
 
     fun currentPlaybackVideo(): Video? = playbackVideo
 
-    fun load(videoId: Long) {
-        if (videoId < 0L) return
-        val isNewVideo = currentVideoId != videoId
-        currentVideoId = videoId
-        if (isNewVideo) {
-            playbackVideo = null
-            _uiState.value = VideoDetailsUiState(isLoading = true, videoId = videoId)
+    /**
+     * Entry point from the NavHost route. Preserves an in-place switched version or
+     * next episode if the composable re-enters with the same initial route argument.
+     */
+    fun loadFromRoute(routeVideoId: Long) {
+        if (routeVideoId < 0L) return
+        val targetId = if (initialRouteVideoId == routeVideoId && currentVideoId >= 0L) {
+            currentVideoId
+        } else {
+            initialRouteVideoId = routeVideoId
+            savedStateHandle[KEY_INITIAL_ROUTE_ID] = routeVideoId
+            frozenVersionOrderIds = emptyList()
+            routeVideoId
         }
-        activeJob?.cancel()
-        activeJob = viewModelScope.launch {
-            val result = repository.loadDetailsById(videoId)
-            playbackVideo = result.playbackVideo
-            _uiState.value = result.uiState
+        loadInternal(videoId = targetId, keepVersionOrder = false, forceReprobe = false)
+    }
+
+    fun selectVersion(versionVideoId: Long) {
+        if (versionVideoId < 0L || versionVideoId == currentVideoId) return
+        loadInternal(videoId = versionVideoId, keepVersionOrder = true, forceReprobe = false)
+    }
+
+    fun loadNextEpisode() {
+        val nextId = _uiState.value.nextEpisode?.videoId ?: return
+        frozenVersionOrderIds = emptyList()
+        loadInternal(videoId = nextId, keepVersionOrder = false, forceReprobe = false)
+    }
+
+    fun retryProbe() {
+        val video = playbackVideo ?: return
+        val gen = requestGeneration.get()
+        startProbeStage(video = video, generation = gen, forceReprobe = true)
+    }
+
+    fun refreshSubtitles() {
+        val video = playbackVideo ?: return
+        val gen = requestGeneration.get()
+        viewModelScope.launch {
+            val subs = repository.refreshSubtitlesOnly(video)
+            if (requestGeneration.get() == gen) {
+                _uiState.value = _uiState.value.copy(subtitles = subs)
+            }
         }
     }
 
     fun refresh() {
         val videoId = currentVideoId
         if (videoId < 0L) return
-        activeJob?.cancel()
-        activeJob = viewModelScope.launch {
-            val result = repository.loadDetailsById(videoId)
-            playbackVideo = result.playbackVideo
-            _uiState.value = result.uiState
-        }
+        loadInternal(videoId = videoId, keepVersionOrder = true, forceReprobe = false)
     }
 
     fun toggleWatched() {
         val video = playbackVideo ?: return
-        activeJob?.cancel()
-        activeJob = viewModelScope.launch {
-            val result = repository.toggleWatched(video)
-            playbackVideo = result.playbackVideo
-            _uiState.value = result.uiState
+        viewModelScope.launch {
+            repository.toggleWatched(video)
             _dataRevision.value += 1
+            loadInternal(videoId = video.id, keepVersionOrder = true, forceReprobe = false)
         }
+    }
+
+    private fun loadInternal(
+        videoId: Long,
+        keepVersionOrder: Boolean,
+        forceReprobe: Boolean
+    ) {
+        val isNewVideo = currentVideoId != videoId
+        currentVideoId = videoId
+        savedStateHandle[KEY_ACTIVE_VIDEO_ID] = videoId
+
+        if (isNewVideo && !keepVersionOrder) {
+            playbackVideo = null
+            _uiState.value = VideoDetailsUiState(isLoading = true, videoId = videoId)
+        }
+
+        val generation = requestGeneration.incrementAndGet()
+        baseJob?.cancel()
+        tagsJob?.cancel()
+        probeJob?.cancel()
+
+        baseJob = viewModelScope.launch {
+            val baseResult = repository.loadBaseDetails(
+                videoId = videoId,
+                frozenVersionOrderIds = if (keepVersionOrder) frozenVersionOrderIds else emptyList()
+            )
+            if (requestGeneration.get() != generation) return@launch
+
+            playbackVideo = baseResult.playbackVideo
+            if (!keepVersionOrder || frozenVersionOrderIds.isEmpty()) {
+                frozenVersionOrderIds = baseResult.versionOrderIds
+            }
+            _uiState.value = baseResult.uiState
+
+            val video = baseResult.playbackVideo ?: return@launch
+
+            // Stage 2: Fast local scraper tags (plot, genres, director, cast, show-cast fallback)
+            tagsJob = viewModelScope.launch {
+                val tagsResult = repository.loadScraperTags(video, baseResult.uiState.showId)
+                if (requestGeneration.get() != generation || tagsResult == null) return@launch
+                val current = _uiState.value
+                _uiState.value = current.copy(
+                    plot = current.plot.ifBlank { tagsResult.plot },
+                    director = tagsResult.director,
+                    actors = tagsResult.actors,
+                    genres = tagsResult.genres,
+                    backdropModel = current.backdropModel ?: tagsResult.backdropModel,
+                    showId = if (tagsResult.showId > 0L) tagsResult.showId else current.showId,
+                    nextEpisode = current.nextEpisode ?: tagsResult.nextEpisode
+                )
+            }
+
+            // Stage 3: Async metadata probe + external sidecars + remote resume
+            startProbeStage(video = video, generation = generation, forceReprobe = forceReprobe)
+        }
+    }
+
+    private fun startProbeStage(
+        video: Video,
+        generation: Long,
+        forceReprobe: Boolean
+    ) {
+        probeJob?.cancel()
+        if (forceReprobe) {
+            _uiState.value = _uiState.value.copy(
+                technicalSpecs = _uiState.value.technicalSpecs.copy(
+                    isLoading = true,
+                    isUnreachable = false
+                )
+            )
+        }
+        probeJob = viewModelScope.launch {
+            val probeResult = repository.probeMetadataAndSubtitles(
+                video = video,
+                forceReprobe = forceReprobe
+            )
+            if (requestGeneration.get() != generation) return@launch
+
+            val current = _uiState.value
+            val resume = VideoDetailsRepository.resolveResumeState(
+                localResumeMs = video.resumeMs,
+                remoteResumeMs = probeResult.remoteResumeMs,
+                durationMs = video.durationMs
+            )
+            _uiState.value = current.copy(
+                technicalSpecs = probeResult.technicalSpecs,
+                subtitles = probeResult.subtitles,
+                badges = probeResult.updatedBadges ?: current.badges,
+                localResumeLabel = resume.localResumeLabel,
+                remoteResumeLabel = resume.remoteResumeLabel,
+                hasDistinctResumePositions = resume.hasDistinctResumePositions,
+                progressFraction = resume.progressFraction,
+                canResumeLocal = resume.canResumeLocal,
+                canResumeRemote = resume.canResumeRemote
+            )
+            if (probeResult.savedToDb) {
+                _dataRevision.value += 1
+            }
+        }
+    }
+
+    companion object {
+        private const val KEY_ACTIVE_VIDEO_ID = "active_video_id"
+        private const val KEY_INITIAL_ROUTE_ID = "initial_route_id"
     }
 }

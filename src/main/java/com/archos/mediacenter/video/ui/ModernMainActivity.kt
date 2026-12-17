@@ -65,11 +65,13 @@ import com.archos.mediacenter.video.leanback.tvshow.TvshowFragment
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByAlphaActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByGenreActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByRatingActivity
+import com.archos.mediacenter.video.leanback.wizard.SubtitlesWizardActivity
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.mobile.MobileHomeScreen
 import com.archos.mediacenter.video.ui.mobile.MobileVideoDetailsScreen
+import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvHomeScreen
@@ -98,6 +100,7 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
     private var isTvMode: Boolean = false
     private var currentUiModeLeanback: String? = null
     private var activeDetailsRefresh: (() -> Unit)? = null
+    private var activeSubtitlesRefresh: (() -> Unit)? = null
 
     private val externalPlayerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -107,11 +110,16 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
             result.resultCode,
             result.data
         )
-        homeViewModel.refresh()
-        moviesViewModel.refresh()
-        tvShowsViewModel.refresh()
-        animesViewModel.refresh()
+        refreshLibraries()
         activeDetailsRefresh?.invoke()
+    }
+
+    private val subtitleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            activeSubtitlesRefresh?.invoke()
+        }
     }
 
     private val preferencesLauncher = registerForActivityResult(
@@ -207,7 +215,7 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                         val detailsRevision by detailsViewModel.dataRevision.collectAsStateWithLifecycle()
 
                         LaunchedEffect(videoId) {
-                            detailsViewModel.load(videoId)
+                            detailsViewModel.loadFromRoute(videoId)
                         }
                         LaunchedEffect(detailsRevision) {
                             if (detailsRevision > 0) {
@@ -216,8 +224,10 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                         }
                         DisposableEffect(detailsViewModel) {
                             activeDetailsRefresh = { detailsViewModel.refresh() }
+                            activeSubtitlesRefresh = { detailsViewModel.refreshSubtitles() }
                             onDispose {
                                 activeDetailsRefresh = null
+                                activeSubtitlesRefresh = null
                                 if (detailsViewModel.dataRevision.value > 0) {
                                     refreshLibraries()
                                 }
@@ -227,15 +237,21 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                         if (isTvMode) {
                             TvVideoDetailsScreen(
                                 uiState = detailsUiState,
-                                onPlayFromStart = {
-                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, resume = false) }
+                                onPlay = { mode ->
+                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, mode) }
                                 },
-                                onResume = {
-                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, resume = true) }
+                                onSelectVersion = { versionId ->
+                                    detailsViewModel.selectVersion(versionId)
                                 },
+                                onNextEpisode = { detailsViewModel.loadNextEpisode() },
+                                onAllEpisodes = { showId -> openTvShowDetails(showId) },
+                                onRetryProbe = { detailsViewModel.retryProbe() },
                                 onToggleWatched = { detailsViewModel.toggleWatched() },
                                 onDownloadSubtitles = {
                                     detailsViewModel.currentPlaybackVideo()?.let { downloadSubtitles(it) }
+                                },
+                                onChooseSubtitles = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { chooseSubtitles(it) }
                                 },
                                 onOpenClassicDetails = {
                                     detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
@@ -245,15 +261,21 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                             MobileVideoDetailsScreen(
                                 uiState = detailsUiState,
                                 onBack = { navController.popBackStack() },
-                                onPlayFromStart = {
-                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, resume = false) }
+                                onPlay = { mode ->
+                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, mode) }
                                 },
-                                onResume = {
-                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, resume = true) }
+                                onSelectVersion = { versionId ->
+                                    detailsViewModel.selectVersion(versionId)
                                 },
+                                onNextEpisode = { detailsViewModel.loadNextEpisode() },
+                                onAllEpisodes = { showId -> openTvShowDetails(showId) },
+                                onRetryProbe = { detailsViewModel.retryProbe() },
                                 onToggleWatched = { detailsViewModel.toggleWatched() },
                                 onDownloadSubtitles = {
                                     detailsViewModel.currentPlaybackVideo()?.let { downloadSubtitles(it) }
+                                },
+                                onChooseSubtitles = {
+                                    detailsViewModel.currentPlaybackVideo()?.let { chooseSubtitles(it) }
                                 },
                                 onOpenClassicDetails = {
                                     detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
@@ -316,13 +338,13 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
         externalPlayerLauncher.launch(intent)
     }
 
-    private fun startPlayback(video: Video, resume: Boolean) {
-        val resumeMode = if (resume) {
-            PlayerActivity.RESUME_FROM_LOCAL_POS
-        } else {
-            PlayerActivity.RESUME_NO
+    private fun startPlayback(video: Video, mode: PlaybackMode) {
+        val (resumeMode, resumePos) = when (mode) {
+            PlaybackMode.FROM_START -> PlayerActivity.RESUME_NO to 0
+            PlaybackMode.LOCAL_RESUME -> PlayerActivity.RESUME_FROM_LOCAL_POS to video.resumeMs
+            PlaybackMode.REMOTE_RESUME -> PlayerActivity.RESUME_FROM_REMOTE_POS to video.remoteResumeMs
+            PlaybackMode.DEFAULT -> PlayerActivity.RESUME_FROM_LAST_POS to video.resumeMs
         }
-        val resumePos = if (resume) video.resumeMs else 0
         PlayUtils.startVideo(
             this,
             video,
@@ -342,7 +364,16 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                 putExtra(SubtitlesDownloaderActivity2.FILE_NAME, video.name)
             }
         }
-        startActivity(intent)
+        subtitleLauncher.launch(intent)
+    }
+
+    private fun chooseSubtitles(video: Video) {
+        val uri = video.fileUri ?: return
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            setClass(this@ModernMainActivity, SubtitlesWizardActivity::class.java)
+            data = uri
+        }
+        subtitleLauncher.launch(intent)
     }
 
     private fun openTvShowDetails(showId: Long) {

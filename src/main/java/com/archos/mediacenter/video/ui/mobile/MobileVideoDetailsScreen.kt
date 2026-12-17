@@ -13,7 +13,9 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.mobile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,15 +28,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -56,6 +64,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
@@ -64,14 +73,19 @@ import com.archos.mediacenter.video.ui.theme.NovaTheme
 fun MobileVideoDetailsScreen(
     uiState: VideoDetailsUiState,
     onBack: () -> Unit,
-    onPlayFromStart: () -> Unit,
-    onResume: () -> Unit,
+    onPlay: (PlaybackMode) -> Unit,
+    onSelectVersion: (Long) -> Unit,
+    onNextEpisode: () -> Unit,
+    onAllEpisodes: (Long) -> Unit,
+    onRetryProbe: () -> Unit,
     onToggleWatched: () -> Unit,
     onDownloadSubtitles: () -> Unit,
+    onChooseSubtitles: () -> Unit,
     onOpenClassicDetails: () -> Unit
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
     val context = LocalContext.current
+    val colors = NovaTheme.colors
+    val bgColor = MaterialTheme.colorScheme.background
 
     Scaffold(
         containerColor = bgColor,
@@ -79,14 +93,18 @@ fun MobileVideoDetailsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = uiState.title,
+                        text = uiState.title.ifBlank { "Nova Video Player" },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
                     TextButton(onClick = onBack) {
-                        Text(text = "←")
+                        Text(
+                            text = "←",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 20.sp
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -96,6 +114,34 @@ fun MobileVideoDetailsScreen(
             )
         }
     ) { innerPadding ->
+        if (uiState.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = colors.primary)
+            }
+            return@Scaffold
+        }
+
+        if (uiState.isMissing) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.file_access_error),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textSecondary
+                )
+            }
+            return@Scaffold
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -169,6 +215,14 @@ fun MobileVideoDetailsScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
+                        if (!uiState.episodeCode.isNullOrBlank()) {
+                            Text(
+                                text = listOfNotNull(uiState.episodeCode, uiState.episodeTitle)
+                                    .joinToString(" · "),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.onBackground
+                            )
+                        }
                         if (uiState.subtitle.isNotBlank()) {
                             Text(
                                 text = uiState.subtitle,
@@ -182,22 +236,23 @@ fun MobileVideoDetailsScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 uiState.badges.forEachIndexed { index, badge ->
-                                    val isResolution = index == 0 && (badge == "UHD" || badge == "FHD" || badge == "HD" || badge == "SD")
+                                    val isResolution = index == 0 &&
+                                        (badge == "UHD" || badge == "FHD" || badge == "HD" || badge == "SD")
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(
                                                 if (isResolution) {
-                                                    NovaTheme.colors.primary
+                                                    colors.primary
                                                 } else {
-                                                    NovaTheme.colors.surfaceVariant.copy(alpha = 0.9f)
+                                                    colors.surfaceVariant.copy(alpha = 0.9f)
                                                 }
                                             )
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = badge,
-                                            color = if (isResolution) NovaTheme.colors.onPrimary else NovaTheme.colors.onSurface,
+                                            color = if (isResolution) colors.onPrimary else colors.onSurface,
                                             fontSize = 11.sp,
                                             fontWeight = if (isResolution) FontWeight.Bold else FontWeight.SemiBold
                                         )
@@ -209,58 +264,249 @@ fun MobileVideoDetailsScreen(
                             Text(
                                 text = uiState.genres,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                                color = colors.textSecondary
                             )
                         }
                     }
                 }
 
-                // Primary Play / Resume actions
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (uiState.canResume) {
-                        Button(
-                            onClick = onResume,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            val label = uiState.resumeLabel?.let {
-                                "${stringResource(R.string.resume)} ($it)"
-                            } ?: stringResource(R.string.resume)
-                            Text(text = label, maxLines = 1)
-                        }
-                        OutlinedButton(onClick = onPlayFromStart) {
-                            Text(text = stringResource(R.string.play_from_beginning), maxLines = 1)
-                        }
-                    } else {
-                        Button(
-                            onClick = onPlayFromStart,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(text = stringResource(R.string.play_selection))
-                        }
-                    }
-                }
-
+                // Primary playback buttons
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    when {
+                        uiState.hasDistinctResumePositions -> {
+                            Button(
+                                onClick = { onPlay(PlaybackMode.LOCAL_RESUME) },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
+                            ) {
+                                Text("${stringResource(R.string.resume)} (${uiState.localResumeLabel})")
+                            }
+                            OutlinedButton(onClick = { onPlay(PlaybackMode.REMOTE_RESUME) }) {
+                                Text("${stringResource(R.string.remote_resume)} (${uiState.remoteResumeLabel})")
+                            }
+                            OutlinedButton(onClick = { onPlay(PlaybackMode.FROM_START) }) {
+                                Text(stringResource(R.string.play_from_beginning))
+                            }
+                        }
+                        uiState.canResumeRemote && !uiState.canResumeLocal -> {
+                            Button(
+                                onClick = { onPlay(PlaybackMode.REMOTE_RESUME) },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
+                            ) {
+                                Text("${stringResource(R.string.remote_resume)} (${uiState.remoteResumeLabel})")
+                            }
+                            OutlinedButton(onClick = { onPlay(PlaybackMode.FROM_START) }) {
+                                Text(stringResource(R.string.play_from_beginning))
+                            }
+                        }
+                        uiState.canResumeLocal -> {
+                            Button(
+                                onClick = { onPlay(PlaybackMode.DEFAULT) },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
+                            ) {
+                                Text("${stringResource(R.string.resume)} (${uiState.localResumeLabel})")
+                            }
+                            OutlinedButton(onClick = { onPlay(PlaybackMode.FROM_START) }) {
+                                Text(stringResource(R.string.play_from_beginning))
+                            }
+                        }
+                        else -> {
+                            Button(
+                                onClick = { onPlay(PlaybackMode.FROM_START) },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
+                            ) {
+                                Text(stringResource(R.string.play_selection))
+                            }
+                        }
+                    }
+                    uiState.nextEpisode?.let { next ->
+                        OutlinedButton(onClick = onNextEpisode) {
+                            Text("${stringResource(R.string.next_episode)} ${next.codeLabel}")
+                        }
+                    }
+                }
+
+                // Secondary actions
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (uiState.showId > 0L) {
+                        OutlinedButton(onClick = { onAllEpisodes(uiState.showId) }) {
+                            Text(stringResource(R.string.list_episodes))
+                        }
+                    }
                     OutlinedButton(onClick = onToggleWatched) {
                         Text(
-                            text = if (uiState.isWatched) {
-                                stringResource(R.string.mark_as_not_watched)
-                            } else {
-                                stringResource(R.string.mark_as_watched)
-                            }
+                            stringResource(
+                                if (uiState.isWatched) R.string.mark_as_not_watched else R.string.mark_as_watched
+                            )
                         )
                     }
                     OutlinedButton(onClick = onDownloadSubtitles) {
-                        Text(text = stringResource(R.string.get_subtitles_on_drive))
+                        Text(stringResource(R.string.get_subtitles_online))
+                    }
+                    if (uiState.subtitles.canChooseLocal) {
+                        OutlinedButton(onClick = onChooseSubtitles) {
+                            Text(stringResource(R.string.get_subtitles_on_drive))
+                        }
                     }
                     OutlinedButton(onClick = onOpenClassicDetails) {
-                        Text(text = stringResource(R.string.modern_classic_details))
+                        Text("Classic Details")
+                    }
+                }
+
+                // Multi-version selector
+                if (uiState.versions.size > 1) {
+                    Text(
+                        text = "${stringResource(R.string.video_sources)} (${uiState.versions.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onBackground
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(uiState.versions, key = { it.videoId }) { version ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (version.isSelected) {
+                                    colors.primary.copy(alpha = 0.2f)
+                                } else {
+                                    colors.surface
+                                },
+                                border = BorderStroke(
+                                    width = if (version.isSelected) 2.dp else 1.dp,
+                                    color = if (version.isSelected) colors.primary else colors.textMuted.copy(alpha = 0.3f)
+                                ),
+                                modifier = Modifier
+                                    .width(200.dp)
+                                    .clickable { onSelectVersion(version.videoId) }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = listOf(version.sourceLabel, version.fileSizeLabel)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" · "),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.onBackground
+                                    )
+                                    if (version.badges.isNotEmpty()) {
+                                        Text(
+                                            text = version.badges.joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // File & Streams card
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val specs = uiState.technicalSpecs
+                        Text(
+                            text = stringResource(R.string.info_tab_file),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onBackground
+                        )
+                        if (specs.fileName.isNotBlank()) {
+                            Text(text = specs.fileName, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (specs.parentPath.isNotBlank()) {
+                            Text(
+                                text = specs.parentPath,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
+                            )
+                        }
+                        if (specs.isLoading) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text(text = stringResource(R.string.info_processing), style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else if (specs.isUnreachable) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.file_access_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                                TextButton(onClick = onRetryProbe) {
+                                    Text(stringResource(R.string.refresh))
+                                }
+                            }
+                        }
+                        if (specs.videoTrackSummary.isNotBlank()) {
+                            Text(
+                                text = buildString {
+                                    append(specs.videoTrackSummary)
+                                    specs.hdrBadge?.let { append(" · $it") }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurface
+                            )
+                        }
+                        specs.audioTracks.forEach { track ->
+                            Text(
+                                text = track.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // Subtitles card
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val subs = uiState.subtitles
+                        Text(
+                            text = stringResource(R.string.info_subtitle),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onBackground
+                        )
+                        subs.embeddedTracks.forEach { track ->
+                            Text(text = track.label, style = MaterialTheme.typography.bodySmall)
+                        }
+                        subs.externalTracks.forEach { track ->
+                            Text(text = track.label, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (!subs.isLoading && subs.embeddedTracks.isEmpty() && subs.externalTracks.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.subtitles_wizard_no_files),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
+                            )
+                        }
                     }
                 }
 
@@ -276,31 +522,18 @@ fun MobileVideoDetailsScreen(
                     Text(
                         text = "${stringResource(R.string.scrap_director)} ${uiState.director}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                        color = colors.textSecondary
                     )
                 }
-
                 if (uiState.actors.isNotBlank()) {
                     Text(
                         text = "${stringResource(R.string.scrap_cast)} ${uiState.actors}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                        color = colors.textSecondary
                     )
                 }
 
-                if (uiState.filePath.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val fileInfo = if (uiState.fileSizeLabel.isNotBlank()) {
-                        "${uiState.filePath} (${uiState.fileSizeLabel})"
-                    } else {
-                        uiState.filePath
-                    }
-                    Text(
-                        text = fileInfo,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

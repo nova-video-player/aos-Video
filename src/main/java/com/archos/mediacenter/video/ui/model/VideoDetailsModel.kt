@@ -15,17 +15,87 @@ package com.archos.mediacenter.video.ui.model
 
 import androidx.compose.runtime.Immutable
 
+enum class VideoKind {
+    MOVIE,
+    EPISODE,
+    ANIME_MOVIE,
+    ANIME_EPISODE,
+    UNSCRAPED
+}
+
+enum class PlaybackMode {
+    DEFAULT,
+    LOCAL_RESUME,
+    REMOTE_RESUME,
+    FROM_START
+}
+
+@Immutable
+data class VideoVersionItem(
+    val videoId: Long,
+    val sourceLabel: String,
+    val badges: List<String>,
+    val fileSizeLabel: String,
+    val isSelected: Boolean
+)
+
+@Immutable
+data class AudioTrackSpec(
+    val key: String,
+    val label: String
+)
+
+@Immutable
+data class SubtitleTrackSpec(
+    val key: String,
+    val label: String
+)
+
+@Immutable
+data class VideoTechnicalSpecsState(
+    val isLoading: Boolean = false,
+    val isUnreachable: Boolean = false,
+    val fileName: String = "",
+    val parentPath: String = "",
+    val fileSizeLabel: String = "",
+    val videoTrackSummary: String = "",
+    val hdrBadge: String? = null,
+    val audioTracks: List<AudioTrackSpec> = emptyList()
+)
+
+@Immutable
+data class VideoSubtitlesState(
+    val isLoading: Boolean = false,
+    val embeddedTracks: List<SubtitleTrackSpec> = emptyList(),
+    val externalTracks: List<SubtitleTrackSpec> = emptyList(),
+    val canChooseLocal: Boolean = false
+)
+
+@Immutable
+data class NextEpisodeInfo(
+    val videoId: Long,
+    val codeLabel: String,
+    val title: String
+)
+
 @Immutable
 data class VideoDetailsUiState(
     val isLoading: Boolean = true,
+    val isMissing: Boolean = false,
     val videoId: Long = -1L,
+    val kind: VideoKind = VideoKind.UNSCRAPED,
     val title: String = "",
+    val episodeCode: String? = null,
+    val episodeTitle: String? = null,
     val subtitle: String = "",
     val plot: String = "",
     val durationLabel: String = "",
-    val resumeLabel: String? = null,
+    val localResumeLabel: String? = null,
+    val remoteResumeLabel: String? = null,
+    val hasDistinctResumePositions: Boolean = false,
     val progressFraction: Float = 0f,
-    val canResume: Boolean = false,
+    val canResumeLocal: Boolean = false,
+    val canResumeRemote: Boolean = false,
     val isWatched: Boolean = false,
     val posterModel: Any? = null,
     val backdropModel: Any? = null,
@@ -33,6 +103,17 @@ data class VideoDetailsUiState(
     val director: String = "",
     val actors: String = "",
     val genres: String = "",
+    val showId: Long = -1L,
+    val nextEpisode: NextEpisodeInfo? = null,
+    val versions: List<VideoVersionItem> = emptyList(),
+    val technicalSpecs: VideoTechnicalSpecsState = VideoTechnicalSpecsState(),
+    val subtitles: VideoSubtitlesState = VideoSubtitlesState(),
     val filePath: String = "",
     val fileSizeLabel: String = ""
-)
+) {
+    val canResume: Boolean
+        get() = canResumeLocal || canResumeRemote
+
+    val resumeLabel: String?
+        get() = localResumeLabel ?: remoteResumeLabel
+}

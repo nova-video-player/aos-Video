@@ -13,10 +13,16 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.tv
 
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,13 +30,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +51,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -45,36 +59,58 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
+import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
+import com.archos.mediacenter.video.ui.model.VideoVersionItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TvVideoDetailsScreen(
     uiState: VideoDetailsUiState,
-    onPlayFromStart: () -> Unit,
-    onResume: () -> Unit,
+    onPlay: (PlaybackMode) -> Unit,
+    onSelectVersion: (Long) -> Unit,
+    onNextEpisode: () -> Unit,
+    onAllEpisodes: (Long) -> Unit,
+    onRetryProbe: () -> Unit,
     onToggleWatched: () -> Unit,
     onDownloadSubtitles: () -> Unit,
+    onChooseSubtitles: () -> Unit,
     onOpenClassicDetails: () -> Unit
 ) {
+    val context = LocalContext.current
     val colors = NovaTheme.colors
     val scrim = colors.scrim
-    val context = LocalContext.current
-    val primaryFocus = remember { FocusRequester() }
+    val primaryActionFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    var showMoreActions by remember { mutableStateOf(false) }
 
-    LaunchedEffect(uiState.isLoading) {
-        if (!uiState.isLoading) {
-            runCatching { primaryFocus.requestFocus() }
+    // Track whether the last videoId change was an explicit version switch (keep focus on version card)
+    var lastVersionSwitchId by remember { mutableStateOf(-1L) }
+
+    BackHandler(enabled = showMoreActions) {
+        showMoreActions = false
+    }
+
+    LaunchedEffect(uiState.videoId, uiState.isLoading) {
+        if (!uiState.isLoading && !uiState.isMissing && uiState.videoId >= 0L) {
+            if (lastVersionSwitchId == uiState.videoId) {
+                lastVersionSwitchId = -1L
+            } else {
+                showMoreActions = false
+                runCatching { primaryActionFocus.requestFocus() }
+                listState.scrollToItem(0)
+            }
         }
     }
 
@@ -82,12 +118,51 @@ fun TvVideoDetailsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    when (keyEvent.nativeKeyEvent.keyCode) {
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                            if (!uiState.isLoading && !uiState.isMissing) {
+                                onPlay(
+                                    if (uiState.canResume) PlaybackMode.DEFAULT else PlaybackMode.FROM_START
+                                )
+                                return@onPreviewKeyEvent true
+                            }
+                        }
+                        KeyEvent.KEYCODE_MENU -> {
+                            showMoreActions = !showMoreActions
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                }
+                false
+            }
     ) {
+        if (uiState.isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = colors.primary)
+            }
+            return
+        }
+
+        if (uiState.isMissing) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = stringResource(R.string.file_access_error),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textSecondary
+                )
+            }
+            return
+        }
+
+        // Full-bleed backdrop with lightened cinema scrim
         if (uiState.backdropModel != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(uiState.backdropModel)
-                    .crossfade(true)
+                    .crossfade(250)
                     .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -123,243 +198,720 @@ fun TvVideoDetailsScreen(
             )
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 48.dp, vertical = 36.dp),
-            horizontalArrangement = Arrangement.spacedBy(36.dp),
-            verticalAlignment = Alignment.CenterVertically
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 44.dp, vertical = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Left: Poster card
-            Box(
-                modifier = Modifier
-                    .width(210.dp)
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                if (uiState.posterModel != null) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(uiState.posterModel)
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = uiState.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
+            // Section 1: First-viewport Hero (Poster + Metadata + Badges + Primary Actions)
+            item(key = "hero") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Poster card
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        contentAlignment = Alignment.Center
+                            .width(196.dp)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        if (uiState.posterModel != null) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(uiState.posterModel)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = uiState.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = uiState.title.ifBlank { "?" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (uiState.isWatched) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(colors.watchedBadgeBackground)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "✓",
+                                    color = colors.watchedBadgeText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (uiState.progressFraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .background(colors.progressTrack)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(uiState.progressFraction)
+                                        .height(5.dp)
+                                        .background(colors.primary)
+                                )
+                            }
+                        }
+                    }
+
+                    // Right column: Title, Episode line, Subtitle, Badges, Plot preview, Actions
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = uiState.title.ifBlank { "?" },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 4,
+                            text = uiState.title,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onBackground,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                }
 
-                if (uiState.isWatched) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(10.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(colors.watchedBadgeBackground)
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = "✓",
-                            color = colors.watchedBadgeText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                        // Dedicated episode code + episode title line
+                        if (!uiState.episodeCode.isNullOrBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(colors.primary.copy(alpha = 0.24f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = uiState.episodeCode,
+                                        color = colors.onBackground,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (!uiState.episodeTitle.isNullOrBlank()) {
+                                    Text(
+                                        text = uiState.episodeTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.onBackground.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
 
-                if (uiState.progressFraction > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .background(colors.progressTrack)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(uiState.progressFraction)
-                                .height(5.dp)
-                                .background(colors.primary)
-                        )
+                        if (uiState.subtitle.isNotBlank()) {
+                            Text(
+                                text = uiState.subtitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.textSecondary
+                            )
+                        }
+
+                        // Dedicated technical badges line
+                        if (uiState.badges.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                uiState.badges.forEachIndexed { index, badge ->
+                                    TvTechnicalBadgePill(
+                                        label = badge,
+                                        isAccent = index == 0 &&
+                                            (badge == "UHD" || badge == "FHD" || badge == "HD" || badge == "SD")
+                                    )
+                                }
+                            }
+                        }
+
+                        if (uiState.genres.isNotBlank()) {
+                            Text(
+                                text = uiState.genres,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (uiState.plot.isNotBlank()) {
+                            Text(
+                                text = uiState.plot,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurface,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        // Action Row 1: Primary Playback + Restart + Next Episode
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            when {
+                                uiState.hasDistinctResumePositions -> {
+                                    TvDetailsActionButton(
+                                        label = "${stringResource(R.string.resume)} (${uiState.localResumeLabel})",
+                                        primary = true,
+                                        modifier = Modifier.focusRequester(primaryActionFocus),
+                                        onClick = { onPlay(PlaybackMode.LOCAL_RESUME) }
+                                    )
+                                    TvDetailsActionButton(
+                                        label = "${stringResource(R.string.remote_resume)} (${uiState.remoteResumeLabel})",
+                                        primary = false,
+                                        onClick = { onPlay(PlaybackMode.REMOTE_RESUME) }
+                                    )
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.play_from_beginning),
+                                        primary = false,
+                                        onClick = { onPlay(PlaybackMode.FROM_START) }
+                                    )
+                                }
+                                uiState.canResumeRemote && !uiState.canResumeLocal -> {
+                                    TvDetailsActionButton(
+                                        label = "${stringResource(R.string.remote_resume)} (${uiState.remoteResumeLabel})",
+                                        primary = true,
+                                        modifier = Modifier.focusRequester(primaryActionFocus),
+                                        onClick = { onPlay(PlaybackMode.REMOTE_RESUME) }
+                                    )
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.play_from_beginning),
+                                        primary = false,
+                                        onClick = { onPlay(PlaybackMode.FROM_START) }
+                                    )
+                                }
+                                uiState.canResumeLocal -> {
+                                    TvDetailsActionButton(
+                                        label = "${stringResource(R.string.resume)} (${uiState.localResumeLabel})",
+                                        primary = true,
+                                        modifier = Modifier.focusRequester(primaryActionFocus),
+                                        onClick = { onPlay(PlaybackMode.DEFAULT) }
+                                    )
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.play_from_beginning),
+                                        primary = false,
+                                        onClick = { onPlay(PlaybackMode.FROM_START) }
+                                    )
+                                }
+                                else -> {
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.play_selection),
+                                        primary = true,
+                                        modifier = Modifier.focusRequester(primaryActionFocus),
+                                        onClick = { onPlay(PlaybackMode.FROM_START) }
+                                    )
+                                }
+                            }
+
+                            uiState.nextEpisode?.let { next ->
+                                TvDetailsActionButton(
+                                    label = "${stringResource(R.string.next_episode)} ${next.codeLabel}",
+                                    primary = false,
+                                    onClick = onNextEpisode
+                                )
+                            }
+                        }
+
+                        // Action Row 2: All Episodes, Watched, Subtitles, More
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (uiState.showId > 0L) {
+                                TvDetailsActionButton(
+                                    label = stringResource(R.string.list_episodes),
+                                    primary = false,
+                                    onClick = { onAllEpisodes(uiState.showId) }
+                                )
+                            }
+                            TvDetailsActionButton(
+                                label = stringResource(
+                                    if (uiState.isWatched) R.string.mark_as_not_watched else R.string.mark_as_watched
+                                ),
+                                primary = false,
+                                onClick = onToggleWatched
+                            )
+                            TvDetailsActionButton(
+                                label = stringResource(R.string.get_subtitles_online),
+                                primary = false,
+                                onClick = onDownloadSubtitles
+                            )
+                            if (uiState.subtitles.canChooseLocal) {
+                                TvDetailsActionButton(
+                                    label = stringResource(R.string.get_subtitles_on_drive),
+                                    primary = false,
+                                    onClick = onChooseSubtitles
+                                )
+                            }
+                            TvDetailsActionButton(
+                                label = if (showMoreActions) "✕" else "⋯",
+                                primary = false,
+                                onClick = { showMoreActions = !showMoreActions }
+                            )
+                        }
+
+                        // Inline More actions drawer (retains Classic Details until Phase 2 parity completes)
+                        if (showMoreActions) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TvDetailsActionButton(
+                                    label = "Classic Details",
+                                    primary = false,
+                                    onClick = onOpenClassicDetails
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Right: Metadata + Actions
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = uiState.title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onBackground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (uiState.subtitle.isNotBlank()) {
+            // Section 2: Multi-Version Sources Row (only when multiple files share this title/episode)
+            if (uiState.versions.size > 1) {
+                item(key = "versions") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = uiState.subtitle,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.textSecondary
+                            text = "${stringResource(R.string.video_sources)} (${uiState.versions.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onBackground
                         )
-                    }
-                    uiState.badges.forEachIndexed { index, badge ->
-                        val isResolution = index == 0 && (badge == "UHD" || badge == "FHD" || badge == "HD" || badge == "SD")
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(
-                                    if (isResolution) {
-                                        colors.primary
-                                    } else {
-                                        colors.surfaceVariant.copy(alpha = 0.88f)
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = uiState.versions,
+                                key = { it.videoId }
+                            ) { version ->
+                                TvVersionCard(
+                                    version = version,
+                                    onClick = {
+                                        lastVersionSwitchId = version.videoId
+                                        onSelectVersion(version.videoId)
                                     }
                                 )
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 3: Technical Specs & Subtitles (Two-Column Glass Cards)
+            item(key = "tech_and_subs") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Left: File & Streams card
+                    TvDetailsGlassCard(
+                        title = stringResource(R.string.info_tab_file),
+                        modifier = Modifier.weight(1.15f)
+                    ) {
+                        val specs = uiState.technicalSpecs
+                        if (specs.fileName.isNotBlank()) {
                             Text(
-                                text = badge,
-                                color = if (isResolution) colors.onPrimary else colors.onSurface,
-                                fontSize = 11.sp,
-                                fontWeight = if (isResolution) FontWeight.Bold else FontWeight.SemiBold
+                                text = specs.fileName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (specs.parentPath.isNotBlank()) {
+                            Text(
+                                text = specs.parentPath,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (specs.fileSizeLabel.isNotBlank()) {
+                            Text(
+                                text = specs.fileSizeLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        }
+
+                        if (specs.isLoading) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.primary
+                                )
+                                Text(
+                                    text = stringResource(R.string.info_processing),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        } else if (specs.isUnreachable) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.file_access_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                TvDetailsActionButton(
+                                    label = stringResource(R.string.refresh),
+                                    primary = false,
+                                    onClick = onRetryProbe
+                                )
+                            }
+                        }
+
+                        if (specs.videoTrackSummary.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.preferences_category_video),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary
+                            )
+                            Text(
+                                text = buildString {
+                                    append(specs.videoTrackSummary)
+                                    specs.hdrBadge?.let { append("  ·  $it") }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurface
+                            )
+                        }
+
+                        if (specs.audioTracks.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.info_audio),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary
+                            )
+                            specs.audioTracks.forEach { track ->
+                                Text(
+                                    text = track.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    // Right: Subtitles card
+                    TvDetailsGlassCard(
+                        title = stringResource(R.string.info_subtitle),
+                        modifier = Modifier.weight(0.85f)
+                    ) {
+                        val subs = uiState.subtitles
+                        if (subs.isLoading) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.primary
+                                )
+                                Text(
+                                    text = stringResource(R.string.info_processing),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        } else {
+                            if (subs.embeddedTracks.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.leanback_subtitles_integrated),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textSecondary
+                                )
+                                subs.embeddedTracks.forEach { track ->
+                                    Text(
+                                        text = track.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurface
+                                    )
+                                }
+                            }
+                            if (subs.externalTracks.isNotEmpty()) {
+                                if (subs.embeddedTracks.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                }
+                                Text(
+                                    text = stringResource(R.string.leanback_subtitles_external),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textSecondary
+                                )
+                                subs.externalTracks.forEach { track ->
+                                    Text(
+                                        text = track.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurface
+                                    )
+                                }
+                            }
+                            if (subs.embeddedTracks.isEmpty() && subs.externalTracks.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.subtitles_wizard_no_files),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 4: Full Synopsis & Cast / Crew
+            if (uiState.plot.isNotBlank() || uiState.director.isNotBlank() || uiState.actors.isNotBlank()) {
+                item(key = "cast_and_plot") {
+                    TvDetailsGlassCard(
+                        title = stringResource(R.string.scrap_cast),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (uiState.plot.isNotBlank()) {
+                            Text(
+                                text = uiState.plot,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurface
+                            )
+                        }
+                        if (uiState.director.isNotBlank()) {
+                            Text(
+                                text = "${stringResource(R.string.scrap_director)} ${uiState.director}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        }
+                        if (uiState.actors.isNotBlank()) {
+                            Text(
+                                text = "${stringResource(R.string.scrap_cast)} ${uiState.actors}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
                             )
                         }
                     }
                 }
+            }
+        }
+    }
+}
 
-                if (uiState.genres.isNotBlank()) {
+@Composable
+private fun TvTechnicalBadgePill(
+    label: String,
+    isAccent: Boolean
+) {
+    val colors = NovaTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(
+                if (isAccent) colors.primary else colors.surfaceVariant.copy(alpha = 0.88f)
+            )
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (isAccent) colors.onPrimary else colors.onSurface,
+            fontSize = 11.sp,
+            fontWeight = if (isAccent) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TvVersionCard(
+    version: VideoVersionItem,
+    onClick: () -> Unit
+) {
+    val colors = NovaTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (version.isSelected) {
+                colors.primary.copy(alpha = 0.24f)
+            } else {
+                colors.surface.copy(alpha = 0.86f)
+            },
+            contentColor = colors.onSurface,
+            focusedContainerColor = colors.primary.copy(alpha = 0.36f),
+            focusedContentColor = colors.onBackground
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                BorderStroke(
+                    width = if (version.isSelected) 2.dp else 1.dp,
+                    color = if (version.isSelected) colors.primary else colors.textMuted.copy(alpha = 0.3f)
+                )
+            ),
+            focusedBorder = Border(BorderStroke(2.dp, colors.focusBorder))
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        modifier = Modifier.width(236.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = version.sourceLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onBackground
+                )
+                if (version.fileSizeLabel.isNotBlank()) {
                     Text(
-                        text = uiState.genres,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = version.fileSizeLabel,
+                        style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary
                     )
                 }
-
-                if (uiState.plot.isNotBlank()) {
-                    Text(
-                        text = uiState.plot,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurface,
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Primary Action Row
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            }
+            if (version.badges.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (uiState.canResume) {
-                        Button(
-                            onClick = onResume,
-                            modifier = Modifier.focusRequester(primaryFocus)
-                        ) {
-                            val label = uiState.resumeLabel?.let {
-                                "${stringResource(R.string.resume)} ($it)"
-                            } ?: stringResource(R.string.resume)
-                            Text(text = label)
-                        }
-                        OutlinedButton(onClick = onPlayFromStart) {
-                            Text(text = stringResource(R.string.play_from_beginning))
-                        }
-                    } else {
-                        Button(
-                            onClick = onPlayFromStart,
-                            modifier = Modifier.focusRequester(primaryFocus)
-                        ) {
-                            Text(text = stringResource(R.string.play_selection))
-                        }
-                    }
-
-                    OutlinedButton(onClick = onToggleWatched) {
-                        Text(
-                            text = if (uiState.isWatched) {
-                                stringResource(R.string.mark_as_not_watched)
-                            } else {
-                                stringResource(R.string.mark_as_watched)
-                            }
+                    version.badges.forEachIndexed { idx, badge ->
+                        TvTechnicalBadgePill(
+                            label = badge,
+                            isAccent = idx == 0 &&
+                                (badge == "UHD" || badge == "FHD" || badge == "HD" || badge == "SD")
                         )
                     }
-                }
-
-                // Secondary Action Row
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(onClick = onDownloadSubtitles) {
-                        Text(text = stringResource(R.string.get_subtitles_on_drive))
-                    }
-                    OutlinedButton(onClick = onOpenClassicDetails) {
-                        Text(text = stringResource(R.string.modern_classic_details))
-                    }
-                }
-
-                if (uiState.director.isNotBlank() || uiState.actors.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    if (uiState.director.isNotBlank()) {
-                        Text(
-                            text = "${stringResource(R.string.scrap_director)} ${uiState.director}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (uiState.actors.isNotBlank()) {
-                        Text(
-                            text = "${stringResource(R.string.scrap_cast)} ${uiState.actors}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                if (uiState.filePath.isNotBlank()) {
-                    val fileInfo = if (uiState.fileSizeLabel.isNotBlank()) {
-                        "${uiState.filePath} (${uiState.fileSizeLabel})"
-                    } else {
-                        uiState.filePath
-                    }
-                    Text(
-                        text = fileInfo,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvDetailsGlassCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val colors = NovaTheme.colors
+    Surface(
+        onClick = {},
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = colors.surface.copy(alpha = 0.78f),
+            contentColor = colors.onSurface,
+            focusedContainerColor = colors.surface.copy(alpha = 0.90f),
+            focusedContentColor = colors.onBackground
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.16f))),
+            focusedBorder = Border(BorderStroke(1.5.dp, colors.focusBorder.copy(alpha = 0.75f)))
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onBackground
+            )
+            content()
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvDetailsActionButton(
+    label: String,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val colors = NovaTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(24.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (primary) colors.primary else colors.surface.copy(alpha = 0.85f),
+            contentColor = if (primary) colors.onPrimary else colors.onSurface,
+            focusedContainerColor = if (primary) colors.onBackground else colors.secondary,
+            focusedContentColor = if (primary) colors.background else colors.onSecondary
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = if (primary) {
+                Border.None
+            } else {
+                Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.4f)))
+            },
+            focusedBorder = Border(BorderStroke(2.dp, colors.focusBorder))
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+        )
     }
 }
