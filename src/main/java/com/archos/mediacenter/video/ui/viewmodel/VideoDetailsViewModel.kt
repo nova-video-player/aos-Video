@@ -14,10 +14,13 @@
 package com.archos.mediacenter.video.ui.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.player.PlaybackExitInfoCache
 import com.archos.mediacenter.video.ui.data.VideoDetailsRepository
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import kotlinx.coroutines.Job
@@ -43,6 +46,7 @@ class VideoDetailsViewModel(
     private var initialRouteVideoId: Long = savedStateHandle.get<Long>(KEY_INITIAL_ROUTE_ID) ?: -1L
     private var playbackVideo: Video? = null
     private var frozenVersionOrderIds: List<Long> = emptyList()
+    private var awaitingPlaybackReturn: Boolean = false
 
     private val requestGeneration = AtomicLong(0L)
     private var baseJob: Job? = null
@@ -109,6 +113,86 @@ class VideoDetailsViewModel(
             _dataRevision.value += 1
             loadInternal(videoId = video.id, keepVersionOrder = true, forceReprobe = false)
         }
+    }
+
+    fun unscrap() {
+        val video = playbackVideo ?: return
+        viewModelScope.launch {
+            repository.unscrap(video)
+            _dataRevision.value += 1
+            loadInternal(videoId = video.id, keepVersionOrder = false, forceReprobe = false)
+        }
+    }
+
+    fun indexVideo() {
+        val video = playbackVideo ?: return
+        viewModelScope.launch {
+            repository.indexVideo(video)
+            _dataRevision.value += 1
+            loadInternal(videoId = video.id, keepVersionOrder = true, forceReprobe = false)
+        }
+    }
+
+    fun unindexVideo(onComplete: () -> Unit) {
+        val video = playbackVideo ?: return
+        viewModelScope.launch {
+            repository.unindexVideo(video)
+            _dataRevision.value += 1
+            onComplete()
+        }
+    }
+
+    fun markExternalMutation() {
+        _dataRevision.value += 1
+    }
+
+    fun markPlaybackLaunched() {
+        awaitingPlaybackReturn = true
+    }
+
+    /**
+     * Reconciles return from PlayerActivity, including binge-watching / autoplay
+     * into a different episode, and refreshes resume/watched state.
+     */
+    fun reconcilePlaybackReturn() {
+        val currentId = currentVideoId
+        if (currentId < 0L) return
+        if (!awaitingPlaybackReturn) {
+            loadInternal(videoId = currentId, keepVersionOrder = true, forceReprobe = false)
+            return
+        }
+        awaitingPlaybackReturn = false
+        val playerVideoId = CustomApplication.getLastVideoPlayedId()
+        val playerVideoUri: Uri? = CustomApplication.getLastVideoPlayedUri()
+        val exitInfo = PlaybackExitInfoCache.take(
+            playerVideoId,
+            playerVideoUri,
+            currentId,
+            playbackVideo?.fileUri
+        )
+        if (playerVideoId >= 0L && playerVideoId != currentId) {
+            frozenVersionOrderIds = emptyList()
+            _dataRevision.value += 1
+            loadInternal(videoId = playerVideoId, keepVersionOrder = false, forceReprobe = false)
+            return
+        }
+        if (playerVideoUri != null && playbackVideo?.fileUri != null && playerVideoUri != playbackVideo?.fileUri) {
+            viewModelScope.launch {
+                val resolvedId = repository.findVideoIdByUri(playerVideoUri)
+                if (resolvedId != null && resolvedId >= 0L && resolvedId != currentId) {
+                    frozenVersionOrderIds = emptyList()
+                    _dataRevision.value += 1
+                    loadInternal(videoId = resolvedId, keepVersionOrder = false, forceReprobe = false)
+                } else {
+                    loadInternal(videoId = currentId, keepVersionOrder = true, forceReprobe = false)
+                }
+            }
+            return
+        }
+        if (exitInfo != null) {
+            _dataRevision.value += 1
+        }
+        loadInternal(videoId = currentId, keepVersionOrder = true, forceReprobe = false)
     }
 
     private fun loadInternal(

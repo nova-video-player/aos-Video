@@ -295,11 +295,39 @@ class VideoDetailsRepository(context: Context) {
 
     suspend fun toggleWatched(video: Video) {
         withContext(Dispatchers.IO) {
-            if (video.isWatched) {
+            if (video.isWatched || video.resumeMs == PlayerActivity.LAST_POSITION_END) {
                 DbUtils.markAsNotRead(appContext, video)
             } else {
                 DbUtils.markAsRead(appContext, video)
             }
+        }
+    }
+
+    suspend fun unscrap(video: Video) = withContext(Dispatchers.IO) {
+        DbUtils.deleteScraperInfo(appContext, video)
+    }
+
+    suspend fun indexVideo(video: Video) = withContext(Dispatchers.IO) {
+        video.fileUri?.let { uri ->
+            VideoStore.requestIndexing(uri, appContext)
+        }
+    }
+
+    suspend fun unindexVideo(video: Video) = withContext(Dispatchers.IO) {
+        DbUtils.markAsHiddenByUser(appContext, video)
+    }
+
+    suspend fun findVideoIdByUri(uri: Uri): Long? = withContext(Dispatchers.IO) {
+        val path = FileUtils.getMediaDbPath(uri) ?: uri.toString()
+        val cursor = appContext.contentResolver.query(
+            VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(VideoStore.MediaColumns._ID),
+            "${VideoStore.MediaColumns.DATA}=?",
+            arrayOf(path),
+            null
+        ) ?: return@withContext null
+        cursor.use { c ->
+            if (c.moveToFirst()) c.getLong(0) else null
         }
     }
 
@@ -497,7 +525,10 @@ class VideoDetailsRepository(context: Context) {
             technicalSpecs = specs,
             subtitles = subtitles,
             filePath = video.filePath.orEmpty(),
-            fileSizeLabel = formatSize(video.size)
+            fileSizeLabel = formatSize(video.size),
+            isIndexed = video.isIndexed,
+            hasScraperData = video.hasScraperData(),
+            canDelete = video.locationSupportsDelete()
         )
     }
 

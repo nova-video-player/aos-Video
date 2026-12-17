@@ -14,13 +14,15 @@
 package com.archos.mediacenter.video.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,13 +35,19 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.preference.PreferenceManager
 import com.archos.filecorelibrary.FileUtils
+import com.archos.filecorelibrary.FileUtilsQ
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.DensityTweak
 import com.archos.mediacenter.video.EntryActivity
+import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.UiChoiceDialog
+import com.archos.mediacenter.video.browser.Delete
 import com.archos.mediacenter.video.browser.PermissionChecker
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.browser.BrowserByIndexedVideos.lists.ListDialog
 import com.archos.mediacenter.video.leanback.VideosByListActivity
+import com.archos.mediacenter.video.leanback.channels.WatchNextManager
+import com.archos.mediacenter.video.leanback.scrapping.ManualVideoScrappingActivity
 import com.archos.mediacenter.video.leanback.animes.AllAnimesGridActivity
 import com.archos.mediacenter.video.leanback.animes.AnimesByGenreActivity
 import com.archos.mediacenter.video.leanback.animes.AnimesByYearActivity
@@ -90,8 +98,9 @@ import com.archos.mediacenter.video.utils.ThemeManager
 import com.archos.mediacenter.video.utils.VideoPreferencesActivity
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.NetworkAutoRefresh
+import com.archos.environment.NetworkState
 
-class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter {
+class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, Delete.DeleteListener {
 
     private val homeViewModel: HomeViewModel by viewModels()
     private val moviesViewModel: MoviesViewModel by viewModels()
@@ -101,7 +110,31 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
     private var isTvMode: Boolean = false
     private var currentUiModeLeanback: String? = null
     private var activeDetailsRefresh: (() -> Unit)? = null
+    private var activePlaybackReconcile: (() -> Unit)? = null
     private var activeSubtitlesRefresh: (() -> Unit)? = null
+    private var activeDelete: Delete? = null
+    private var activeDeleteUris: List<Uri> = emptyList()
+    private var activeDeleteFileSize: Long = 0L
+    private var activeDeleteCompleteCallback: (() -> Unit)? = null
+
+    private val deleteLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val isSuccess = result.resultCode == RESULT_OK
+        activeDelete?.completeSystemDelete(
+            activeDeleteUris,
+            isSuccess,
+            Delete.OP_SINGLE_FILE,
+            activeDeleteFileSize
+        )
+    }
+
+    private val scrapeLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        refreshLibraries()
+        activeDetailsRefresh?.invoke()
+    }
 
     private val externalPlayerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -112,7 +145,7 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
             result.data
         )
         refreshLibraries()
-        activeDetailsRefresh?.invoke()
+        activePlaybackReconcile?.invoke() ?: activeDetailsRefresh?.invoke()
     }
 
     private val subtitleLauncher = registerForActivityResult(
@@ -152,6 +185,7 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
         ThemeManager.getInstance(this).applyWindowTheme(this)
         (application as CustomApplication).loadLocale()
         super.onCreate(savedInstanceState)
+        FileUtilsQ.setDeleteLauncher(deleteLauncher)
 
         isTvMode = UiChoiceDialog.applicationIsInLeanbackMode(this)
         permissionChecker = PermissionChecker(
@@ -226,12 +260,44 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                         }
                         DisposableEffect(detailsViewModel) {
                             activeDetailsRefresh = { detailsViewModel.refresh() }
+                            activePlaybackReconcile = { detailsViewModel.reconcilePlaybackReturn() }
                             activeSubtitlesRefresh = { detailsViewModel.refreshSubtitles() }
                             onDispose {
                                 activeDetailsRefresh = null
+                                activePlaybackReconcile = null
                                 activeSubtitlesRefresh = null
                                 if (detailsViewModel.dataRevision.value > 0) {
                                     refreshLibraries()
+                                }
+                            }
+                        }
+
+                        val handleAddToList: () -> Unit = {
+                            detailsViewModel.currentPlaybackVideo()?.let { video ->
+                                openAddToList(video)
+                                detailsViewModel.markExternalMutation()
+                            }
+                        }
+                        val handleScrap: () -> Unit = {
+                            detailsViewModel.currentPlaybackVideo()?.let { video ->
+                                openManualScrape(video)
+                                detailsViewModel.markExternalMutation()
+                            }
+                        }
+                        val handleUnscrap: () -> Unit = { detailsViewModel.unscrap() }
+                        val handleIndex: () -> Unit = { detailsViewModel.indexVideo() }
+                        val handleUnindex: () -> Unit = {
+                            detailsViewModel.unindexVideo {
+                                refreshLibraries()
+                                navController.popBackStack()
+                            }
+                        }
+                        val handleDelete: () -> Unit = {
+                            detailsViewModel.currentPlaybackVideo()?.let { video ->
+                                startDeleteVideo(video) {
+                                    detailsViewModel.markExternalMutation()
+                                    refreshLibraries()
+                                    navController.popBackStack()
                                 }
                             }
                         }
@@ -240,7 +306,10 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                             TvVideoDetailsScreen(
                                 uiState = detailsUiState,
                                 onPlay = { mode ->
-                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, mode) }
+                                    detailsViewModel.currentPlaybackVideo()?.let {
+                                        detailsViewModel.markPlaybackLaunched()
+                                        startPlayback(it, mode)
+                                    }
                                 },
                                 onSelectVersion = { versionId ->
                                     detailsViewModel.selectVersion(versionId)
@@ -255,6 +324,12 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                                 onChooseSubtitles = {
                                     detailsViewModel.currentPlaybackVideo()?.let { chooseSubtitles(it) }
                                 },
+                                onAddToList = handleAddToList,
+                                onScrap = handleScrap,
+                                onUnscrap = handleUnscrap,
+                                onIndex = handleIndex,
+                                onUnindex = handleUnindex,
+                                onDelete = handleDelete,
                                 onOpenClassicDetails = {
                                     detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
                                 }
@@ -264,7 +339,10 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                                 uiState = detailsUiState,
                                 onBack = { navController.popBackStack() },
                                 onPlay = { mode ->
-                                    detailsViewModel.currentPlaybackVideo()?.let { startPlayback(it, mode) }
+                                    detailsViewModel.currentPlaybackVideo()?.let {
+                                        detailsViewModel.markPlaybackLaunched()
+                                        startPlayback(it, mode)
+                                    }
                                 },
                                 onSelectVersion = { versionId ->
                                     detailsViewModel.selectVersion(versionId)
@@ -279,6 +357,12 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
                                 onChooseSubtitles = {
                                     detailsViewModel.currentPlaybackVideo()?.let { chooseSubtitles(it) }
                                 },
+                                onAddToList = handleAddToList,
+                                onScrap = handleScrap,
+                                onUnscrap = handleUnscrap,
+                                onIndex = handleIndex,
+                                onUnindex = handleUnindex,
+                                onDelete = handleDelete,
                                 onOpenClassicDetails = {
                                     detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
                                 }
@@ -308,7 +392,7 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
         }
         permissionChecker.checkAndRequestPermission(this)
         refreshLibraries()
-        activeDetailsRefresh?.invoke()
+        activePlaybackReconcile?.invoke() ?: activeDetailsRefresh?.invoke()
     }
 
     private fun refreshLibraries() {
@@ -383,6 +467,61 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
             putExtra(TvshowFragment.EXTRA_TV_SHOW_ID, showId)
         }
         startActivity(intent)
+    }
+
+    private fun openAddToList(video: Video) {
+        val dialog = ListDialog().apply {
+            arguments = Bundle().apply {
+                putSerializable(ListDialog.EXTRA_VIDEO, video)
+            }
+        }
+        dialog.show(supportFragmentManager, "list_dialog")
+    }
+
+    private fun openManualScrape(video: Video) {
+        if (!NetworkState.isNetworkConnected(this)) {
+            Toast.makeText(this, R.string.scrap_no_network, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(this, ManualVideoScrappingActivity::class.java).apply {
+            putExtra(ManualVideoScrappingActivity.EXTRA_VIDEO, video)
+        }
+        scrapeLauncher.launch(intent)
+    }
+
+    private fun startDeleteVideo(video: Video, onDeleted: () -> Unit) {
+        val uri = video.fileUri ?: return
+        val deleter = Delete(this, this)
+        activeDelete = deleter
+        activeDeleteFileSize = video.size
+        if (video.size > 0L) {
+            deleter.setCurrentVideoFileToDeleteSize(video.size)
+        }
+        activeDeleteUris = listOf(uri)
+        activeDeleteCompleteCallback = onDeleted
+        deleter.startDeleteProcess(uri)
+    }
+
+    override fun onVideoFileRemoved(videoFile: Uri?, askForFolderRemoval: Boolean, folder: Uri?) {
+        WatchNextManager.refreshWatchNext(this)
+        Toast.makeText(this, R.string.delete_done, Toast.LENGTH_SHORT).show()
+        activeDeleteCompleteCallback?.invoke()
+        activeDeleteCompleteCallback = null
+    }
+
+    override fun onDeleteVideoFailed(videoFile: Uri?) {
+        Toast.makeText(this, R.string.delete_error, Toast.LENGTH_SHORT).show()
+        activeDeleteCompleteCallback = null
+    }
+
+    override fun onFolderRemoved(folder: Uri?) {
+        Toast.makeText(this, R.string.delete_done, Toast.LENGTH_SHORT).show()
+        activeDeleteCompleteCallback?.invoke()
+        activeDeleteCompleteCallback = null
+    }
+
+    override fun onDeleteSuccess() {
+        // Handled per-file via onVideoFileRemoved
     }
 
     private fun openClassicDetails(video: Video) {

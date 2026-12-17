@@ -102,23 +102,42 @@ fun TvVideoDetailsScreen(
     onToggleWatched: () -> Unit,
     onDownloadSubtitles: () -> Unit,
     onChooseSubtitles: () -> Unit,
+    onAddToList: () -> Unit,
+    onScrap: () -> Unit,
+    onUnscrap: () -> Unit,
+    onIndex: () -> Unit,
+    onUnindex: () -> Unit,
+    onDelete: () -> Unit,
     onOpenClassicDetails: () -> Unit
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
     val scrim = colors.scrim
     val primaryActionFocus = remember { FocusRequester() }
+    val cancelDeleteFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     var showMoreActions by remember { mutableStateOf(false) }
+    var pendingDeleteConfirm by remember { mutableStateOf(false) }
 
     // Track whether the last videoId change was an explicit version switch (keep focus on version card)
     var lastVersionSwitchId by remember { mutableStateOf(-1L) }
 
-    BackHandler(enabled = showMoreActions) {
-        showMoreActions = false
+    BackHandler(enabled = showMoreActions || pendingDeleteConfirm) {
+        if (pendingDeleteConfirm) {
+            pendingDeleteConfirm = false
+        } else {
+            showMoreActions = false
+        }
+    }
+
+    LaunchedEffect(pendingDeleteConfirm) {
+        if (pendingDeleteConfirm) {
+            runCatching { cancelDeleteFocus.requestFocus() }
+        }
     }
 
     LaunchedEffect(uiState.videoId, uiState.isLoading) {
+        pendingDeleteConfirm = false
         if (!uiState.isLoading && !uiState.isMissing && uiState.videoId >= 0L) {
             if (lastVersionSwitchId == uiState.videoId) {
                 lastVersionSwitchId = -1L
@@ -536,21 +555,140 @@ fun TvVideoDetailsScreen(
                             TvDetailsActionButton(
                                 label = if (showMoreActions) "✕" else "⋯",
                                 primary = false,
-                                onClick = { showMoreActions = !showMoreActions }
+                                onClick = {
+                                    showMoreActions = !showMoreActions
+                                    if (!showMoreActions) pendingDeleteConfirm = false
+                                }
                             )
                         }
 
-                        // Inline More actions drawer (retains Classic Details until Phase 2 parity completes)
+                        // Inline More actions drawer (capability-driven management actions + Classic Details fallback)
                         if (showMoreActions) {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (uiState.canAddToList) {
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.add_to_list),
+                                        primary = false,
+                                        onClick = {
+                                            pendingDeleteConfirm = false
+                                            onAddToList()
+                                        }
+                                    )
+                                }
+                                if (uiState.canScrap) {
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.leanback_scrap),
+                                        primary = false,
+                                        onClick = {
+                                            pendingDeleteConfirm = false
+                                            onScrap()
+                                        }
+                                    )
+                                }
+                                if (uiState.canUnscrap) {
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.leanback_unscrap),
+                                        primary = false,
+                                        onClick = {
+                                            pendingDeleteConfirm = false
+                                            onUnscrap()
+                                        }
+                                    )
+                                }
+                                if (uiState.canIndex) {
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.video_browser_index_file),
+                                        primary = false,
+                                        onClick = {
+                                            pendingDeleteConfirm = false
+                                            onIndex()
+                                        }
+                                    )
+                                }
+                                if (uiState.canUnindex) {
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.video_browser_unindex_file),
+                                        primary = false,
+                                        onClick = {
+                                            pendingDeleteConfirm = false
+                                            onUnindex()
+                                        }
+                                    )
+                                }
+                                if (uiState.canDelete) {
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.delete),
+                                        primary = false,
+                                        onClick = { pendingDeleteConfirm = true }
+                                    )
+                                }
                                 TvDetailsActionButton(
                                     label = "Classic Details",
                                     primary = false,
-                                    onClick = onOpenClassicDetails
+                                    onClick = {
+                                        pendingDeleteConfirm = false
+                                        onOpenClassicDetails()
+                                    }
                                 )
+                            }
+
+                            // Safe 2-step Delete confirmation (Cancel focused by default, held OK blocked)
+                            if (pendingDeleteConfirm && uiState.canDelete) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.surface.copy(alpha = 0.92f))
+                                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = uiState.technicalSpecs.fileName.ifBlank { uiState.title },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.onBackground,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (uiState.technicalSpecs.parentPath.isNotBlank()) {
+                                            Text(
+                                                text = uiState.technicalSpecs.parentPath,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            TvDetailsActionButton(
+                                                label = stringResource(android.R.string.cancel),
+                                                primary = false,
+                                                modifier = Modifier.focusRequester(cancelDeleteFocus),
+                                                onClick = { pendingDeleteConfirm = false }
+                                            )
+                                            TvDetailsActionButton(
+                                                label = stringResource(R.string.confirm_delete_short),
+                                                primary = true,
+                                                modifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                                                    keyEvent.nativeKeyEvent.repeatCount > 0 &&
+                                                        (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                                                            keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER)
+                                                },
+                                                onClick = {
+                                                    pendingDeleteConfirm = false
+                                                    showMoreActions = false
+                                                    onDelete()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

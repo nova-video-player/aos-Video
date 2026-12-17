@@ -109,11 +109,29 @@ data class VideoDetailsUiState(
     val technicalSpecs: VideoTechnicalSpecsState = VideoTechnicalSpecsState(),
     val subtitles: VideoSubtitlesState = VideoSubtitlesState(),
     val filePath: String = "",
-    val fileSizeLabel: String = ""
+    val fileSizeLabel: String = "",
+    val isIndexed: Boolean = false,
+    val hasScraperData: Boolean = false,
+    val canDelete: Boolean = false
 ) {
     val canResume: Boolean
         get() = canResumeLocal || canResumeRemote
 
     val resumeLabel: String?
         get() = localResumeLabel ?: remoteResumeLabel
+
+    val canScrap: Boolean
+        get() = isIndexed && !hasScraperData
+
+    val canUnscrap: Boolean
+        get() = isIndexed && hasScraperData
+
+    val canAddToList: Boolean
+        get() = isIndexed && hasScraperData
+
+    val canIndex: Boolean
+        get() = !isIndexed
+
+    val canUnindex: Boolean
+        get() = isIndexed
 }
