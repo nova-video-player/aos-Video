@@ -14,6 +14,7 @@
 package com.archos.mediacenter.video.ui
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -97,6 +98,7 @@ import com.archos.mediacenter.video.utils.SubtitlesDownloaderActivity2
 import com.archos.mediacenter.video.utils.ThemeManager
 import com.archos.mediacenter.video.utils.VideoPreferencesActivity
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
+import com.archos.mediacenter.video.utils.WebUtils
 import com.archos.mediaprovider.video.NetworkAutoRefresh
 import com.archos.environment.NetworkState
 
@@ -302,6 +304,31 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                             }
                         }
 
+                        val handleOpenTrailer: (String) -> Unit = { url -> openTrailer(url) }
+                        val handleSelectPoster: (Long) -> Unit = { artworkId ->
+                            detailsViewModel.selectPoster(artworkId) { ok ->
+                                Toast.makeText(
+                                    this@ModernMainActivity,
+                                    if (ok) R.string.leanback_poster_changed else R.string.error,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                if (ok) refreshLibraries()
+                            }
+                        }
+                        val handleSelectBackdrop: (Long) -> Unit = { artworkId ->
+                            detailsViewModel.selectBackdrop(artworkId) { ok ->
+                                Toast.makeText(
+                                    this@ModernMainActivity,
+                                    if (ok) R.string.leanback_backdrop_changed else R.string.error,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                if (ok) refreshLibraries()
+                            }
+                        }
+                        val handleOpenWebLink: (String) -> Unit = { url ->
+                            WebUtils.openWebLink(this@ModernMainActivity, url)
+                        }
+
                         if (isTvMode) {
                             TvVideoDetailsScreen(
                                 uiState = detailsUiState,
@@ -330,6 +357,10 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 onIndex = handleIndex,
                                 onUnindex = handleUnindex,
                                 onDelete = handleDelete,
+                                onOpenTrailer = handleOpenTrailer,
+                                onSelectPoster = handleSelectPoster,
+                                onSelectBackdrop = handleSelectBackdrop,
+                                onOpenWebLink = handleOpenWebLink,
                                 onOpenClassicDetails = {
                                     detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
                                 }
@@ -363,6 +394,10 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 onIndex = handleIndex,
                                 onUnindex = handleUnindex,
                                 onDelete = handleDelete,
+                                onOpenTrailer = handleOpenTrailer,
+                                onSelectPoster = handleSelectPoster,
+                                onSelectBackdrop = handleSelectBackdrop,
+                                onOpenWebLink = handleOpenWebLink,
                                 onOpenClassicDetails = {
                                     detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
                                 }
@@ -522,6 +557,20 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
 
     override fun onDeleteSuccess() {
         // Handled per-file via onVideoFileRemoved
+    }
+
+    private fun openTrailer(url: String) {
+        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        val activityInfo = browserIntent.resolveActivityInfo(
+            packageManager,
+            PackageManager.MATCH_DEFAULT_ONLY
+        )
+        if (activityInfo != null) {
+            startActivity(browserIntent)
+        } else {
+            val tvUrl = url.replace("https://www.youtube.com/watch", "https://www.youtube.com/tv#/watch")
+            WebUtils.openWebLink(this, tvUrl)
+        }
     }
 
     private fun openClassicDetails(video: Video) {

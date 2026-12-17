@@ -23,6 +23,7 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.player.PlaybackExitInfoCache
 import com.archos.mediacenter.video.ui.data.VideoDetailsRepository
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
+import com.archos.mediascraper.ScraperImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +48,8 @@ class VideoDetailsViewModel(
     private var playbackVideo: Video? = null
     private var frozenVersionOrderIds: List<Long> = emptyList()
     private var awaitingPlaybackReturn: Boolean = false
+    private var rawPostersById: Map<Long, ScraperImage> = emptyMap()
+    private var rawBackdropsById: Map<Long, ScraperImage> = emptyMap()
 
     private val requestGeneration = AtomicLong(0L)
     private var baseJob: Job? = null
@@ -146,6 +149,47 @@ class VideoDetailsViewModel(
         _dataRevision.value += 1
     }
 
+    fun selectPoster(artworkId: Long, onResult: (Boolean) -> Unit) {
+        val video = playbackVideo ?: return
+        val image = rawPostersById[artworkId] ?: return
+        val gen = requestGeneration.get()
+        viewModelScope.launch {
+            val updatedModel = repository.applyPoster(video, image)
+            if (requestGeneration.get() != gen) return@launch
+            if (updatedModel != null) {
+                _dataRevision.value += 1
+                val current = _uiState.value
+                _uiState.value = current.copy(
+                    posterModel = updatedModel,
+                    posters = current.posters.map { it.copy(isSelected = it.id == artworkId) }
+                )
+                onResult(true)
+            } else {
+                onResult(false)
+            }
+        }
+    }
+
+    fun selectBackdrop(artworkId: Long, onResult: (Boolean) -> Unit) {
+        val image = rawBackdropsById[artworkId] ?: return
+        val gen = requestGeneration.get()
+        viewModelScope.launch {
+            val updatedModel = repository.applyBackdrop(image)
+            if (requestGeneration.get() != gen) return@launch
+            if (updatedModel != null) {
+                _dataRevision.value += 1
+                val current = _uiState.value
+                _uiState.value = current.copy(
+                    backdropModel = updatedModel,
+                    backdrops = current.backdrops.map { it.copy(isSelected = it.id == artworkId) }
+                )
+                onResult(true)
+            } else {
+                onResult(false)
+            }
+        }
+    }
+
     fun markPlaybackLaunched() {
         awaitingPlaybackReturn = true
     }
@@ -229,10 +273,12 @@ class VideoDetailsViewModel(
 
             val video = baseResult.playbackVideo ?: return@launch
 
-            // Stage 2: Fast local scraper tags (plot, genres, director, cast, show-cast fallback)
+            // Stage 2: Fast local scraper tags (plot, genres, director, cast, trailers, artwork, web links)
             tagsJob = viewModelScope.launch {
                 val tagsResult = repository.loadScraperTags(video, baseResult.uiState.showId)
                 if (requestGeneration.get() != generation || tagsResult == null) return@launch
+                rawPostersById = tagsResult.rawPosters.associateBy { it.id }
+                rawBackdropsById = tagsResult.rawBackdrops.associateBy { it.id }
                 val current = _uiState.value
                 _uiState.value = current.copy(
                     plot = current.plot.ifBlank { tagsResult.plot },
@@ -241,7 +287,11 @@ class VideoDetailsViewModel(
                     genres = tagsResult.genres,
                     backdropModel = current.backdropModel ?: tagsResult.backdropModel,
                     showId = if (tagsResult.showId > 0L) tagsResult.showId else current.showId,
-                    nextEpisode = current.nextEpisode ?: tagsResult.nextEpisode
+                    nextEpisode = current.nextEpisode ?: tagsResult.nextEpisode,
+                    trailers = tagsResult.trailers,
+                    posters = tagsResult.posters,
+                    backdrops = tagsResult.backdrops,
+                    webLinks = tagsResult.webLinks
                 )
             }
 

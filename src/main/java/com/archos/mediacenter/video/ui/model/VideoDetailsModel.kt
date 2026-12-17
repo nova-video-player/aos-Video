@@ -79,6 +79,27 @@ data class NextEpisodeInfo(
 )
 
 @Immutable
+data class TrailerItem(
+    val key: String,
+    val name: String,
+    val site: String,
+    val url: String
+)
+
+@Immutable
+data class ArtworkOption(
+    val id: Long,
+    val previewModel: Any,
+    val isSelected: Boolean
+)
+
+@Immutable
+data class WebLinkItem(
+    val label: String,
+    val url: String
+)
+
+@Immutable
 data class VideoDetailsUiState(
     val isLoading: Boolean = true,
     val isMissing: Boolean = false,
@@ -112,7 +133,11 @@ data class VideoDetailsUiState(
     val fileSizeLabel: String = "",
     val isIndexed: Boolean = false,
     val hasScraperData: Boolean = false,
-    val canDelete: Boolean = false
+    val canDelete: Boolean = false,
+    val trailers: List<TrailerItem> = emptyList(),
+    val posters: List<ArtworkOption> = emptyList(),
+    val backdrops: List<ArtworkOption> = emptyList(),
+    val webLinks: List<WebLinkItem> = emptyList()
 ) {
     val canResume: Boolean
         get() = canResumeLocal || canResumeRemote

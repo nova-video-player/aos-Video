@@ -71,6 +71,7 @@ import coil3.request.crossfade
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
+import com.archos.mediacenter.video.ui.model.VideoKind
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -92,6 +93,10 @@ fun MobileVideoDetailsScreen(
     onIndex: () -> Unit,
     onUnindex: () -> Unit,
     onDelete: () -> Unit,
+    onOpenTrailer: (String) -> Unit,
+    onSelectPoster: (Long) -> Unit,
+    onSelectBackdrop: (Long) -> Unit,
+    onOpenWebLink: (String) -> Unit,
     onOpenClassicDetails: () -> Unit
 ) {
     val context = LocalContext.current
@@ -607,6 +612,112 @@ fun MobileVideoDetailsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary
                     )
+                }
+
+                if (uiState.trailers.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.scrap_trailer),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onBackground
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        uiState.trailers.forEach { trailer ->
+                            OutlinedButton(onClick = { onOpenTrailer(trailer.url) }) {
+                                Text("▶ ${trailer.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.posters.isNotEmpty()) {
+                    val isEpisode = uiState.kind == VideoKind.EPISODE || uiState.kind == VideoKind.ANIME_EPISODE
+                    Text(
+                        text = stringResource(
+                            if (isEpisode) R.string.leanback_season_posters_header else R.string.leanback_posters_header
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onBackground
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(uiState.posters, key = { "m_poster_${it.id}" }) { option ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(
+                                    width = if (option.isSelected) 2.dp else 1.dp,
+                                    color = if (option.isSelected) colors.primary else colors.textMuted.copy(alpha = 0.25f)
+                                ),
+                                modifier = Modifier
+                                    .width(96.dp)
+                                    .aspectRatio(2f / 3f)
+                                    .clickable { onSelectPoster(option.id) }
+                            ) {
+                                AsyncImage(
+                                    model = option.previewModel,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.backdrops.isNotEmpty()) {
+                    val isEpisode = uiState.kind == VideoKind.EPISODE || uiState.kind == VideoKind.ANIME_EPISODE
+                    Text(
+                        text = stringResource(
+                            if (isEpisode) R.string.leanback_tvshow_backdrops_header else R.string.leanback_backdrops_header
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onBackground
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(uiState.backdrops, key = { "m_backdrop_${it.id}" }) { option ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(
+                                    width = if (option.isSelected) 2.dp else 1.dp,
+                                    color = if (option.isSelected) colors.primary else colors.textMuted.copy(alpha = 0.25f)
+                                ),
+                                modifier = Modifier
+                                    .width(180.dp)
+                                    .aspectRatio(16f / 9f)
+                                    .clickable { onSelectBackdrop(option.id) }
+                            ) {
+                                AsyncImage(
+                                    model = option.previewModel,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (uiState.webLinks.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.leanback_weblinks_header),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onBackground
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        uiState.webLinks.forEach { link ->
+                            OutlinedButton(onClick = { onOpenWebLink(link.url) }) {
+                                Text(link.label)
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))

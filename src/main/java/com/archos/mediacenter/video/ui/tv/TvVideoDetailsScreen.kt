@@ -83,9 +83,12 @@ import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.size.Scale
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.SubtitleTrackSpec
+import com.archos.mediacenter.video.ui.model.TrailerItem
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
+import com.archos.mediacenter.video.ui.model.VideoKind
 import com.archos.mediacenter.video.ui.model.VideoVersionItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import kotlinx.coroutines.launch
@@ -108,6 +111,10 @@ fun TvVideoDetailsScreen(
     onIndex: () -> Unit,
     onUnindex: () -> Unit,
     onDelete: () -> Unit,
+    onOpenTrailer: (String) -> Unit,
+    onSelectPoster: (Long) -> Unit,
+    onSelectBackdrop: (Long) -> Unit,
+    onOpenWebLink: (String) -> Unit,
     onOpenClassicDetails: () -> Unit
 ) {
     val context = LocalContext.current
@@ -922,8 +929,222 @@ fun TvVideoDetailsScreen(
                     }
                 }
             }
+
+            // Section 5: Trailers
+            if (uiState.trailers.isNotEmpty()) {
+                item(key = "trailers") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = stringResource(R.string.scrap_trailer),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onBackground
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(items = uiState.trailers, key = { it.key }) { trailer ->
+                                TvTrailerCard(
+                                    trailer = trailer,
+                                    onClick = { onOpenTrailer(trailer.url) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 6: Posters / Season Posters chooser
+            if (uiState.posters.isNotEmpty()) {
+                val isEpisode = uiState.kind == VideoKind.EPISODE || uiState.kind == VideoKind.ANIME_EPISODE
+                item(key = "posters") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = stringResource(
+                                if (isEpisode) R.string.leanback_season_posters_header else R.string.leanback_posters_header
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onBackground
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(items = uiState.posters, key = { "poster_${it.id}" }) { option ->
+                                TvArtworkOptionCard(
+                                    option = option,
+                                    isBackdrop = false,
+                                    onClick = { onSelectPoster(option.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 7: Backdrops chooser
+            if (uiState.backdrops.isNotEmpty()) {
+                val isEpisode = uiState.kind == VideoKind.EPISODE || uiState.kind == VideoKind.ANIME_EPISODE
+                item(key = "backdrops") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = stringResource(
+                                if (isEpisode) R.string.leanback_tvshow_backdrops_header else R.string.leanback_backdrops_header
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onBackground
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(items = uiState.backdrops, key = { "backdrop_${it.id}" }) { option ->
+                                TvArtworkOptionCard(
+                                    option = option,
+                                    isBackdrop = true,
+                                    onClick = { onSelectBackdrop(option.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 8: Web Links (TMDb / IMDb)
+            if (uiState.webLinks.isNotEmpty()) {
+                item(key = "web_links") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = stringResource(R.string.leanback_weblinks_header),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onBackground
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            uiState.webLinks.forEach { link ->
+                                TvDetailsActionButton(
+                                    label = link.label,
+                                    primary = false,
+                                    onClick = { onOpenWebLink(link.url) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvTrailerCard(
+    trailer: TrailerItem,
+    onClick: () -> Unit
+) {
+    val colors = NovaTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = colors.surface.copy(alpha = 0.82f),
+            contentColor = colors.onSurface,
+            focusedContainerColor = colors.secondary,
+            focusedContentColor = colors.onSecondary
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.25f))),
+            focusedBorder = Border(BorderStroke(2.dp, colors.focusBorder))
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        modifier = Modifier.width(230.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "▶  ${trailer.name}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (trailer.site.isNotBlank()) {
+                Text(
+                    text = trailer.site,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvArtworkOptionCard(
+    option: ArtworkOption,
+    isBackdrop: Boolean,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val colors = NovaTheme.colors
+    val cardWidth = if (isBackdrop) 224.dp else 118.dp
+    val cardRatio = if (isBackdrop) 16f / 9f else 2f / 3f
+    val imageRequest = remember(context, option.previewModel, isBackdrop) {
+        ImageRequest.Builder(context)
+            .data(option.previewModel)
+            .size(if (isBackdrop) 320 else 200, if (isBackdrop) 180 else 300)
+            .scale(Scale.FILL)
+            .allowRgb565(isBackdrop)
+            .crossfade(false)
+            .build()
+    }
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = colors.surfaceVariant,
+            focusedContainerColor = colors.surfaceVariant
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = if (option.isSelected) {
+                Border(BorderStroke(2.dp, colors.primary))
+            } else {
+                Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.22f)))
+            },
+            focusedBorder = Border(BorderStroke(2.5.dp, colors.focusBorder))
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        modifier = Modifier
+            .width(cardWidth)
+            .aspectRatio(cardRatio)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (option.isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(colors.primary)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "✓",
+                        color = colors.onPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     }
 }
 

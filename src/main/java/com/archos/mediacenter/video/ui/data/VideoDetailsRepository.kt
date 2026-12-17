@@ -17,6 +17,7 @@ import android.content.Context
 import android.net.Uri
 import android.text.format.Formatter
 import android.util.LruCache
+import androidx.preference.PreferenceManager
 import com.archos.filecorelibrary.FileUtils
 import com.archos.filecorelibrary.NetworkInitialization
 import com.archos.mediacenter.utils.videodb.XmlDb
@@ -29,22 +30,28 @@ import com.archos.mediacenter.video.browser.subtitlesmanager.ISO639codes
 import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager
 import com.archos.mediacenter.video.info.VideoInfoCommonClass
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.AudioTrackSpec
 import com.archos.mediacenter.video.ui.model.NextEpisodeInfo
 import com.archos.mediacenter.video.ui.model.SubtitleTrackSpec
+import com.archos.mediacenter.video.ui.model.TrailerItem
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoKind
 import com.archos.mediacenter.video.ui.model.VideoSubtitlesState
 import com.archos.mediacenter.video.ui.model.VideoTechnicalSpecsState
 import com.archos.mediacenter.video.ui.model.VideoVersionItem
+import com.archos.mediacenter.video.ui.model.WebLinkItem
 import com.archos.mediacenter.video.utils.DbUtils
 import com.archos.mediacenter.video.utils.VideoMetadata
+import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediacenter.video.utils.VideoUtils
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.BaseTags
 import com.archos.mediascraper.EpisodeTags
 import com.archos.mediascraper.MovieTags
+import com.archos.mediascraper.Scraper
+import com.archos.mediascraper.ScraperImage
 import com.archos.mediascraper.ShowTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,7 +82,13 @@ data class VideoDetailsTagsResult(
     val genres: String,
     val backdropModel: Any?,
     val showId: Long,
-    val nextEpisode: NextEpisodeInfo?
+    val nextEpisode: NextEpisodeInfo?,
+    val trailers: List<TrailerItem> = emptyList(),
+    val posters: List<ArtworkOption> = emptyList(),
+    val backdrops: List<ArtworkOption> = emptyList(),
+    val webLinks: List<WebLinkItem> = emptyList(),
+    val rawPosters: List<ScraperImage> = emptyList(),
+    val rawBackdrops: List<ScraperImage> = emptyList()
 )
 
 data class VideoDetailsProbeResult(
@@ -187,6 +200,56 @@ class VideoDetailsRepository(context: Context) {
                 null
             }
 
+            val prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
+            val hideTrailers = prefs.getBoolean(
+                VideoPreferencesCommon.KEY_HIDE_TRAILER_ROW,
+                VideoPreferencesCommon.HIDE_TRAILER_ROW_DEFAULT
+            )
+            val trailers = if (!hideTrailers) {
+                runCatching { tags.getAllTrailersInDb(appContext) }.getOrNull()
+                    .orEmpty()
+                    .mapIndexedNotNull { idx, trailer ->
+                        val url = trailer.url?.toString()?.takeIf { it.isNotBlank() }
+                            ?: return@mapIndexedNotNull null
+                        val name = trailer.mName?.takeIf { it.isNotBlank() }
+                            ?: appContext.getString(R.string.scrap_trailer)
+                        TrailerItem(
+                            key = "tr_${idx}_${trailer.mVideoKey.orEmpty()}",
+                            name = name,
+                            site = trailer.mSite.orEmpty(),
+                            url = url
+                        )
+                    }
+            } else {
+                emptyList()
+            }
+
+            val currentPosterPath = video.posterUri?.path
+            val rawPosters = runCatching { tags.getAllPostersInDb(appContext) }.getOrNull().orEmpty()
+            val posters = rawPosters.mapNotNull { img ->
+                val preview: Any = img.thumbUrl?.takeIf { it.isNotBlank() }
+                    ?: img.largeUrl?.takeIf { it.isNotBlank() }
+                    ?: img.largeFileF?.takeIf { it.exists() }
+                    ?: return@mapNotNull null
+                val selected = !currentPosterPath.isNullOrBlank() &&
+                    img.largeFile == currentPosterPath
+                ArtworkOption(id = img.id, previewModel = preview, isSelected = selected)
+            }
+
+            val currentBackdropPath = tags.defaultBackdrop?.largeFile
+            val rawBackdrops = runCatching { tags.getAllBackdropsInDb(appContext) }.getOrNull().orEmpty()
+            val backdrops = rawBackdrops.mapNotNull { img ->
+                val preview: Any = img.thumbUrl?.takeIf { it.isNotBlank() }
+                    ?: img.largeUrl?.takeIf { it.isNotBlank() }
+                    ?: img.largeFileF?.takeIf { it.exists() }
+                    ?: return@mapNotNull null
+                val selected = !currentBackdropPath.isNullOrBlank() &&
+                    img.largeFile == currentBackdropPath
+                ArtworkOption(id = img.id, previewModel = preview, isSelected = selected)
+            }
+
+            val webLinks = buildWebLinks(tags)
+
             VideoDetailsTagsResult(
                 plot = tags.plot.orEmpty(),
                 director = director,
@@ -194,9 +257,83 @@ class VideoDetailsRepository(context: Context) {
                 genres = genres,
                 backdropModel = tagBackdrop,
                 showId = resolvedShowId,
-                nextEpisode = nextEpisode
+                nextEpisode = nextEpisode,
+                trailers = trailers,
+                posters = posters,
+                backdrops = backdrops,
+                webLinks = webLinks,
+                rawPosters = rawPosters,
+                rawBackdrops = rawBackdrops
             )
         }
+
+    suspend fun applyPoster(video: Video, poster: ScraperImage): Any? = withContext(Dispatchers.IO) {
+        runCatching {
+            val season = when (video) {
+                is Movie -> {
+                    poster.setOnlineId(video.onlineId)
+                    -1
+                }
+                is Episode -> {
+                    poster.setOnlineId(video.onlineId)
+                    video.seasonNumber
+                }
+                else -> -1
+            }
+            if (poster.download(appContext)) {
+                poster.setAsDefault(appContext, season)
+                poster.largeFileF?.takeIf { it.exists() } ?: poster.largeUrl
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    suspend fun applyBackdrop(backdrop: ScraperImage): Any? = withContext(Dispatchers.IO) {
+        runCatching {
+            if (backdrop.setAsDefault(appContext)) {
+                backdrop.download(appContext)
+                backdrop.largeFileF?.takeIf { it.exists() } ?: backdrop.largeUrl
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    private fun buildWebLinks(tags: BaseTags): List<WebLinkItem> {
+        val links = ArrayList<WebLinkItem>(2)
+        val language = Scraper.getLanguage(appContext)
+        when (tags) {
+            is MovieTags -> {
+                if (tags.onlineId > 0L) {
+                    val url = String.format(
+                        Locale.ROOT,
+                        appContext.getString(R.string.tmdb_movie_title_url),
+                        tags.onlineId.toString(),
+                        language
+                    )
+                    links.add(WebLinkItem(label = "TMDb", url = url))
+                }
+            }
+            is EpisodeTags -> {
+                val showOnlineId = tags.showTags?.onlineId ?: -1L
+                if (showOnlineId > 0L) {
+                    val url = String.format(
+                        Locale.ROOT,
+                        appContext.getString(R.string.tmdb_tvshow_title_url),
+                        showOnlineId.toString(),
+                        language
+                    )
+                    links.add(WebLinkItem(label = "TMDb", url = url))
+                }
+            }
+        }
+        val imdbId = tags.imdbId
+        if (!imdbId.isNullOrBlank()) {
+            links.add(WebLinkItem(label = "IMDb", url = appContext.getString(R.string.imdb_title_url) + imdbId))
+        }
+        return links
+    }
 
     suspend fun probeMetadataAndSubtitles(
         video: Video,
