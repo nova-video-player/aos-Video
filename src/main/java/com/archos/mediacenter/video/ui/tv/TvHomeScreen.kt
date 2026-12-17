@@ -27,6 +27,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -1277,6 +1279,7 @@ private fun TvCategoryRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             itemsIndexed(items = tiles, key = { _, tile -> tile.destination.name }) { index, tile ->
+                var isFocused by remember { mutableStateOf(false) }
                 var cardModifier: Modifier = Modifier
                     .width(172.dp)
                     .height(102.dp)
@@ -1286,20 +1289,22 @@ private fun TvCategoryRow(
                 if (index == 0 && leftFocusRequester != null) {
                     cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
                 }
-                Card(
-                    onClick = { onClick(tile.destination) },
-                    shape = CardDefaults.shape(shape = RoundedCornerShape(10.dp)),
-                    scale = CardDefaults.scale(focusedScale = 1.05f),
-                    glow = CardDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
-                    border = CardDefaults.border(
-                        focusedBorder = Border(
-                            border = BorderStroke(2.dp, colors.focusBorder),
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                    ),
-                    modifier = cardModifier.onFocusChanged { state ->
-                        if (state.isFocused) onFocus()
-                    }
+                if (isFocused) {
+                    cardModifier = cardModifier
+                        .graphicsLayer {
+                            scaleX = 1.05f
+                            scaleY = 1.05f
+                        }
+                        .border(2.dp, colors.focusBorder, RoundedCornerShape(10.dp))
+                }
+                Box(
+                    modifier = cardModifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .onFocusChanged { state ->
+                            isFocused = state.isFocused
+                            if (state.isFocused) onFocus()
+                        }
+                        .clickable { onClick(tile.destination) }
                 ) {
                     CategoryTileArtwork(
                         tile = tile,
@@ -1311,7 +1316,6 @@ private fun TvCategoryRow(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvPosterCard(
     item: HomeVideoItem,
@@ -1321,6 +1325,7 @@ private fun TvPosterCard(
     onClick: () -> Unit
 ) {
     val colors = NovaTheme.colors
+    var isFocused by remember { mutableStateOf(false) }
     var cardModifier: Modifier = Modifier
         .fillMaxWidth()
         .aspectRatio(2f / 3f)
@@ -1330,24 +1335,26 @@ private fun TvPosterCard(
     if (leftFocusRequester != null) {
         cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
     }
+    if (isFocused) {
+        cardModifier = cardModifier
+            .graphicsLayer {
+                scaleX = 1.06f
+                scaleY = 1.06f
+            }
+            .border(2.dp, colors.focusBorder, RoundedCornerShape(8.dp))
+    }
     Column(
         modifier = Modifier.width(132.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Card(
-            onClick = onClick,
-            shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp)),
-            scale = CardDefaults.scale(focusedScale = 1.06f),
-            glow = CardDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
-            border = CardDefaults.border(
-                focusedBorder = Border(
-                    border = BorderStroke(2.dp, colors.focusBorder),
-                    shape = RoundedCornerShape(8.dp)
-                )
-            ),
-            modifier = cardModifier.onFocusChanged { state ->
-                if (state.isFocused) onFocus()
-            }
+        Box(
+            modifier = cardModifier
+                .clip(RoundedCornerShape(8.dp))
+                .onFocusChanged { state ->
+                    isFocused = state.isFocused
+                    if (state.isFocused) onFocus()
+                }
+                .clickable(onClick = onClick)
         ) {
             PosterArtwork(
                 item = item,

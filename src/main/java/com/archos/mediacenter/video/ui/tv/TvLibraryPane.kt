@@ -15,6 +15,8 @@ package com.archos.mediacenter.video.ui.tv
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,10 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -344,7 +348,6 @@ private fun TvLibraryChip(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvLibraryGridCard(
     item: HomeVideoItem,
@@ -354,6 +357,7 @@ private fun TvLibraryGridCard(
     onClick: () -> Unit
 ) {
     val colors = NovaTheme.colors
+    var isFocused by remember { mutableStateOf(false) }
     var cardModifier: Modifier = Modifier
         .fillMaxWidth()
         .aspectRatio(2f / 3f)
@@ -363,24 +367,25 @@ private fun TvLibraryGridCard(
     if (leftFocusRequester != null) {
         cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
     }
-    cardModifier = cardModifier.onFocusChanged { state ->
-        if (state.isFocused) onFocus()
+    if (isFocused) {
+        cardModifier = cardModifier
+            .graphicsLayer {
+                scaleX = 1.05f
+                scaleY = 1.05f
+            }
+            .border(2.5.dp, colors.focusBorder, RoundedCornerShape(8.dp))
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Card(
-            onClick = onClick,
-            shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp)),
-            scale = CardDefaults.scale(focusedScale = 1.05f),
-            glow = CardDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
-            border = CardDefaults.border(
-                focusedBorder = Border(
-                    border = BorderStroke(2.5.dp, colors.focusBorder),
-                    shape = RoundedCornerShape(8.dp)
-                )
-            ),
-            colors = CardDefaults.colors(containerColor = colors.surfaceVariant),
+        Box(
             modifier = cardModifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.surfaceVariant)
+                .onFocusChanged { state ->
+                    isFocused = state.isFocused
+                    if (state.isFocused) onFocus()
+                }
+                .clickable(onClick = onClick)
         ) {
             PosterArtwork(
                 item = item,
