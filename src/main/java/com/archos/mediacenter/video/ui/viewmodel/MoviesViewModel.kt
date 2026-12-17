@@ -21,6 +21,7 @@ import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.MoviesUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,7 +185,15 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
                     )
                     return@launch
                 }
-                val result = runCatching { repository.loadAllMovies() }
+                val result = runCatching {
+                    repository.loadAllMoviesTwoPhase { initialBatch ->
+                        _uiState.value = _uiState.value.copy(
+                            movies = initialBatch,
+                            isLoadingMovies = false,
+                            hasError = false
+                        )
+                    }
+                }
                 _uiState.value = result.fold(
                     onSuccess = { movies ->
                         cachedAllMovies = movies
@@ -194,7 +203,8 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
                             hasError = false
                         )
                     },
-                    onFailure = {
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
                         _uiState.value.copy(
                             isLoadingMovies = false,
                             hasError = true

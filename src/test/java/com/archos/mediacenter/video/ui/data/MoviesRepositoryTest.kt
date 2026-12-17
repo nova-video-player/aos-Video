@@ -71,4 +71,15 @@ class MoviesRepositoryTest {
         assertTrue(collectionsSql.contains(VideoStore.Video.VideoColumns.SCRAPER_C_ID))
         assertTrue(collectionsSql.contains(VideoStore.Video.VideoColumns.SCRAPER_C_NAME))
     }
+
+    @Test
+    fun withLimitAppendsLimitOnceAndHandlesEmptySort() {
+        val base = MoviesRepository.buildAllMoviesSpec(hideWatched = false, sortOrder = "m_name ASC")
+        val limited = MoviesRepository.withLimit(base, 48)
+        assertEquals("m_name ASC LIMIT 48", limited.sortOrder)
+        assertEquals("m_name ASC LIMIT 48", MoviesRepository.withLimit(limited, 24).sortOrder)
+
+        val noSort = base.copy(sortOrder = null)
+        assertEquals("LIMIT 48", MoviesRepository.withLimit(noSort, 48).sortOrder)
+    }
 }

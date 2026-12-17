@@ -21,6 +21,7 @@ import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryPaneUiState
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -183,13 +184,22 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
                     )
                     return@launch
                 }
-                val result = runCatching { repository.loadAllTvShows() }
+                val result = runCatching {
+                    repository.loadAllTvShowsTwoPhase { initialBatch ->
+                        _uiState.value = _uiState.value.copy(
+                            items = initialBatch,
+                            isLoadingItems = false,
+                            hasError = false
+                        )
+                    }
+                }
                 _uiState.value = result.fold(
                     onSuccess = { items ->
                         cachedAllShows = items
                         _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
                     },
-                    onFailure = {
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
                         _uiState.value.copy(isLoadingItems = false, hasError = true)
                     }
                 )

@@ -35,6 +35,8 @@ import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.GenreUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -57,6 +59,28 @@ class TvShowsAndAnimesRepository(context: Context) {
         )
         val spec = buildAllTvShowsSpec(hideWatched = hideWatched(), sortOrder = sortOrder)
         queryTvShows(spec)
+    }
+
+    suspend fun loadAllTvShowsTwoPhase(
+        initialLimit: Int = MoviesRepository.INITIAL_LIBRARY_BATCH_LIMIT,
+        onInitialBatch: (List<HomeVideoItem>) -> Unit
+    ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
+        val sortOrder = SortUtils.resolveSortOrder(
+            appContext,
+            SortUtils.SortScope.SHOW,
+            TvshowSortOrderEntries.DEFAULT_SORT
+        )
+        val fullSpec = buildAllTvShowsSpec(hideWatched = hideWatched(), sortOrder = sortOrder)
+        val firstBatch = queryTvShows(MoviesRepository.withLimit(fullSpec, initialLimit))
+        if (firstBatch.size < initialLimit) {
+            return@withContext firstBatch
+        }
+        currentCoroutineContext().ensureActive()
+        withContext(Dispatchers.Main.immediate) {
+            onInitialBatch(firstBatch)
+        }
+        currentCoroutineContext().ensureActive()
+        queryTvShows(fullSpec)
     }
 
     suspend fun loadTvShowBuckets(tab: TvShowViewTab): List<MovieFilterBucket> = withContext(Dispatchers.IO) {
@@ -116,6 +140,33 @@ class TvShowsAndAnimesRepository(context: Context) {
         queryVideos(spec)
     }
 
+    suspend fun loadAllAnimeMoviesTwoPhase(
+        initialLimit: Int = MoviesRepository.INITIAL_LIBRARY_BATCH_LIMIT,
+        onInitialBatch: (List<HomeVideoItem>) -> Unit
+    ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
+        val animeSelection = GenreUtils.getAnimeSelection(appContext, false, true)
+        val sortOrder = SortUtils.resolveSortOrder(
+            appContext,
+            SortUtils.SortScope.MOVIE,
+            AnimesLoader.DEFAULT_SORT
+        )
+        val fullSpec = buildAnimeMoviesSpec(
+            animeSelection = animeSelection,
+            hideWatched = hideWatched(),
+            sortOrder = sortOrder
+        )
+        val (firstBatch, rawCount) = queryVideosWithRowCount(MoviesRepository.withLimit(fullSpec, initialLimit))
+        if (rawCount < initialLimit) {
+            return@withContext firstBatch
+        }
+        currentCoroutineContext().ensureActive()
+        withContext(Dispatchers.Main.immediate) {
+            onInitialBatch(firstBatch)
+        }
+        currentCoroutineContext().ensureActive()
+        queryVideosWithRowCount(fullSpec).first
+    }
+
     suspend fun loadAllAnimeShows(): List<HomeVideoItem> = withContext(Dispatchers.IO) {
         val animeSelection = GenreUtils.getAnimeSelection(appContext, true, true)
         val sortOrder = SortUtils.resolveSortOrder(
@@ -129,6 +180,33 @@ class TvShowsAndAnimesRepository(context: Context) {
             sortOrder = sortOrder
         )
         queryTvShows(spec)
+    }
+
+    suspend fun loadAllAnimeShowsTwoPhase(
+        initialLimit: Int = MoviesRepository.INITIAL_LIBRARY_BATCH_LIMIT,
+        onInitialBatch: (List<HomeVideoItem>) -> Unit
+    ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
+        val animeSelection = GenreUtils.getAnimeSelection(appContext, true, true)
+        val sortOrder = SortUtils.resolveSortOrder(
+            appContext,
+            SortUtils.SortScope.SHOW,
+            TvshowSortOrderEntries.DEFAULT_SORT
+        )
+        val fullSpec = buildAnimeShowsSpec(
+            animeSelection = animeSelection,
+            hideWatched = hideWatched(),
+            sortOrder = sortOrder
+        )
+        val firstBatch = queryTvShows(MoviesRepository.withLimit(fullSpec, initialLimit))
+        if (firstBatch.size < initialLimit) {
+            return@withContext firstBatch
+        }
+        currentCoroutineContext().ensureActive()
+        withContext(Dispatchers.Main.immediate) {
+            onInitialBatch(firstBatch)
+        }
+        currentCoroutineContext().ensureActive()
+        queryTvShows(fullSpec)
     }
 
     suspend fun loadAnimeBuckets(tab: AnimeViewTab): List<MovieFilterBucket> = withContext(Dispatchers.IO) {
@@ -265,18 +343,22 @@ class TvShowsAndAnimesRepository(context: Context) {
         return result
     }
 
-    private fun queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> {
+    private fun queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> =
+        queryVideosWithRowCount(spec).first
+
+    private fun queryVideosWithRowCount(spec: VideoQuerySpec): Pair<List<HomeVideoItem>, Int> {
         val rawRows = ArrayList<Pair<Video, Any?>>()
+        var rawRowCount = 0
         val cursor = appContext.contentResolver.query(
             spec.buildUri(),
             spec.projection,
             spec.selection,
             spec.selectionArgs,
             spec.sortOrder
-        ) ?: return emptyList()
+        ) ?: return emptyList<HomeVideoItem>() to 0
 
         cursor.use { c ->
-            if (!c.moveToFirst()) return emptyList()
+            if (!c.moveToFirst()) return emptyList<HomeVideoItem>() to 0
             val mapper = VideoCursorMapper()
             mapper.bindColumns(c)
             val backdropFileCol =
@@ -284,6 +366,7 @@ class TvShowsAndAnimesRepository(context: Context) {
             val backdropUrlCol =
                 c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
             do {
+                rawRowCount++
                 val obj = runCatching { mapper.bind(c) }.getOrNull()
                 if (obj is Video) {
                     val backdropModel = resolveImageModel(
@@ -299,7 +382,7 @@ class TvShowsAndAnimesRepository(context: Context) {
             keySelector = { VideoBadgeFormatter.posterGroupKey(it.first) },
             profileSelector = { VideoBadgeFormatter.profileOf(it.first) }
         )
-        return selected.map { candidate ->
+        val items = selected.map { candidate ->
             mapVideoToItem(
                 video = candidate.payload.first,
                 backdropModel = candidate.payload.second,
@@ -307,6 +390,7 @@ class TvShowsAndAnimesRepository(context: Context) {
                 versionCount = candidate.versionCount
             )
         }
+        return items to rawRowCount
     }
 
     private fun mapVideoToItem(

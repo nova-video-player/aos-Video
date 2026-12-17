@@ -67,7 +67,9 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowRgb565
 import coil3.request.crossfade
+import coil3.size.Scale
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
@@ -158,12 +160,20 @@ fun TvVideoDetailsScreen(
         }
 
         // Full-bleed backdrop with lightened cinema scrim
-        if (uiState.backdropModel != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(uiState.backdropModel)
+        val backdropRequest = remember(context, uiState.backdropModel) {
+            uiState.backdropModel?.let { model ->
+                ImageRequest.Builder(context)
+                    .data(model)
+                    .size(960, 540)
+                    .scale(Scale.FILL)
+                    .allowRgb565(true)
                     .crossfade(250)
-                    .build(),
+                    .build()
+            }
+        }
+        if (backdropRequest != null) {
+            AsyncImage(
+                model = backdropRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

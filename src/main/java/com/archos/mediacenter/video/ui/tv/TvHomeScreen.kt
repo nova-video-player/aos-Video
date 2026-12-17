@@ -103,6 +103,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.size.Scale
 import com.archos.mediacenter.video.R
@@ -1060,7 +1061,7 @@ internal fun TvHeroHeader(
         if (debouncedBackdrop == null || next == null) {
             debouncedBackdrop = next
         } else if (debouncedBackdrop != next) {
-            delay(180L)
+            delay(150L)
             debouncedBackdrop = next
         }
     }
@@ -1071,6 +1072,7 @@ internal fun TvHeroHeader(
                 .data(model)
                 .size(HERO_BACKDROP_WIDTH_PX, HERO_BACKDROP_HEIGHT_PX)
                 .scale(Scale.FILL)
+                .allowRgb565(true)
                 .crossfade(160)
                 .build()
         }

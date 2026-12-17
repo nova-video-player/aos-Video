@@ -21,6 +21,7 @@ import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryPaneUiState
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -164,9 +165,21 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val result = runCatching {
                     if (tab == AnimeViewTab.ALL_MOVIES) {
-                        repository.loadAllAnimeMovies()
+                        repository.loadAllAnimeMoviesTwoPhase { initialBatch ->
+                            _uiState.value = _uiState.value.copy(
+                                items = initialBatch,
+                                isLoadingItems = false,
+                                hasError = false
+                            )
+                        }
                     } else {
-                        repository.loadAllAnimeShows()
+                        repository.loadAllAnimeShowsTwoPhase { initialBatch ->
+                            _uiState.value = _uiState.value.copy(
+                                items = initialBatch,
+                                isLoadingItems = false,
+                                hasError = false
+                            )
+                        }
                     }
                 }
                 _uiState.value = result.fold(
@@ -178,7 +191,8 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
                         }
                         _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
                     },
-                    onFailure = {
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
                         _uiState.value.copy(isLoadingItems = false, hasError = true)
                     }
                 )

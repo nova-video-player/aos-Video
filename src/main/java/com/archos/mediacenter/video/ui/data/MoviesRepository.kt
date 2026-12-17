@@ -28,6 +28,8 @@ import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -48,6 +50,28 @@ class MoviesRepository(context: Context) {
         )
         val spec = buildAllMoviesSpec(hideWatched = hideWatched(), sortOrder = sortOrder)
         queryMovies(spec)
+    }
+
+    suspend fun loadAllMoviesTwoPhase(
+        initialLimit: Int = INITIAL_LIBRARY_BATCH_LIMIT,
+        onInitialBatch: (List<HomeVideoItem>) -> Unit
+    ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
+        val sortOrder = SortUtils.resolveSortOrder(
+            appContext,
+            SortUtils.SortScope.MOVIE,
+            MoviesLoader.DEFAULT_SORT
+        )
+        val fullSpec = buildAllMoviesSpec(hideWatched = hideWatched(), sortOrder = sortOrder)
+        val (firstBatch, rawCount) = queryMoviesWithRowCount(withLimit(fullSpec, initialLimit))
+        if (rawCount < initialLimit) {
+            return@withContext firstBatch
+        }
+        currentCoroutineContext().ensureActive()
+        withContext(Dispatchers.Main.immediate) {
+            onInitialBatch(firstBatch)
+        }
+        currentCoroutineContext().ensureActive()
+        queryMoviesWithRowCount(fullSpec).first
     }
 
     suspend fun loadBuckets(tab: MovieViewTab): List<MovieFilterBucket> = withContext(Dispatchers.IO) {
@@ -113,18 +137,22 @@ class MoviesRepository(context: Context) {
         queryMovies(spec)
     }
 
-    private fun queryMovies(spec: VideoQuerySpec): List<HomeVideoItem> {
+    private fun queryMovies(spec: VideoQuerySpec): List<HomeVideoItem> =
+        queryMoviesWithRowCount(spec).first
+
+    private fun queryMoviesWithRowCount(spec: VideoQuerySpec): Pair<List<HomeVideoItem>, Int> {
         val rawRows = ArrayList<Pair<Video, Any?>>()
+        var rawRowCount = 0
         val cursor = appContext.contentResolver.query(
             spec.buildUri(),
             spec.projection,
             spec.selection,
             spec.selectionArgs,
             spec.sortOrder
-        ) ?: return emptyList()
+        ) ?: return emptyList<HomeVideoItem>() to 0
 
         cursor.use { c ->
-            if (!c.moveToFirst()) return emptyList()
+            if (!c.moveToFirst()) return emptyList<HomeVideoItem>() to 0
             val mapper = VideoCursorMapper()
             mapper.bindColumns(c)
             val backdropFileCol =
@@ -132,6 +160,7 @@ class MoviesRepository(context: Context) {
             val backdropUrlCol =
                 c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
             do {
+                rawRowCount++
                 val obj = runCatching { mapper.bind(c) }.getOrNull()
                 if (obj is Video) {
                     val backdropModel = resolveImageModel(
@@ -147,7 +176,7 @@ class MoviesRepository(context: Context) {
             keySelector = { VideoBadgeFormatter.posterGroupKey(it.first) },
             profileSelector = { VideoBadgeFormatter.profileOf(it.first) }
         )
-        return selected.map { candidate ->
+        val items = selected.map { candidate ->
             mapMovieToItem(
                 video = candidate.payload.first,
                 backdropModel = candidate.payload.second,
@@ -155,6 +184,7 @@ class MoviesRepository(context: Context) {
                 versionCount = candidate.versionCount
             )
         }
+        return items to rawRowCount
     }
 
     private fun mapMovieToItem(
@@ -341,6 +371,19 @@ class MoviesRepository(context: Context) {
                     ORDER BY name COLLATE LOCALIZED ASC
                 """.trimIndent()
             }
+        }
+
+        internal const val INITIAL_LIBRARY_BATCH_LIMIT = 48
+
+        internal fun withLimit(spec: VideoQuerySpec, limit: Int): VideoQuerySpec {
+            if (limit <= 0) return spec
+            val baseSort = spec.sortOrder?.trim().orEmpty()
+            val limitedSort = when {
+                baseSort.isEmpty() -> "LIMIT $limit"
+                baseSort.contains("LIMIT", ignoreCase = true) -> baseSort
+                else -> "$baseSort LIMIT $limit"
+            }
+            return spec.copy(sortOrder = limitedSort)
         }
     }
 }
