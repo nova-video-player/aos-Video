@@ -94,6 +94,11 @@ public final class HlsPlaylist {
                 pending = null;
             }
         }
+        return sorted(variants);
+    }
+
+    /** @return the variants, the best first (the list is sorted in place) */
+    static List<Variant> sorted(List<Variant> variants) {
         Collections.sort(variants, (a, b) -> a.height != b.height
                 ? Integer.compare(b.height, a.height) : Long.compare(b.bandwidth, a.bandwidth));
         return variants;
