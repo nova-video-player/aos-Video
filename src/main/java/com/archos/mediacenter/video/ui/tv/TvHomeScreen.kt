@@ -54,6 +54,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -93,16 +95,19 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Scale
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.CategoryTile
 import com.archos.mediacenter.video.ui.common.CategoryTileArtwork
 import com.archos.mediacenter.video.ui.common.HomeDestination
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeUiState
@@ -121,6 +126,8 @@ import kotlinx.coroutines.launch
 
 private val COLLAPSED_RAIL_WIDTH = 64.dp
 private val EXPANDED_RAIL_WIDTH = 244.dp
+private const val HERO_BACKDROP_WIDTH_PX = 960
+private const val HERO_BACKDROP_HEIGHT_PX = 540
 
 private enum class TvHomeSection {
     WATCHING,
@@ -153,20 +160,20 @@ fun TvHomeScreen(
         }
     }
     val lastFocusedIdBySection = remember(focusStore) {
-        mutableStateMapOf<TvHomeSection, Long>().apply {
+        HashMap<TvHomeSection, Long>().apply {
             focusStore?.savedTvItemIdBySection?.forEach { (k, v) ->
                 TvHomeSection.entries.firstOrNull { it.name == k }?.let { put(it, v) }
             }
         }
     }
     val lastFocusedIndexBySection = remember(focusStore) {
-        mutableStateMapOf<TvHomeSection, Int>().apply {
+        HashMap<TvHomeSection, Int>().apply {
             focusStore?.savedTvIndexBySection?.forEach { (k, v) ->
                 TvHomeSection.entries.firstOrNull { it.name == k }?.let { put(it, v) }
             }
         }
     }
-    var focusedItemId by remember(focusStore) {
+    val focusedItemIdState = remember(focusStore) {
         mutableStateOf(restoredSection?.let { lastFocusedIdBySection[it] })
     }
     var isVideoRowFocused by remember(focusStore) {
@@ -209,9 +216,15 @@ fun TvHomeScreen(
         return savedIndex.coerceIn(0, items.lastIndex)
     }
 
-    val allVideoItems = uiState.watchingUpNext + uiState.lastAdded + uiState.lastPlayed
-    val heroItem = focusedItemId?.let { id -> allVideoItems.firstOrNull { it.id == id } }
-        ?: uiState.firstAvailableItem
+    val itemsById = remember(uiState.watchingUpNext, uiState.lastAdded, uiState.lastPlayed) {
+        HashMap<Long, HomeVideoItem>(
+            uiState.watchingUpNext.size + uiState.lastAdded.size + uiState.lastPlayed.size
+        ).apply {
+            uiState.watchingUpNext.forEach { put(it.id, it) }
+            uiState.lastAdded.forEach { put(it.id, it) }
+            uiState.lastPlayed.forEach { put(it.id, it) }
+        }
+    }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val railFocusRequesters = remember {
@@ -220,31 +233,6 @@ fun TvHomeScreen(
     val rowFocusRequesters = remember {
         TvHomeSection.entries.associateWith { FocusRequester() }
     }
-
-    val movieTiles = listOf(
-        CategoryTile(HomeDestination.ALL_MOVIES, stringResource(R.string.all_movies), R.drawable.movies_banner, isBanner = true),
-        CategoryTile(HomeDestination.MOVIES_BY_GENRE, stringResource(R.string.movies_by_genre), R.drawable.genres_banner, isBanner = true),
-        CategoryTile(HomeDestination.MOVIES_BY_YEAR, stringResource(R.string.movies_by_year), R.drawable.years_banner_2026, isBanner = true),
-        CategoryTile(HomeDestination.MOVIES_BY_RATING, stringResource(R.string.movies_by_rating), R.drawable.ratings_banner, isBanner = true),
-        CategoryTile(HomeDestination.MOVIES_BY_ALPHA, stringResource(R.string.movies_by_alpha), R.drawable.movies_banner, isBanner = true),
-        CategoryTile(HomeDestination.COLLECTIONS, stringResource(R.string.movie_collections), R.drawable.movies_banner, isBanner = true)
-    )
-
-    val tvShowTiles = listOf(
-        CategoryTile(HomeDestination.ALL_TV_SHOWS, stringResource(R.string.all_tvshows), R.drawable.movies_banner, isBanner = true),
-        CategoryTile(HomeDestination.TVSHOWS_BY_GENRE, stringResource(R.string.tvshows_by_genre), R.drawable.genres_banner, isBanner = true),
-        CategoryTile(HomeDestination.TVSHOWS_BY_RATING, stringResource(R.string.tvshows_by_rating), R.drawable.ratings_banner, isBanner = true),
-        CategoryTile(HomeDestination.EPISODES_BY_DATE, stringResource(R.string.episodes_by_date), R.drawable.years_banner_2026, isBanner = true),
-        CategoryTile(HomeDestination.TVSHOWS_BY_ALPHA, stringResource(R.string.tvshows_by_alpha), R.drawable.movies_banner, isBanner = true)
-    )
-
-    val animeTiles = listOf(
-        CategoryTile(HomeDestination.ALL_ANIMES, stringResource(R.string.all_animes), R.drawable.movies_banner, isBanner = true),
-        CategoryTile(HomeDestination.ALL_ANIME_SHOWS, stringResource(R.string.all_animeshows), R.drawable.movies_banner, isBanner = true),
-        CategoryTile(HomeDestination.ANIMES_BY_GENRE, stringResource(R.string.animes_by_genre), R.drawable.genres_banner, isBanner = true),
-        CategoryTile(HomeDestination.ANIMES_BY_YEAR, stringResource(R.string.animes_by_year), R.drawable.years_banner_2026, isBanner = true),
-        CategoryTile(HomeDestination.ANIME_COLLECTIONS, stringResource(R.string.anime_collections), R.drawable.movies_banner, isBanner = true)
-    )
 
     val fileTiles = buildList {
         add(CategoryTile(HomeDestination.NETWORK, stringResource(R.string.network_storage), R.drawable.filetype_new_server))
@@ -358,7 +346,7 @@ fun TvHomeScreen(
                     0
                 }
                 if (sectionItems.isNotEmpty()) {
-                    focusedItemId = sectionItems[targetCardIndex].id
+                    focusedItemIdState.value = sectionItems[targetCardIndex].id
                 }
                 listState.scrollToItem(targetRowIndex)
                 if (focusStore?.savedTvFocusedInContent == true) {
@@ -384,7 +372,7 @@ fun TvHomeScreen(
             val fallbackItems = itemsForSection(defaultSection)
             if (fallbackItems.isNotEmpty()) {
                 val targetIndex = resolveTargetIndex(defaultSection, fallbackItems)
-                focusedItemId = fallbackItems[targetIndex].id
+                focusedItemIdState.value = fallbackItems[targetIndex].id
             }
         }
     }
@@ -420,7 +408,7 @@ fun TvHomeScreen(
         val targetIndex = if (sectionItems.isNotEmpty()) resolveTargetIndex(section, sectionItems) else 0
         if (sectionItems.isNotEmpty()) {
             val resolvedItem = sectionItems[targetIndex]
-            focusedItemId = resolvedItem.id
+            focusedItemIdState.value = resolvedItem.id
             lastFocusedIdBySection[section] = resolvedItem.id
             lastFocusedIndexBySection[section] = targetIndex
             focusStore?.savedTvItemIdBySection?.put(section.name, resolvedItem.id)
@@ -439,7 +427,7 @@ fun TvHomeScreen(
     }
 
     fun onVideoCardFocused(section: TvHomeSection, index: Int, item: HomeVideoItem) {
-        focusedItemId = item.id
+        focusedItemIdState.value = item.id
         lastFocusedIdBySection[section] = item.id
         lastFocusedIndexBySection[section] = index
         activeSection = section
@@ -465,25 +453,33 @@ fun TvHomeScreen(
         runCatching { railFocusRequesters[currentSection]?.requestFocus() }
     }
 
-    val contentShiftPx by animateFloatAsState(
-        targetValue = if (isRailFocused) {
-            with(LocalDensity.current) { (EXPANDED_RAIL_WIDTH - COLLAPSED_RAIL_WIDTH).toPx() }
-        } else {
-            0f
-        },
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+    val density = LocalDensity.current
+    val railShiftTargetPx = remember(density) {
+        with(density) { (EXPANDED_RAIL_WIDTH - COLLAPSED_RAIL_WIDTH).toPx() }
+    }
+    val contentShiftState = animateFloatAsState(
+        targetValue = if (isRailFocused) railShiftTargetPx else 0f,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "railContentShift"
     )
-    val scrimAlpha by animateFloatAsState(
+    val scrimAlphaState = animateFloatAsState(
         targetValue = if (isRailFocused) 0.18f else 0f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "railScrimAlpha"
     )
-    val logoAlpha by animateFloatAsState(
+    val logoAlphaState = animateFloatAsState(
         targetValue = if (isRailFocused) 1f else 0.68f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "logoAlpha"
     )
+
+    LaunchedEffect(uiState.hasAnyVideos) {
+        if (uiState.hasAnyVideos) {
+            val rowCount = (if (hasWatching) 1 else 0) + (if (hasLastAdded) 1 else 0) + (if (hasLastPlayed) 1 else 0)
+            val itemCount = uiState.watchingUpNext.size + uiState.lastAdded.size + uiState.lastPlayed.size
+            LauncherPerfTracer.markFirstHomeContent(rowCount = rowCount, itemCount = itemCount)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -495,7 +491,7 @@ fun TvHomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(start = COLLAPSED_RAIL_WIDTH)
-                .graphicsLayer { translationX = contentShiftPx }
+                .graphicsLayer { translationX = contentShiftState.value }
         ) {
             if (isLibraryPaneSection(currentSection)) {
                 when (currentSection) {
@@ -646,7 +642,9 @@ fun TvHomeScreen(
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) {
-                        TvHeroHeader(item = heroItem, isRailExpanded = isRailFocused)
+                        val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] }
+                            ?: uiState.firstAvailableItem
+                        TvHeroHeader(item = activeHero, isRailExpanded = isRailFocused)
                     }
 
             CompositionLocalProvider(LocalBringIntoViewSpec provides topRowBringIntoViewSpec) {
@@ -739,14 +737,17 @@ fun TvHomeScreen(
             }
         }
 
-        // Layer 2: Soft depth scrim over content pane while the overlay rail is open
-        if (scrimAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = scrimAlpha))
-            )
-        }
+        // Layer 2: Soft depth scrim over content pane (draw-only, zero recomposition during animation)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val alpha = scrimAlphaState.value
+                    if (alpha > 0.01f) {
+                        drawRect(Color.Black.copy(alpha = alpha))
+                    }
+                }
+        )
 
         // Layer 3: Slim 64 dp icon rail that expands smoothly as a 244 dp overlay on focus
         TvSidebarRail(
@@ -782,7 +783,7 @@ fun TvHomeScreen(
                 .padding(start = 18.dp, top = 12.dp)
                 .width(208.dp)
                 .height(46.dp)
-                .alpha(logoAlpha)
+                .graphicsLayer { alpha = logoAlphaState.value }
         )
 
         // Layer 5: Top-right clock & scanning/scraping spinwheel
@@ -811,20 +812,15 @@ private fun TvSidebarRail(
     onSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val railWidth by animateDpAsState(
-        targetValue = if (isExpanded) EXPANDED_RAIL_WIDTH else COLLAPSED_RAIL_WIDTH,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "railWidth"
-    )
-    val labelAlpha by animateFloatAsState(
+    val labelAlphaState = animateFloatAsState(
         targetValue = if (isExpanded) 1f else 0f,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "railLabelAlpha"
     )
 
     Column(
         modifier = modifier
-            .width(railWidth)
+            .width(if (isExpanded) EXPANDED_RAIL_WIDTH else COLLAPSED_RAIL_WIDTH)
             .fillMaxHeight()
             .background(NovaTheme.colors.surface.copy(alpha = if (isExpanded) 0.96f else 0.88f))
             .onFocusChanged { onRailFocusChanged(it.hasFocus) }
@@ -841,7 +837,7 @@ private fun TvSidebarRail(
             iconRes = R.drawable.android29_ic_menu_search_mtrl_alpha,
             label = stringResource(R.string.search_title),
             isExpanded = isExpanded,
-            labelAlpha = labelAlpha,
+            labelAlphaState = labelAlphaState,
             isSelected = false,
             focusRequester = null,
             rightFocusRequester = rowFocusRequesters[activeSection],
@@ -857,7 +853,7 @@ private fun TvSidebarRail(
                 iconRes = R.drawable.button_icon_play,
                 label = label,
                 isExpanded = isExpanded,
-                labelAlpha = labelAlpha,
+                labelAlphaState = labelAlphaState,
                 isSelected = activeSection == TvHomeSection.WATCHING,
                 focusRequester = railFocusRequesters[TvHomeSection.WATCHING],
                 rightFocusRequester = rowFocusRequesters[TvHomeSection.WATCHING],
@@ -870,7 +866,7 @@ private fun TvSidebarRail(
                 iconRes = R.drawable.filetype_new_video,
                 label = label,
                 isExpanded = isExpanded,
-                labelAlpha = labelAlpha,
+                labelAlphaState = labelAlphaState,
                 isSelected = activeSection == TvHomeSection.LAST_ADDED,
                 focusRequester = railFocusRequesters[TvHomeSection.LAST_ADDED],
                 rightFocusRequester = rowFocusRequesters[TvHomeSection.LAST_ADDED],
@@ -883,7 +879,7 @@ private fun TvSidebarRail(
                 iconRes = R.drawable.category_video_played,
                 label = label,
                 isExpanded = isExpanded,
-                labelAlpha = labelAlpha,
+                labelAlphaState = labelAlphaState,
                 isSelected = activeSection == TvHomeSection.LAST_PLAYED,
                 focusRequester = railFocusRequesters[TvHomeSection.LAST_PLAYED],
                 rightFocusRequester = rowFocusRequesters[TvHomeSection.LAST_PLAYED],
@@ -895,7 +891,7 @@ private fun TvSidebarRail(
             iconRes = R.drawable.category_video_movie,
             label = stringResource(R.string.movies),
             isExpanded = isExpanded,
-            labelAlpha = labelAlpha,
+            labelAlphaState = labelAlphaState,
             isSelected = activeSection == TvHomeSection.MOVIES,
             focusRequester = railFocusRequesters[TvHomeSection.MOVIES],
             rightFocusRequester = rowFocusRequesters[TvHomeSection.MOVIES],
@@ -906,7 +902,7 @@ private fun TvSidebarRail(
             iconRes = R.drawable.category_video_tvshow,
             label = stringResource(R.string.all_tv_shows),
             isExpanded = isExpanded,
-            labelAlpha = labelAlpha,
+            labelAlphaState = labelAlphaState,
             isSelected = activeSection == TvHomeSection.TV_SHOWS,
             focusRequester = railFocusRequesters[TvHomeSection.TV_SHOWS],
             rightFocusRequester = rowFocusRequesters[TvHomeSection.TV_SHOWS],
@@ -918,7 +914,7 @@ private fun TvSidebarRail(
                 iconRes = R.drawable.ic_nav_animation,
                 label = stringResource(R.string.animes),
                 isExpanded = isExpanded,
-                labelAlpha = labelAlpha,
+                labelAlphaState = labelAlphaState,
                 isSelected = activeSection == TvHomeSection.ANIMES,
                 focusRequester = railFocusRequesters[TvHomeSection.ANIMES],
                 rightFocusRequester = rowFocusRequesters[TvHomeSection.ANIMES],
@@ -930,7 +926,7 @@ private fun TvSidebarRail(
             iconRes = R.drawable.filetype_new_server,
             label = stringResource(R.string.leanback_browsing),
             isExpanded = isExpanded,
-            labelAlpha = labelAlpha,
+            labelAlphaState = labelAlphaState,
             isSelected = activeSection == TvHomeSection.FILES,
             focusRequester = railFocusRequesters[TvHomeSection.FILES],
             rightFocusRequester = rowFocusRequesters[TvHomeSection.FILES],
@@ -941,7 +937,7 @@ private fun TvSidebarRail(
             iconRes = R.drawable.ic_cog_outline,
             label = stringResource(R.string.preferences),
             isExpanded = isExpanded,
-            labelAlpha = labelAlpha,
+            labelAlphaState = labelAlphaState,
             isSelected = activeSection == TvHomeSection.TOOLS,
             focusRequester = railFocusRequesters[TvHomeSection.TOOLS],
             rightFocusRequester = rowFocusRequesters[TvHomeSection.TOOLS],
@@ -957,7 +953,7 @@ private fun TvRailItem(
     iconRes: Int,
     label: String,
     isExpanded: Boolean,
-    labelAlpha: Float,
+    labelAlphaState: State<Float>,
     isSelected: Boolean,
     focusRequester: FocusRequester?,
     rightFocusRequester: FocusRequester?,
@@ -1024,7 +1020,7 @@ private fun TvRailItem(
                 colorFilter = ColorFilter.tint(iconTint),
                 modifier = Modifier.size(20.dp)
             )
-            if (isExpanded || labelAlpha > 0.02f) {
+            if (isExpanded) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = label,
@@ -1032,7 +1028,7 @@ private fun TvRailItem(
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.alpha(labelAlpha)
+                    modifier = Modifier.graphicsLayer { alpha = labelAlphaState.value }
                 )
             }
         }
@@ -1050,9 +1046,9 @@ internal fun TvHeroHeader(
     val scrim = colors.scrim
     val context = LocalContext.current
 
-    val backdropScale by animateFloatAsState(
+    val backdropScaleState = animateFloatAsState(
         targetValue = if (isRailExpanded) 1.0f else 1.04f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "heroBackdropScale"
     )
 
@@ -1062,9 +1058,40 @@ internal fun TvHeroHeader(
         if (debouncedBackdrop == null || next == null) {
             debouncedBackdrop = next
         } else if (debouncedBackdrop != next) {
-            delay(120L)
+            delay(180L)
             debouncedBackdrop = next
         }
+    }
+
+    val backdropRequest = remember(context, debouncedBackdrop) {
+        debouncedBackdrop?.let { model ->
+            ImageRequest.Builder(context)
+                .data(model)
+                .size(HERO_BACKDROP_WIDTH_PX, HERO_BACKDROP_HEIGHT_PX)
+                .scale(Scale.FILL)
+                .crossfade(160)
+                .build()
+        }
+    }
+    val horizontalScrimBrush = remember(scrim) {
+        Brush.horizontalGradient(
+            colorStops = arrayOf(
+                0.00f to scrim.copy(alpha = 0.84f),
+                0.42f to scrim.copy(alpha = 0.42f),
+                0.72f to scrim.copy(alpha = 0.08f),
+                1.00f to Color.Transparent
+            )
+        )
+    }
+    val verticalScrimBrush = remember(scrim) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.00f to Color.Transparent,
+                0.55f to Color.Transparent,
+                0.82f to scrim.copy(alpha = 0.55f),
+                1.00f to scrim
+            )
+        )
     }
 
     val heroHeight = if (item?.backdropModel != null || !item?.plot.isNullOrBlank()) {
@@ -1079,48 +1106,26 @@ internal fun TvHeroHeader(
             .height(heroHeight)
             .clipToBounds()
     ) {
-        if (debouncedBackdrop != null) {
+        if (backdropRequest != null) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(debouncedBackdrop)
-                    .crossfade(250)
-                    .build(),
+                model = backdropRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = backdropScale
-                        scaleY = backdropScale
+                        val s = backdropScaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
             )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0.00f to scrim.copy(alpha = 0.84f),
-                                0.42f to scrim.copy(alpha = 0.42f),
-                                0.72f to scrim.copy(alpha = 0.08f),
-                                1.00f to Color.Transparent
-                            )
-                        )
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color.Transparent,
-                                0.55f to Color.Transparent,
-                                0.82f to scrim.copy(alpha = 0.55f),
-                                1.00f to scrim
-                            )
-                        )
-                    )
+                    .drawBehind {
+                        drawRect(horizontalScrimBrush)
+                        drawRect(verticalScrimBrush)
+                    }
             )
         }
 
@@ -1284,7 +1289,8 @@ private fun TvCategoryRow(
                 Card(
                     onClick = { onClick(tile.destination) },
                     shape = CardDefaults.shape(shape = RoundedCornerShape(10.dp)),
-                    scale = CardDefaults.scale(focusedScale = 1.06f),
+                    scale = CardDefaults.scale(focusedScale = 1.05f),
+                    glow = CardDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
                     border = CardDefaults.border(
                         focusedBorder = Border(
                             border = BorderStroke(2.dp, colors.focusBorder),
@@ -1331,7 +1337,8 @@ private fun TvPosterCard(
         Card(
             onClick = onClick,
             shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp)),
-            scale = CardDefaults.scale(focusedScale = 1.07f),
+            scale = CardDefaults.scale(focusedScale = 1.06f),
+            glow = CardDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
             border = CardDefaults.border(
                 focusedBorder = Border(
                     border = BorderStroke(2.dp, colors.focusBorder),

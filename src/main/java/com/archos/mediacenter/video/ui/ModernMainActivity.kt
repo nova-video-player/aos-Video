@@ -69,6 +69,7 @@ import com.archos.mediacenter.video.leanback.wizard.SubtitlesWizardActivity
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.common.HomeDestination
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.mobile.MobileHomeScreen
 import com.archos.mediacenter.video.ui.mobile.MobileVideoDetailsScreen
 import com.archos.mediacenter.video.ui.model.PlaybackMode
@@ -147,6 +148,7 @@ class ModernMainActivity : ComponentActivity(), ExternalPlayerWithResultStarter 
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        LauncherPerfTracer.markActivityCreate()
         ThemeManager.getInstance(this).applyWindowTheme(this)
         (application as CustomApplication).loadLocale()
         super.onCreate(savedInstanceState)

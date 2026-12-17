@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,8 +44,12 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Scale
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+
+private const val POSTER_DECODE_WIDTH_PX = 240
+private const val POSTER_DECODE_HEIGHT_PX = 360
 
 enum class HomeDestination {
     ALL_MOVIES,
@@ -88,12 +93,17 @@ data class CategoryTile(
 @Composable
 fun CategoryTileArtwork(
     tile: CategoryTile,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    clipCorners: Boolean = false
 ) {
     val colors = NovaTheme.colors
+    val baseModifier = if (clipCorners) {
+        modifier.clip(RoundedCornerShape(10.dp))
+    } else {
+        modifier
+    }
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+        modifier = baseModifier
             .background(
                 Brush.linearGradient(
                     colors = listOf(
@@ -189,22 +199,35 @@ fun CategoryTileArtwork(
 @Composable
 fun PosterArtwork(
     item: HomeVideoItem,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    clipCorners: Boolean = false
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
+    val imageRequest = remember(context, item.posterModel) {
+        item.posterModel?.let { model ->
+            ImageRequest.Builder(context)
+                .data(model)
+                .size(POSTER_DECODE_WIDTH_PX, POSTER_DECODE_HEIGHT_PX)
+                .scale(Scale.FILL)
+                .crossfade(false)
+                .build()
+        }
+    }
+
+    val containerModifier = if (clipCorners) {
+        modifier.clip(RoundedCornerShape(8.dp))
+    } else {
+        modifier
+    }
 
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+        modifier = containerModifier
             .background(colors.surfaceVariant)
     ) {
-        if (item.posterModel != null) {
+        if (imageRequest != null) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(item.posterModel)
-                    .crossfade(true)
-                    .build(),
+                model = imageRequest,
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

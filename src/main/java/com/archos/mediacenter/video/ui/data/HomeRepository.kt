@@ -439,16 +439,14 @@ class HomeRepository(context: Context) {
         if (uri == null) return null
         val path = uri.path
         if ((uri.scheme == null || uri.scheme == "file") && !path.isNullOrBlank()) {
-            val file = File(path)
-            if (file.exists()) return file
+            return File(path)
         }
         return uri
     }
 
     private fun resolveImageModel(filePath: String?, urlOrUri: String?): Any? {
         if (!filePath.isNullOrBlank()) {
-            val file = File(filePath)
-            if (file.exists()) return file
+            return File(filePath)
         }
         if (!urlOrUri.isNullOrBlank()) {
             return urlOrUri

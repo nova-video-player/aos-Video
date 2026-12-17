@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,7 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -96,7 +98,12 @@ fun <T> TvLibraryPane(
     val gridState = rememberLazyGridState()
     val gridTargetFocusRequester = remember { FocusRequester() }
     var restoredGridFocus by remember(title) { mutableStateOf(false) }
-    var focusedItemId by remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
+    val focusedItemIdState = remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
+    val itemsById = remember(items) {
+        HashMap<Long, HomeVideoItem>(items.size).apply {
+            items.forEach { put(it.id, it) }
+        }
+    }
 
     LaunchedEffect(title) {
         onEnsureLoaded()
@@ -113,10 +120,8 @@ fun <T> TvLibraryPane(
         }
     }
 
-    val heroItem = remember(items, focusedItemId, targetItemIndex) {
-        focusedItemId?.let { id -> items.firstOrNull { it.id == id } }
-            ?: items.getOrNull(targetItemIndex)
-            ?: items.firstOrNull()
+    val defaultHeroItem = remember(items, targetItemIndex) {
+        items.getOrNull(targetItemIndex) ?: items.firstOrNull()
     }
 
     LaunchedEffect(isLoadingItems, items.size, title) {
@@ -140,8 +145,13 @@ fun <T> TvLibraryPane(
                 if (state.hasFocus) onContentFocusChanged(true)
             }
     ) {
-        // Unified cinematic hero banner anchored at the top (matches Home video rows)
-        TvHeroHeader(item = heroItem, compact = true, isRailExpanded = isRailExpanded)
+        // Unified cinematic hero banner anchored at the top (isolated scope so grid never recomposes on focus move)
+        TvLibraryHeroSlot(
+            focusedItemIdState = focusedItemIdState,
+            itemsById = itemsById,
+            defaultHeroItem = defaultHeroItem,
+            isRailExpanded = isRailExpanded
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -274,11 +284,11 @@ fun <T> TvLibraryPane(
                             focusRequester = if (isTarget) gridTargetFocusRequester else null,
                             leftFocusRequester = if (isFirstColumn) leftRailFocusRequester else null,
                             onFocus = {
-                                focusedItemId = item.id
+                                focusedItemIdState.value = item.id
                                 onSaveGridFocus(item.id, index, true)
                             },
                             onClick = {
-                                focusedItemId = item.id
+                                focusedItemIdState.value = item.id
                                 onSaveGridFocus(item.id, index, true)
                                 onItemClick(item)
                             }
@@ -362,6 +372,7 @@ private fun TvLibraryGridCard(
             onClick = onClick,
             shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp)),
             scale = CardDefaults.scale(focusedScale = 1.05f),
+            glow = CardDefaults.glow(glow = Glow.None, focusedGlow = Glow.None, pressedGlow = Glow.None),
             border = CardDefaults.border(
                 focusedBorder = Border(
                     border = BorderStroke(2.5.dp, colors.focusBorder),
@@ -395,4 +406,15 @@ private fun TvLibraryGridCard(
             )
         }
     }
+}
+
+@Composable
+private fun TvLibraryHeroSlot(
+    focusedItemIdState: State<Long?>,
+    itemsById: Map<Long, HomeVideoItem>,
+    defaultHeroItem: HomeVideoItem?,
+    isRailExpanded: Boolean
+) {
+    val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] } ?: defaultHeroItem
+    TvHeroHeader(item = activeHero, compact = true, isRailExpanded = isRailExpanded)
 }
