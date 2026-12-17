@@ -106,7 +106,7 @@ fun MobileHomeScreen(
     }
 
     val toolTiles = listOf(
-        CategoryTile(HomeDestination.SETTINGS, stringResource(R.string.preferences), R.drawable.ic_cog_outline, tintWithTheme = true),
+        CategoryTile(HomeDestination.SETTINGS, stringResource(R.string.preferences), R.drawable.ic_cog_outline),
         CategoryTile(HomeDestination.RESCAN, stringResource(R.string.rescan), R.drawable.filetype_new_rescan),
         CategoryTile(
             destination = HomeDestination.PRIVATE_MODE,
@@ -116,10 +116,10 @@ fun MobileHomeScreen(
                 stringResource(R.string.private_mode_is_off)
             },
             iconRes = if (uiState.isPrivateMode) R.drawable.ic_incognito else R.drawable.ic_incognito_off,
-            tintWithTheme = true,
+            tintWithTheme = uiState.isPrivateMode,
             badge = if (uiState.isPrivateMode) "ON" else null
         ),
-        CategoryTile(HomeDestination.CLASSIC_UI, stringResource(R.string.modern_classic_ui), R.drawable.ic_tablet_cellphone, tintWithTheme = true)
+        CategoryTile(HomeDestination.CLASSIC_UI, stringResource(R.string.modern_classic_ui), R.drawable.ic_tablet_cellphone)
     )
 
     val lastAddedTitle = if (uiState.isSmartRecentlyRows) {
