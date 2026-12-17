@@ -94,7 +94,7 @@ public final class StreamManifests {
             // the same
         }
         return factory.newDocumentBuilder().parse(new InputSource(new StringReader(
-                text.startsWith("﻿") ? text.substring(1) : text)));
+                text.startsWith("\uFEFF") ? text.substring(1) : text)));
     }
 
     private static String local(Node node) {
