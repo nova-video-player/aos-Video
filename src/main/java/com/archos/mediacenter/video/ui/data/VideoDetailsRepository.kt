@@ -231,9 +231,12 @@ class VideoDetailsRepository(context: Context) {
                     ?: img.largeUrl?.takeIf { it.isNotBlank() }
                     ?: img.largeFileF?.takeIf { it.exists() }
                     ?: return@mapNotNull null
+                val full: Any = img.largeFileF?.takeIf { it.exists() }
+                    ?: img.largeUrl?.takeIf { it.isNotBlank() }
+                    ?: preview
                 val selected = !currentPosterPath.isNullOrBlank() &&
                     img.largeFile == currentPosterPath
-                ArtworkOption(id = img.id, previewModel = preview, isSelected = selected)
+                ArtworkOption(id = img.id, previewModel = preview, fullModel = full, isSelected = selected)
             }
 
             val currentBackdropPath = tags.defaultBackdrop?.largeFile
@@ -243,9 +246,12 @@ class VideoDetailsRepository(context: Context) {
                     ?: img.largeUrl?.takeIf { it.isNotBlank() }
                     ?: img.largeFileF?.takeIf { it.exists() }
                     ?: return@mapNotNull null
+                val full: Any = img.largeFileF?.takeIf { it.exists() }
+                    ?: img.largeUrl?.takeIf { it.isNotBlank() }
+                    ?: preview
                 val selected = !currentBackdropPath.isNullOrBlank() &&
                     img.largeFile == currentBackdropPath
-                ArtworkOption(id = img.id, previewModel = preview, isSelected = selected)
+                ArtworkOption(id = img.id, previewModel = preview, fullModel = full, isSelected = selected)
             }
 
             val webLinks = buildWebLinks(tags)
@@ -658,6 +664,7 @@ class VideoDetailsRepository(context: Context) {
             badges = badges,
             showId = showId,
             nextEpisode = nextEpisode,
+            focusNextEpisodeByDefault = nextEpisode != null && video is Episode && video.reachedWatchBoundary(),
             versions = versions,
             technicalSpecs = specs,
             subtitles = subtitles,

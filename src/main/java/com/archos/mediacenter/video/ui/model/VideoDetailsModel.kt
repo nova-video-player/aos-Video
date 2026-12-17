@@ -90,6 +90,7 @@ data class TrailerItem(
 data class ArtworkOption(
     val id: Long,
     val previewModel: Any,
+    val fullModel: Any = previewModel,
     val isSelected: Boolean
 )
 
@@ -126,6 +127,7 @@ data class VideoDetailsUiState(
     val genres: String = "",
     val showId: Long = -1L,
     val nextEpisode: NextEpisodeInfo? = null,
+    val focusNextEpisodeByDefault: Boolean = false,
     val versions: List<VideoVersionItem> = emptyList(),
     val technicalSpecs: VideoTechnicalSpecsState = VideoTechnicalSpecsState(),
     val subtitles: VideoSubtitlesState = VideoSubtitlesState(),

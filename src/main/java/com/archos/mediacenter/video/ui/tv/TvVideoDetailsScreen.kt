@@ -18,6 +18,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -121,19 +123,22 @@ fun TvVideoDetailsScreen(
     val colors = NovaTheme.colors
     val scrim = colors.scrim
     val primaryActionFocus = remember { FocusRequester() }
+    val nextEpisodeFocus = remember { FocusRequester() }
     val cancelDeleteFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     var showMoreActions by remember { mutableStateOf(false) }
     var pendingDeleteConfirm by remember { mutableStateOf(false) }
+    var artworkPreviewIsBackdrop by remember { mutableStateOf<Boolean?>(null) }
+    var artworkPreviewIndex by remember { mutableStateOf(0) }
 
     // Track whether the last videoId change was an explicit version switch (keep focus on version card)
     var lastVersionSwitchId by remember { mutableStateOf(-1L) }
 
-    BackHandler(enabled = showMoreActions || pendingDeleteConfirm) {
-        if (pendingDeleteConfirm) {
-            pendingDeleteConfirm = false
-        } else {
-            showMoreActions = false
+    BackHandler(enabled = artworkPreviewIsBackdrop != null || showMoreActions || pendingDeleteConfirm) {
+        when {
+            artworkPreviewIsBackdrop != null -> artworkPreviewIsBackdrop = null
+            pendingDeleteConfirm -> pendingDeleteConfirm = false
+            else -> showMoreActions = false
         }
     }
 
@@ -143,14 +148,19 @@ fun TvVideoDetailsScreen(
         }
     }
 
-    LaunchedEffect(uiState.videoId, uiState.isLoading) {
+    LaunchedEffect(uiState.videoId, uiState.isLoading, uiState.focusNextEpisodeByDefault) {
         pendingDeleteConfirm = false
+        artworkPreviewIsBackdrop = null
         if (!uiState.isLoading && !uiState.isMissing && uiState.videoId >= 0L) {
             if (lastVersionSwitchId == uiState.videoId) {
                 lastVersionSwitchId = -1L
             } else {
                 showMoreActions = false
-                runCatching { primaryActionFocus.requestFocus() }
+                if (uiState.focusNextEpisodeByDefault && uiState.nextEpisode != null) {
+                    runCatching { nextEpisodeFocus.requestFocus() }
+                } else {
+                    runCatching { primaryActionFocus.requestFocus() }
+                }
                 listState.scrollToItem(0)
             }
         }
@@ -522,7 +532,8 @@ fun TvVideoDetailsScreen(
                             uiState.nextEpisode?.let { next ->
                                 TvDetailsActionButton(
                                     label = "${stringResource(R.string.next_episode)} ${next.codeLabel}",
-                                    primary = false,
+                                    primary = uiState.focusNextEpisodeByDefault,
+                                    modifier = Modifier.focusRequester(nextEpisodeFocus),
                                     onClick = onNextEpisode
                                 )
                             }
@@ -713,6 +724,7 @@ fun TvVideoDetailsScreen(
                             color = colors.onBackground
                         )
                         LazyRow(
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(
@@ -940,7 +952,10 @@ fun TvVideoDetailsScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onBackground
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             items(items = uiState.trailers, key = { it.key }) { trailer ->
                                 TvTrailerCard(
                                     trailer = trailer,
@@ -965,12 +980,20 @@ fun TvVideoDetailsScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onBackground
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
                             items(items = uiState.posters, key = { "poster_${it.id}" }) { option ->
+                                val idx = uiState.posters.indexOf(option).coerceAtLeast(0)
                                 TvArtworkOptionCard(
                                     option = option,
                                     isBackdrop = false,
-                                    onClick = { onSelectPoster(option.id) }
+                                    onClick = { onSelectPoster(option.id) },
+                                    onLongClick = {
+                                        artworkPreviewIndex = idx
+                                        artworkPreviewIsBackdrop = false
+                                    }
                                 )
                             }
                         }
@@ -991,12 +1014,20 @@ fun TvVideoDetailsScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onBackground
                         )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
                             items(items = uiState.backdrops, key = { "backdrop_${it.id}" }) { option ->
+                                val idx = uiState.backdrops.indexOf(option).coerceAtLeast(0)
                                 TvArtworkOptionCard(
                                     option = option,
                                     isBackdrop = true,
-                                    onClick = { onSelectBackdrop(option.id) }
+                                    onClick = { onSelectBackdrop(option.id) },
+                                    onLongClick = {
+                                        artworkPreviewIndex = idx
+                                        artworkPreviewIsBackdrop = true
+                                    }
                                 )
                             }
                         }
@@ -1031,6 +1062,24 @@ fun TvVideoDetailsScreen(
             }
         }
     }
+
+        // Large browsable Poster / Backdrop preview lightbox (opened via long-press OK)
+        artworkPreviewIsBackdrop?.let { isBackdrop ->
+            val options = if (isBackdrop) uiState.backdrops else uiState.posters
+            if (options.isNotEmpty()) {
+                TvArtworkLightbox(
+                    options = options,
+                    currentIndex = artworkPreviewIndex.coerceIn(0, options.lastIndex),
+                    isBackdrop = isBackdrop,
+                    onIndexChange = { artworkPreviewIndex = it },
+                    onApply = { option ->
+                        if (isBackdrop) onSelectBackdrop(option.id) else onSelectPoster(option.id)
+                        artworkPreviewIsBackdrop = null
+                    },
+                    onDismiss = { artworkPreviewIsBackdrop = null }
+                )
+            }
+        }
     }
 }
 
@@ -1085,7 +1134,8 @@ private fun TvTrailerCard(
 private fun TvArtworkOptionCard(
     option: ArtworkOption,
     isBackdrop: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
@@ -1102,6 +1152,7 @@ private fun TvArtworkOptionCard(
     }
     Surface(
         onClick = onClick,
+        onLongClick = onLongClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = colors.surfaceVariant,
@@ -1445,5 +1496,141 @@ private fun TvDetailsActionButton(
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
         )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvArtworkLightbox(
+    options: List<ArtworkOption>,
+    currentIndex: Int,
+    isBackdrop: Boolean,
+    onIndexChange: (Int) -> Unit,
+    onApply: (ArtworkOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val colors = NovaTheme.colors
+    val lightboxFocus = remember { FocusRequester() }
+    val current = options[currentIndex]
+
+    LaunchedEffect(Unit) {
+        runCatching { lightboxFocus.requestFocus() }
+    }
+
+    val imageRequest = remember(context, current.fullModel, isBackdrop) {
+        ImageRequest.Builder(context)
+            .data(current.fullModel)
+            .size(if (isBackdrop) 1280 else 600, if (isBackdrop) 720 else 900)
+            .scale(Scale.FIT)
+            .allowRgb565(isBackdrop)
+            .crossfade(120)
+            .build()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.88f))
+            .focusRequester(lightboxFocus)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    when (keyEvent.nativeKeyEvent.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                            if (currentIndex > 0) onIndexChange(currentIndex - 1)
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (currentIndex < options.lastIndex) onIndexChange(currentIndex + 1)
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER -> {
+                            if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                onApply(current)
+                            }
+                            true
+                        }
+                        KeyEvent.KEYCODE_BACK -> {
+                            onDismiss()
+                            true
+                        }
+                        else -> true
+                    }
+                } else {
+                    false
+                }
+            }
+            .padding(horizontal = 48.dp, vertical = 28.dp)
+    ) {
+        val artworkModifier = if (isBackdrop) {
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth(0.82f)
+                .aspectRatio(16f / 9f)
+        } else {
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxHeight(0.78f)
+                .aspectRatio(2f / 3f)
+        }
+
+        Box(
+            modifier = artworkModifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceVariant)
+        ) {
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (current.isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.primary)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "✓",
+                        color = colors.onPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surface.copy(alpha = 0.88f))
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (currentIndex > 0) "◀" else " ",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onBackground
+            )
+            Text(
+                text = "${currentIndex + 1} / ${options.size}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onBackground
+            )
+            Text(
+                text = if (currentIndex < options.lastIndex) "▶" else " ",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onBackground
+            )
+        }
     }
 }
