@@ -16,10 +16,14 @@ package com.archos.mediacenter.video.ui.tv
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +33,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,27 +41,34 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -72,11 +84,13 @@ import coil3.request.crossfade
 import coil3.size.Scale
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.model.PlaybackMode
+import com.archos.mediacenter.video.ui.model.SubtitleTrackSpec
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoVersionItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun TvVideoDetailsScreen(
     uiState: VideoDetailsUiState,
@@ -208,6 +222,34 @@ fun TvVideoDetailsScreen(
             )
         }
 
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
+    val detailsBringIntoViewSpec = remember(density) {
+        val marginPx = with(density) { 28.dp.toPx() }
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(
+                offset: Float,
+                size: Float,
+                containerSize: Float
+            ): Float {
+                val trailingEdge = offset + size
+                // Keep Hero buttons pinned at the top instead of scrolling the title & poster off-screen
+                if (offset >= 0f && trailingEdge <= containerSize - marginPx) {
+                    return 0f
+                }
+                if (offset < marginPx) {
+                    return offset - marginPx
+                }
+                if (trailingEdge > containerSize - marginPx) {
+                    return (trailingEdge - (containerSize - marginPx))
+                        .coerceAtMost(offset - marginPx)
+                }
+                return 0f
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalBringIntoViewSpec provides detailsBringIntoViewSpec) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -217,7 +259,15 @@ fun TvVideoDetailsScreen(
             // Section 1: First-viewport Hero (Poster + Metadata + Badges + Primary Actions)
             item(key = "hero") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { state ->
+                            if (state.hasFocus &&
+                                (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+                            ) {
+                                coroutineScope.launch { listState.animateScrollToItem(0) }
+                            }
+                        },
                     horizontalArrangement = Arrangement.spacedBy(32.dp),
                     verticalAlignment = Alignment.Top
                 ) {
@@ -544,9 +594,10 @@ fun TvVideoDetailsScreen(
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                     verticalAlignment = Alignment.Top
                 ) {
-                    // Left: File & Streams card
+                    // Left: File & Streams card (D-pad scrollable when many audio tracks are present)
                     TvDetailsGlassCard(
                         title = stringResource(R.string.info_tab_file),
+                        maxContentHeight = 220.dp,
                         modifier = Modifier.weight(1.15f)
                     ) {
                         val specs = uiState.technicalSpecs
@@ -648,9 +699,10 @@ fun TvVideoDetailsScreen(
                         }
                     }
 
-                    // Right: Subtitles card
+                    // Right: Subtitles card (2-column layout for >5 tracks + D-pad scrollable when tall)
                     TvDetailsGlassCard(
                         title = stringResource(R.string.info_subtitle),
+                        maxContentHeight = 220.dp,
                         modifier = Modifier.weight(0.85f)
                     ) {
                         val subs = uiState.subtitles
@@ -670,6 +722,12 @@ fun TvVideoDetailsScreen(
                                     color = colors.textSecondary
                                 )
                             }
+                        } else if (subs.embeddedTracks.isEmpty() && subs.externalTracks.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.subtitles_wizard_no_files),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
+                            )
                         } else {
                             if (subs.embeddedTracks.isNotEmpty()) {
                                 Text(
@@ -677,37 +735,18 @@ fun TvVideoDetailsScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.textSecondary
                                 )
-                                subs.embeddedTracks.forEach { track ->
-                                    Text(
-                                        text = track.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurface
-                                    )
-                                }
+                                TvSubtitleTracksGrid(tracks = subs.embeddedTracks)
                             }
                             if (subs.externalTracks.isNotEmpty()) {
                                 if (subs.embeddedTracks.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(6.dp))
                                 }
                                 Text(
                                     text = stringResource(R.string.leanback_subtitles_external),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.textSecondary
                                 )
-                                subs.externalTracks.forEach { track ->
-                                    Text(
-                                        text = track.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurface
-                                    )
-                                }
-                            }
-                            if (subs.embeddedTracks.isEmpty() && subs.externalTracks.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.subtitles_wizard_no_files),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textMuted
-                                )
+                                TvSubtitleTracksGrid(tracks = subs.externalTracks)
                             }
                         }
                     }
@@ -743,6 +782,65 @@ fun TvVideoDetailsScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun TvSubtitleTracksGrid(
+    tracks: List<SubtitleTrackSpec>
+) {
+    val colors = NovaTheme.colors
+    if (tracks.size <= 5) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            tracks.forEach { track ->
+                Text(
+                    text = track.label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    } else {
+        val splitIndex = (tracks.size + 1) / 2
+        val leftCol = tracks.subList(0, splitIndex)
+        val rightCol = tracks.subList(splitIndex, tracks.size)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                leftCol.forEach { track ->
+                    Text(
+                        text = track.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                rightCol.forEach { track ->
+                    Text(
+                        text = track.label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -851,9 +949,47 @@ private fun TvVersionCard(
 private fun TvDetailsGlassCard(
     title: String,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+    maxContentHeight: Dp? = null,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = NovaTheme.colors
+    val scrollState = if (maxContentHeight != null) rememberScrollState() else null
+    val coroutineScope = rememberCoroutineScope()
+    val scrollStepPx = with(LocalDensity.current) { 72.dp.toPx().toInt() }
+    val scrollKeyModifier = if (scrollState != null) {
+        Modifier.onPreviewKeyEvent { keyEvent ->
+            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                scrollState.maxValue > 0
+            ) {
+                when (keyEvent.nativeKeyEvent.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (scrollState.value < scrollState.maxValue) {
+                            coroutineScope.launch {
+                                scrollState.animateScrollTo(
+                                    (scrollState.value + scrollStepPx).coerceAtMost(scrollState.maxValue)
+                                )
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (scrollState.value > 0) {
+                            coroutineScope.launch {
+                                scrollState.animateScrollTo(
+                                    (scrollState.value - scrollStepPx).coerceAtLeast(0)
+                                )
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                }
+            }
+            false
+        }
+    } else {
+        Modifier
+    }
+
     Surface(
         onClick = {},
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
@@ -868,7 +1004,7 @@ private fun TvDetailsGlassCard(
             focusedBorder = Border(BorderStroke(1.5.dp, colors.focusBorder.copy(alpha = 0.75f)))
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
-        modifier = modifier
+        modifier = modifier.then(scrollKeyModifier)
     ) {
         Column(
             modifier = Modifier
@@ -882,7 +1018,34 @@ private fun TvDetailsGlassCard(
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onBackground
             )
-            content()
+            if (maxContentHeight != null && scrollState != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxContentHeight)
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    content = content
+                )
+                if (scrollState.maxValue > 0) {
+                    val canUp = scrollState.value > 0
+                    val canDown = scrollState.value < scrollState.maxValue
+                    val hint = buildString {
+                        if (canUp) append("▲ ")
+                        if (canDown) append("▼")
+                    }.trim()
+                    if (hint.isNotEmpty()) {
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
+                            modifier = Modifier.align(Alignment.End)
+                        )
+                    }
+                }
+            } else {
+                content()
+            }
         }
     }
 }

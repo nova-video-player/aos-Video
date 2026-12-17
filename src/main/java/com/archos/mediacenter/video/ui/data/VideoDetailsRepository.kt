@@ -606,8 +606,11 @@ class VideoDetailsRepository(context: Context) {
         }
 
         val external = externalSubs.mapIndexedNotNull { index, subFile ->
-            val name = subFile.mName?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
-            SubtitleTrackSpec(key = "ext_${index}_$name", label = "${index + 1}. $name")
+            val rawName = subFile.mName?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+            val displayName = rawName.replaceFirstChar { ch ->
+                if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
+            }
+            SubtitleTrackSpec(key = "ext_${index}_$rawName", label = "${index + 1}. $displayName")
         }
 
         val scheme = video.fileUri?.scheme
