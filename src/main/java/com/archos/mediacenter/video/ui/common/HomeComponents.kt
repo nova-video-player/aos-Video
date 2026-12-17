@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.common
 
+import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,7 +29,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.request.transformations
@@ -50,6 +55,7 @@ import coil3.transform.RoundedCornersTransformation
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
+private const val POSTER_LOG_TAG = "PosterArtwork"
 private const val POSTER_DECODE_WIDTH_PX = 240
 private const val POSTER_DECODE_HEIGHT_PX = 360
 private const val POSTER_CORNER_RADIUS_PX = 12f
@@ -220,6 +226,12 @@ fun PosterArtwork(
         }
     }
 
+    var loadState by remember(imageRequest) {
+        mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty)
+    }
+    val showFallbackTitle = imageRequest == null || loadState is AsyncImagePainter.State.Error
+    val showPlaceholderBackground = imageRequest == null || loadState !is AsyncImagePainter.State.Success
+
     val containerModifier = if (clipCorners) {
         modifier.clip(RoundedCornerShape(8.dp))
     } else {
@@ -229,7 +241,7 @@ fun PosterArtwork(
     Box(
         modifier = containerModifier
             .then(
-                if (imageRequest == null) {
+                if (showPlaceholderBackground) {
                     Modifier.background(colors.surfaceVariant, RoundedCornerShape(8.dp))
                 } else {
                     Modifier
@@ -241,9 +253,20 @@ fun PosterArtwork(
                 model = imageRequest,
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
+                onState = { state ->
+                    loadState = state
+                    if (state is AsyncImagePainter.State.Error) {
+                        Log.w(
+                            POSTER_LOG_TAG,
+                            "Failed to load poster for '${item.title}' (${item.posterModel})",
+                            state.result.throwable
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
+        }
+        if (showFallbackTitle) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
