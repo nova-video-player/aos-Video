@@ -957,11 +957,11 @@ fun TvVideoDetailsScreen(
                             )
                         }
                         if (uiState.director.isNotBlank()) {
-                            val directorLabel = stringResource(R.string.scrap_director)
+                            val directorLabel = stringResource(R.string.scrap_director).trimEnd(':', ' ')
                             val directorText = remember(directorLabel, uiState.director, colors) {
                                 buildAnnotatedString {
                                     withStyle(SpanStyle(color = colors.textMuted, fontWeight = FontWeight.Medium)) {
-                                        append("$directorLabel ")
+                                        append("$directorLabel: ")
                                     }
                                     withStyle(SpanStyle(color = colors.onBackground, fontWeight = FontWeight.Medium)) {
                                         append(uiState.director)
@@ -974,10 +974,10 @@ fun TvVideoDetailsScreen(
                             )
                         }
                         if (uiState.actors.isNotBlank()) {
-                            val castLabel = stringResource(R.string.scrap_cast)
+                            val castLabel = stringResource(R.string.scrap_cast).trimEnd(':', ' ')
                             val styledCast = remember(castLabel, uiState.actors, colors) {
                                 buildStyledCastText(
-                                    prefix = "$castLabel ",
+                                    prefix = "$castLabel: ",
                                     actors = uiState.actors,
                                     actorColor = colors.onBackground,
                                     roleColor = colors.textMuted

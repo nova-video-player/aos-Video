@@ -601,17 +601,18 @@ fun MobileVideoDetailsScreen(
                 }
 
                 if (uiState.director.isNotBlank()) {
+                    val directorLabel = stringResource(R.string.scrap_director).trimEnd(':', ' ')
                     Text(
-                        text = "${stringResource(R.string.scrap_director)} ${uiState.director}",
+                        text = "$directorLabel: ${uiState.director}",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary
                     )
                 }
                 if (uiState.actors.isNotBlank()) {
-                    val castLabel = stringResource(R.string.scrap_cast)
+                    val castLabel = stringResource(R.string.scrap_cast).trimEnd(':', ' ')
                     val styledCast = remember(castLabel, uiState.actors, colors) {
                         buildStyledCastText(
-                            prefix = "$castLabel ",
+                            prefix = "$castLabel: ",
                             actors = uiState.actors,
                             actorColor = colors.onBackground,
                             roleColor = colors.textMuted
