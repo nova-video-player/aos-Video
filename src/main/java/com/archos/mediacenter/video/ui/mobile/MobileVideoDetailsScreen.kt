@@ -73,6 +73,7 @@ import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoKind
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import com.archos.mediacenter.video.ui.tv.buildStyledCastText
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -607,10 +608,18 @@ fun MobileVideoDetailsScreen(
                     )
                 }
                 if (uiState.actors.isNotBlank()) {
+                    val castLabel = stringResource(R.string.scrap_cast)
+                    val styledCast = remember(castLabel, uiState.actors, colors) {
+                        buildStyledCastText(
+                            prefix = "$castLabel ",
+                            actors = uiState.actors,
+                            actorColor = colors.onBackground,
+                            roleColor = colors.textMuted
+                        )
+                    }
                     Text(
-                        text = "${stringResource(R.string.scrap_cast)} ${uiState.actors}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary
+                        text = styledCast,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
 

@@ -68,8 +68,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -284,12 +288,32 @@ fun TvVideoDetailsScreen(
             }
         }
     }
+    val rowBringIntoViewSpec = remember(density) {
+        val marginPx = with(density) { 44.dp.toPx() }
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(
+                offset: Float,
+                size: Float,
+                containerSize: Float
+            ): Float {
+                val trailingEdge = offset + size
+                if (offset < marginPx) {
+                    return offset - marginPx
+                }
+                if (trailingEdge > containerSize - marginPx) {
+                    return (trailingEdge - (containerSize - marginPx))
+                        .coerceAtMost(offset - marginPx)
+                }
+                return 0f
+            }
+        }
+    }
 
     CompositionLocalProvider(LocalBringIntoViewSpec provides detailsBringIntoViewSpec) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 44.dp, vertical = 26.dp),
+            contentPadding = PaddingValues(vertical = 26.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Section 1: First-viewport Hero (Poster + Metadata + Badges + Primary Actions)
@@ -297,6 +321,7 @@ fun TvVideoDetailsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 44.dp)
                         .onFocusChanged { state ->
                             if (state.hasFocus &&
                                 (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
@@ -721,23 +746,26 @@ fun TvVideoDetailsScreen(
                             text = "${stringResource(R.string.video_sources)} (${uiState.versions.size})",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.onBackground
+                            color = colors.onBackground,
+                            modifier = Modifier.padding(horizontal = 44.dp)
                         )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(
-                                items = uiState.versions,
-                                key = { it.videoId }
-                            ) { version ->
-                                TvVersionCard(
-                                    version = version,
-                                    onClick = {
-                                        lastVersionSwitchId = version.videoId
-                                        onSelectVersion(version.videoId)
-                                    }
-                                )
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 44.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.versions,
+                                    key = { it.videoId }
+                                ) { version ->
+                                    TvVersionCard(
+                                        version = version,
+                                        onClick = {
+                                            lastVersionSwitchId = version.videoId
+                                            onSelectVersion(version.videoId)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -747,7 +775,9 @@ fun TvVideoDetailsScreen(
             // Section 3: Technical Specs & Subtitles (Two-Column Glass Cards)
             item(key = "tech_and_subs") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 44.dp),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                     verticalAlignment = Alignment.Top
                 ) {
@@ -915,7 +945,9 @@ fun TvVideoDetailsScreen(
                 item(key = "cast_and_plot") {
                     TvDetailsGlassCard(
                         title = stringResource(R.string.scrap_cast),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 44.dp)
                     ) {
                         if (uiState.plot.isNotBlank()) {
                             Text(
@@ -925,17 +957,35 @@ fun TvVideoDetailsScreen(
                             )
                         }
                         if (uiState.director.isNotBlank()) {
+                            val directorLabel = stringResource(R.string.scrap_director)
+                            val directorText = remember(directorLabel, uiState.director, colors) {
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = colors.textMuted, fontWeight = FontWeight.Medium)) {
+                                        append("$directorLabel ")
+                                    }
+                                    withStyle(SpanStyle(color = colors.onBackground, fontWeight = FontWeight.Medium)) {
+                                        append(uiState.director)
+                                    }
+                                }
+                            }
                             Text(
-                                text = "${stringResource(R.string.scrap_director)} ${uiState.director}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary
+                                text = directorText,
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                         if (uiState.actors.isNotBlank()) {
+                            val castLabel = stringResource(R.string.scrap_cast)
+                            val styledCast = remember(castLabel, uiState.actors, colors) {
+                                buildStyledCastText(
+                                    prefix = "$castLabel ",
+                                    actors = uiState.actors,
+                                    actorColor = colors.onBackground,
+                                    roleColor = colors.textMuted
+                                )
+                            }
                             Text(
-                                text = "${stringResource(R.string.scrap_cast)} ${uiState.actors}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary
+                                text = styledCast,
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
@@ -950,17 +1000,20 @@ fun TvVideoDetailsScreen(
                             text = stringResource(R.string.scrap_trailer),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.onBackground
+                            color = colors.onBackground,
+                            modifier = Modifier.padding(horizontal = 44.dp)
                         )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(items = uiState.trailers, key = { it.key }) { trailer ->
-                                TvTrailerCard(
-                                    trailer = trailer,
-                                    onClick = { onOpenTrailer(trailer.url) }
-                                )
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 44.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(items = uiState.trailers, key = { it.key }) { trailer ->
+                                    TvTrailerCard(
+                                        trailer = trailer,
+                                        onClick = { onOpenTrailer(trailer.url) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -978,23 +1031,26 @@ fun TvVideoDetailsScreen(
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.onBackground
+                            color = colors.onBackground,
+                            modifier = Modifier.padding(horizontal = 44.dp)
                         )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            items(items = uiState.posters, key = { "poster_${it.id}" }) { option ->
-                                val idx = uiState.posters.indexOf(option).coerceAtLeast(0)
-                                TvArtworkOptionCard(
-                                    option = option,
-                                    isBackdrop = false,
-                                    onClick = { onSelectPoster(option.id) },
-                                    onLongClick = {
-                                        artworkPreviewIndex = idx
-                                        artworkPreviewIsBackdrop = false
-                                    }
-                                )
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 44.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                items(items = uiState.posters, key = { "poster_${it.id}" }) { option ->
+                                    val idx = uiState.posters.indexOf(option).coerceAtLeast(0)
+                                    TvArtworkOptionCard(
+                                        option = option,
+                                        isBackdrop = false,
+                                        onClick = { onSelectPoster(option.id) },
+                                        onLongClick = {
+                                            artworkPreviewIndex = idx
+                                            artworkPreviewIsBackdrop = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1012,23 +1068,26 @@ fun TvVideoDetailsScreen(
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.onBackground
+                            color = colors.onBackground,
+                            modifier = Modifier.padding(horizontal = 44.dp)
                         )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            items(items = uiState.backdrops, key = { "backdrop_${it.id}" }) { option ->
-                                val idx = uiState.backdrops.indexOf(option).coerceAtLeast(0)
-                                TvArtworkOptionCard(
-                                    option = option,
-                                    isBackdrop = true,
-                                    onClick = { onSelectBackdrop(option.id) },
-                                    onLongClick = {
-                                        artworkPreviewIndex = idx
-                                        artworkPreviewIsBackdrop = true
-                                    }
-                                )
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 44.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                items(items = uiState.backdrops, key = { "backdrop_${it.id}" }) { option ->
+                                    val idx = uiState.backdrops.indexOf(option).coerceAtLeast(0)
+                                    TvArtworkOptionCard(
+                                        option = option,
+                                        isBackdrop = true,
+                                        onClick = { onSelectBackdrop(option.id) },
+                                        onLongClick = {
+                                            artworkPreviewIndex = idx
+                                            artworkPreviewIsBackdrop = true
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1038,7 +1097,10 @@ fun TvVideoDetailsScreen(
             // Section 8: Web Links (TMDb / IMDb)
             if (uiState.webLinks.isNotEmpty()) {
                 item(key = "web_links") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 44.dp)
+                    ) {
                         Text(
                             text = stringResource(R.string.leanback_weblinks_header),
                             style = MaterialTheme.typography.titleMedium,
@@ -1197,6 +1259,53 @@ private fun TvArtworkOptionCard(
             }
         }
     }
+}
+
+internal fun buildStyledCastText(
+    prefix: String,
+    actors: String,
+    actorColor: Color,
+    roleColor: Color
+): AnnotatedString = buildAnnotatedString {
+    if (prefix.isNotEmpty()) {
+        withStyle(SpanStyle(color = roleColor, fontWeight = FontWeight.Medium)) {
+            append(prefix)
+        }
+    }
+    var depth = 0
+    var segmentStart = 0
+    fun flushSegment(endExclusive: Int, isRole: Boolean) {
+        if (endExclusive <= segmentStart) return
+        val style = if (isRole) {
+            SpanStyle(color = roleColor, fontWeight = FontWeight.Normal)
+        } else {
+            SpanStyle(color = actorColor, fontWeight = FontWeight.Medium)
+        }
+        withStyle(style) {
+            append(actors.substring(segmentStart, endExclusive))
+        }
+    }
+    for (i in actors.indices) {
+        when (actors[i]) {
+            '(' -> {
+                if (depth == 0) {
+                    flushSegment(i, isRole = false)
+                    segmentStart = i
+                }
+                depth++
+            }
+            ')' -> {
+                if (depth > 0) {
+                    depth--
+                    if (depth == 0) {
+                        flushSegment(i + 1, isRole = true)
+                        segmentStart = i + 1
+                    }
+                }
+            }
+        }
+    }
+    flushSegment(actors.length, isRole = depth > 0)
 }
 
 @Composable
