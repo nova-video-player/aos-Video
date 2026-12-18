@@ -38,7 +38,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -256,15 +255,59 @@ fun MobileTvShowDetailsScreen(
 
             if (uiState.seasons.size > 1) {
                 item(key = "mobile_seasons") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(uiState.seasons, key = { "m_season_${it.seasonNumber}" }) { season ->
-                            FilterChip(
-                                selected = season.seasonNumber == uiState.selectedSeasonNumber,
-                                onClick = { onSelectSeason(season.seasonNumber) },
-                                label = {
-                                    Text("${stringResource(R.string.episode_season)} ${season.seasonNumber} (${season.episodeCount})")
+                            val isSelected = season.seasonNumber == uiState.selectedSeasonNumber
+                            val seasonPoster = season.posterModel ?: uiState.posterModel
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .width(76.dp)
+                                    .clickable { onSelectSeason(season.seasonNumber) }
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.surfaceVariant,
+                                    border = if (isSelected) {
+                                        BorderStroke(2.dp, colors.primary)
+                                    } else {
+                                        BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.25f))
+                                    },
+                                    modifier = Modifier
+                                        .width(72.dp)
+                                        .aspectRatio(2f / 3f)
+                                ) {
+                                    if (seasonPoster != null) {
+                                        AsyncImage(
+                                            model = seasonPoster,
+                                            contentDescription = "${stringResource(R.string.episode_season)} ${season.seasonNumber}",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "S${season.seasonNumber}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textMuted
+                                            )
+                                        }
+                                    }
                                 }
-                            )
+                                Text(
+                                    text = "${stringResource(R.string.episode_season)} ${season.seasonNumber}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) colors.primary else colors.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

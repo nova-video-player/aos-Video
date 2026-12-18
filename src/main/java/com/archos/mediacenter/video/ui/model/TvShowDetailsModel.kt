@@ -83,5 +83,5 @@ data class TvShowDetailsUiState(
         get() = seasons.firstOrNull { it.seasonNumber == selectedSeasonNumber }
 
     val activePosterModel: Any?
-        get() = selectedSeason?.posterModel ?: posterModel
+        get() = posterModel ?: selectedSeason?.posterModel
 }

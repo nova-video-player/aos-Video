@@ -425,17 +425,18 @@ fun TvShowDetailsScreen(
                     }
                 }
 
-                // Section 2: Season Selector Chips
+                // Section 2: Season Poster Selector Row
                 if (uiState.seasons.size > 1) {
                     item(key = "seasons") {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 44.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 items(items = uiState.seasons, key = { "season_${it.seasonNumber}" }) { season ->
-                                    TvSeasonChip(
+                                    TvSeasonPosterCard(
                                         season = season,
+                                        fallbackPosterModel = uiState.posterModel,
                                         isSelected = season.seasonNumber == uiState.selectedSeasonNumber,
                                         onClick = { onSelectSeason(season.seasonNumber) }
                                     )
@@ -696,35 +697,116 @@ fun TvShowDetailsScreen(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvSeasonChip(
+private fun TvSeasonPosterCard(
     season: SeasonInfo,
+    fallbackPosterModel: Any?,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
     val colors = NovaTheme.colors
-    val prefix = if (season.isWatched) "✓ " else ""
-    val label = "$prefix${stringResource(R.string.episode_season)} ${season.seasonNumber} (${season.episodeCount})"
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(18.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (isSelected) colors.primary else colors.surface.copy(alpha = 0.85f),
-            contentColor = if (isSelected) colors.onPrimary else colors.onSurface,
-            focusedContainerColor = if (isSelected) colors.onBackground else colors.secondary,
-            focusedContentColor = if (isSelected) colors.background else colors.onSecondary
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = if (isSelected) Border.None else Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.35f))),
-            focusedBorder = Border(BorderStroke(2.dp, colors.focusBorder))
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+    val posterModel = season.posterModel ?: fallbackPosterModel
+    var imageFailed by remember(posterModel) { mutableStateOf(false) }
+    val posterRequest = remember(context, posterModel) {
+        posterModel?.let { model ->
+            ImageRequest.Builder(context)
+                .data(model)
+                .size(160, 240)
+                .scale(Scale.FILL)
+                .allowRgb565(true)
+                .crossfade(150)
+                .build()
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.width(82.dp)
     ) {
+        Surface(
+            onClick = onClick,
+            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = colors.surfaceVariant,
+                contentColor = colors.onSurface,
+                focusedContainerColor = colors.surfaceVariant,
+                focusedContentColor = colors.onBackground
+            ),
+            border = ClickableSurfaceDefaults.border(
+                border = if (isSelected) {
+                    Border(BorderStroke(2.dp, colors.primary))
+                } else {
+                    Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.25f)))
+                },
+                focusedBorder = Border(BorderStroke(2.dp, colors.focusBorder))
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+            modifier = Modifier
+                .width(78.dp)
+                .aspectRatio(2f / 3f)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (posterRequest != null && !imageFailed) {
+                    AsyncImage(
+                        model = posterRequest,
+                        contentDescription = "${stringResource(R.string.episode_season)} ${season.seasonNumber}",
+                        contentScale = ContentScale.Crop,
+                        onError = { imageFailed = true },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "S${season.seasonNumber}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textMuted
+                        )
+                    }
+                }
+
+                if (season.isWatched) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(colors.watchedBadgeBackground)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "✓",
+                            color = colors.watchedBadgeText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            text = "${stringResource(R.string.episode_season)} ${season.seasonNumber}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = if (isSelected) colors.primary else colors.onBackground,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = if (season.watchedCount > 0 && !season.isWatched) {
+                "${season.watchedCount}/${season.episodeCount}E"
+            } else {
+                "${season.episodeCount}E"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
