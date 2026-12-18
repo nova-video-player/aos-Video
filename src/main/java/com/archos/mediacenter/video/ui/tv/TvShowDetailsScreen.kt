@@ -111,9 +111,9 @@ fun TvShowDetailsScreen(
         artworkPreviewIsBackdrop = null
     }
 
-    LaunchedEffect(uiState.showId, uiState.isLoading) {
+    LaunchedEffect(uiState.showId, uiState.isLoading, uiState.isLoadingEpisodes) {
         artworkPreviewIsBackdrop = null
-        if (!uiState.isLoading && !uiState.isMissing && uiState.showId > 0L) {
+        if (!uiState.isLoading && !uiState.isMissing && !uiState.isLoadingEpisodes && uiState.showId > 0L) {
             listState.scrollToItem(0)
             withFrameNanos { }
             runCatching { primaryActionFocus.requestFocus() }
@@ -446,7 +446,24 @@ fun TvShowDetailsScreen(
                 }
 
                 // Section 3: Episodes for Selected Season
-                if (uiState.episodes.isNotEmpty()) {
+                if (uiState.isLoadingEpisodes && uiState.episodes.isEmpty()) {
+                    item(key = "episodes_loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 44.dp, vertical = 24.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            CircularProgressIndicator(
+                                color = colors.primary,
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(24.dp),
+                                strokeWidth = 2.5.dp
+                            )
+                        }
+                    }
+                } else if (uiState.episodes.isNotEmpty()) {
                     item(key = "episodes_header") {
                         val seasonLabel = uiState.selectedSeasonNumber?.let { num ->
                             "${stringResource(R.string.episode_season)} $num (${uiState.episodes.size})"

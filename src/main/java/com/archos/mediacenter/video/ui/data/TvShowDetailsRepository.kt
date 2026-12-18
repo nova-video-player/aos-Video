@@ -21,8 +21,7 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
-import com.archos.mediacenter.video.browser.loader.SeasonsLoader
-import com.archos.mediacenter.video.browser.loader.TvshowLoader
+import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.EpisodeRowItem
@@ -79,19 +78,117 @@ class TvShowDetailsRepository(context: Context) {
             )
         }
 
-        val header = queryShowHeader(showId)
+        val spec = buildEpisodesSpec(showId = showId, seasonNumber = null)
+        val cursor = runCatching {
+            appContext.contentResolver.query(
+                spec.buildUri(),
+                spec.projection,
+                spec.selection,
+                spec.selectionArgs,
+                spec.sortOrder
+            )
+        }.getOrNull()
             ?: return@withContext TvShowBaseResult(
                 uiState = TvShowDetailsUiState(isLoading = false, isMissing = true, showId = showId),
                 episodesBySeason = emptyMap(),
                 resumeVideo = null
             )
 
-        val seasons = querySeasons(showId)
-        val allEpisodesWithVideos = queryAllEpisodes(showId)
+        var title = ""
+        var coverPath: String? = null
+        var plot = ""
+        var rating = 0f
+        var contentRating = ""
+        var studios = ""
+        var backdropFile: String? = null
+        var backdropUrl: String? = null
+        val seasonCoverByNumber = HashMap<Int, String>()
+        val rawVideos = ArrayList<Video>()
+
+        cursor.use { c ->
+            if (!c.moveToFirst()) {
+                return@withContext TvShowBaseResult(
+                    uiState = TvShowDetailsUiState(isLoading = false, isMissing = true, showId = showId),
+                    episodesBySeason = emptyMap(),
+                    resumeVideo = null
+                )
+            }
+            val titleCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_TITLE)
+            val coverCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_COVER)
+            val plotCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_PLOT)
+            val ratingCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_RATING)
+            val contentRatingCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING)
+            val studiosCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_STUDIOS)
+            val backdropFileCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
+            val backdropUrlCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
+            val seasonCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_E_SEASON)
+            val seasonCoverCol = c.getColumnIndex(VideoLoader.COLUMN_COVER_PATH)
+
+            title = if (titleCol >= 0) c.getString(titleCol).orEmpty() else ""
+            coverPath = if (coverCol >= 0) c.getString(coverCol) else null
+            plot = if (plotCol >= 0) c.getString(plotCol).orEmpty() else ""
+            rating = if (ratingCol >= 0) c.getFloat(ratingCol) else 0f
+            contentRating = if (contentRatingCol >= 0) c.getString(contentRatingCol).orEmpty() else ""
+            studios = if (studiosCol >= 0) c.getString(studiosCol).orEmpty() else ""
+            backdropFile = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null
+            backdropUrl = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
+
+            val mapper = VideoCursorMapper()
+            mapper.bindColumns(c)
+            do {
+                if (seasonCol >= 0 && seasonCoverCol >= 0) {
+                    val sNum = c.getInt(seasonCol)
+                    if (!seasonCoverByNumber.containsKey(sNum)) {
+                        val sCover = c.getString(seasonCoverCol)
+                        if (!sCover.isNullOrBlank()) {
+                            seasonCoverByNumber[sNum] = sCover
+                        }
+                    }
+                }
+                val obj = runCatching { mapper.bind(c) }.getOrNull()
+                if (obj is Video) {
+                    rawVideos.add(obj)
+                }
+            } while (c.moveToNext())
+        }
+
+        if (title.isBlank() && rawVideos.isEmpty()) {
+            return@withContext TvShowBaseResult(
+                uiState = TvShowDetailsUiState(isLoading = false, isMissing = true, showId = showId),
+                episodesBySeason = emptyMap(),
+                resumeVideo = null
+            )
+        }
+
+        val allEpisodesWithVideos = mapEpisodes(rawVideos)
         val episodesBySeason = LinkedHashMap<Int, List<EpisodeRowItem>>()
         allEpisodesWithVideos.groupBy { it.first.seasonNumber }.forEach { (season, list) ->
             episodesBySeason[season] = list.map { it.first }
         }
+
+        val seasons = episodesBySeason.entries
+            .sortedBy { it.key }
+            .map { (seasonNumber, episodes) ->
+                SeasonInfo(
+                    seasonNumber = seasonNumber,
+                    episodeCount = episodes.size,
+                    watchedCount = episodes.count { it.isWatched },
+                    posterModel = resolveImageModel(seasonCoverByNumber[seasonNumber], null)
+                )
+            }
+
+        val seasonCount = seasons.size
+        val episodeCount = allEpisodesWithVideos.size
+        val watchedCount = allEpisodesWithVideos.count { it.first.isWatched }
+
+        val parts = ArrayList<String>(4)
+        if (seasonCount > 0) parts.add("${seasonCount}S")
+        if (episodeCount > 0) parts.add("${episodeCount}E")
+        if (rating > 0f) parts.add(String.format(Locale.US, "★ %.1f", rating))
+        if (contentRating.isNotBlank()) parts.add(contentRating)
+
+        val posterModel = resolveImageModel(coverPath, null)
+        val backdropModel = resolveImageModel(backdropFile, backdropUrl) ?: posterModel
 
         val resumePair = pickResumeEpisode(allEpisodesWithVideos)
         val chosenSeason = preferredSeasonNumber?.takeIf { s -> seasons.any { it.seasonNumber == s } }
@@ -101,9 +198,20 @@ class TvShowDetailsRepository(context: Context) {
         val seasonEpisodes = chosenSeason?.let { episodesBySeason[it] }.orEmpty()
 
         TvShowBaseResult(
-            uiState = header.copy(
+            uiState = TvShowDetailsUiState(
                 isLoading = false,
                 isMissing = false,
+                showId = showId,
+                title = title,
+                subtitle = parts.joinToString(" · "),
+                plot = plot,
+                studios = studios,
+                seasonCount = seasonCount,
+                episodeCount = episodeCount,
+                watchedCount = watchedCount,
+                isWatched = episodeCount > 0 && watchedCount >= episodeCount,
+                posterModel = posterModel,
+                backdropModel = backdropModel,
                 seasons = seasons,
                 selectedSeasonNumber = chosenSeason,
                 isLoadingEpisodes = false,
@@ -229,134 +337,7 @@ class TvShowDetailsRepository(context: Context) {
         }.getOrNull()
     }
 
-    private fun queryShowHeader(showId: Long): TvShowDetailsUiState? {
-        val spec = buildShowHeaderSpec(showId)
-        val cursor = runCatching {
-            appContext.contentResolver.query(
-                spec.buildUri(),
-                spec.projection,
-                spec.selection,
-                spec.selectionArgs,
-                spec.sortOrder
-            )
-        }.getOrNull() ?: return null
-
-        cursor.use { c ->
-            if (!c.moveToFirst()) return null
-            val titleCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_TITLE)
-            val coverCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_COVER)
-            val plotCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_PLOT)
-            val ratingCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_RATING)
-            val contentRatingCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING)
-            val studiosCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_STUDIOS)
-            val backdropFileCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
-            val backdropUrlCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
-            val seasonCountCol = c.getColumnIndex(TvshowLoader.COLUMN_SEASON_COUNT)
-            val episodeCountCol = c.getColumnIndex(TvshowLoader.COLUMN_EPISODE_COUNT)
-            val watchedCountCol = c.getColumnIndex(TvshowLoader.COLUMN_EPISODE_WATCHED_COUNT)
-
-            val title = if (titleCol >= 0) c.getString(titleCol).orEmpty() else ""
-            if (title.isBlank() && (episodeCountCol < 0 || c.getInt(episodeCountCol) <= 0)) {
-                return null
-            }
-            val coverPath = if (coverCol >= 0) c.getString(coverCol) else null
-            val plot = if (plotCol >= 0) c.getString(plotCol).orEmpty() else ""
-            val rating = if (ratingCol >= 0) c.getFloat(ratingCol) else 0f
-            val contentRating = if (contentRatingCol >= 0) c.getString(contentRatingCol).orEmpty() else ""
-            val studios = if (studiosCol >= 0) c.getString(studiosCol).orEmpty() else ""
-            val backdropFile = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null
-            val backdropUrl = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
-            val seasonCount = if (seasonCountCol >= 0) c.getInt(seasonCountCol) else 0
-            val episodeCount = if (episodeCountCol >= 0) c.getInt(episodeCountCol) else 0
-            val watchedCount = if (watchedCountCol >= 0) c.getInt(watchedCountCol) else 0
-
-            val parts = ArrayList<String>(4)
-            if (seasonCount > 0) parts.add("${seasonCount}S")
-            if (episodeCount > 0) parts.add("${episodeCount}E")
-            if (rating > 0f) parts.add(String.format(Locale.US, "★ %.1f", rating))
-            if (contentRating.isNotBlank()) parts.add(contentRating)
-
-            val posterModel = resolveImageModel(coverPath, null)
-            val backdropModel = resolveImageModel(backdropFile, backdropUrl) ?: posterModel
-
-            return TvShowDetailsUiState(
-                showId = showId,
-                title = title,
-                subtitle = parts.joinToString(" · "),
-                plot = plot,
-                studios = studios,
-                seasonCount = seasonCount,
-                episodeCount = episodeCount,
-                watchedCount = watchedCount,
-                isWatched = episodeCount > 0 && watchedCount >= episodeCount,
-                posterModel = posterModel,
-                backdropModel = backdropModel
-            )
-        }
-    }
-
-    private fun querySeasons(showId: Long): List<SeasonInfo> {
-        val spec = buildSeasonsSpec(showId)
-        val cursor = runCatching {
-            appContext.contentResolver.query(
-                spec.buildUri(),
-                spec.projection,
-                spec.selection,
-                spec.selectionArgs,
-                spec.sortOrder
-            )
-        }.getOrNull() ?: return emptyList()
-
-        val result = ArrayList<SeasonInfo>()
-        cursor.use { c ->
-            if (!c.moveToFirst()) return emptyList()
-            val seasonCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_E_SEASON)
-            val coverCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_COVER)
-            val totalCol = c.getColumnIndex(SeasonsLoader.COLUMN_EPISODE_TOTAL_COUNT)
-            val watchedCol = c.getColumnIndex(SeasonsLoader.COLUMN_EPISODE_WATCHED_COUNT)
-            do {
-                val seasonNumber = if (seasonCol >= 0) c.getInt(seasonCol) else continue
-                val coverPath = if (coverCol >= 0) c.getString(coverCol) else null
-                val total = if (totalCol >= 0) c.getInt(totalCol) else 0
-                val watched = if (watchedCol >= 0) c.getInt(watchedCol) else 0
-                result.add(
-                    SeasonInfo(
-                        seasonNumber = seasonNumber,
-                        episodeCount = total,
-                        watchedCount = watched,
-                        posterModel = resolveImageModel(coverPath, null)
-                    )
-                )
-            } while (c.moveToNext())
-        }
-        return result.sortedBy { it.seasonNumber }
-    }
-
-    private fun queryAllEpisodes(showId: Long): List<Pair<EpisodeRowItem, Video>> {
-        val spec = buildEpisodesSpec(showId = showId, seasonNumber = null)
-        val cursor = runCatching {
-            appContext.contentResolver.query(
-                spec.buildUri(),
-                spec.projection,
-                spec.selection,
-                spec.selectionArgs,
-                spec.sortOrder
-            )
-        }.getOrNull() ?: return emptyList()
-
-        val rawVideos = ArrayList<Video>()
-        cursor.use { c ->
-            if (!c.moveToFirst()) return emptyList()
-            val mapper = VideoCursorMapper()
-            mapper.bindColumns(c)
-            do {
-                val obj = runCatching { mapper.bind(c) }.getOrNull()
-                if (obj is Video) {
-                    rawVideos.add(obj)
-                }
-            } while (c.moveToNext())
-        }
-
+    private fun mapEpisodes(rawVideos: List<Video>): List<Pair<EpisodeRowItem, Video>> {
         val selected = VideoBadgeFormatter.selectBestCandidates(
             candidates = rawVideos,
             keySelector = { VideoBadgeFormatter.posterGroupKey(it) },
@@ -463,6 +444,17 @@ class TvShowDetailsRepository(context: Context) {
     }
 
     companion object {
+        internal val SHOW_EPISODES_PROJECTION: Array<String> = VideoLoader.concatTwoStringArrays(
+            VideoQuerySpec.BADGE_PROJECTION,
+            arrayOf(
+                VideoStore.Video.VideoColumns.SCRAPER_S_COVER,
+                VideoStore.Video.VideoColumns.SCRAPER_S_PLOT,
+                VideoStore.Video.VideoColumns.SCRAPER_S_RATING,
+                VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING,
+                VideoStore.Video.VideoColumns.SCRAPER_S_STUDIOS
+            )
+        )
+
         internal fun <T> pickResumeEpisode(
             episodes: List<Pair<EpisodeRowItem, T>>
         ): Pair<EpisodeRowItem, T>? {
@@ -471,51 +463,6 @@ class TvShowDetailsRepository(context: Context) {
             return episodes.firstOrNull { it.first.progressFraction > 0f && !it.first.isWatched }
                 ?: episodes.firstOrNull { !it.first.isWatched }
                 ?: episodes.first()
-        }
-
-        internal fun buildShowHeaderSpec(showId: Long): VideoQuerySpec {
-            val projection = arrayOf(
-                VideoStore.MediaColumns.DATA,
-                "${VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID} AS ${BaseColumns._ID}",
-                VideoStore.Video.VideoColumns.SCRAPER_TITLE,
-                VideoStore.Video.VideoColumns.SCRAPER_S_COVER,
-                VideoStore.Video.VideoColumns.SCRAPER_S_PLOT,
-                VideoStore.Video.VideoColumns.SCRAPER_S_RATING,
-                VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING,
-                VideoStore.Video.VideoColumns.SCRAPER_S_STUDIOS,
-                VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE,
-                VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL,
-                "COUNT(DISTINCT ${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON}) AS ${TvshowLoader.COLUMN_SEASON_COUNT}",
-                "COUNT(DISTINCT ${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON} || ',' || ${VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE}) AS ${TvshowLoader.COLUMN_EPISODE_COUNT}",
-                "COUNT(CASE ${VideoStore.Video.VideoColumns.BOOKMARK} WHEN ${PlayerActivity.LAST_POSITION_END} THEN 1 ELSE NULL END) AS ${TvshowLoader.COLUMN_EPISODE_WATCHED_COUNT}"
-            )
-            val selection = "${LoaderUtils.HIDE_USER_HIDDEN_FILTER} AND ${VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID}=?"
-            return VideoQuerySpec(
-                projection = projection,
-                selection = selection,
-                selectionArgs = arrayOf(showId.toString()),
-                sortOrder = null
-            )
-        }
-
-        internal fun buildSeasonsSpec(showId: Long): VideoQuerySpec {
-            val projection = arrayOf(
-                VideoStore.MediaColumns.DATA,
-                VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID,
-                "${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON} AS ${BaseColumns._ID}",
-                VideoStore.Video.VideoColumns.SCRAPER_COVER,
-                VideoStore.Video.VideoColumns.SCRAPER_E_SEASON,
-                "COUNT(DISTINCT ${VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE}) AS ${SeasonsLoader.COLUMN_EPISODE_TOTAL_COUNT}",
-                "COUNT(CASE ${VideoStore.Video.VideoColumns.BOOKMARK} WHEN ${PlayerActivity.LAST_POSITION_END} THEN 1 ELSE NULL END) AS ${SeasonsLoader.COLUMN_EPISODE_WATCHED_COUNT}"
-            )
-            val selection = "${LoaderUtils.HIDE_USER_HIDDEN_FILTER} AND ${VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID}=?"
-            return VideoQuerySpec(
-                projection = projection,
-                selection = selection,
-                selectionArgs = arrayOf(showId.toString()),
-                sortOrder = "${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON} ASC",
-                groupBy = VideoStore.Video.VideoColumns.SCRAPER_E_SEASON
-            )
         }
 
         internal fun buildEpisodesSpec(showId: Long, seasonNumber: Int?): VideoQuerySpec {
@@ -531,7 +478,7 @@ class TvShowDetailsRepository(context: Context) {
             }
             val sortOrder = "${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON} ASC, ${VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE} ASC"
             return VideoQuerySpec(
-                projection = VideoQuerySpec.BADGE_PROJECTION,
+                projection = SHOW_EPISODES_PROJECTION,
                 selection = selection,
                 selectionArgs = args,
                 sortOrder = sortOrder

@@ -20,6 +20,7 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.ui.data.TvShowDetailsRepository
 import com.archos.mediacenter.video.ui.model.EpisodeRowItem
 import com.archos.mediacenter.video.ui.model.TvShowDetailsUiState
+import com.archos.mediacenter.video.ui.model.TvShowPreviewSeed
 import com.archos.mediascraper.ScraperImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,10 +51,25 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
 
     fun currentResumeVideo(): Video? = resumeVideo
 
-    fun load(showId: Long) {
+    fun seedPreview(seed: TvShowPreviewSeed) {
+        if (currentShowId == seed.showId || _uiState.value.showId == seed.showId) return
+        _uiState.value = TvShowDetailsUiState(
+            isLoading = false,
+            isMissing = false,
+            showId = seed.showId,
+            title = seed.title,
+            subtitle = seed.subtitle,
+            plot = seed.plot,
+            posterModel = seed.posterModel,
+            backdropModel = seed.backdropModel ?: seed.posterModel,
+            isLoadingEpisodes = true
+        )
+    }
+
+    fun load(showId: Long, seed: TvShowPreviewSeed? = null) {
         if (showId <= 0L) return
         val preserveSeason = if (currentShowId == showId) _uiState.value.selectedSeasonNumber else null
-        loadInternal(showId = showId, preferredSeason = preserveSeason)
+        loadInternal(showId = showId, preferredSeason = preserveSeason, seed = seed)
     }
 
     fun refresh() {
@@ -133,7 +149,11 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    private fun loadInternal(showId: Long, preferredSeason: Int?) {
+    private fun loadInternal(
+        showId: Long,
+        preferredSeason: Int?,
+        seed: TvShowPreviewSeed? = null
+    ) {
         val isNewShow = currentShowId != showId
         currentShowId = showId
         if (isNewShow) {
@@ -141,7 +161,21 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
             cachedEpisodesBySeason = emptyMap()
             rawPostersById = emptyMap()
             rawBackdropsById = emptyMap()
-            _uiState.value = TvShowDetailsUiState(isLoading = true, showId = showId)
+            _uiState.value = if (seed != null && seed.showId == showId) {
+                TvShowDetailsUiState(
+                    isLoading = false,
+                    isMissing = false,
+                    showId = showId,
+                    title = seed.title,
+                    subtitle = seed.subtitle,
+                    plot = seed.plot,
+                    posterModel = seed.posterModel,
+                    backdropModel = seed.backdropModel ?: seed.posterModel,
+                    isLoadingEpisodes = true
+                )
+            } else {
+                TvShowDetailsUiState(isLoading = true, showId = showId)
+            }
         }
 
         val generation = requestGeneration.incrementAndGet()

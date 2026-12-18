@@ -16,6 +16,16 @@ package com.archos.mediacenter.video.ui.model
 import androidx.compose.runtime.Immutable
 
 @Immutable
+data class TvShowPreviewSeed(
+    val showId: Long,
+    val title: String,
+    val subtitle: String,
+    val plot: String,
+    val posterModel: Any?,
+    val backdropModel: Any?
+)
+
+@Immutable
 data class SeasonInfo(
     val seasonNumber: Int,
     val episodeCount: Int,

@@ -22,10 +22,14 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -78,6 +82,7 @@ import com.archos.mediacenter.video.ui.mobile.MobileHomeScreen
 import com.archos.mediacenter.video.ui.mobile.MobileTvShowDetailsScreen
 import com.archos.mediacenter.video.ui.mobile.MobileVideoDetailsScreen
 import com.archos.mediacenter.video.ui.model.PlaybackMode
+import com.archos.mediacenter.video.ui.model.TvShowPreviewSeed
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvHomeScreen
@@ -111,6 +116,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
     private var currentUiModeLeanback: String? = null
     private var activeDetailsRefresh: (() -> Unit)? = null
     private var activeTvShowRefresh: (() -> Unit)? = null
+    private var pendingTvShowSeed: TvShowPreviewSeed? = null
     private var activePlaybackReconcile: (() -> Unit)? = null
     private var activeSubtitlesRefresh: (() -> Unit)? = null
     private var activeDelete: Delete? = null
@@ -207,7 +213,11 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             val content = @androidx.compose.runtime.Composable {
                 NavHost(
                     navController = navController,
-                    startDestination = ROUTE_HOME
+                    startDestination = ROUTE_HOME,
+                    enterTransition = { fadeIn(animationSpec = tween(120)) },
+                    exitTransition = { fadeOut(animationSpec = tween(120)) },
+                    popEnterTransition = { fadeIn(animationSpec = tween(120)) },
+                    popExitTransition = { fadeOut(animationSpec = tween(120)) }
                 ) {
                     composable(ROUTE_HOME) {
                         activeDetailsRefresh = null
@@ -224,6 +234,14 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 focusStore = homeViewModel,
                                 onVideoClick = { item ->
                                     if (item.isTvShow) {
+                                        pendingTvShowSeed = TvShowPreviewSeed(
+                                            showId = item.id,
+                                            title = item.title,
+                                            subtitle = item.subtitle,
+                                            plot = item.plot,
+                                            posterModel = item.posterModel,
+                                            backdropModel = item.backdropModel
+                                        )
                                         navController.navigate(tvShowRoute(item.id))
                                     } else {
                                         navController.navigate(detailsRoute(item.id))
@@ -236,6 +254,14 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 uiState = homeUiState,
                                 onVideoClick = { item ->
                                     if (item.isTvShow) {
+                                        pendingTvShowSeed = TvShowPreviewSeed(
+                                            showId = item.id,
+                                            title = item.title,
+                                            subtitle = item.subtitle,
+                                            plot = item.plot,
+                                            posterModel = item.posterModel,
+                                            backdropModel = item.backdropModel
+                                        )
                                         navController.navigate(tvShowRoute(item.id))
                                     } else {
                                         navController.navigate(detailsRoute(item.id))
@@ -412,11 +438,19 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                     ) { backStackEntry ->
                         val showId = backStackEntry.arguments?.getLong(ARG_SHOW_ID) ?: -1L
                         val showViewModel: TvShowDetailsViewModel = viewModel(backStackEntry)
+                        val seed = remember(showId) {
+                            val pending = pendingTvShowSeed?.takeIf { it.showId == showId }
+                            pendingTvShowSeed = null
+                            if (pending != null) {
+                                showViewModel.seedPreview(pending)
+                            }
+                            pending
+                        }
                         val showUiState by showViewModel.uiState.collectAsStateWithLifecycle()
                         val showRevision by showViewModel.dataRevision.collectAsStateWithLifecycle()
 
                         LaunchedEffect(showId) {
-                            showViewModel.load(showId)
+                            showViewModel.load(showId, seed)
                         }
                         LaunchedEffect(showRevision) {
                             if (showRevision > 0) {

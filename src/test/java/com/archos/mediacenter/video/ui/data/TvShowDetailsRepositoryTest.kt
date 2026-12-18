@@ -13,8 +13,6 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
-import com.archos.mediacenter.video.browser.loader.SeasonsLoader
-import com.archos.mediacenter.video.browser.loader.TvshowLoader
 import com.archos.mediacenter.video.ui.model.EpisodeRowItem
 import com.archos.mediaprovider.video.VideoStore
 import org.junit.Assert.assertEquals
@@ -25,35 +23,26 @@ import org.junit.Test
 class TvShowDetailsRepositoryTest {
 
     @Test
-    fun buildShowHeaderSpec_filtersByShowIdAndCountsSeasonsAndEpisodes() {
-        val spec = TvShowDetailsRepository.buildShowHeaderSpec(42L)
-        assertTrue(spec.selection!!.contains(VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID))
-        assertEquals(listOf("42"), spec.selectionArgs?.toList())
-        assertTrue(spec.projection.any { it.contains(TvshowLoader.COLUMN_SEASON_COUNT) })
-        assertTrue(spec.projection.any { it.contains(TvshowLoader.COLUMN_EPISODE_COUNT) })
-        assertTrue(spec.projection.any { it.contains(TvshowLoader.COLUMN_EPISODE_WATCHED_COUNT) })
-        assertNull(spec.groupBy)
-    }
-
-    @Test
-    fun buildSeasonsSpec_groupsBySeasonAscending() {
-        val spec = TvShowDetailsRepository.buildSeasonsSpec(77L)
-        assertTrue(spec.selection!!.contains(VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID))
-        assertEquals(listOf("77"), spec.selectionArgs?.toList())
-        assertEquals(VideoStore.Video.VideoColumns.SCRAPER_E_SEASON, spec.groupBy)
-        assertEquals("${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON} ASC", spec.sortOrder)
-        assertTrue(spec.projection.any { it.contains(SeasonsLoader.COLUMN_EPISODE_TOTAL_COUNT) })
-        assertTrue(spec.projection.any { it.contains(SeasonsLoader.COLUMN_EPISODE_WATCHED_COUNT) })
-    }
-
-    @Test
-    fun buildEpisodesSpec_supportsAllSeasonsAndSingleSeason() {
-        val allSpec = TvShowDetailsRepository.buildEpisodesSpec(showId = 10L, seasonNumber = null)
-        assertEquals(listOf("10"), allSpec.selectionArgs?.toList())
+    fun buildEpisodesSpec_includesShowHeaderAndBadgeColumnsInSingleQuery() {
+        val allSpec = TvShowDetailsRepository.buildEpisodesSpec(showId = 42L, seasonNumber = null)
+        assertTrue(allSpec.selection!!.contains(VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID))
+        assertEquals(listOf("42"), allSpec.selectionArgs?.toList())
         assertTrue(allSpec.sortOrder!!.contains(VideoStore.Video.VideoColumns.SCRAPER_E_SEASON))
         assertTrue(allSpec.sortOrder!!.contains(VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE))
-        assertTrue(allSpec.projection.contentEquals(VideoQuerySpec.BADGE_PROJECTION))
+        assertNull(allSpec.groupBy)
 
+        val projection = allSpec.projection.toSet()
+        assertTrue(projection.contains(VideoStore.Video.VideoColumns.SCRAPER_S_COVER))
+        assertTrue(projection.contains(VideoStore.Video.VideoColumns.SCRAPER_S_PLOT))
+        assertTrue(projection.contains(VideoStore.Video.VideoColumns.SCRAPER_S_RATING))
+        assertTrue(projection.contains(VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING))
+        assertTrue(projection.contains(VideoStore.Video.VideoColumns.SCRAPER_S_STUDIOS))
+        assertTrue(projection.contains(VideoStore.Video.VideoColumns.SCRAPER_E_PICTURE))
+        assertTrue(projection.contains(VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_VIDEO_FORMAT))
+    }
+
+    @Test
+    fun buildEpisodesSpec_filtersBySeasonWhenRequested() {
         val s2Spec = TvShowDetailsRepository.buildEpisodesSpec(showId = 10L, seasonNumber = 2)
         assertEquals(listOf("10", "2"), s2Spec.selectionArgs?.toList())
         assertTrue(s2Spec.selection!!.contains(VideoStore.Video.VideoColumns.SCRAPER_E_SEASON))
