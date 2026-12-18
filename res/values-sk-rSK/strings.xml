@@ -510,6 +510,7 @@
     <string name="enable_projector_mode">Aktivovať režim projektora</string>
     <string name="enable_projector_mode_summary">Prehrať videá v hornej časti obrazovky, aby ste ich mohli premietať na projektore.</string>
     <string name="preferences_tv_refreshrate_switch_film_50hz">Prepnite na 50 Hz, aby ste mohli prehrávať videá s rýchlosťou 23,976/24 fps pri 25 fps pomocou úpravy rýchlosti zvuku</string>
+    <string name="film_50hz_requires_audio_speed">Vyžaduje zapnuté dekódovanie PCM alebo univerzálny passthrough (rekódovanie AC3).</string>
     <string name="audio_speed_adapted_50hz">%1$s · prispôsobené na 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Zapnúť automatické prepínanie obnovovacej frekvencie</string>
     <string name="preference_tv_refreshrate_switch_summary">Odstránenie efektu trhania prispôsobením optimálnej obnovovacej frekvencie obrazovky frekvencii snímok videa (podpora jednotlivých zariadení sa môže líšiť)</string>
