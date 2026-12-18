@@ -120,8 +120,7 @@ fun TvVideoDetailsScreen(
     onOpenTrailer: (String) -> Unit,
     onSelectPoster: (Long) -> Unit,
     onSelectBackdrop: (Long) -> Unit,
-    onOpenWebLink: (String) -> Unit,
-    onOpenClassicDetails: () -> Unit
+    onOpenWebLink: (String) -> Unit
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
@@ -668,14 +667,6 @@ fun TvVideoDetailsScreen(
                                         onClick = { pendingDeleteConfirm = true }
                                     )
                                 }
-                                TvDetailsActionButton(
-                                    label = "Classic Details",
-                                    primary = false,
-                                    onClick = {
-                                        pendingDeleteConfirm = false
-                                        onOpenClassicDetails()
-                                    }
-                                )
                             }
 
                             // Safe 2-step Delete confirmation (Cancel focused by default, held OK blocked)

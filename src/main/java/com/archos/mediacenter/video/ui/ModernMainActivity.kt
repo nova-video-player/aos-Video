@@ -17,7 +17,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -54,8 +53,6 @@ import com.archos.mediacenter.video.leanback.animes.AnimesByGenreActivity
 import com.archos.mediacenter.video.leanback.animes.AnimesByYearActivity
 import com.archos.mediacenter.video.leanback.collections.AllAnimeCollectionsGridActivity
 import com.archos.mediacenter.video.leanback.collections.AllCollectionsGridActivity
-import com.archos.mediacenter.video.leanback.details.VideoDetailsActivity
-import com.archos.mediacenter.video.leanback.details.VideoDetailsFragment
 import com.archos.mediacenter.video.leanback.filebrowsing.LocalListingActivity
 import com.archos.mediacenter.video.leanback.movies.AllMoviesGridActivity
 import com.archos.mediacenter.video.leanback.movies.MoviesByAlphaActivity
@@ -360,10 +357,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 onOpenTrailer = handleOpenTrailer,
                                 onSelectPoster = handleSelectPoster,
                                 onSelectBackdrop = handleSelectBackdrop,
-                                onOpenWebLink = handleOpenWebLink,
-                                onOpenClassicDetails = {
-                                    detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
-                                }
+                                onOpenWebLink = handleOpenWebLink
                             )
                         } else {
                             MobileVideoDetailsScreen(
@@ -397,10 +391,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 onOpenTrailer = handleOpenTrailer,
                                 onSelectPoster = handleSelectPoster,
                                 onSelectBackdrop = handleSelectBackdrop,
-                                onOpenWebLink = handleOpenWebLink,
-                                onOpenClassicDetails = {
-                                    detailsViewModel.currentPlaybackVideo()?.let { openClassicDetails(it) }
-                                }
+                                onOpenWebLink = handleOpenWebLink
                             )
                         }
                     }
@@ -571,20 +562,6 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             val tvUrl = url.replace("https://www.youtube.com/watch", "https://www.youtube.com/tv#/watch")
             WebUtils.openWebLink(this, tvUrl)
         }
-    }
-
-    private fun openClassicDetails(video: Video) {
-        val intent = Intent(this, VideoDetailsActivity::class.java).apply {
-            putExtra(VideoDetailsFragment.EXTRA_VIDEO, video)
-            putExtra(VideoDetailsFragment.EXTRA_LIST_ID, -1L)
-            putExtra(VideoDetailsFragment.EXTRA_FORCE_VIDEO_SELECTION, true)
-            putExtra(VideoDetailsFragment.EXTRA_SHOULD_LOAD_BACKDROP, true)
-            putExtra(
-                VideoDetailsFragment.EXTRA_DETAILS_LAUNCH_UPTIME_MS,
-                SystemClock.elapsedRealtime()
-            )
-        }
-        startActivity(intent)
     }
 
     private fun handleNavigation(destination: HomeDestination) {

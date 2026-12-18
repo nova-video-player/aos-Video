@@ -97,8 +97,7 @@ fun MobileVideoDetailsScreen(
     onOpenTrailer: (String) -> Unit,
     onSelectPoster: (Long) -> Unit,
     onSelectBackdrop: (Long) -> Unit,
-    onOpenWebLink: (String) -> Unit,
-    onOpenClassicDetails: () -> Unit
+    onOpenWebLink: (String) -> Unit
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
@@ -434,9 +433,6 @@ fun MobileVideoDetailsScreen(
                         OutlinedButton(onClick = { confirmDeleteDialog = true }) {
                             Text(stringResource(R.string.delete))
                         }
-                    }
-                    OutlinedButton(onClick = onOpenClassicDetails) {
-                        Text("Classic Details")
                     }
                 }
 
