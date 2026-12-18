@@ -143,6 +143,7 @@ public class Player implements IPlayerControl,
     private int         mSurfaceWidth;
     private int         mSurfaceHeight;
     private IMediaPlayer mMediaPlayer;
+    private IMediaPlayer mSettingSource; // guarded by this, only before surface attachment
     private volatile int mOpenGeneration;
     private boolean mSessionPrepared;
     private boolean mRestoringSession;
@@ -644,10 +645,17 @@ public class Player implements IPlayerControl,
     }
 
     private void closeCurrentPlayer() {
-        ++mOpenGeneration;
+        IMediaPlayer old = mMediaPlayer;
+        synchronized (this) {
+            ++mOpenGeneration;
+            if (old != null && old == mSettingSource) {
+                // The source worker owns release until setDataSource returns.
+                mSettingSource = null;
+                old = null;
+            }
+        }
         mHandler.removeCallbacks(mPreparedAsync);
         mHandler.removeCallbacks(mRefreshRateCheckerAsync);
-        IMediaPlayer old = mMediaPlayer;
         mMediaPlayer = null; // callbacks from this instance are now obsolete
         mMaxPositiveAudioDelay = null;
         mCurrentState = STATE_IDLE;
@@ -907,6 +915,26 @@ public class Player implements IPlayerControl,
         if (mDeferredNoisyCheck != null) mHandler.removeCallbacks(mDeferredNoisyCheck);
     }
 
+    boolean setSourceIfCurrent(IMediaPlayer player, int generation, Uri uri,
+                               Map<String, String> headers) throws IOException {
+        synchronized (this) {
+            if (generation != mOpenGeneration) return false;
+            mSettingSource = player;
+        }
+        boolean cancelled;
+        try {
+            if (headers != null) player.setDataSource(mContext, uri, headers);
+            else player.setDataSource(mContext, uri);
+        } finally {
+            synchronized (this) {
+                cancelled = mSettingSource != player;
+                if (!cancelled) mSettingSource = null;
+            }
+            if (cancelled) player.release();
+        }
+        return !cancelled;
+    }
+
     public void openVideo() {
         if (mPlaybackEnding || mUri == null || (mSurfaceHolder == null && mVideoTexture == null)) {
             // not ready for playback just yet, will try again later
@@ -975,8 +1003,7 @@ public class Player implements IPlayerControl,
                     log.debug("openVideo: generation {} setting data source after {} ms", generation,
                             (System.nanoTime() - openStart) / 1000000);
                 }
-                if (headers != null) player.setDataSource(mContext, uri, headers);
-                else player.setDataSource(mContext, uri);
+                if (!setSourceIfCurrent(player, generation, uri, headers)) return;
                 if (debugTiming && log.isDebugEnabled()) {
                     log.debug("openVideo: generation {} data source ready after {} ms, posting prepare", generation,
                             (System.nanoTime() - openStart) / 1000000);
