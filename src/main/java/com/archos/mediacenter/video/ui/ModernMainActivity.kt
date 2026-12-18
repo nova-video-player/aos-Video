@@ -66,8 +66,6 @@ import com.archos.mediacenter.video.leanback.settings.VideoSettingsActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllAnimeShowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllTvshowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.EpisodesByDateActivity
-import com.archos.mediacenter.video.leanback.tvshow.TvshowActivity
-import com.archos.mediacenter.video.leanback.tvshow.TvshowFragment
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByAlphaActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByGenreActivity
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByRatingActivity
@@ -77,15 +75,18 @@ import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.mobile.MobileHomeScreen
+import com.archos.mediacenter.video.ui.mobile.MobileTvShowDetailsScreen
 import com.archos.mediacenter.video.ui.mobile.MobileVideoDetailsScreen
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvHomeScreen
+import com.archos.mediacenter.video.ui.tv.TvShowDetailsScreen
 import com.archos.mediacenter.video.ui.tv.TvVideoDetailsScreen
 import com.archos.mediacenter.video.ui.viewmodel.AnimesViewModel
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
 import com.archos.mediacenter.video.ui.viewmodel.MoviesViewModel
+import com.archos.mediacenter.video.ui.viewmodel.TvShowDetailsViewModel
 import com.archos.mediacenter.video.ui.viewmodel.TvShowsViewModel
 import com.archos.mediacenter.video.ui.viewmodel.VideoDetailsViewModel
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener
@@ -109,6 +110,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
     private var isTvMode: Boolean = false
     private var currentUiModeLeanback: String? = null
     private var activeDetailsRefresh: (() -> Unit)? = null
+    private var activeTvShowRefresh: (() -> Unit)? = null
     private var activePlaybackReconcile: (() -> Unit)? = null
     private var activeSubtitlesRefresh: (() -> Unit)? = null
     private var activeDelete: Delete? = null
@@ -145,6 +147,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         )
         refreshLibraries()
         activePlaybackReconcile?.invoke() ?: activeDetailsRefresh?.invoke()
+        activeTvShowRefresh?.invoke()
     }
 
     private val subtitleLauncher = registerForActivityResult(
@@ -208,6 +211,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                 ) {
                     composable(ROUTE_HOME) {
                         activeDetailsRefresh = null
+                        activeTvShowRefresh = null
                         if (isTvMode) {
                             TvHomeScreen(
                                 uiState = homeUiState,
@@ -220,7 +224,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 focusStore = homeViewModel,
                                 onVideoClick = { item ->
                                     if (item.isTvShow) {
-                                        openTvShowDetails(item.id)
+                                        navController.navigate(tvShowRoute(item.id))
                                     } else {
                                         navController.navigate(detailsRoute(item.id))
                                     }
@@ -231,7 +235,11 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                             MobileHomeScreen(
                                 uiState = homeUiState,
                                 onVideoClick = { item ->
-                                    navController.navigate(detailsRoute(item.id))
+                                    if (item.isTvShow) {
+                                        navController.navigate(tvShowRoute(item.id))
+                                    } else {
+                                        navController.navigate(detailsRoute(item.id))
+                                    }
                                 },
                                 onNavigate = ::handleNavigation
                             )
@@ -339,7 +347,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                     detailsViewModel.selectVersion(versionId)
                                 },
                                 onNextEpisode = { detailsViewModel.loadNextEpisode() },
-                                onAllEpisodes = { showId -> openTvShowDetails(showId) },
+                                onAllEpisodes = { showId -> navController.navigate(tvShowRoute(showId)) },
                                 onRetryProbe = { detailsViewModel.retryProbe() },
                                 onToggleWatched = { detailsViewModel.toggleWatched() },
                                 onDownloadSubtitles = {
@@ -373,7 +381,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                     detailsViewModel.selectVersion(versionId)
                                 },
                                 onNextEpisode = { detailsViewModel.loadNextEpisode() },
-                                onAllEpisodes = { showId -> openTvShowDetails(showId) },
+                                onAllEpisodes = { showId -> navController.navigate(tvShowRoute(showId)) },
                                 onRetryProbe = { detailsViewModel.retryProbe() },
                                 onToggleWatched = { detailsViewModel.toggleWatched() },
                                 onDownloadSubtitles = {
@@ -388,6 +396,98 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 onIndex = handleIndex,
                                 onUnindex = handleUnindex,
                                 onDelete = handleDelete,
+                                onOpenTrailer = handleOpenTrailer,
+                                onSelectPoster = handleSelectPoster,
+                                onSelectBackdrop = handleSelectBackdrop,
+                                onOpenWebLink = handleOpenWebLink
+                            )
+                        }
+                    }
+
+                    composable(
+                        route = ROUTE_TVSHOW,
+                        arguments = listOf(
+                            navArgument(ARG_SHOW_ID) { type = NavType.LongType }
+                        )
+                    ) { backStackEntry ->
+                        val showId = backStackEntry.arguments?.getLong(ARG_SHOW_ID) ?: -1L
+                        val showViewModel: TvShowDetailsViewModel = viewModel(backStackEntry)
+                        val showUiState by showViewModel.uiState.collectAsStateWithLifecycle()
+                        val showRevision by showViewModel.dataRevision.collectAsStateWithLifecycle()
+
+                        LaunchedEffect(showId) {
+                            showViewModel.load(showId)
+                        }
+                        LaunchedEffect(showRevision) {
+                            if (showRevision > 0) {
+                                refreshLibraries()
+                            }
+                        }
+                        DisposableEffect(showViewModel) {
+                            activeTvShowRefresh = { showViewModel.refresh() }
+                            onDispose {
+                                activeTvShowRefresh = null
+                                if (showViewModel.dataRevision.value > 0) {
+                                    refreshLibraries()
+                                }
+                            }
+                        }
+
+                        val handlePlayResumeEpisode: () -> Unit = {
+                            showViewModel.currentResumeVideo()?.let { video ->
+                                startPlayback(video, PlaybackMode.DEFAULT)
+                            }
+                        }
+                        val handleEpisodeClick: (Long) -> Unit = { videoId ->
+                            navController.navigate(detailsRoute(videoId))
+                        }
+                        val handleOpenTrailer: (String) -> Unit = { url -> openTrailer(url) }
+                        val handleSelectPoster: (Long) -> Unit = { artworkId ->
+                            showViewModel.selectPoster(artworkId) { ok ->
+                                Toast.makeText(
+                                    this@ModernMainActivity,
+                                    if (ok) R.string.leanback_poster_changed else R.string.error,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                if (ok) refreshLibraries()
+                            }
+                        }
+                        val handleSelectBackdrop: (Long) -> Unit = { artworkId ->
+                            showViewModel.selectBackdrop(artworkId) { ok ->
+                                Toast.makeText(
+                                    this@ModernMainActivity,
+                                    if (ok) R.string.leanback_backdrop_changed else R.string.error,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                if (ok) refreshLibraries()
+                            }
+                        }
+                        val handleOpenWebLink: (String) -> Unit = { url ->
+                            WebUtils.openWebLink(this@ModernMainActivity, url)
+                        }
+
+                        if (isTvMode) {
+                            TvShowDetailsScreen(
+                                uiState = showUiState,
+                                onPlayResumeEpisode = handlePlayResumeEpisode,
+                                onSelectSeason = { season -> showViewModel.selectSeason(season) },
+                                onEpisodeClick = handleEpisodeClick,
+                                onToggleSeasonWatched = { showViewModel.toggleSeasonWatched() },
+                                onToggleShowWatched = { showViewModel.toggleShowWatched() },
+                                onOpenTrailer = handleOpenTrailer,
+                                onSelectPoster = handleSelectPoster,
+                                onSelectBackdrop = handleSelectBackdrop,
+                                onOpenWebLink = handleOpenWebLink
+                            )
+                        } else {
+                            MobileTvShowDetailsScreen(
+                                uiState = showUiState,
+                                onBack = { navController.popBackStack() },
+                                onPlayResumeEpisode = handlePlayResumeEpisode,
+                                onSelectSeason = { season -> showViewModel.selectSeason(season) },
+                                onEpisodeClick = handleEpisodeClick,
+                                onToggleSeasonWatched = { showViewModel.toggleSeasonWatched() },
+                                onToggleShowWatched = { showViewModel.toggleShowWatched() },
                                 onOpenTrailer = handleOpenTrailer,
                                 onSelectPoster = handleSelectPoster,
                                 onSelectBackdrop = handleSelectBackdrop,
@@ -419,6 +519,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         permissionChecker.checkAndRequestPermission(this)
         refreshLibraries()
         activePlaybackReconcile?.invoke() ?: activeDetailsRefresh?.invoke()
+        activeTvShowRefresh?.invoke()
     }
 
     private fun refreshLibraries() {
@@ -486,13 +587,6 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             data = uri
         }
         subtitleLauncher.launch(intent)
-    }
-
-    private fun openTvShowDetails(showId: Long) {
-        val intent = Intent(this, TvshowActivity::class.java).apply {
-            putExtra(TvshowFragment.EXTRA_TV_SHOW_ID, showId)
-        }
-        startActivity(intent)
     }
 
     private fun openAddToList(video: Video) {
@@ -656,7 +750,10 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         private const val ROUTE_HOME = "home"
         private const val ARG_VIDEO_ID = "videoId"
         private const val ROUTE_DETAILS = "details/{$ARG_VIDEO_ID}"
+        private const val ARG_SHOW_ID = "showId"
+        private const val ROUTE_TVSHOW = "tvshow/{$ARG_SHOW_ID}"
 
         private fun detailsRoute(videoId: Long): String = "details/$videoId"
+        private fun tvShowRoute(showId: Long): String = "tvshow/$showId"
     }
 }

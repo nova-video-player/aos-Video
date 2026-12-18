@@ -1138,7 +1138,7 @@ fun TvVideoDetailsScreen(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvTrailerCard(
+internal fun TvTrailerCard(
     trailer: TrailerItem,
     onClick: () -> Unit
 ) {
@@ -1184,7 +1184,7 @@ private fun TvTrailerCard(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvArtworkOptionCard(
+internal fun TvArtworkOptionCard(
     option: ArtworkOption,
     isBackdrop: Boolean,
     onClick: () -> Unit,
@@ -1601,7 +1601,7 @@ private fun TvDetailsActionButton(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvArtworkLightbox(
+internal fun TvArtworkLightbox(
     options: List<ArtworkOption>,
     currentIndex: Int,
     isBackdrop: Boolean,
