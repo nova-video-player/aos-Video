@@ -23,6 +23,7 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.player.PlaybackExitInfoCache
 import com.archos.mediacenter.video.ui.data.VideoDetailsRepository
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
+import com.archos.mediacenter.video.ui.model.VideoPreviewSeed
 import com.archos.mediascraper.ScraperImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,11 +59,26 @@ class VideoDetailsViewModel(
 
     fun currentPlaybackVideo(): Video? = playbackVideo
 
+    fun seedPreview(seed: VideoPreviewSeed) {
+        if (currentVideoId == seed.videoId || _uiState.value.videoId == seed.videoId) return
+        _uiState.value = VideoDetailsUiState(
+            isLoading = false,
+            isMissing = false,
+            videoId = seed.videoId,
+            title = seed.title,
+            subtitle = seed.subtitle,
+            plot = seed.plot,
+            posterModel = seed.posterModel,
+            backdropModel = seed.backdropModel ?: seed.posterModel,
+            badges = seed.technicalBadges
+        )
+    }
+
     /**
      * Entry point from the NavHost route. Preserves an in-place switched version or
      * next episode if the composable re-enters with the same initial route argument.
      */
-    fun loadFromRoute(routeVideoId: Long) {
+    fun loadFromRoute(routeVideoId: Long, seed: VideoPreviewSeed? = null) {
         if (routeVideoId < 0L) return
         val targetId = if (initialRouteVideoId == routeVideoId && currentVideoId >= 0L) {
             currentVideoId
@@ -72,7 +88,7 @@ class VideoDetailsViewModel(
             frozenVersionOrderIds = emptyList()
             routeVideoId
         }
-        loadInternal(videoId = targetId, keepVersionOrder = false, forceReprobe = false)
+        loadInternal(videoId = targetId, keepVersionOrder = false, forceReprobe = false, seed = seed)
     }
 
     fun selectVersion(versionVideoId: Long) {
@@ -242,7 +258,8 @@ class VideoDetailsViewModel(
     private fun loadInternal(
         videoId: Long,
         keepVersionOrder: Boolean,
-        forceReprobe: Boolean
+        forceReprobe: Boolean,
+        seed: VideoPreviewSeed? = null
     ) {
         val isNewVideo = currentVideoId != videoId
         currentVideoId = videoId
@@ -250,7 +267,21 @@ class VideoDetailsViewModel(
 
         if (isNewVideo && !keepVersionOrder) {
             playbackVideo = null
-            _uiState.value = VideoDetailsUiState(isLoading = true, videoId = videoId)
+            if (seed != null && seed.videoId == videoId) {
+                _uiState.value = VideoDetailsUiState(
+                    isLoading = false,
+                    isMissing = false,
+                    videoId = seed.videoId,
+                    title = seed.title,
+                    subtitle = seed.subtitle,
+                    plot = seed.plot,
+                    posterModel = seed.posterModel,
+                    backdropModel = seed.backdropModel ?: seed.posterModel,
+                    badges = seed.technicalBadges
+                )
+            } else if (_uiState.value.videoId != videoId) {
+                _uiState.value = VideoDetailsUiState(isLoading = true, videoId = videoId)
+            }
         }
 
         val generation = requestGeneration.incrementAndGet()

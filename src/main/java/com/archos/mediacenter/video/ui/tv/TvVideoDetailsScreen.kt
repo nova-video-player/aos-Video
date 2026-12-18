@@ -89,6 +89,7 @@ import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.size.Scale
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.SubtitleTrackSpec
@@ -334,6 +335,7 @@ fun TvVideoDetailsScreen(
                     // Poster card
                     Box(
                         modifier = Modifier
+                            .sharedPosterElement(key = "video_${uiState.videoId}", onlyWhenActive = true)
                             .width(196.dp)
                             .aspectRatio(2f / 3f)
                             .clip(RoundedCornerShape(10.dp))

@@ -42,6 +42,19 @@ class TvShowDetailsRepositoryTest {
     }
 
     @Test
+    fun buildEpisodesRawSql_startsFromIndexedEpisodeTableAndSupportsSeasonFilter() {
+        val allSql = TvShowDetailsRepository.buildEpisodesRawSql(filterBySeason = false)
+        assertTrue(allSql.contains("FROM episode AS e"))
+        assertTrue(allSql.contains("INNER JOIN files AS f ON (f._id = e.video_id)"))
+        assertTrue(allSql.contains("WHERE e.show_episode = ?"))
+        assertTrue(!allSql.contains("e.season_episode = ?"))
+        assertTrue(allSql.contains("ORDER BY e.season_episode ASC, e.number_episode ASC"))
+
+        val seasonSql = TvShowDetailsRepository.buildEpisodesRawSql(filterBySeason = true)
+        assertTrue(seasonSql.contains("AND e.season_episode = ?"))
+    }
+
+    @Test
     fun buildEpisodesSpec_filtersBySeasonWhenRequested() {
         val s2Spec = TvShowDetailsRepository.buildEpisodesSpec(showId = 10L, seasonNumber = 2)
         assertEquals(listOf("10", "2"), s2Spec.selectionArgs?.toList())

@@ -101,6 +101,18 @@ data class WebLinkItem(
 )
 
 @Immutable
+data class VideoPreviewSeed(
+    val videoId: Long,
+    val title: String,
+    val subtitle: String,
+    val plot: String,
+    val posterModel: Any?,
+    val backdropModel: Any?,
+    val resolutionBadge: String? = null,
+    val technicalBadges: List<String> = emptyList()
+)
+
+@Immutable
 data class VideoDetailsUiState(
     val isLoading: Boolean = true,
     val isMissing: Boolean = false,

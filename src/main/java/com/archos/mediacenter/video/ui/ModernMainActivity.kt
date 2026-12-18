@@ -22,9 +22,14 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,11 +83,15 @@ import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
+import com.archos.mediacenter.video.ui.common.LocalActiveSharedPosterKey
+import com.archos.mediacenter.video.ui.common.LocalAnimatedVisibilityScope
+import com.archos.mediacenter.video.ui.common.LocalSharedTransitionScope
 import com.archos.mediacenter.video.ui.mobile.MobileHomeScreen
 import com.archos.mediacenter.video.ui.mobile.MobileTvShowDetailsScreen
 import com.archos.mediacenter.video.ui.mobile.MobileVideoDetailsScreen
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.TvShowPreviewSeed
+import com.archos.mediacenter.video.ui.model.VideoPreviewSeed
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvHomeScreen
@@ -117,6 +126,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
     private var activeDetailsRefresh: (() -> Unit)? = null
     private var activeTvShowRefresh: (() -> Unit)? = null
     private var pendingTvShowSeed: TvShowPreviewSeed? = null
+    private var pendingVideoSeed: VideoPreviewSeed? = null
     private var activePlaybackReconcile: (() -> Unit)? = null
     private var activeSubtitlesRefresh: (() -> Unit)? = null
     private var activeDelete: Delete? = null
@@ -210,82 +220,122 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             val tvShowsUiState by tvShowsViewModel.uiState.collectAsStateWithLifecycle()
             val animesUiState by animesViewModel.uiState.collectAsStateWithLifecycle()
 
-            val content = @androidx.compose.runtime.Composable {
-                NavHost(
-                    navController = navController,
-                    startDestination = ROUTE_HOME,
-                    enterTransition = { fadeIn(animationSpec = tween(120)) },
-                    exitTransition = { fadeOut(animationSpec = tween(120)) },
-                    popEnterTransition = { fadeIn(animationSpec = tween(120)) },
-                    popExitTransition = { fadeOut(animationSpec = tween(120)) }
-                ) {
-                    composable(ROUTE_HOME) {
-                        activeDetailsRefresh = null
-                        activeTvShowRefresh = null
-                        if (isTvMode) {
-                            TvHomeScreen(
-                                uiState = homeUiState,
-                                moviesUiState = moviesUiState,
-                                moviesViewModel = moviesViewModel,
-                                tvShowsUiState = tvShowsUiState,
-                                tvShowsViewModel = tvShowsViewModel,
-                                animesUiState = animesUiState,
-                                animesViewModel = animesViewModel,
-                                focusStore = homeViewModel,
-                                onVideoClick = { item ->
-                                    if (item.isTvShow) {
-                                        pendingTvShowSeed = TvShowPreviewSeed(
-                                            showId = item.id,
-                                            title = item.title,
-                                            subtitle = item.subtitle,
-                                            plot = item.plot,
-                                            posterModel = item.posterModel,
-                                            backdropModel = item.backdropModel
+            val content = @OptIn(ExperimentalSharedTransitionApi::class) @androidx.compose.runtime.Composable {
+                var activeSharedPosterKey by remember { mutableStateOf<String?>(null) }
+                SharedTransitionLayout {
+                    CompositionLocalProvider(
+                        LocalSharedTransitionScope provides this,
+                        LocalActiveSharedPosterKey provides activeSharedPosterKey
+                    ) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = ROUTE_HOME,
+                            enterTransition = { fadeIn(animationSpec = tween(350)) },
+                            exitTransition = { fadeOut(animationSpec = tween(350)) },
+                            popEnterTransition = { fadeIn(animationSpec = tween(350)) },
+                            popExitTransition = { fadeOut(animationSpec = tween(350)) }
+                        ) {
+                            composable(ROUTE_HOME) {
+                                activeDetailsRefresh = null
+                                activeTvShowRefresh = null
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                    if (isTvMode) {
+                                        TvHomeScreen(
+                                            uiState = homeUiState,
+                                            moviesUiState = moviesUiState,
+                                            moviesViewModel = moviesViewModel,
+                                            tvShowsUiState = tvShowsUiState,
+                                            tvShowsViewModel = tvShowsViewModel,
+                                            animesUiState = animesUiState,
+                                            animesViewModel = animesViewModel,
+                                            focusStore = homeViewModel,
+                                            onVideoClick = { item ->
+                                                if (item.isTvShow) {
+                                                    activeSharedPosterKey = "tvshow_${item.id}"
+                                                    pendingTvShowSeed = TvShowPreviewSeed(
+                                                        showId = item.id,
+                                                        title = item.title,
+                                                        subtitle = item.subtitle,
+                                                        plot = item.plot,
+                                                        posterModel = item.posterModel,
+                                                        backdropModel = item.backdropModel
+                                                    )
+                                                    navController.navigate(tvShowRoute(item.id))
+                                                } else {
+                                                    activeSharedPosterKey = "video_${item.id}"
+                                                    pendingVideoSeed = VideoPreviewSeed(
+                                                        videoId = item.id,
+                                                        title = item.title,
+                                                        subtitle = item.subtitle,
+                                                        plot = item.plot,
+                                                        posterModel = item.posterModel,
+                                                        backdropModel = item.backdropModel,
+                                                        resolutionBadge = item.resolutionBadge,
+                                                        technicalBadges = item.technicalBadges
+                                                    )
+                                                    navController.navigate(detailsRoute(item.id))
+                                                }
+                                            },
+                                            onNavigate = ::handleNavigation
                                         )
-                                        navController.navigate(tvShowRoute(item.id))
                                     } else {
-                                        navController.navigate(detailsRoute(item.id))
-                                    }
-                                },
-                                onNavigate = ::handleNavigation
-                            )
-                        } else {
-                            MobileHomeScreen(
-                                uiState = homeUiState,
-                                onVideoClick = { item ->
-                                    if (item.isTvShow) {
-                                        pendingTvShowSeed = TvShowPreviewSeed(
-                                            showId = item.id,
-                                            title = item.title,
-                                            subtitle = item.subtitle,
-                                            plot = item.plot,
-                                            posterModel = item.posterModel,
-                                            backdropModel = item.backdropModel
+                                        MobileHomeScreen(
+                                            uiState = homeUiState,
+                                            onVideoClick = { item ->
+                                                if (item.isTvShow) {
+                                                    activeSharedPosterKey = "tvshow_${item.id}"
+                                                    pendingTvShowSeed = TvShowPreviewSeed(
+                                                        showId = item.id,
+                                                        title = item.title,
+                                                        subtitle = item.subtitle,
+                                                        plot = item.plot,
+                                                        posterModel = item.posterModel,
+                                                        backdropModel = item.backdropModel
+                                                    )
+                                                    navController.navigate(tvShowRoute(item.id))
+                                                } else {
+                                                    activeSharedPosterKey = "video_${item.id}"
+                                                    pendingVideoSeed = VideoPreviewSeed(
+                                                        videoId = item.id,
+                                                        title = item.title,
+                                                        subtitle = item.subtitle,
+                                                        plot = item.plot,
+                                                        posterModel = item.posterModel,
+                                                        backdropModel = item.backdropModel,
+                                                        resolutionBadge = item.resolutionBadge,
+                                                        technicalBadges = item.technicalBadges
+                                                    )
+                                                    navController.navigate(detailsRoute(item.id))
+                                                }
+                                            },
+                                            onNavigate = ::handleNavigation
                                         )
-                                        navController.navigate(tvShowRoute(item.id))
-                                    } else {
-                                        navController.navigate(detailsRoute(item.id))
                                     }
-                                },
-                                onNavigate = ::handleNavigation
-                            )
-                        }
-                    }
+                                }
+                            }
 
-                    composable(
-                        route = ROUTE_DETAILS,
-                        arguments = listOf(
-                            navArgument(ARG_VIDEO_ID) { type = NavType.LongType }
-                        )
-                    ) { backStackEntry ->
-                        val videoId = backStackEntry.arguments?.getLong(ARG_VIDEO_ID) ?: -1L
-                        val detailsViewModel: VideoDetailsViewModel = viewModel(backStackEntry)
-                        val detailsUiState by detailsViewModel.uiState.collectAsStateWithLifecycle()
-                        val detailsRevision by detailsViewModel.dataRevision.collectAsStateWithLifecycle()
+                            composable(
+                                route = ROUTE_DETAILS,
+                                arguments = listOf(
+                                    navArgument(ARG_VIDEO_ID) { type = NavType.LongType }
+                                )
+                            ) { backStackEntry ->
+                                val videoId = backStackEntry.arguments?.getLong(ARG_VIDEO_ID) ?: -1L
+                                val detailsViewModel: VideoDetailsViewModel = viewModel(backStackEntry)
+                                val videoSeed = remember(videoId) {
+                                    val pending = pendingVideoSeed?.takeIf { it.videoId == videoId }
+                                    pendingVideoSeed = null
+                                    if (pending != null) {
+                                        detailsViewModel.seedPreview(pending)
+                                    }
+                                    pending
+                                }
+                                val detailsUiState by detailsViewModel.uiState.collectAsStateWithLifecycle()
+                                val detailsRevision by detailsViewModel.dataRevision.collectAsStateWithLifecycle()
 
-                        LaunchedEffect(videoId) {
-                            detailsViewModel.loadFromRoute(videoId)
-                        }
+                                LaunchedEffect(videoId) {
+                                    detailsViewModel.loadFromRoute(videoId, videoSeed)
+                                }
                         LaunchedEffect(detailsRevision) {
                             if (detailsRevision > 0) {
                                 refreshLibraries()
@@ -360,8 +410,9 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                             WebUtils.openWebLink(this@ModernMainActivity, url)
                         }
 
-                        if (isTvMode) {
-                            TvVideoDetailsScreen(
+                        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                            if (isTvMode) {
+                                TvVideoDetailsScreen(
                                 uiState = detailsUiState,
                                 onPlay = { mode ->
                                     detailsViewModel.currentPlaybackVideo()?.let {
@@ -427,6 +478,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 onSelectBackdrop = handleSelectBackdrop,
                                 onOpenWebLink = handleOpenWebLink
                             )
+                            }
                         }
                     }
 
@@ -500,8 +552,9 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                             WebUtils.openWebLink(this@ModernMainActivity, url)
                         }
 
-                        if (isTvMode) {
-                            TvShowDetailsScreen(
+                        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                            if (isTvMode) {
+                                TvShowDetailsScreen(
                                 uiState = showUiState,
                                 onPlayResumeEpisode = handlePlayResumeEpisode,
                                 onSelectSeason = { season -> showViewModel.selectSeason(season) },
@@ -527,6 +580,9 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 onSelectBackdrop = handleSelectBackdrop,
                                 onOpenWebLink = handleOpenWebLink
                             )
+                            }
+                        }
+                    }
                         }
                     }
                 }

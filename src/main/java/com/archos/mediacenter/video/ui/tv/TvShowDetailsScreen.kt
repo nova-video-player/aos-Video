@@ -76,6 +76,7 @@ import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.size.Scale
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.EpisodeRowItem
 import com.archos.mediacenter.video.ui.model.SeasonInfo
 import com.archos.mediacenter.video.ui.model.TvShowDetailsUiState
@@ -261,6 +262,7 @@ fun TvShowDetailsScreen(
                     ) {
                         Box(
                             modifier = Modifier
+                                .sharedPosterElement(key = "tvshow_${uiState.showId}", onlyWhenActive = true)
                                 .width(196.dp)
                                 .aspectRatio(2f / 3f)
                                 .clip(RoundedCornerShape(10.dp))

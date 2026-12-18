@@ -113,6 +113,7 @@ import com.archos.mediacenter.video.ui.common.CategoryTileArtwork
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.PosterArtwork
+import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
@@ -1397,7 +1398,13 @@ private fun TvPosterCard(
         ) {
             PosterArtwork(
                 item = item,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .sharedPosterElement(
+                        key = if (item.isTvShow) "tvshow_${item.id}" else "video_${item.id}",
+                        onlyWhenActive = true,
+                        forceActive = isFocused
+                    )
+                    .fillMaxSize()
             )
         }
 
