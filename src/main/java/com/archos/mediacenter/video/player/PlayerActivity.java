@@ -130,6 +130,7 @@ import com.archos.mediacenter.video.player.tvmenu.SubtitleDelayTVPicker;
 import com.archos.mediacenter.video.player.tvmenu.TVCardDialog;
 import com.archos.mediacenter.video.player.tvmenu.TVCardView;
 import com.archos.mediacenter.video.player.tvmenu.TVMenu;
+import com.archos.mediacenter.video.utils.AudioTracks;
 import com.archos.mediacenter.video.utils.HlsPlaylist;
 import java.util.Collections;
 import java.util.List;
@@ -2533,6 +2534,41 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 .show();
     }
 
+    /**
+     * The engine plays one audio language of a stream offering several (HLS renditions, DASH
+     * languages). The audio menu then lists the languages of the manifest instead.
+     */
+    private List<AudioTracks.Track> audioAlternatives() {
+        PlayerService service = PlayerService.sPlayerService;
+        if (service == null || mPlayer == null || mPlayer.getVideoMetadata() == null
+                || mPlayer.getVideoMetadata().getAudioTrackNb() != 1) {
+            return Collections.emptyList();
+        }
+        return service.getAudioAlternatives();
+    }
+
+    /** Lists the audio languages of the manifest in the audio menu, in place of the one the engine plays. */
+    private void showAudioAlternatives() {
+        List<AudioTracks.Track> alternatives = audioAlternatives();
+        if (alternatives.isEmpty() || mAudioInfoController == null) return;
+        mAudioInfoController.clear();
+        for (AudioTracks.Track track : alternatives) {
+            mAudioInfoController.addTrack(track.label, "", false);
+        }
+        mAudioInfoController.setTrack(PlayerService.sPlayerService.getAudioAlternative());
+        refreshAudioTracksTVMenu();
+    }
+
+    /** Opens the stream again, at the same position, with another audio language. */
+    private void switchAudioAlternative(int position) {
+        PlayerService service = PlayerService.sPlayerService;
+        if (service == null || !service.selectAudioAlternative(position)) return;
+        stop();
+        mResumeFromLast = true;
+        start();
+        service.retryPlayback();
+    }
+
     /** Opens the stream again, at the same position, with another quality. */
     private void switchStreamQuality(HlsPlaylist.Variant quality) {
         PlayerService service = PlayerService.sPlayerService;
@@ -4321,6 +4357,14 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     }
 
     public void switchAudioTrack() {
+        List<AudioTracks.Track> alternatives = audioAlternatives();
+        if (!alternatives.isEmpty()) {
+            PlayerService service = PlayerService.sPlayerService;
+            mPlayerController.updateToast(getResources().getText(R.string.player_audio_track_toast) + " "
+                    + alternatives.get((service.getAudioAlternative() + 1) % alternatives.size()).label);
+            switchAudioAlternative((service.getAudioAlternative() + 1) % alternatives.size());
+            return;
+        }
         if (mAudioInfoController.getTrackCount() > 1) {
             int newAudioTrack = (mVideoInfo.audioTrack + 1) % mAudioInfoController.getTrackCount();
             if (log.isDebugEnabled()) log.debug("switchAudioTrack: circular increment from {} to  {}", mVideoInfo.audioTrack, newAudioTrack);
@@ -4408,6 +4452,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         if (mPlayer.isBusy())
             return false;
         log.info("onTrackSelected(" + position + "): " + name);
+        if (Objects.equals(trackInfoController, mAudioInfoController) && !audioAlternatives().isEmpty()) {
+            switchAudioAlternative(position);
+            return false;
+        }
         if (Objects.equals(trackInfoController, mAudioInfoController)) {
             if (log.isDebugEnabled()) log.debug("onTrackSelected: position={}, mVideoInfo.audioTrack={}", position, mVideoInfo.audioTrack);
             AudioTrack at = mPlayer.getVideoMetadata().getAudioTrack(position);
@@ -4724,6 +4772,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     public class PlayerListener implements PlayerService.PlayerFrontend {
         @Override
         public void onStreamQualitiesChanged() {
+            showAudioAlternatives();
             invalidateOptionsMenu();
             refreshStreamQualityTVMenu();
         }
@@ -4919,6 +4968,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 mAudioInfoController.addTrack(name, summary, false);
             }
             mAudioInfoController.setTrack(mVideoInfo.audioTrack);
+            showAudioAlternatives();
         }
 
         public void onSubtitleMetadataUpdated(VideoMetadata vMetadata, int newSubtitleTrack) {

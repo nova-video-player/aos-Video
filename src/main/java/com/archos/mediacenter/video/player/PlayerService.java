@@ -81,6 +81,7 @@ import com.archos.mediacenter.video.utils.SubtitleLink;
 import com.archos.mediacenter.video.utils.LinkedSubtitles;
 import com.archos.mediacenter.video.utils.HlsPlaylist;
 import com.archos.mediacenter.video.utils.StreamManifests;
+import com.archos.mediacenter.video.utils.AudioTracks;
 import com.archos.mediacenter.video.utils.StreamQualities;
 import java.io.IOException;
 import com.archos.mediacenter.video.utils.VideoMetadata;
@@ -357,6 +358,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private List<HlsPlaylist.Variant> mStreamQualities = Collections.emptyList();
     private HlsPlaylist.Variant mStreamQuality; // null: automatic
     private boolean mStreamQualitiesRequested;
+    private List<AudioTracks.Track> mAudioAlternatives = Collections.emptyList();
+    private int mAudioChoice; // 0-based in mAudioAlternatives
     // subtitle addresses given in the same way, and the file downloaded from the first one
     private List<SubtitleLink> mSubtitleLinks = Collections.emptyList();
     private String mLinkedSubtitleFile;
@@ -1126,6 +1129,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mStreamQualities = Collections.emptyList();
             mStreamQuality = null;
             mStreamQualitiesRequested = false;
+            mAudioAlternatives = Collections.emptyList();
+            mAudioChoice = 0;
         }
         mLinkedSubtitleFile = null;
         mSubtitleWaitExpired = false;
@@ -1179,7 +1184,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                             Toast.LENGTH_LONG).show();
                 }
                 if (StreamQualities.isWeb(videoUri)) {
-                    extras = StreamQualities.options(extras, preferredStreamHeight(), mStreamQuality);
+                    extras = StreamQualities.options(extras, preferredStreamHeight(), mStreamQuality,
+                            mAudioChoice > 0 ? mAudioChoice + 1 : 0);
                 }
                 player.setVideoURI(uri, extras);
             });
@@ -1210,12 +1216,16 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 ? mHttpHeaders : null;
         new Thread(() -> {
             List<HlsPlaylist.Variant> found = null;
+            List<AudioTracks.Track> audio = Collections.emptyList();
             try {
-                found = StreamQualities.fetch(uri, headers);
+                StreamQualities.Info info = StreamQualities.fetchInfo(uri, headers);
+                found = info.variants;
+                audio = info.audio;
             } catch (IOException | RuntimeException e) {
                 log.warn("loadStreamQualities: could not read the playlist", e);
             }
             final List<HlsPlaylist.Variant> qualities = found;
+            final List<AudioTracks.Track> languages = audio;
             mHandler.post(() -> {
                 if (mDestroyed || !Objects.equals(uri, mStreamQualityUri)) return;
                 if (qualities == null) {
@@ -1223,6 +1233,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     return;
                 }
                 mStreamQualities = qualities;
+                mAudioAlternatives = languages;
                 if (mPlayerFrontend != null) mPlayerFrontend.onStreamQualitiesChanged();
             });
         }).start();
@@ -1232,6 +1243,36 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     public List<HlsPlaylist.Variant> getStreamQualities() {
         return Objects.equals(mUri, mStreamQualityUri) && mStreamQualities.size() > 1
                 ? mStreamQualities : Collections.emptyList();
+    }
+
+    /** @return the audio languages of the stream, empty when it has no alternatives to choose from */
+    public List<AudioTracks.Track> getAudioAlternatives() {
+        return Objects.equals(mUri, mStreamQualityUri) && mAudioAlternatives.size() > 1
+                ? mAudioAlternatives : Collections.emptyList();
+    }
+
+    /** @return the position in {@link #getAudioAlternatives()} of the language played */
+    public int getAudioAlternative() {
+        return mAudioChoice;
+    }
+
+    /**
+     * Picks an audio language. The video must be opened again for it.
+     *
+     * @return true if the caller has to stop its frontend and call {@link #retryPlayback()}
+     */
+    public boolean selectAudioAlternative(int position) {
+        if (position == mAudioChoice || position < 0 || position >= getAudioAlternatives().size()
+                || mPlayer == null || mVideoInfo == null) {
+            return false;
+        }
+        if (mPlayer.getDuration() > 0) {
+            prepareRetryFromCurrentPosition();
+        } else {
+            mPlaybackSession.select(ResumeSource.LIVE, 0);
+        }
+        mAudioChoice = position;
+        return true;
     }
 
     /** @return the quality the user picked, or null when it is chosen automatically */
