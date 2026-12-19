@@ -66,6 +66,8 @@ import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
 import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
+import com.archos.mediacenter.video.utils.HttpHeaders;
+import com.archos.mediacenter.video.utils.NetworkStreamHistory;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.BootupRecommandationService;
@@ -75,6 +77,13 @@ import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager;
 import com.archos.mediacenter.video.leanback.channels.ChannelManager;
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager;
 import com.archos.mediacenter.video.utils.MiscUtils;
+import com.archos.mediacenter.video.utils.SubtitleLink;
+import com.archos.mediacenter.video.utils.LinkedSubtitles;
+import com.archos.mediacenter.video.utils.HlsPlaylist;
+import com.archos.mediacenter.video.utils.StreamManifests;
+import com.archos.mediacenter.video.utils.AudioTracks;
+import com.archos.mediacenter.video.utils.StreamQualities;
+import java.io.IOException;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
@@ -86,8 +95,10 @@ import com.archos.environment.ArchosUtils;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -339,6 +350,22 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private int mNewSubtitleTrack;
     private boolean mAudioSubtitleNeedUpdate;
     private Intent mIntent;
+    // HTTP headers given by whoever started the playback, only valid for the URI they came with
+    private Map<String, String> mHttpHeaders;
+    private Uri mHttpHeadersUri;
+    // the qualities the web stream being played offers, and the one the user picked
+    private Uri mStreamQualityUri;
+    private List<HlsPlaylist.Variant> mStreamQualities = Collections.emptyList();
+    private HlsPlaylist.Variant mStreamQuality; // null: automatic
+    private boolean mStreamQualitiesRequested;
+    private List<AudioTracks.Track> mAudioAlternatives = Collections.emptyList();
+    private int mAudioChoice; // 0-based in mAudioAlternatives
+    // subtitle addresses given in the same way, and the file downloaded from the first one
+    private List<SubtitleLink> mSubtitleLinks = Collections.emptyList();
+    private String mLinkedSubtitleFile;
+    // set when the video is opened before the subtitle search has ended
+    private volatile boolean mSubtitleWaitExpired;
+    private boolean mRescanSubtitlesWhenPrepared;
     public int mPlayMode=0;
     private int mAudioDelay;
     private float mAudioSpeed = 1.0f;
@@ -358,6 +385,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private CountDownLatch mSubtitlesReadyLatch = null;
     private int mSourceRequestGeneration;
     private static final long SUBTITLE_ENUMERATION_TIMEOUT_MS = 5000; // 5 second timeout for subtitle enumeration before starting video
+    // web streams do not wait that long: what is found later is picked up once prepared
+    private static final long WEB_SUBTITLE_WAIT_MS = 1000;
 
     public enum PlayerState {
         INIT,
@@ -708,6 +737,16 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlaybackSession.reset(mUri, launchGeneration);
             resetIntroLookup();
         }
+        Map<String, String> headers = HttpHeaders.from(intent);
+        List<SubtitleLink> subtitleLinks = LinkedSubtitles.from(intent);
+        // a frontend handoff of the same playback may come without them
+        if (headers != null || !subtitleLinks.isEmpty() || !continuingSession) {
+            mHttpHeaders = headers;
+            mSubtitleLinks = subtitleLinks;
+            mHttpHeadersUri = mUri;
+        }
+        // a new viewing starts again with the automatic quality
+        if (!continuingSession) mStreamQualityUri = null;
         PlaybackResumePolicy.StartupSource startupSource = PlaybackResumePolicy.chooseStartupSource(
                 continuingSession, sessionPosition, explicitPosition,
                 mPlaybackSession.lastKnownPositionMs);
@@ -1043,6 +1082,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                                     onSubtitleMetadataUpdated(cachedMetadata, cachedMetadata.getSubtitleTrack(0) != null ? 0 : -1);
                                 } else {
                                     if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess - no cached metadata, calling checkSubtitles");
+                                    mRescanSubtitlesWhenPrepared =
+                                            mSubtitleWaitExpired && !mPlayer.isInPlaybackState();
                                     mPlayer.checkSubtitles(); // will trigger subs reload
                                 }
                             }
@@ -1078,17 +1119,37 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         final Player player = mPlayer;
         final Uri uri = mStreamingUri;
         final CountDownLatch subtitlesReady = mSubtitlesReadyLatch;
+        final Uri videoUri = mUri;
+        final boolean launched = Objects.equals(videoUri, mHttpHeadersUri);
+        final Map<String, String> headers = launched ? mHttpHeaders : null;
+        final List<SubtitleLink> links = launched && LinkedSubtitles.canAttachTo(videoUri)
+                ? mSubtitleLinks : Collections.emptyList();
+        if (!Objects.equals(videoUri, mStreamQualityUri)) {
+            mStreamQualityUri = videoUri;
+            mStreamQualities = Collections.emptyList();
+            mStreamQuality = null;
+            mStreamQualitiesRequested = false;
+            mAudioAlternatives = Collections.emptyList();
+            mAudioChoice = 0;
+        }
+        mLinkedSubtitleFile = null;
+        mSubtitleWaitExpired = false;
+        mRescanSubtitlesWhenPrepared = false;
+        final String scheme = videoUri.getScheme();
+        final long subtitlesWait = "http".equals(scheme) || "https".equals(scheme)
+                ? WEB_SUBTITLE_WAIT_MS : SUBTITLE_ENUMERATION_TIMEOUT_MS;
         new Thread(() -> {
             // Wait for subtitle enumeration to complete before starting video playback
             // This prevents glitches caused by subtitle track selection during playback
             if (subtitlesReady != null) {
                 try {
-                    if (log.isDebugEnabled()) log.debug("onStreamingUriOK: waiting for subtitles enumeration (timeout={}ms)", SUBTITLE_ENUMERATION_TIMEOUT_MS);
-                    boolean finished = subtitlesReady.await(SUBTITLE_ENUMERATION_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (log.isDebugEnabled()) log.debug("onStreamingUriOK: waiting for subtitles enumeration (timeout={}ms)", subtitlesWait);
+                    boolean finished = subtitlesReady.await(subtitlesWait, java.util.concurrent.TimeUnit.MILLISECONDS);
                     if (finished) {
                         if (log.isDebugEnabled()) log.debug("onStreamingUriOK: subtitles enumeration completed successfully");
                     } else {
-                        log.warn("onStreamingUriOK: subtitles enumeration timeout after {}ms, proceeding with video start", SUBTITLE_ENUMERATION_TIMEOUT_MS);
+                        mSubtitleWaitExpired = true;
+                        log.warn("onStreamingUriOK: subtitles enumeration timeout after {}ms, proceeding with video start", subtitlesWait);
                     }
                 } catch (InterruptedException e) {
                     log.error("onStreamingUriOK: interrupted while waiting for subtitles", e);
@@ -1096,11 +1157,147 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     return;
                 }
             }
+            // the player looks for subtitle files when it opens the video
+            LinkedSubtitles.Result downloaded = null;
+            if (!links.isEmpty()) {
+                try {
+                    downloaded = LinkedSubtitles.download(this, videoUri, links, headers);
+                } catch (RuntimeException e) {
+                    // the video must start even so
+                    log.warn("onStreamingUriOK: could not get the subtitles", e);
+                }
+            }
+            final LinkedSubtitles.Result subtitles = downloaded;
             mHandler.post(() -> {
-                if (!mDestroyed && generation == mSourceRequestGeneration && player == mPlayer)
-                    player.setVideoURI(uri, null);
+                if (mDestroyed || generation != mSourceRequestGeneration || player != mPlayer)
+                    return;
+                Map<String, String> extras = headers;
+                if (subtitles != null && subtitles.fileName != null) {
+                    mLinkedSubtitleFile = subtitles.fileName;
+                    extras = new HashMap<>();
+                    if (headers != null) extras.putAll(headers);
+                    // the name the engine matches subtitle files against, not sent to the server
+                    extras.put("extra_name", subtitles.videoName);
+                }
+                if (subtitles != null && subtitles.failed) {
+                    Toast.makeText(this, R.string.open_network_stream_subtitle_failed,
+                            Toast.LENGTH_LONG).show();
+                }
+                if (StreamQualities.isWeb(videoUri)) {
+                    extras = StreamQualities.options(extras, preferredStreamHeight(), mStreamQuality,
+                            mAudioChoice > 0 ? mAudioChoice + 1 : 0);
+                }
+                player.setVideoURI(uri, extras);
             });
         }).start();
+    }
+
+    private int preferredStreamHeight() {
+        try {
+            return Integer.parseInt(mPreferences.getString(
+                    VideoPreferencesCommon.KEY_STREAM_MAX_HEIGHT,
+                    String.valueOf(StreamQualities.DEFAULT_MAX_HEIGHT)));
+        } catch (NumberFormatException e) {
+            return StreamQualities.DEFAULT_MAX_HEIGHT;
+        }
+    }
+
+    /** Looks up the qualities of an HLS, DASH or Smooth Streaming video, once it plays. */
+    private void loadStreamQualities() {
+        final Uri uri = mStreamQualityUri;
+        if (mStreamQualitiesRequested || !Objects.equals(uri, mUri) || !StreamQualities.isWeb(uri)
+                || !(HlsPlaylist.looksLikeHls(uri.toString(), mIntent != null ? mIntent.getType() : null)
+                        || StreamManifests.looksLikeManifest(uri.toString(),
+                                mIntent != null ? mIntent.getType() : null))) {
+            return;
+        }
+        mStreamQualitiesRequested = true;
+        final Map<String, String> headers = Objects.equals(uri, mHttpHeadersUri)
+                ? mHttpHeaders : null;
+        new Thread(() -> {
+            List<HlsPlaylist.Variant> found = null;
+            List<AudioTracks.Track> audio = Collections.emptyList();
+            try {
+                StreamQualities.Info info = StreamQualities.fetchInfo(uri, headers);
+                found = info.variants;
+                audio = info.audio;
+            } catch (IOException | RuntimeException e) {
+                log.warn("loadStreamQualities: could not read the playlist", e);
+            }
+            final List<HlsPlaylist.Variant> qualities = found;
+            final List<AudioTracks.Track> languages = audio;
+            mHandler.post(() -> {
+                if (mDestroyed || !Objects.equals(uri, mStreamQualityUri)) return;
+                if (qualities == null) {
+                    mStreamQualitiesRequested = false; // try again with the next opening
+                    return;
+                }
+                mStreamQualities = qualities;
+                mAudioAlternatives = languages;
+                if (mPlayerFrontend != null) mPlayerFrontend.onStreamQualitiesChanged();
+            });
+        }).start();
+    }
+
+    /** @return the qualities to choose from, empty when the video offers no choice */
+    public List<HlsPlaylist.Variant> getStreamQualities() {
+        return Objects.equals(mUri, mStreamQualityUri) && mStreamQualities.size() > 1
+                ? mStreamQualities : Collections.emptyList();
+    }
+
+    /** @return the audio languages of the stream, empty when it has no alternatives to choose from */
+    public List<AudioTracks.Track> getAudioAlternatives() {
+        return Objects.equals(mUri, mStreamQualityUri) && mAudioAlternatives.size() > 1
+                ? mAudioAlternatives : Collections.emptyList();
+    }
+
+    /** @return the position in {@link #getAudioAlternatives()} of the language played */
+    public int getAudioAlternative() {
+        return mAudioChoice;
+    }
+
+    /**
+     * Picks an audio language. The video must be opened again for it.
+     *
+     * @return true if the caller has to stop its frontend and call {@link #retryPlayback()}
+     */
+    public boolean selectAudioAlternative(int position) {
+        if (position == mAudioChoice || position < 0 || position >= getAudioAlternatives().size()
+                || mPlayer == null || mVideoInfo == null) {
+            return false;
+        }
+        if (mPlayer.getDuration() > 0) {
+            prepareRetryFromCurrentPosition();
+        } else {
+            mPlaybackSession.select(ResumeSource.LIVE, 0);
+        }
+        mAudioChoice = position;
+        return true;
+    }
+
+    /** @return the quality the user picked, or null when it is chosen automatically */
+    public HlsPlaylist.Variant getStreamQuality() {
+        return mStreamQuality;
+    }
+
+    /**
+     * Picks a quality, null for the automatic one. The video must be opened again for it.
+     *
+     * @return true if the caller has to stop its frontend and call {@link #retryPlayback()}
+     */
+    public boolean selectStreamQuality(HlsPlaylist.Variant quality) {
+        if (Objects.equals(quality, mStreamQuality) || mPlayer == null || mVideoInfo == null
+                || getStreamQualities().isEmpty()) {
+            return false;
+        }
+        // live streams have no position to come back to
+        if (mPlayer.getDuration() > 0) {
+            prepareRetryFromCurrentPosition();
+        } else {
+            mPlaybackSession.select(ResumeSource.LIVE, 0);
+        }
+        mStreamQuality = quality;
+        return true;
     }
 
     public void setPlayer(){
@@ -1123,6 +1320,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     public interface PlayerFrontend extends Player.Listener{
         void onAudioError(boolean isNotSupported, String msg);
+
+        /** The qualities of the stream became known. */
+        default void onStreamQualitiesChanged() {}
 
         void onVideoDb(VideoDbInfo info, VideoDbInfo remoteInfo);
 
@@ -1288,6 +1488,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         : captureCurrentPosition(mPlayer != null && !mPlayer.isPaused());
                 if (log.isDebugEnabled()) log.debug("saveVideoStateIfReady: source={} position={} completed={}",
                         mPlaybackSession.selectedSource, resumePosition, mPlaybackSession.completed);
+                // streams are not in the media database, their position is kept with their history
+                if (mUri != null && mPlayer != null) {
+                    NetworkStreamHistory.savePosition(this, mUri.toString(), resumePosition,
+                            mPlayer.getDuration(), mPlaybackSession.completed);
+                }
                 if (mVideoInfo != null && !PrivateMode.isActive()) {
                     mVideoInfo.resume = resumePosition;
                     mVideoInfo.creditsStartMs = getCreditsStartMs();
@@ -2120,6 +2325,10 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         // A later failure belongs to the active playback. Switching copies here would lose its position.
         mNextBingeCopy = null;
         mPlayerState = PlayerState.PREPARED;
+        if (mRescanSubtitlesWhenPrepared) {
+            mRescanSubtitlesWhenPrepared = false;
+            mPlayer.checkSubtitles();
+        }
         if (!PrivateMode.isActive()) {
             updateNowPlayingState();
         }
@@ -2127,6 +2336,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlayerFrontend.onPrepared();
         }
         postPreparedAndVideoDb();
+        loadStreamQualities();
     }
 
     /**
@@ -2558,7 +2768,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         isSelectedAudioTrackOutsideLanguage(vMetadata, currentLocaleLanguage);
                 Integer defaultExternalTextTrack = mHideSubtitles ? null
                         : selectDefaultExternalTextSubtitleTrack(vMetadata);
-                if (mHideSubtitles) {
+                Integer linkedTrack = selectLinkedSubtitleTrack(vMetadata);
+                if (linkedTrack != null) {
+                    // asked for explicitly, so shown whatever the preferences say
+                    mVideoInfo.subtitleTrack = linkedTrack;
+                } else if (mHideSubtitles) {
                     Integer forcedTrack = selectForcedSubtitleTrack(vMetadata);
                     mVideoInfo.subtitleTrack = Objects.requireNonNullElse(forcedTrack, noneTrack);
                     if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: hide regular subtitles -> selected forced track {}", mVideoInfo.subtitleTrack);
@@ -2819,6 +3033,19 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             }
         }
         return null;
+    }
+
+    /** @return the track of the subtitles given with the video, or null */
+    private @Nullable Integer selectLinkedSubtitleTrack(VideoMetadata videoMetadata) {
+        if (mLinkedSubtitleFile == null) return null;
+        Integer other = null;
+        for (int i = 0; i < videoMetadata.getSubtitleTrackNb(); i++) {
+            VideoMetadata.SubtitleTrack track = videoMetadata.getSubtitleTrack(i);
+            if (track == null || !track.isExternal || track.path == null) continue;
+            if (track.path.endsWith("/" + mLinkedSubtitleFile)) return i;
+            if (other == null && track.path.contains(SubtitleLink.PREFIX)) other = i;
+        }
+        return other;
     }
 
     private @Nullable Integer selectForcedSubtitleTrack(VideoMetadata videoMetadata) {

@@ -1148,4 +1148,37 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Continue Watching on home screen</string>
     <string name="preferences_enable_watch_next_summary">Show partially watched videos and next episodes in the Android TV / Google TV Continue Watching row</string>
+
+    <!-- Network stream dialog -->
+    <string name="open_network_stream">Open Network Stream</string>
+    <string name="open_network_stream_title">Enter URL</string>
+    <string name="open_network_stream_hint">https://example.com/video.m3u8</string>
+    <string name="open_network_stream_play">Play</string>
+    <string name="open_network_stream_cancel">Cancel</string>
+    <string name="open_network_stream_options">More options</string>
+    <string name="open_network_stream_name">Name (optional)</string>
+    <string name="open_network_stream_user_agent">User-Agent (optional)</string>
+    <string name="open_network_stream_referer">Referer (optional)</string>
+    <string name="open_network_stream_subtitles">Subtitle URL (optional)</string>
+    <string name="open_network_stream_recent">Recent streams</string>
+    <string name="open_network_stream_resume">Resume at %1$s</string>
+    <string name="open_network_stream_edit">Edit</string>
+    <string name="open_network_stream_copy">Copy URL</string>
+    <string name="open_network_stream_from_start">Play from the beginning</string>
+    <string name="open_network_stream_remove">Remove from history</string>
+    <string name="open_network_stream_clear">Clear history</string>
+    <string name="open_network_stream_clear_confirm">Clear all recent streams?</string>
+    <string name="open_network_stream_channels">Channels</string>
+    <string name="open_network_stream_search">Search channels</string>
+    <string name="open_network_stream_loading">Loading playlist…</string>
+    <string name="open_network_stream_load_failed">Could not load the playlist</string>
+    <string name="open_network_stream_invalid_url">This is not a valid stream URL</string>
+    <string name="open_network_stream_no_url">No stream URL found in the shared text</string>
+    <string name="open_network_stream_subtitle_failed">Could not load the subtitle</string>
+    <string name="stream_quality">Quality</string>
+    <string name="stream_quality_auto">Auto</string>
+    <string name="stream_quality_best">Best available</string>
+    <string name="preferences_stream_max_height_title">Preferred streaming quality</string>
+    <string name="preferences_stream_max_height_summary">Highest resolution played automatically when a stream offers several</string>
+
 </resources>

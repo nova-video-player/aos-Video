@@ -128,6 +128,15 @@
             android:inputType="numberDecimal"
             android:digits="0123456789"
             app:iconSpaceReserved="false"/>
+        <ListPreference
+            android:defaultValue="1080"
+            android:entries="@array/stream_max_height_entries"
+            android:entryValues="@array/stream_max_height_entryvalues"
+            android:key="stream_max_height"
+            android:persistent="true"
+            android:summary="@string/preferences_stream_max_height_summary"
+            android:title="@string/preferences_stream_max_height_title"
+            app:iconSpaceReserved="false"/>
         <CheckBoxPreference
             android:defaultValue="false"
             android:key="allow_3rd_party_player"
