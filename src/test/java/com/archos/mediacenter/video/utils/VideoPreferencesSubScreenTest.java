@@ -53,6 +53,7 @@ public class VideoPreferencesSubScreenTest {
             VideoPreferencesCommon.KEY_USER_INTERFACE_CATEGORY,
             VideoPreferencesCommon.KEY_LEANBACK_UI_CATEGORY,
             VideoPreferencesCommon.KEY_TRAKT_CATEGORY,
+            VideoPreferencesCommon.KEY_SIMKL_CATEGORY,
             VideoPreferencesCommon.KEY_NETSHARE_CATEGORY,
             VideoPreferencesCommon.KEY_SCRAPER_CATEGORY,
             VideoPreferencesCommon.KEY_STORAGE_CATEGORY,
