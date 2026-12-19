@@ -282,7 +282,8 @@ class MoviesRepository(context: Context) {
             extraWhere: String?,
             hideWatched: Boolean,
             sortOrder: String = MoviesLoader.DEFAULT_SORT,
-            limit: Int? = null
+            limit: Int? = null,
+            includeCollection: Boolean = false
         ): String {
             val watchedClause = if (hideWatched) {
                 " AND (${com.archos.mediaprovider.video.LoaderUtils.HIDE_WATCHED_FILTER})"
@@ -291,6 +292,14 @@ class MoviesRepository(context: Context) {
             }
             val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
             val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
+            val collectionColumns = if (includeCollection) {
+                ", c.m_coll_name, c.m_coll_description," +
+                    " c.m_coll_po_large_file, c.m_coll_po_large_url," +
+                    " c.m_coll_bd_large_file, c.m_coll_bd_large_url"
+            } else ""
+            val collectionJoin = if (includeCollection) {
+                "INNER JOIN movie_collection AS c ON (c.m_coll_id = m.m_coll_id)"
+            } else ""
             return """
                 SELECT
                     f.${android.provider.BaseColumns._ID} AS ${android.provider.BaseColumns._ID},
@@ -333,9 +342,10 @@ class MoviesRepository(context: Context) {
                     f.${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_VIDEO_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_VIDEO_FORMAT},
                     f.${android.provider.MediaStore.Video.VideoColumns.HEIGHT} AS ${android.provider.MediaStore.Video.VideoColumns.HEIGHT},
                     f.${android.provider.MediaStore.Video.VideoColumns.WIDTH} AS ${android.provider.MediaStore.Video.VideoColumns.WIDTH},
-                    f.${VideoStore.MediaColumns.DATE_ADDED} AS ${VideoStore.MediaColumns.DATE_ADDED}
+                    f.${VideoStore.MediaColumns.DATE_ADDED} AS ${VideoStore.MediaColumns.DATE_ADDED}$collectionColumns
                 FROM movie AS m
                 CROSS JOIN files AS f ON (f._id = m.video_id)
+                $collectionJoin
                 LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id)
                 LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)
                 WHERE f.volume_hidden = 0

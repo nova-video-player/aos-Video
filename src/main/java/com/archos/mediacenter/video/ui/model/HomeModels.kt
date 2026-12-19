@@ -30,8 +30,16 @@ data class HomeVideoItem(
     val resolutionBadge: String?,
     val technicalBadges: List<String> = emptyList(),
     val isTvShow: Boolean = false,
+    val isCollection: Boolean = false,
     val scraperId: Long = -1L
-)
+) {
+    val posterKey: String
+        get() = when {
+            isCollection -> "collection_$id"
+            isTvShow -> "tvshow_$id"
+            else -> "video_$id"
+        }
+}
 
 @Immutable
 enum class RowLoadStatus {
