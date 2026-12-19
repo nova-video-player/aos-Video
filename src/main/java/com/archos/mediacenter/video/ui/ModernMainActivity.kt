@@ -350,12 +350,23 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                     navController.navigate(detailsRoute(videoId))
                                 }
                                 val toggle = { model.toggleCollectionWatched { refreshLibraries() } }
+                                val selectArtwork: (Long, Boolean) -> Unit = { artworkId, isBackdrop ->
+                                    model.selectArtwork(artworkId, isBackdrop) { ok ->
+                                        val message = when {
+                                            !ok -> R.string.error
+                                            isBackdrop -> R.string.leanback_backdrop_changed
+                                            else -> R.string.leanback_poster_changed
+                                        }
+                                        Toast.makeText(this@ModernMainActivity, message, Toast.LENGTH_SHORT).show()
+                                        if (ok) refreshLibraries()
+                                    }
+                                }
                                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                     if (isTvMode) {
-                                        TvCollectionDetailsScreen(state, play, openMovie, toggle)
+                                        TvCollectionDetailsScreen(state, play, openMovie, toggle, selectArtwork)
                                     } else {
                                         MobileCollectionDetailsScreen(
-                                            state, { navController.popBackStack() }, play, openMovie, toggle
+                                            state, { navController.popBackStack() }, play, openMovie, toggle, selectArtwork
                                         )
                                     }
                                 }

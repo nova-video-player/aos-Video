@@ -71,7 +71,8 @@ fun MobileCollectionDetailsScreen(
     onBack: () -> Unit,
     onPlayResumeMovie: () -> Unit,
     onMovieClick: (Long) -> Unit,
-    onToggleCollectionWatched: () -> Unit
+    onToggleCollectionWatched: () -> Unit,
+    onSelectArtwork: (Long, Boolean) -> Unit
 ) {
     val colors = NovaTheme.colors
 
@@ -310,6 +311,28 @@ fun MobileCollectionDetailsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (uiState.posters.isNotEmpty()) {
+                item(key = "mobile_collection_posters") {
+                    MobileDetailsArtworkRow(
+                        title = stringResource(R.string.leanback_posters_header),
+                        options = uiState.posters,
+                        isBackdrop = false,
+                        onSelect = { onSelectArtwork(it, false) }
+                    )
+                }
+            }
+
+            if (uiState.backdrops.isNotEmpty()) {
+                item(key = "mobile_collection_backdrops") {
+                    MobileDetailsArtworkRow(
+                        title = stringResource(R.string.leanback_backdrops_header),
+                        options = uiState.backdrops,
+                        isBackdrop = true,
+                        onSelect = { onSelectArtwork(it, true) }
+                    )
                 }
             }
         }

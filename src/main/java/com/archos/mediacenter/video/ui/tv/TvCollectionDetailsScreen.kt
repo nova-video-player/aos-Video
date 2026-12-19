@@ -84,7 +84,8 @@ fun TvCollectionDetailsScreen(
     uiState: CollectionDetailsUiState,
     onPlayResumeMovie: () -> Unit,
     onMovieClick: (Long) -> Unit,
-    onToggleCollectionWatched: () -> Unit
+    onToggleCollectionWatched: () -> Unit,
+    onSelectArtwork: (Long, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
@@ -329,6 +330,28 @@ fun TvCollectionDetailsScreen(
                 if (uiState.actors.isNotBlank()) {
                     item(key = "collection_cast") {
                         TvDetailsCastCard(uiState.actors)
+                    }
+                }
+
+                if (uiState.posters.isNotEmpty()) {
+                    item(key = "collection_posters") {
+                        TvDetailsArtworkRow(
+                            title = stringResource(R.string.leanback_posters_header),
+                            options = uiState.posters,
+                            isBackdrop = false,
+                            onSelect = { onSelectArtwork(it, false) }
+                        )
+                    }
+                }
+
+                if (uiState.backdrops.isNotEmpty()) {
+                    item(key = "collection_backdrops") {
+                        TvDetailsArtworkRow(
+                            title = stringResource(R.string.leanback_backdrops_header),
+                            options = uiState.backdrops,
+                            isBackdrop = true,
+                            onSelect = { onSelectArtwork(it, true) }
+                        )
                     }
                 }
             }
