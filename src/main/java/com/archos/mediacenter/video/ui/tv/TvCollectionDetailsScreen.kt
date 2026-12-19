@@ -245,7 +245,7 @@ fun TvCollectionDetailsScreen(
                                 )
                             }
 
-                            TvDetailsPlotAndCast(uiState.plot, actors = "")
+                            TvDetailsPlotAndCast(uiState.plot, uiState.actors)
 
                             Spacer(modifier = Modifier.height(6.dp))
 
@@ -323,6 +323,12 @@ fun TvCollectionDetailsScreen(
                                 onMovieClick(movie.videoId)
                             }
                         )
+                    }
+                }
+
+                if (uiState.actors.isNotBlank()) {
+                    item(key = "collection_cast") {
+                        TvDetailsCastCard(uiState.actors)
                     }
                 }
             }

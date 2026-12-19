@@ -49,6 +49,7 @@ data class CollectionDetailsUiState(
     val title: String = "",
     val subtitle: String = "",
     val plot: String = "",
+    val actors: String = "",
     val movieCount: Int = 0,
     val watchedCount: Int = 0,
     val isWatched: Boolean = false,

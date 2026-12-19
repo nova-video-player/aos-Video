@@ -43,6 +43,31 @@ class CollectionDetailsRepositoryTest {
         assertTrue(sql.contains("f.volume_hidden = 0"))
         assertTrue(sql.contains("c.m_coll_po_large_file"))
         assertTrue(sql.contains("c.m_coll_bd_large_file"))
+        assertTrue(sql.contains("m.m_actors"))
+    }
+
+    @Test
+    fun castRanksRecurringActorsThenBillingThenFirstAppearance() {
+        val cast = CollectionDetailsRepository.collectionCast(listOf(
+            "Ben (Knight), Sam (Queen), Lou",
+            "Ada, Sam (Queen), Ben (Squire)"
+        ))
+        assertEquals("Ben (Knight / Squire), Sam (Queen), Ada, Lou", cast)
+    }
+
+    @Test
+    fun castCountsEachActorOncePerMovieAndPreservesRolePunctuation() {
+        val cast = CollectionDetailsRepository.collectionCast(listOf(
+            "Ari (Captain, Pilot (voice)), ARI (Captain, Pilot (voice)), Lee",
+            "Lee (Guard)"
+        ))
+        assertEquals("Lee (Guard), Ari (Captain, Pilot (voice))", cast)
+    }
+
+    @Test
+    fun absentCastLeavesBothSectionsHidden() {
+        assertEquals("", CollectionDetailsRepository.collectionCast(listOf("", "   ")))
+        assertEquals("", CollectionDetailsRepository.collectionCast(emptyList()))
     }
 
     @Test

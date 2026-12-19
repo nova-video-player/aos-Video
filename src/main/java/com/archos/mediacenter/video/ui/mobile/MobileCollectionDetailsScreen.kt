@@ -212,6 +212,12 @@ fun MobileCollectionDetailsScreen(
                 }
             }
 
+            if (uiState.actors.isNotBlank()) {
+                item(key = "mobile_coll_cast") {
+                    MobileDetailsCast(uiState.actors)
+                }
+            }
+
             items(uiState.movies, key = { "m_coll_movie_${it.videoId}" }) { movie ->
                 val meta = buildList {
                     if (movie.durationLabel.isNotEmpty()) add(movie.durationLabel)

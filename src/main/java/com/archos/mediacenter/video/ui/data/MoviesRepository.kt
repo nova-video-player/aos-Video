@@ -300,7 +300,7 @@ class MoviesRepository(context: Context) {
             val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
             val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
             val collectionColumns = if (includeCollection) {
-                ", c.m_coll_name, c.m_coll_description," +
+                ", m.${VideoStore.Video.VideoColumns.SCRAPER_M_ACTORS}, c.m_coll_name, c.m_coll_description," +
                     " c.m_coll_po_large_file, c.m_coll_po_large_url," +
                     " c.m_coll_bd_large_file, c.m_coll_bd_large_url"
             } else ""

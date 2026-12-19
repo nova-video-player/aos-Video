@@ -218,7 +218,7 @@ internal fun TvDetailsPlotAndCast(plot: String, actors: String) {
             overflow = TextOverflow.Ellipsis
         )
     }
-    if (actors.isNotBlank()) TvDetailsCastText(actors, maxLines = 2)
+    if (actors.isNotBlank()) TvDetailsCastText(actors, maxLines = 4)
 }
 
 @Composable

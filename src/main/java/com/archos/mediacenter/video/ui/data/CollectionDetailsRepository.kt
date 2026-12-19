@@ -164,6 +164,7 @@ class CollectionDetailsRepository(context: Context) {
             var backdropFile: String? = null
             var backdropUrl: String? = null
             val rawVideos = ArrayList<Video>()
+            val castsByMovie = linkedMapOf<String, String>()
 
             cursor.use { c ->
                 if (!c.moveToFirst()) {
@@ -190,12 +191,19 @@ class CollectionDetailsRepository(context: Context) {
                 backdropFile = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null
                 backdropUrl = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
 
+                val actorsCol = c.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_M_ACTORS)
                 val mapper = VideoCursorMapper()
                 mapper.bindColumns(c)
                 do {
                     val bound = runCatching { mapper.bind(c) }.getOrNull()
                     if (bound is Video) {
                         rawVideos.add(bound)
+                        val actors = c.getString(actorsCol)
+                        if (!actors.isNullOrBlank()) {
+                            // Keep one billing list per movie, even when the library holds several files.
+                            val key = VideoBadgeFormatter.posterGroupKey(bound)
+                            if (key !in castsByMovie) castsByMovie[key] = actors
+                        }
                     }
                 } while (c.moveToNext())
             }
@@ -266,6 +274,7 @@ class CollectionDetailsRepository(context: Context) {
                         avgRating = avgRating
                     ),
                     plot = description,
+                    actors = collectionCast(castsByMovie.values),
                     movieCount = movieCount,
                     watchedCount = watchedCount,
                     isWatched = movieCount > 0 && watchedCount >= movieCount,
@@ -319,6 +328,52 @@ class CollectionDetailsRepository(context: Context) {
         private const val COL_WATCHED_COUNT = "watched_count"
         private const val COL_MIN_YEAR = "min_year"
         private const val COL_MAX_YEAR = "max_year"
+
+        /** Rank recurring actors first, then billing position and chronological first appearance. */
+        internal fun collectionCast(movieCasts: Iterable<String>): String {
+            class Credit(val name: String, var billing: Int) {
+                var appearances = 0
+                val roles = linkedSetOf<String>()
+            }
+
+            val credits = linkedMapOf<String, Credit>()
+            for (cast in movieCasts) {
+                val seen = hashSetOf<String>()
+                splitCredits(cast).forEachIndexed { index, entry ->
+                    val name = entry.substringBefore(" (").trim()
+                    if (name.isEmpty()) return@forEachIndexed
+                    val key = name.lowercase()
+                    val credit = credits.getOrPut(key) { Credit(name, index) }
+                    if (seen.add(key)) credit.appearances++
+                    credit.billing = minOf(credit.billing, index)
+                    val role = entry.substringAfter(" (", "").removeSuffix(")").trim()
+                    if (role.isNotEmpty()) credit.roles.add(role)
+                }
+            }
+            return credits.values
+                .sortedWith(compareByDescending<Credit> { it.appearances }.thenBy { it.billing })
+                .joinToString(", ") { credit ->
+                    if (credit.roles.isEmpty()) credit.name
+                    else "${credit.name} (${credit.roles.joinToString(" / ")})"
+                }
+        }
+
+        // BaseTags formats credits as "Actor (Role), Actor". A role may itself contain commas.
+        private fun splitCredits(cast: String): List<String> = buildList {
+            var start = 0
+            var depth = 0
+            cast.forEachIndexed { index, ch ->
+                when (ch) {
+                    '(' -> depth++
+                    ')' -> if (depth > 0) depth--
+                    ',' -> if (depth == 0) {
+                        add(cast.substring(start, index).trim())
+                        start = index + 1
+                    }
+                }
+            }
+            add(cast.substring(start).trim())
+        }
 
         internal fun <T> pickResumeMovie(
             movies: List<Pair<CollectionMovieItem, T>>
