@@ -168,18 +168,10 @@ public final class LinkedSubtitles {
                 return HttpDownload.Result.of(HttpDownload.read(input, MAX_BYTES, deadline));
             }
         }
-        final String host = video.getHost() != null ? video.getHost() : "";
-        final Map<String, String> request = headers != null ? headers : java.util.Collections.emptyMap();
-        HttpDownload.Result file = HttpDownload.get(link.url, request, host, MAX_BYTES, deadline);
-        if (HlsSubtitles.isPlaylist(file.content)) {
-            // subtitles of an HLS stream come as a playlist of WebVTT segments
-            byte[] merged = HlsSubtitles.merge(new String(file.content, java.nio.charset.StandardCharsets.UTF_8),
-                    file.location != null ? file.location : link.url,
-                    url -> HttpDownload.get(url, request, host, MAX_BYTES, deadline).content);
-            if (merged == null) throw new IOException("no subtitle segments");
-            return HttpDownload.Result.of(merged);
-        }
-        return file;
+        String host = video.getHost() != null ? video.getHost() : "";
+        return HttpDownload.get(link.url,
+                headers != null ? headers : java.util.Collections.emptyMap(), host,
+                MAX_BYTES, deadline);
     }
 
     private static void write(File file, byte[] content) throws IOException {

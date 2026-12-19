@@ -360,9 +360,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private boolean mStreamQualitiesRequested;
     private List<AudioTracks.Track> mAudioAlternatives = Collections.emptyList();
     private int mAudioChoice; // 0-based in mAudioAlternatives
-    // what the manifest of the video told when it was opened, to read it once
-    private volatile StreamQualities.Info mManifestInfo;
-    private volatile Uri mManifestInfoUri;
     // subtitle addresses given in the same way, and the file downloaded from the first one
     private List<SubtitleLink> mSubtitleLinks = Collections.emptyList();
     private String mLinkedSubtitleFile;
@@ -1134,8 +1131,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mStreamQualitiesRequested = false;
             mAudioAlternatives = Collections.emptyList();
             mAudioChoice = 0;
-            mManifestInfo = null;
-            mManifestInfoUri = null;
         }
         mLinkedSubtitleFile = null;
         mSubtitleWaitExpired = false;
@@ -1162,32 +1157,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     return;
                 }
             }
-            // the subtitles listed by an HLS or DASH manifest go through the same files
-            List<SubtitleLink> allLinks = links;
-            if (isAdaptiveManifest(videoUri)) {
-                try {
-                    StreamQualities.Info info = Objects.equals(videoUri, mManifestInfoUri)
-                            ? mManifestInfo : null;
-                    if (info == null) {
-                        info = StreamQualities.fetchInfo(videoUri, headers);
-                        mManifestInfo = info;
-                        mManifestInfoUri = videoUri;
-                    }
-                    if (!info.subtitles.isEmpty() && LinkedSubtitles.canAttachTo(videoUri)) {
-                        allLinks = new ArrayList<>(links);
-                        for (SubtitleLink link : info.subtitles) {
-                            if (allLinks.size() < 20) allLinks.add(link);
-                        }
-                    }
-                } catch (IOException | RuntimeException e) {
-                    log.warn("onStreamingUriOK: could not read the manifest for subtitles", e);
-                }
-            }
             // the player looks for subtitle files when it opens the video
             LinkedSubtitles.Result downloaded = null;
-            if (!allLinks.isEmpty()) {
+            if (!links.isEmpty()) {
                 try {
-                    downloaded = LinkedSubtitles.download(this, videoUri, allLinks, headers);
+                    downloaded = LinkedSubtitles.download(this, videoUri, links, headers);
                 } catch (RuntimeException e) {
                     // the video must start even so
                     log.warn("onStreamingUriOK: could not get the subtitles", e);
@@ -1228,16 +1202,13 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
     }
 
-    private boolean isAdaptiveManifest(Uri uri) {
-        String type = mIntent != null ? mIntent.getType() : null;
-        return StreamQualities.isWeb(uri) && (HlsPlaylist.looksLikeHls(uri.toString(), type)
-                || StreamManifests.looksLikeManifest(uri.toString(), type));
-    }
-
     /** Looks up the qualities of an HLS, DASH or Smooth Streaming video, once it plays. */
     private void loadStreamQualities() {
         final Uri uri = mStreamQualityUri;
-        if (mStreamQualitiesRequested || !Objects.equals(uri, mUri) || !isAdaptiveManifest(uri)) {
+        if (mStreamQualitiesRequested || !Objects.equals(uri, mUri) || !StreamQualities.isWeb(uri)
+                || !(HlsPlaylist.looksLikeHls(uri.toString(), mIntent != null ? mIntent.getType() : null)
+                        || StreamManifests.looksLikeManifest(uri.toString(),
+                                mIntent != null ? mIntent.getType() : null))) {
             return;
         }
         mStreamQualitiesRequested = true;
@@ -1247,8 +1218,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             List<HlsPlaylist.Variant> found = null;
             List<AudioTracks.Track> audio = Collections.emptyList();
             try {
-                StreamQualities.Info info = Objects.equals(uri, mManifestInfoUri) && mManifestInfo != null
-                        ? mManifestInfo : StreamQualities.fetchInfo(uri, headers);
+                StreamQualities.Info info = StreamQualities.fetchInfo(uri, headers);
                 found = info.variants;
                 audio = info.audio;
             } catch (IOException | RuntimeException e) {
