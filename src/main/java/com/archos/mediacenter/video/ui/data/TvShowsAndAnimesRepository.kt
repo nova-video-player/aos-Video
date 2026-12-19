@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.data
 import android.content.Context
 import android.net.Uri
 import android.provider.BaseColumns
+import android.util.Log
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
@@ -32,6 +33,7 @@ import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
+import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.GenreUtils
 import kotlinx.coroutines.Dispatchers
@@ -57,8 +59,15 @@ class TvShowsAndAnimesRepository(context: Context) {
             SortUtils.SortScope.SHOW,
             TvshowSortOrderEntries.DEFAULT_SORT
         )
-        val spec = buildAllTvShowsSpec(hideWatched = hideWatched(), sortOrder = sortOrder)
-        queryTvShows(spec)
+        val rawSql = buildTvShowsRawSql(
+            extraWhere = null,
+            hideWatched = hideWatched(),
+            sortOrder = sortOrder,
+            limit = null
+        )
+        queryTvShowsRaw(rawSql) ?: queryTvShows(
+            buildAllTvShowsSpec(hideWatched = hideWatched(), sortOrder = sortOrder)
+        )
     }
 
     suspend fun loadAllTvShowsTwoPhase(
@@ -70,7 +79,30 @@ class TvShowsAndAnimesRepository(context: Context) {
             SortUtils.SortScope.SHOW,
             TvshowSortOrderEntries.DEFAULT_SORT
         )
-        val fullSpec = buildAllTvShowsSpec(hideWatched = hideWatched(), sortOrder = sortOrder)
+        val hide = hideWatched()
+        if (!sortOrder.contains("date_added", ignoreCase = true)) {
+            val fastShows = queryTvShowsRaw(
+                rawSql = buildTvShowsFastRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder),
+                label = "fastAllShows"
+            )
+            if (!fastShows.isNullOrEmpty()) {
+                currentCoroutineContext().ensureActive()
+                withContext(Dispatchers.Main.immediate) {
+                    onInitialBatch(fastShows)
+                }
+                currentCoroutineContext().ensureActive()
+                return@withContext queryTvShowsRaw(
+                    rawSql = buildTvShowsRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder, limit = null),
+                    label = "fullAllShows"
+                ) ?: fastShows
+            }
+        }
+        queryTvShowsRaw(
+            rawSql = buildTvShowsRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder, limit = null),
+            label = "fullAllShows"
+        )?.let { return@withContext it }
+
+        val fullSpec = buildAllTvShowsSpec(hideWatched = hide, sortOrder = sortOrder)
         val firstBatch = queryTvShows(MoviesRepository.withLimit(fullSpec, initialLimit))
         if (firstBatch.size < initialLimit) {
             return@withContext firstBatch
@@ -105,12 +137,20 @@ class TvShowsAndAnimesRepository(context: Context) {
             SortUtils.SortScope.SHOW,
             TvshowSortOrderEntries.DEFAULT_SORT
         )
-        val spec = buildTvShowsByIdsSpec(
-            showIdsCsv = sanitized,
-            hideWatched = hideWatched(),
-            sortOrder = sortOrder
+        val hide = hideWatched()
+        val rawSql = buildTvShowsRawSql(
+            extraWhere = "s._id IN ($sanitized)",
+            hideWatched = hide,
+            sortOrder = sortOrder,
+            limit = null
         )
-        queryTvShows(spec)
+        queryTvShowsRaw(rawSql) ?: queryTvShows(
+            buildTvShowsByIdsSpec(
+                showIdsCsv = sanitized,
+                hideWatched = hide,
+                sortOrder = sortOrder
+            )
+        )
     }
 
     suspend fun loadEpisodesForBucket(episodeIdsCsv: String): List<HomeVideoItem> = withContext(Dispatchers.IO) {
@@ -132,12 +172,21 @@ class TvShowsAndAnimesRepository(context: Context) {
             SortUtils.SortScope.MOVIE,
             AnimesLoader.DEFAULT_SORT
         )
-        val spec = buildAnimeMoviesSpec(
-            animeSelection = animeSelection,
-            hideWatched = hideWatched(),
-            sortOrder = sortOrder
+        val hide = hideWatched()
+        queryVideosRawWithRowCount(
+            MoviesRepository.buildMoviesRawSql(
+                extraWhere = animeSelection,
+                hideWatched = hide,
+                sortOrder = sortOrder,
+                limit = null
+            )
+        )?.first ?: queryVideos(
+            buildAnimeMoviesSpec(
+                animeSelection = animeSelection,
+                hideWatched = hide,
+                sortOrder = sortOrder
+            )
         )
-        queryVideos(spec)
     }
 
     suspend fun loadAllAnimeMoviesTwoPhase(
@@ -150,12 +199,20 @@ class TvShowsAndAnimesRepository(context: Context) {
             SortUtils.SortScope.MOVIE,
             AnimesLoader.DEFAULT_SORT
         )
-        val fullSpec = buildAnimeMoviesSpec(
-            animeSelection = animeSelection,
-            hideWatched = hideWatched(),
-            sortOrder = sortOrder
+        val hide = hideWatched()
+        val (firstBatch, rawCount) = queryVideosRawWithRowCount(
+            MoviesRepository.buildMoviesRawSql(
+                extraWhere = animeSelection,
+                hideWatched = hide,
+                sortOrder = sortOrder,
+                limit = initialLimit
+            )
+        ) ?: queryVideosWithRowCount(
+            MoviesRepository.withLimit(
+                buildAnimeMoviesSpec(animeSelection = animeSelection, hideWatched = hide, sortOrder = sortOrder),
+                initialLimit
+            )
         )
-        val (firstBatch, rawCount) = queryVideosWithRowCount(MoviesRepository.withLimit(fullSpec, initialLimit))
         if (rawCount < initialLimit) {
             return@withContext firstBatch
         }
@@ -164,7 +221,16 @@ class TvShowsAndAnimesRepository(context: Context) {
             onInitialBatch(firstBatch)
         }
         currentCoroutineContext().ensureActive()
-        queryVideosWithRowCount(fullSpec).first
+        queryVideosRawWithRowCount(
+            MoviesRepository.buildMoviesRawSql(
+                extraWhere = animeSelection,
+                hideWatched = hide,
+                sortOrder = sortOrder,
+                limit = null
+            )
+        )?.first ?: queryVideosWithRowCount(
+            buildAnimeMoviesSpec(animeSelection = animeSelection, hideWatched = hide, sortOrder = sortOrder)
+        ).first
     }
 
     suspend fun loadAllAnimeShows(): List<HomeVideoItem> = withContext(Dispatchers.IO) {
@@ -174,12 +240,20 @@ class TvShowsAndAnimesRepository(context: Context) {
             SortUtils.SortScope.SHOW,
             TvshowSortOrderEntries.DEFAULT_SORT
         )
-        val spec = buildAnimeShowsSpec(
-            animeSelection = animeSelection,
-            hideWatched = hideWatched(),
-            sortOrder = sortOrder
+        val hide = hideWatched()
+        val rawSql = buildTvShowsRawSql(
+            extraWhere = animeSelection,
+            hideWatched = hide,
+            sortOrder = sortOrder,
+            limit = null
         )
-        queryTvShows(spec)
+        queryTvShowsRaw(rawSql) ?: queryTvShows(
+            buildAnimeShowsSpec(
+                animeSelection = animeSelection,
+                hideWatched = hide,
+                sortOrder = sortOrder
+            )
+        )
     }
 
     suspend fun loadAllAnimeShowsTwoPhase(
@@ -192,11 +266,30 @@ class TvShowsAndAnimesRepository(context: Context) {
             SortUtils.SortScope.SHOW,
             TvshowSortOrderEntries.DEFAULT_SORT
         )
-        val fullSpec = buildAnimeShowsSpec(
-            animeSelection = animeSelection,
-            hideWatched = hideWatched(),
-            sortOrder = sortOrder
-        )
+        val hide = hideWatched()
+        if (!sortOrder.contains("date_added", ignoreCase = true)) {
+            val fastShows = queryTvShowsRaw(
+                rawSql = buildTvShowsFastRawSql(extraWhere = animeSelection, hideWatched = hide, sortOrder = sortOrder),
+                label = "fastAnimeShows"
+            )
+            if (!fastShows.isNullOrEmpty()) {
+                currentCoroutineContext().ensureActive()
+                withContext(Dispatchers.Main.immediate) {
+                    onInitialBatch(fastShows)
+                }
+                currentCoroutineContext().ensureActive()
+                return@withContext queryTvShowsRaw(
+                    rawSql = buildTvShowsRawSql(extraWhere = animeSelection, hideWatched = hide, sortOrder = sortOrder, limit = null),
+                    label = "fullAnimeShows"
+                ) ?: fastShows
+            }
+        }
+        queryTvShowsRaw(
+            rawSql = buildTvShowsRawSql(extraWhere = animeSelection, hideWatched = hide, sortOrder = sortOrder, limit = null),
+            label = "fullAnimeShows"
+        )?.let { return@withContext it }
+
+        val fullSpec = buildAnimeShowsSpec(animeSelection = animeSelection, hideWatched = hide, sortOrder = sortOrder)
         val firstBatch = queryTvShows(MoviesRepository.withLimit(fullSpec, initialLimit))
         if (firstBatch.size < initialLimit) {
             return@withContext firstBatch
@@ -227,12 +320,21 @@ class TvShowsAndAnimesRepository(context: Context) {
             SortUtils.SortScope.MOVIE,
             AnimesLoader.DEFAULT_SORT
         )
-        val spec = MoviesRepository.buildMoviesByIdsSpec(
-            movieIdsCsv = sanitized,
-            hideWatched = hideWatched(),
-            sortOrder = sortOrder
+        val hide = hideWatched()
+        queryVideosRawWithRowCount(
+            MoviesRepository.buildMoviesRawSql(
+                extraWhere = "m._id IN ($sanitized)",
+                hideWatched = hide,
+                sortOrder = sortOrder,
+                limit = null
+            )
+        )?.first ?: queryVideos(
+            MoviesRepository.buildMoviesByIdsSpec(
+                movieIdsCsv = sanitized,
+                hideWatched = hide,
+                sortOrder = sortOrder
+            )
         )
-        queryVideos(spec)
     }
 
     // --- Cursor execution ---
@@ -271,8 +373,16 @@ class TvShowsAndAnimesRepository(context: Context) {
         return result
     }
 
+    private fun queryTvShowsRaw(rawSql: String, label: String = "tvShows"): List<HomeVideoItem>? {
+        val cursor = runCatching {
+            appContext.contentResolver.query(VideoStore.RAW_QUERY, null, rawSql, null, null)
+        }.onFailure { err ->
+            Log.w("TvShowsRepo", "queryTvShowsRaw($label) failed, falling back: ${err.message}")
+        }.getOrNull() ?: return null
+        return parseTvShowCursor(cursor)
+    }
+
     private fun queryTvShows(spec: VideoQuerySpec): List<HomeVideoItem> {
-        val result = ArrayList<HomeVideoItem>()
         val cursor = appContext.contentResolver.query(
             spec.buildUri(),
             spec.projection,
@@ -280,7 +390,11 @@ class TvShowsAndAnimesRepository(context: Context) {
             spec.selectionArgs,
             spec.sortOrder
         ) ?: return emptyList()
+        return parseTvShowCursor(cursor)
+    }
 
+    private fun parseTvShowCursor(cursor: android.database.Cursor): List<HomeVideoItem> {
+        val result = ArrayList<HomeVideoItem>()
         cursor.use { c ->
             if (!c.moveToFirst()) return emptyList()
             val idCol = c.getColumnIndex(BaseColumns._ID)
@@ -346,9 +460,14 @@ class TvShowsAndAnimesRepository(context: Context) {
     private fun queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> =
         queryVideosWithRowCount(spec).first
 
+    private fun queryVideosRawWithRowCount(rawSql: String): Pair<List<HomeVideoItem>, Int>? {
+        val cursor = runCatching {
+            appContext.contentResolver.query(VideoStore.RAW_QUERY, null, rawSql, null, null)
+        }.getOrNull() ?: return null
+        return parseVideosCursor(cursor)
+    }
+
     private fun queryVideosWithRowCount(spec: VideoQuerySpec): Pair<List<HomeVideoItem>, Int> {
-        val rawRows = ArrayList<Pair<Video, Any?>>()
-        var rawRowCount = 0
         val cursor = appContext.contentResolver.query(
             spec.buildUri(),
             spec.projection,
@@ -356,7 +475,12 @@ class TvShowsAndAnimesRepository(context: Context) {
             spec.selectionArgs,
             spec.sortOrder
         ) ?: return emptyList<HomeVideoItem>() to 0
+        return parseVideosCursor(cursor)
+    }
 
+    private fun parseVideosCursor(cursor: android.database.Cursor): Pair<List<HomeVideoItem>, Int> {
+        val rawRows = ArrayList<Pair<Video, Any?>>()
+        var rawRowCount = 0
         cursor.use { c ->
             if (!c.moveToFirst()) return emptyList<HomeVideoItem>() to 0
             val mapper = VideoCursorMapper()
@@ -489,6 +613,116 @@ class TvShowsAndAnimesRepository(context: Context) {
             "COUNT(DISTINCT ${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON} || ',' || ${VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE}) AS ${AllTvshowsLoader.COLUMN_EPISODE_COUNT}",
             "COUNT(CASE ${VideoStore.Video.VideoColumns.BOOKMARK} WHEN ${PlayerActivity.LAST_POSITION_END} THEN 1 ELSE NULL END) AS ${AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT}"
         )
+
+        /**
+         * Fast Phase-1 query directly on `show` (~228 rows) using `CROSS JOIN` inside `EXISTS`
+         * so SQLite seeks `EPISODE_show_idx (show_episode=?)` and checks only the first active
+         * episode per show (228 PK lookups instead of ~10,000+ rows).
+         */
+        internal fun buildTvShowsFastRawSql(
+            extraWhere: String?,
+            hideWatched: Boolean,
+            sortOrder: String = TvshowSortOrderEntries.DEFAULT_SORT
+        ): String {
+            val watchedClause = if (hideWatched) {
+                " AND (${LoaderUtils.HIDE_WATCHED_FILTER})"
+            } else {
+                ""
+            }
+            val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
+            return """
+                SELECT
+                    s._id AS ${BaseColumns._ID},
+                    s.name_show AS ${VideoStore.Video.VideoColumns.SCRAPER_TITLE},
+                    s.name_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_NAME},
+                    s.sort_name_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_SORT_NAME},
+                    s.sort_name_show AS ${VideoStore.Video.VideoColumns.SCRAPER_SORT_NAME},
+                    s.premiered_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_PREMIERED},
+                    s.${VideoStore.Video.VideoColumns.NOVA_PINNED} AS ${VideoStore.Video.VideoColumns.NOVA_PINNED},
+                    COALESCE(sp.s_po_large_file, s.cover_show) AS ${VideoStore.Video.VideoColumns.SCRAPER_S_COVER},
+                    sb.s_bd_large_file AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE},
+                    sb.s_bd_large_url AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL},
+                    s.plot_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_PLOT},
+                    s.rating_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_RATING},
+                    0 AS ${AllTvshowsLoader.COLUMN_SEASON_COUNT},
+                    0 AS ${AllTvshowsLoader.COLUMN_EPISODE_COUNT},
+                    0 AS ${AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT}
+                FROM show AS s
+                LEFT JOIN show_posters AS sp ON (s.s_poster_id = sp._id)
+                LEFT JOIN show_backdrops AS sb ON (s.s_backdrop_id = sb._id)
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM episode AS e
+                    CROSS JOIN files AS f ON (f._id = e.video_id)
+                    WHERE e.show_episode = s._id
+                      AND f.volume_hidden = 0
+                      AND f.media_type = 3
+                      AND f.${VideoStore.Video.VideoColumns.ARCHOS_HIDDEN_BY_USER} = 0
+                      AND (f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))$watchedClause
+                )$extraClause
+                ORDER BY $sortOrder
+            """.trimIndent()
+        }
+
+        /**
+         * Indexed raw SQL aggregating `episode` + `files` per `show_episode` first (using
+         * integer episode keys instead of string concat), then joining `show`, `show_posters`,
+         * and `show_backdrops` only once per show (~228 rows instead of once per episode).
+         */
+        internal fun buildTvShowsRawSql(
+            extraWhere: String?,
+            hideWatched: Boolean,
+            sortOrder: String = TvshowSortOrderEntries.DEFAULT_SORT,
+            limit: Int? = null
+        ): String {
+            val watchedClause = if (hideWatched) {
+                " AND (${LoaderUtils.HIDE_WATCHED_FILTER})"
+            } else {
+                ""
+            }
+            val extraClause = if (!extraWhere.isNullOrBlank()) " WHERE ($extraWhere)" else ""
+            val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
+            // Map max(date_added) sort expression to the pre-aggregated column.
+            val mappedSort = sortOrder
+                .replace("max(date_added)", "agg.max_date_added", ignoreCase = true)
+            return """
+                SELECT
+                    s._id AS ${BaseColumns._ID},
+                    s.name_show AS ${VideoStore.Video.VideoColumns.SCRAPER_TITLE},
+                    s.name_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_NAME},
+                    s.sort_name_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_SORT_NAME},
+                    s.sort_name_show AS ${VideoStore.Video.VideoColumns.SCRAPER_SORT_NAME},
+                    s.premiered_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_PREMIERED},
+                    s.${VideoStore.Video.VideoColumns.NOVA_PINNED} AS ${VideoStore.Video.VideoColumns.NOVA_PINNED},
+                    COALESCE(sp.s_po_large_file, s.cover_show) AS ${VideoStore.Video.VideoColumns.SCRAPER_S_COVER},
+                    sb.s_bd_large_file AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE},
+                    sb.s_bd_large_url AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL},
+                    s.plot_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_PLOT},
+                    s.rating_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_RATING},
+                    agg.season_count AS ${AllTvshowsLoader.COLUMN_SEASON_COUNT},
+                    agg.episode_count AS ${AllTvshowsLoader.COLUMN_EPISODE_COUNT},
+                    agg.episode_watched_count AS ${AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT}
+                FROM (
+                    SELECT
+                        e.show_episode AS show_id,
+                        COUNT(DISTINCT e.season_episode) AS season_count,
+                        COUNT(DISTINCT e.season_episode * 10000 + e.number_episode) AS episode_count,
+                        COUNT(CASE f.${VideoStore.Video.VideoColumns.BOOKMARK} WHEN ${PlayerActivity.LAST_POSITION_END} THEN 1 ELSE NULL END) AS episode_watched_count,
+                        MAX(f.${VideoStore.MediaColumns.DATE_ADDED}) AS max_date_added
+                    FROM episode AS e
+                    CROSS JOIN files AS f ON (f._id = e.video_id)
+                    WHERE f.volume_hidden = 0
+                      AND f.media_type = 3
+                      AND f.${VideoStore.Video.VideoColumns.ARCHOS_HIDDEN_BY_USER} = 0
+                      AND (f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))$watchedClause
+                    GROUP BY e.show_episode
+                ) AS agg
+                INNER JOIN show AS s ON (s._id = agg.show_id)
+                LEFT JOIN show_posters AS sp ON (s.s_poster_id = sp._id)
+                LEFT JOIN show_backdrops AS sb ON (s.s_backdrop_id = sb._id)$extraClause
+                ORDER BY $mappedSort$limitClause
+            """.trimIndent()
+        }
 
         internal fun buildAllTvShowsSpec(
             hideWatched: Boolean,

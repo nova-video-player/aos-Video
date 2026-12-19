@@ -64,13 +64,39 @@ data class VideoQuerySpec(
         private val SMART_GROUP_BY =
             "COALESCE(${VideoStore.Video.VideoColumns.SCRAPER_M_IMDB_ID}, ${VideoStore.Video.VideoColumns.SCRAPER_S_IMDB_ID})"
 
+        private const val ACTIVE_FILE_FILTER =
+            "f.volume_hidden = 0 AND f.media_type = 3 AND f.Archos_hiddenByUser = 0 AND " +
+                "(f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))"
+
         private const val WATCHING_UP_NEXT_SELECTION =
             "(" +
-                "(s_id IS NOT NULL AND Archos_traktSeen = 0 AND archos_hiddenbyuser = 0 AND (bookmark IS NULL OR bookmark <= 0) AND " +
-                "_id IN (SELECT _id FROM (SELECT v._id, ROW_NUMBER() OVER(PARTITION BY v.s_id ORDER BY v.e_season, v.e_episode) as rn FROM video v JOIN ( SELECT s_id, MAX(e_season * 1000 + e_episode) AS max_watched_episode FROM video WHERE Archos_traktSeen = 1 AND archos_hiddenbyuser = 0 GROUP BY s_id ) AS lw ON v.s_id = lw.s_id WHERE v.Archos_traktSeen = 0 AND v.archos_hiddenbyuser = 0 AND (v.e_season * 1000 + v.e_episode) > lw.max_watched_episode ) WHERE rn = 1))" +
+                "_id IN (SELECT _id FROM (" +
+                    "SELECT f._id, ROW_NUMBER() OVER(PARTITION BY e.show_episode ORDER BY e.season_episode, e.number_episode) AS rn " +
+                    "FROM episode e " +
+                    "INNER JOIN files f ON f._id = e.video_id " +
+                    "INNER JOIN (" +
+                        "SELECT e2.show_episode, MAX(e2.season_episode * 1000 + e2.number_episode) AS max_watched_episode " +
+                        "FROM episode e2 INNER JOIN files f2 ON f2._id = e2.video_id " +
+                        "WHERE f2.Archos_traktSeen = 1 AND f2.Archos_hiddenByUser = 0 AND f2.volume_hidden = 0 AND f2.media_type = 3 " +
+                        "GROUP BY e2.show_episode" +
+                    ") AS lw ON e.show_episode = lw.show_episode " +
+                    "WHERE $ACTIVE_FILE_FILTER AND f.Archos_traktSeen = 0 AND (f.bookmark IS NULL OR f.bookmark <= 0) " +
+                    "AND (e.season_episode * 1000 + e.number_episode) > lw.max_watched_episode" +
+                ") WHERE rn = 1)" +
                 " OR " +
-                "(m_coll_id IS NOT NULL AND Archos_traktSeen = 0 AND archos_hiddenbyuser = 0 AND (bookmark IS NULL OR bookmark <= 0) AND " +
-                "_id IN (SELECT _id FROM (SELECT v._id, ROW_NUMBER() OVER(PARTITION BY v.m_coll_id ORDER BY v.m_year) as rn FROM video v JOIN ( SELECT m_coll_id, MAX(m_year) AS max_watched_year FROM video WHERE Archos_traktSeen = 1 AND archos_hiddenbyuser = 0 GROUP BY m_coll_id ) AS lw ON v.m_coll_id = lw.m_coll_id WHERE v.Archos_traktSeen = 0 AND v.archos_hiddenbyuser = 0 AND v.m_year > lw.max_watched_year ) WHERE rn = 1))" +
+                "_id IN (SELECT _id FROM (" +
+                    "SELECT f._id, ROW_NUMBER() OVER(PARTITION BY m.m_coll_id ORDER BY m.year_movie) AS rn " +
+                    "FROM movie m " +
+                    "INNER JOIN files f ON f._id = m.video_id " +
+                    "INNER JOIN (" +
+                        "SELECT m2.m_coll_id, MAX(m2.year_movie) AS max_watched_year " +
+                        "FROM movie m2 INNER JOIN files f2 ON f2._id = m2.video_id " +
+                        "WHERE m2.m_coll_id IS NOT NULL AND f2.Archos_traktSeen = 1 AND f2.Archos_hiddenByUser = 0 AND f2.volume_hidden = 0 AND f2.media_type = 3 " +
+                        "GROUP BY m2.m_coll_id" +
+                    ") AS lw ON m.m_coll_id = lw.m_coll_id " +
+                    "WHERE $ACTIVE_FILE_FILTER AND f.Archos_traktSeen = 0 AND (f.bookmark IS NULL OR f.bookmark <= 0) " +
+                    "AND m.year_movie > lw.max_watched_year" +
+                ") WHERE rn = 1)" +
                 " OR " +
                 "(bookmark > 0 AND Archos_traktSeen = 0 AND archos_hiddenbyuser = 0 AND bookmark != -2)" +
                 ")"
@@ -83,8 +109,8 @@ data class VideoQuerySpec(
                 "CASE " +
                 "WHEN bookmark > 0 AND Archos_traktSeen = 0 THEN Archos_lastTimePlayed " +
                 "ELSE COALESCE(" +
-                "(SELECT lw.Archos_lastTimePlayed FROM video lw WHERE lw.s_id = video.s_id AND lw.Archos_traktSeen = 1 ORDER BY lw.e_season DESC, lw.e_episode DESC LIMIT 1), " +
-                "(SELECT lw.Archos_lastTimePlayed FROM video lw WHERE lw.m_coll_id = video.m_coll_id AND lw.Archos_traktSeen = 1 ORDER BY lw.m_year DESC LIMIT 1), " +
+                "(SELECT f.Archos_lastTimePlayed FROM episode e INNER JOIN files f ON f._id = e.video_id WHERE e.show_episode = video.s_id AND f.Archos_traktSeen = 1 ORDER BY e.season_episode DESC, e.number_episode DESC LIMIT 1), " +
+                "(SELECT f.Archos_lastTimePlayed FROM movie m INNER JOIN files f ON f._id = m.video_id WHERE m.m_coll_id = video.m_coll_id AND f.Archos_traktSeen = 1 ORDER BY m.year_movie DESC LIMIT 1), " +
                 "0" +
                 ") " +
                 "END DESC, " +

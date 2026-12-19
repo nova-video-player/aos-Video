@@ -45,7 +45,7 @@ class TvShowDetailsRepositoryTest {
     fun buildEpisodesRawSql_startsFromIndexedEpisodeTableAndSupportsSeasonFilter() {
         val allSql = TvShowDetailsRepository.buildEpisodesRawSql(filterBySeason = false)
         assertTrue(allSql.contains("FROM episode AS e"))
-        assertTrue(allSql.contains("INNER JOIN files AS f ON (f._id = e.video_id)"))
+        assertTrue(allSql.contains("CROSS JOIN files AS f ON (f._id = e.video_id)"))
         assertTrue(allSql.contains("WHERE e.show_episode = ?"))
         assertTrue(!allSql.contains("e.season_episode = ?"))
         assertTrue(allSql.contains("ORDER BY e.season_episode ASC, e.number_episode ASC"))

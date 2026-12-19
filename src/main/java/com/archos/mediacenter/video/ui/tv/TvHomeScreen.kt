@@ -382,23 +382,34 @@ fun TvHomeScreen(
         }
     }
 
+    var pendingRailLoadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun selectSection(section: TvHomeSection, enterRow: Boolean) {
         activeSection = section
         focusStore?.savedTvSectionName = section.name
         focusStore?.savedTvFocusedInContent = enterRow
 
+        pendingRailLoadJob?.cancel()
         if (isLibraryPaneSection(section)) {
             isVideoRowFocused = false
-            when (section) {
-                TvHomeSection.MOVIES -> moviesViewModel.ensureLoaded()
-                TvHomeSection.TV_SHOWS -> tvShowsViewModel.ensureLoaded()
-                TvHomeSection.ANIMES -> animesViewModel.ensureLoaded()
-                else -> Unit
+            val triggerLoad: () -> Unit = {
+                when (section) {
+                    TvHomeSection.MOVIES -> moviesViewModel.ensureLoaded()
+                    TvHomeSection.TV_SHOWS -> tvShowsViewModel.ensureLoaded()
+                    TvHomeSection.ANIMES -> animesViewModel.ensureLoaded()
+                    else -> Unit
+                }
             }
             if (enterRow) {
+                triggerLoad()
                 coroutineScope.launch {
                     withFrameNanos { }
                     runCatching { rowFocusRequesters[section]?.requestFocus() }
+                }
+            } else {
+                pendingRailLoadJob = coroutineScope.launch {
+                    kotlinx.coroutines.delay(150L)
+                    triggerLoad()
                 }
             }
             return

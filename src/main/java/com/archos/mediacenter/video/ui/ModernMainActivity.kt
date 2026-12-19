@@ -122,6 +122,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
     private val animesViewModel: AnimesViewModel by viewModels()
     private lateinit var permissionChecker: PermissionChecker
     private var isTvMode: Boolean = false
+    private var hasCompletedInitialResume: Boolean = false
     private var currentUiModeLeanback: String? = null
     private var activeDetailsRefresh: (() -> Unit)? = null
     private var activeTvShowRefresh: (() -> Unit)? = null
@@ -607,7 +608,11 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             DensityTweak(this).applyUserDensity()
         }
         permissionChecker.checkAndRequestPermission(this)
-        refreshLibraries()
+        if (hasCompletedInitialResume) {
+            refreshLibraries()
+        } else {
+            hasCompletedInitialResume = true
+        }
         activePlaybackReconcile?.invoke() ?: activeDetailsRefresh?.invoke()
         activeTvShowRefresh?.invoke()
     }

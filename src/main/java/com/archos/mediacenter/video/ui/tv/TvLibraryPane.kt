@@ -110,6 +110,9 @@ fun <T> TvLibraryPane(
     }
 
     LaunchedEffect(title) {
+        if (isRailExpanded) {
+            kotlinx.coroutines.delay(150L)
+        }
         onEnsureLoaded()
     }
 

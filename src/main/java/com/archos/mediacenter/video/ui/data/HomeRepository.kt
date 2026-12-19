@@ -345,6 +345,39 @@ class HomeRepository(context: Context) {
     }
 
     private fun queryNonScrapedCount(spec: VideoQuerySpec): Int {
+        val cameraArg = spec.selectionArgs?.firstOrNull()
+        if (cameraArg != null) {
+            val hideWatchedClause = if (prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)) {
+                " AND (${com.archos.mediaprovider.video.LoaderUtils.HIDE_WATCHED_FILTER})"
+            } else {
+                ""
+            }
+            val rawSql = """
+                SELECT COUNT(*)
+                FROM files f
+                WHERE f.volume_hidden = 0
+                  AND f.media_type = 3
+                  AND f.${VideoStore.Video.VideoColumns.ARCHOS_HIDDEN_BY_USER} = 0
+                  AND (f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))
+                  AND (f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} IS NULL OR f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} <= 0)
+                  AND f.${VideoStore.MediaColumns.DATA} NOT LIKE ?$hideWatchedClause
+            """.trimIndent()
+            val rawCursor = runCatching {
+                appContext.contentResolver.query(
+                    VideoStore.RAW_QUERY,
+                    null,
+                    rawSql,
+                    arrayOf(cameraArg),
+                    null
+                )
+            }.getOrNull()
+            if (rawCursor != null) {
+                rawCursor.use { c ->
+                    if (c.moveToFirst()) return c.getInt(0)
+                }
+                return 0
+            }
+        }
         val cursor: Cursor = appContext.contentResolver.query(
             spec.buildUri(),
             spec.projection,

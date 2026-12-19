@@ -533,7 +533,7 @@ class TvShowDetailsRepository(context: Context) {
                     s.s_content_rating AS ${VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING},
                     s.s_studios AS ${VideoStore.Video.VideoColumns.SCRAPER_S_STUDIOS}
                 FROM episode AS e
-                INNER JOIN files AS f ON (f._id = e.video_id)
+                CROSS JOIN files AS f ON (f._id = e.video_id)
                 INNER JOIN show AS s ON (s._id = e.show_episode)
                 LEFT JOIN show_posters AS ep ON (e.e_poster_id = ep._id)
                 LEFT JOIN show_posters AS sp ON (s.s_poster_id = sp._id)
