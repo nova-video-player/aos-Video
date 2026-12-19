@@ -34,6 +34,7 @@ public final class StreamQualities {
     private static final String OPTION_MAX_HEIGHT = "extra_hls_max_height";
     private static final String OPTION_BANDWIDTH = "extra_hls_bandwidth";
     private static final String OPTION_HEIGHT = "extra_hls_height";
+    private static final String OPTION_AUDIO_TRACK = "extra_audio_track";
     /** The preferred height the engine uses when not told otherwise. */
     public static final int DEFAULT_MAX_HEIGHT = 1080;
 
@@ -58,10 +59,17 @@ public final class StreamQualities {
      */
     public static Map<String, String> options(Map<String, String> headers, int maxHeight,
                                               HlsPlaylist.Variant picked) {
-        if (maxHeight == DEFAULT_MAX_HEIGHT && picked == null) return headers;
+        return options(headers, maxHeight, picked, 0);
+    }
+
+    /** @param audioTrack the audio language to play, counted from 1 in {@link AudioTracks}, 0 for the default one */
+    public static Map<String, String> options(Map<String, String> headers, int maxHeight,
+                                              HlsPlaylist.Variant picked, int audioTrack) {
+        if (maxHeight == DEFAULT_MAX_HEIGHT && picked == null && audioTrack <= 0) return headers;
         Map<String, String> options = new LinkedHashMap<>();
         if (headers != null) options.putAll(headers);
         options.put(OPTION_MAX_HEIGHT, String.valueOf(maxHeight));
+        if (audioTrack > 0) options.put(OPTION_AUDIO_TRACK, String.valueOf(audioTrack));
         if (picked != null) {
             options.put(OPTION_BANDWIDTH, String.valueOf(picked.bandwidth));
             options.put(OPTION_HEIGHT, String.valueOf(picked.height));
@@ -77,6 +85,22 @@ public final class StreamQualities {
      */
     public static List<HlsPlaylist.Variant> fetch(Uri video, Map<String, String> headers)
             throws IOException {
+        return fetchInfo(video, headers).variants;
+    }
+
+    /** What a master playlist or manifest tells about the choices to offer. */
+    public static final class Info {
+        public final List<HlsPlaylist.Variant> variants;
+        public final List<AudioTracks.Track> audio;
+
+        Info(List<HlsPlaylist.Variant> variants, List<AudioTracks.Track> audio) {
+            this.variants = variants;
+            this.audio = audio;
+        }
+    }
+
+    /** Like {@link #fetch}, with the audio languages too. */
+    public static Info fetchInfo(Uri video, Map<String, String> headers) throws IOException {
         Map<String, String> request = new LinkedHashMap<>();
         request.put("User-Agent", USER_AGENT);
         if (headers != null) {
@@ -91,6 +115,7 @@ public final class StreamQualities {
                 SystemClock.elapsedRealtime() + BUDGET_MS);
         String text = new String(playlist.content, StandardCharsets.UTF_8);
         List<HlsPlaylist.Variant> variants = HlsPlaylist.parse(text);
-        return variants.isEmpty() ? StreamManifests.parse(text) : variants;
+        return new Info(variants.isEmpty() ? StreamManifests.parse(text) : variants,
+                AudioTracks.parse(text));
     }
 }
