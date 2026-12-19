@@ -13,11 +13,9 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.tv
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +55,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,18 +97,9 @@ fun TvShowDetailsScreen(
     val colors = NovaTheme.colors
     val primaryActionFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
-    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
 
-    var artworkPreviewIsBackdrop by remember { mutableStateOf<Boolean?>(null) }
-    var artworkPreviewIndex by remember { mutableStateOf(0) }
-
-    BackHandler(enabled = artworkPreviewIsBackdrop != null) {
-        artworkPreviewIsBackdrop = null
-    }
-
     LaunchedEffect(uiState.showId, uiState.isLoading, uiState.isLoadingEpisodes) {
-        artworkPreviewIsBackdrop = null
         if (!uiState.isLoading && !uiState.isMissing && !uiState.isLoadingEpisodes && uiState.showId > 0L) {
             listState.scrollToItem(0)
             withFrameNanos { }
@@ -121,26 +109,7 @@ fun TvShowDetailsScreen(
 
     val detailsBringIntoViewSpec = rememberDetailsBringIntoViewSpec()
 
-    val rowBringIntoViewSpec = remember(density) {
-        val marginPx = with(density) { 44.dp.toPx() }
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(
-                offset: Float,
-                size: Float,
-                containerSize: Float
-            ): Float {
-                val trailingEdge = offset + size
-                if (offset < marginPx) {
-                    return offset - marginPx
-                }
-                if (trailingEdge > containerSize - marginPx) {
-                    return (trailingEdge - (containerSize - marginPx))
-                        .coerceAtMost(offset - marginPx)
-                }
-                return 0f
-            }
-        }
-    }
+    val rowBringIntoViewSpec = rememberDetailsRowBringIntoViewSpec()
 
     Box(
         modifier = Modifier
@@ -430,71 +399,25 @@ fun TvShowDetailsScreen(
                     }
                 }
 
-                // Section 6: Show Posters
                 if (uiState.posters.isNotEmpty()) {
                     item(key = "show_posters") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = stringResource(R.string.leanback_posters_header),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onBackground,
-                                modifier = Modifier.padding(horizontal = 44.dp)
-                            )
-                            CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 44.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    items(items = uiState.posters, key = { "show_poster_${it.id}" }) { option ->
-                                        val idx = uiState.posters.indexOf(option).coerceAtLeast(0)
-                                        TvArtworkOptionCard(
-                                            option = option,
-                                            isBackdrop = false,
-                                            onClick = { onSelectPoster(option.id) },
-                                            onLongClick = {
-                                                artworkPreviewIndex = idx
-                                                artworkPreviewIsBackdrop = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        TvDetailsArtworkRow(
+                            title = stringResource(R.string.leanback_posters_header),
+                            options = uiState.posters,
+                            isBackdrop = false,
+                            onSelect = onSelectPoster
+                        )
                     }
                 }
 
-                // Section 7: Show Backdrops
                 if (uiState.backdrops.isNotEmpty()) {
                     item(key = "show_backdrops") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = stringResource(R.string.leanback_tvshow_backdrops_header),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onBackground,
-                                modifier = Modifier.padding(horizontal = 44.dp)
-                            )
-                            CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 44.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    items(items = uiState.backdrops, key = { "show_backdrop_${it.id}" }) { option ->
-                                        val idx = uiState.backdrops.indexOf(option).coerceAtLeast(0)
-                                        TvArtworkOptionCard(
-                                            option = option,
-                                            isBackdrop = true,
-                                            onClick = { onSelectBackdrop(option.id) },
-                                            onLongClick = {
-                                                artworkPreviewIndex = idx
-                                                artworkPreviewIsBackdrop = true
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        TvDetailsArtworkRow(
+                            title = stringResource(R.string.leanback_tvshow_backdrops_header),
+                            options = uiState.backdrops,
+                            isBackdrop = true,
+                            onSelect = onSelectBackdrop
+                        )
                     }
                 }
 
@@ -526,23 +449,6 @@ fun TvShowDetailsScreen(
                         }
                     }
                 }
-            }
-        }
-
-        artworkPreviewIsBackdrop?.let { isBackdrop ->
-            val options = if (isBackdrop) uiState.backdrops else uiState.posters
-            if (options.isNotEmpty()) {
-                TvArtworkLightbox(
-                    options = options,
-                    currentIndex = artworkPreviewIndex.coerceIn(0, options.lastIndex),
-                    isBackdrop = isBackdrop,
-                    onIndexChange = { artworkPreviewIndex = it },
-                    onApply = { option ->
-                        if (isBackdrop) onSelectBackdrop(option.id) else onSelectPoster(option.id)
-                        artworkPreviewIsBackdrop = null
-                    },
-                    onDismiss = { artworkPreviewIsBackdrop = null }
-                )
             }
         }
     }

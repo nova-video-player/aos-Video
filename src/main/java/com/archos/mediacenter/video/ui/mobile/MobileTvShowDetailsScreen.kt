@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.TvShowDetailsUiState
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.tv.buildStyledCastText
@@ -428,71 +429,23 @@ fun MobileTvShowDetailsScreen(
 
             if (uiState.posters.isNotEmpty()) {
                 item(key = "mobile_show_posters") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.leanback_posters_header),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.onBackground
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(uiState.posters, key = { "ms_poster_${it.id}" }) { option ->
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(
-                                        width = if (option.isSelected) 2.dp else 1.dp,
-                                        color = if (option.isSelected) colors.primary else colors.textMuted.copy(alpha = 0.25f)
-                                    ),
-                                    modifier = Modifier
-                                        .width(96.dp)
-                                        .aspectRatio(2f / 3f)
-                                        .clickable { onSelectPoster(option.id) }
-                                ) {
-                                    AsyncImage(
-                                        model = option.previewModel,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    MobileDetailsArtworkRow(
+                        title = stringResource(R.string.leanback_posters_header),
+                        options = uiState.posters,
+                        isBackdrop = false,
+                        onSelect = onSelectPoster
+                    )
                 }
             }
 
             if (uiState.backdrops.isNotEmpty()) {
                 item(key = "mobile_show_backdrops") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.leanback_tvshow_backdrops_header),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.onBackground
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(uiState.backdrops, key = { "ms_backdrop_${it.id}" }) { option ->
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(
-                                        width = if (option.isSelected) 2.dp else 1.dp,
-                                        color = if (option.isSelected) colors.primary else colors.textMuted.copy(alpha = 0.25f)
-                                    ),
-                                    modifier = Modifier
-                                        .width(180.dp)
-                                        .aspectRatio(16f / 9f)
-                                        .clickable { onSelectBackdrop(option.id) }
-                                ) {
-                                    AsyncImage(
-                                        model = option.previewModel,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    MobileDetailsArtworkRow(
+                        title = stringResource(R.string.leanback_tvshow_backdrops_header),
+                        options = uiState.backdrops,
+                        isBackdrop = true,
+                        onSelect = onSelectBackdrop
+                    )
                 }
             }
 
@@ -529,4 +482,44 @@ internal fun MobileDetailsCast(actors: String) {
         )
     }
     Text(text = styledCast, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun MobileDetailsArtworkRow(
+    title: String,
+    options: List<ArtworkOption>,
+    isBackdrop: Boolean,
+    onSelect: (Long) -> Unit
+) {
+    val colors = NovaTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onBackground
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(options, key = { it.id }) { option ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(
+                        width = if (option.isSelected) 2.dp else 1.dp,
+                        color = if (option.isSelected) colors.primary else colors.textMuted.copy(alpha = 0.25f)
+                    ),
+                    modifier = Modifier
+                        .width(if (isBackdrop) 180.dp else 96.dp)
+                        .aspectRatio(if (isBackdrop) 16f / 9f else 2f / 3f)
+                        .clickable { onSelect(option.id) }
+                ) {
+                    AsyncImage(
+                        model = option.previewModel,
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+    }
 }
