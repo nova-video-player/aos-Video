@@ -60,11 +60,11 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
 
     // In-memory caches cleared only on refresh()
     private var cachedAllMovies: List<HomeVideoItem>? = null
+    private var cachedAllCollections: List<HomeVideoItem>? = null
     private val cachedBucketsByTab = HashMap<MovieViewTab, List<MovieFilterBucket>>()
 
     fun ensureLoaded() {
         if (!hasInitialized) {
-            hasInitialized = true
             selectTab(_uiState.value.activeTab, forceReload = true, immediate = true)
         }
     }
@@ -72,6 +72,7 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
     fun refresh() {
         if (!hasInitialized) return
         cachedAllMovies = null
+        cachedAllCollections = null
         cachedBucketsByTab.clear()
         val state = _uiState.value
         loadTab(state.activeTab, preferredBucketId = state.selectedBucketId, immediate = true)
@@ -82,6 +83,7 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
         forceReload: Boolean = false,
         immediate: Boolean = true
     ) {
+        hasInitialized = true
         if (!forceReload && _uiState.value.activeTab == tab && !_uiState.value.isLoadingMovies) {
             return
         }
@@ -152,14 +154,18 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
         immediate: Boolean
     ) {
         activeLoadJob?.cancel()
-        if (tab == MovieViewTab.ALL) {
-            val allCached = cachedAllMovies
-            if (allCached != null && immediate) {
+        val previous = _uiState.value
+        if ((tab == MovieViewTab.COLLECTIONS) != (previous.activeTab == MovieViewTab.COLLECTIONS)) {
+            _uiState.value = previous.copy(movies = emptyList())
+        }
+        if (tab == MovieViewTab.ALL || tab == MovieViewTab.COLLECTIONS) {
+            val cachedList = if (tab == MovieViewTab.ALL) cachedAllMovies else cachedAllCollections
+            if (cachedList != null && (immediate || tab == MovieViewTab.COLLECTIONS)) {
                 _uiState.value = _uiState.value.copy(
                     activeTab = tab,
                     buckets = emptyList(),
                     selectedBucketId = null,
-                    movies = allCached,
+                    movies = cachedList,
                     isLoadingBuckets = false,
                     isLoadingMovies = false,
                     hasError = false
@@ -171,12 +177,12 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
                 buckets = emptyList(),
                 selectedBucketId = null,
                 isLoadingBuckets = false,
-                isLoadingMovies = allCached == null && _uiState.value.movies.isEmpty(),
+                isLoadingMovies = cachedList == null && _uiState.value.movies.isEmpty(),
                 hasError = false
             )
             activeLoadJob = viewModelScope.launch {
                 if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
-                val cachedNow = cachedAllMovies
+                val cachedNow = if (tab == MovieViewTab.ALL) cachedAllMovies else cachedAllCollections
                 if (cachedNow != null) {
                     _uiState.value = _uiState.value.copy(
                         movies = cachedNow,
@@ -186,17 +192,25 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
                     return@launch
                 }
                 val result = runCatching {
-                    repository.loadAllMoviesTwoPhase { initialBatch ->
-                        _uiState.value = _uiState.value.copy(
-                            movies = initialBatch,
-                            isLoadingMovies = false,
-                            hasError = false
-                        )
+                    if (tab == MovieViewTab.COLLECTIONS) {
+                        repository.loadAllCollections()
+                    } else {
+                        repository.loadAllMoviesTwoPhase { initialBatch ->
+                            _uiState.value = _uiState.value.copy(
+                                movies = initialBatch,
+                                isLoadingMovies = false,
+                                hasError = false
+                            )
+                        }
                     }
                 }
                 _uiState.value = result.fold(
                     onSuccess = { movies ->
-                        cachedAllMovies = movies
+                        if (tab == MovieViewTab.COLLECTIONS) {
+                            cachedAllCollections = movies
+                        } else {
+                            cachedAllMovies = movies
+                        }
                         _uiState.value.copy(
                             movies = movies,
                             isLoadingMovies = false,

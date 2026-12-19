@@ -67,9 +67,7 @@ class MoviesRepositoryTest {
         val alphaSql = MoviesRepository.buildBucketsRawSql(MovieViewTab.BY_ALPHA, hideWatched = false, alphaColumn = "m_sort_name")!!
         assertTrue(alphaSql.contains("UPPER(SUBSTR(m_sort_name, 1, 1))"))
 
-        val collectionsSql = MoviesRepository.buildBucketsRawSql(MovieViewTab.COLLECTIONS, hideWatched = false)!!
-        assertTrue(collectionsSql.contains(VideoStore.Video.VideoColumns.SCRAPER_C_ID))
-        assertTrue(collectionsSql.contains(VideoStore.Video.VideoColumns.SCRAPER_C_NAME))
+        assertNull(MoviesRepository.buildBucketsRawSql(MovieViewTab.COLLECTIONS, hideWatched = false))
     }
 
     @Test

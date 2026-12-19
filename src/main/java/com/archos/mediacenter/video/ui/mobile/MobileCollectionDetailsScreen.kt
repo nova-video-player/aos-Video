@@ -31,7 +31,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
+import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -300,6 +304,44 @@ fun MobileCollectionDetailsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MobileCollectionsScreen(
+    anime: Boolean,
+    items: List<HomeVideoItem>,
+    loading: Boolean,
+    onBack: () -> Unit,
+    onClick: (HomeVideoItem) -> Unit
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(if (anime) R.string.anime_collections else R.string.movie_collections)) },
+                navigationIcon = { TextButton(onClick = onBack) { Text("←") } }
+            )
+        }
+    ) { padding ->
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                if (loading) CircularProgressIndicator()
+                else Text(stringResource(if (anime) R.string.you_have_no_anime_collections else R.string.you_have_no_movie_collections))
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(116.dp),
+                modifier = Modifier.padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(items, key = { it.posterKey }) { item ->
+                    MobilePosterCard(item, Modifier.fillMaxWidth(), onClick)
                 }
             }
         }

@@ -513,7 +513,10 @@ fun TvHomeScreen(
                 when (currentSection) {
                     TvHomeSection.MOVIES -> TvLibraryPane(
                         title = stringResource(R.string.movies),
-                        emptyMessage = stringResource(R.string.you_have_no_movies),
+                        emptyMessage = stringResource(
+                            if (moviesUiState.activeTab == MovieViewTab.COLLECTIONS) R.string.you_have_no_movie_collections
+                            else R.string.you_have_no_movies
+                        ),
                         tabs = remember {
                             listOf(
                                 MovieViewTab.ALL to R.string.all_movies,
@@ -604,7 +607,10 @@ fun TvHomeScreen(
 
                     TvHomeSection.ANIMES -> TvLibraryPane(
                         title = stringResource(R.string.animes),
-                        emptyMessage = stringResource(R.string.you_have_no_animes),
+                        emptyMessage = stringResource(
+                            if (animesUiState.activeTab == AnimeViewTab.COLLECTIONS) R.string.you_have_no_anime_collections
+                            else R.string.you_have_no_animes
+                        ),
                         tabs = remember {
                             listOf(
                                 AnimeViewTab.ALL_MOVIES to R.string.all_animes,
@@ -1411,7 +1417,7 @@ private fun TvPosterCard(
                 item = item,
                 modifier = Modifier
                     .sharedPosterElement(
-                        key = if (item.isTvShow) "tvshow_${item.id}" else "video_${item.id}",
+                        key = item.posterKey,
                         onlyWhenActive = true,
                         forceActive = isFocused
                     )

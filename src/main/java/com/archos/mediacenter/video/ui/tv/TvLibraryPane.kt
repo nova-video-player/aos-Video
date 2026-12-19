@@ -68,6 +68,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.ui.common.PosterArtwork
+import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.theme.NovaTheme
@@ -293,7 +294,7 @@ fun <T> TvLibraryPane(
                 ) {
                     itemsIndexed(
                         items = items,
-                        key = { _, item -> "${item.isTvShow}_${item.id}" }
+                        key = { _, item -> item.posterKey }
                     ) { index, item ->
                         val isTarget = index == targetItemIndex
                         val isFirstColumn = index % LIBRARY_GRID_COLUMNS == 0
@@ -402,7 +403,7 @@ private fun TvLibraryGridCard(
         ) {
             PosterArtwork(
                 item = item,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().sharedPosterElement(item.posterKey, onlyWhenActive = true)
             )
         }
         Spacer(modifier = Modifier.height(6.dp))

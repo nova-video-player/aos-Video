@@ -47,9 +47,16 @@ class TvShowsAndAnimesRepository(context: Context) {
 
     private val appContext = context.applicationContext
     private val prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
+    private val collectionsRepository = CollectionDetailsRepository(appContext)
 
     private fun hideWatched(): Boolean =
         prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)
+
+    suspend fun loadAllAnimeCollections(): List<HomeVideoItem> =
+        collectionsRepository.loadAllCollections(
+            extraMovieWhere = GenreUtils.getAnimeSelection(appContext, false, true),
+            hideWatched = hideWatched()
+        )
 
     // --- TV Shows ---
 
@@ -876,7 +883,7 @@ class TvShowsAndAnimesRepository(context: Context) {
             val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
             val commonAnd = if (base.isEmpty()) "" else " AND $base"
             return when (tab) {
-                AnimeViewTab.ALL_MOVIES, AnimeViewTab.ALL_SHOWS -> null
+                AnimeViewTab.ALL_MOVIES, AnimeViewTab.ALL_SHOWS, AnimeViewTab.COLLECTIONS -> null
                 AnimeViewTab.BY_GENRE -> """
                     SELECT
                         _id,
@@ -906,26 +913,6 @@ class TvShowsAndAnimesRepository(context: Context) {
                     )
                     GROUP BY name
                     ORDER BY name COLLATE NOCASE DESC
-                """.trimIndent()
-                AnimeViewTab.COLLECTIONS -> """
-                    SELECT
-                        ${VideoStore.Video.VideoColumns.SCRAPER_C_ID} AS _id,
-                        ${VideoStore.Video.VideoColumns.SCRAPER_C_NAME} AS name,
-                        group_concat(m_id) AS list,
-                        count(DISTINCT m_id) AS number
-                    FROM (
-                        SELECT
-                            m_id,
-                            ${VideoStore.Video.VideoColumns.SCRAPER_C_ID},
-                            ${VideoStore.Video.VideoColumns.SCRAPER_C_NAME}
-                        FROM video
-                        WHERE m_id IS NOT NULL
-                          AND ${VideoStore.Video.VideoColumns.SCRAPER_C_ID} > 0
-                          AND ${VideoStore.Video.VideoColumns.SCRAPER_C_NAME} IS NOT NULL
-                          AND $animeSelection$commonAnd
-                    )
-                    GROUP BY _id
-                    ORDER BY name COLLATE LOCALIZED ASC
                 """.trimIndent()
             }
         }

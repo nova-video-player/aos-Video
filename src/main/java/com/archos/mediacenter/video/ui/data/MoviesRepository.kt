@@ -38,9 +38,16 @@ class MoviesRepository(context: Context) {
 
     private val appContext = context.applicationContext
     private val prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
+    private val collectionsRepository = CollectionDetailsRepository(appContext)
 
     private fun hideWatched(): Boolean =
         prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)
+
+    suspend fun loadAllCollections(): List<HomeVideoItem> =
+        collectionsRepository.loadAllCollections(
+            extraMovieWhere = null,
+            hideWatched = hideWatched()
+        )
 
     suspend fun loadAllMovies(): List<HomeVideoItem> = withContext(Dispatchers.IO) {
         val sortOrder = SortUtils.resolveSortOrder(
@@ -393,7 +400,7 @@ class MoviesRepository(context: Context) {
             val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
             val commonAnd = if (base.isEmpty()) "" else " AND $base"
             return when (tab) {
-                MovieViewTab.ALL -> null
+                MovieViewTab.ALL, MovieViewTab.COLLECTIONS -> null
                 MovieViewTab.BY_GENRE -> """
                     SELECT
                         _id,
@@ -451,25 +458,6 @@ class MoviesRepository(context: Context) {
                         GROUP BY $alphaColumn COLLATE NOCASE
                     )
                     GROUP BY name
-                    ORDER BY name COLLATE LOCALIZED ASC
-                """.trimIndent()
-                MovieViewTab.COLLECTIONS -> """
-                    SELECT
-                        ${VideoStore.Video.VideoColumns.SCRAPER_C_ID} AS _id,
-                        ${VideoStore.Video.VideoColumns.SCRAPER_C_NAME} AS name,
-                        group_concat(m_id) AS list,
-                        count(DISTINCT m_id) AS number
-                    FROM (
-                        SELECT
-                            m_id,
-                            ${VideoStore.Video.VideoColumns.SCRAPER_C_ID},
-                            ${VideoStore.Video.VideoColumns.SCRAPER_C_NAME}
-                        FROM video
-                        WHERE m_id IS NOT NULL
-                          AND ${VideoStore.Video.VideoColumns.SCRAPER_C_ID} > 0
-                          AND ${VideoStore.Video.VideoColumns.SCRAPER_C_NAME} IS NOT NULL$commonAnd
-                    )
-                    GROUP BY _id
                     ORDER BY name COLLATE LOCALIZED ASC
                 """.trimIndent()
             }

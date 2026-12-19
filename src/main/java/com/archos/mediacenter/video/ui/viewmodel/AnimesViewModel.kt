@@ -44,11 +44,11 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
 
     private var cachedAllAnimeMovies: List<HomeVideoItem>? = null
     private var cachedAllAnimeShows: List<HomeVideoItem>? = null
+    private var cachedAllAnimeCollections: List<HomeVideoItem>? = null
     private val cachedBucketsByTab = HashMap<AnimeViewTab, List<MovieFilterBucket>>()
 
     fun ensureLoaded() {
         if (!hasInitialized) {
-            hasInitialized = true
             selectTab(_uiState.value.activeTab, forceReload = true, immediate = true)
         }
     }
@@ -57,6 +57,7 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
         if (!hasInitialized) return
         cachedAllAnimeMovies = null
         cachedAllAnimeShows = null
+        cachedAllAnimeCollections = null
         cachedBucketsByTab.clear()
         val state = _uiState.value
         loadTab(state.activeTab, preferredBucketId = state.selectedBucketId, immediate = true)
@@ -67,6 +68,7 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
         forceReload: Boolean = false,
         immediate: Boolean = true
     ) {
+        hasInitialized = true
         if (!forceReload && _uiState.value.activeTab == tab && !_uiState.value.isLoadingItems) {
             return
         }
@@ -130,9 +132,17 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
         immediate: Boolean
     ) {
         activeLoadJob?.cancel()
-        if (tab == AnimeViewTab.ALL_MOVIES || tab == AnimeViewTab.ALL_SHOWS) {
-            val cached = if (tab == AnimeViewTab.ALL_MOVIES) cachedAllAnimeMovies else cachedAllAnimeShows
-            if (immediate && cached != null) {
+        val previous = _uiState.value
+        if ((tab == AnimeViewTab.COLLECTIONS) != (previous.activeTab == AnimeViewTab.COLLECTIONS)) {
+            _uiState.value = previous.copy(items = emptyList())
+        }
+        if (tab == AnimeViewTab.ALL_MOVIES || tab == AnimeViewTab.ALL_SHOWS || tab == AnimeViewTab.COLLECTIONS) {
+            val cached = when (tab) {
+                AnimeViewTab.ALL_MOVIES -> cachedAllAnimeMovies
+                AnimeViewTab.ALL_SHOWS -> cachedAllAnimeShows
+                else -> cachedAllAnimeCollections
+            }
+            if (cached != null && (immediate || tab == AnimeViewTab.COLLECTIONS)) {
                 _uiState.value = _uiState.value.copy(
                     activeTab = tab,
                     buckets = emptyList(),
@@ -154,7 +164,11 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
             )
             activeLoadJob = viewModelScope.launch {
                 if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
-                val cachedNow = if (tab == AnimeViewTab.ALL_MOVIES) cachedAllAnimeMovies else cachedAllAnimeShows
+                val cachedNow = when (tab) {
+                    AnimeViewTab.ALL_MOVIES -> cachedAllAnimeMovies
+                    AnimeViewTab.ALL_SHOWS -> cachedAllAnimeShows
+                    else -> cachedAllAnimeCollections
+                }
                 if (cachedNow != null) {
                     _uiState.value = _uiState.value.copy(
                         items = cachedNow,
@@ -164,30 +178,30 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
                     return@launch
                 }
                 val result = runCatching {
-                    if (tab == AnimeViewTab.ALL_MOVIES) {
-                        repository.loadAllAnimeMoviesTwoPhase { initialBatch ->
+                    when (tab) {
+                        AnimeViewTab.ALL_MOVIES -> repository.loadAllAnimeMoviesTwoPhase { initialBatch ->
                             _uiState.value = _uiState.value.copy(
                                 items = initialBatch,
                                 isLoadingItems = false,
                                 hasError = false
                             )
                         }
-                    } else {
-                        repository.loadAllAnimeShowsTwoPhase { initialBatch ->
+                        AnimeViewTab.ALL_SHOWS -> repository.loadAllAnimeShowsTwoPhase { initialBatch ->
                             _uiState.value = _uiState.value.copy(
                                 items = initialBatch,
                                 isLoadingItems = false,
                                 hasError = false
                             )
                         }
+                        else -> repository.loadAllAnimeCollections()
                     }
                 }
                 _uiState.value = result.fold(
                     onSuccess = { items ->
-                        if (tab == AnimeViewTab.ALL_MOVIES) {
-                            cachedAllAnimeMovies = items
-                        } else {
-                            cachedAllAnimeShows = items
+                        when (tab) {
+                            AnimeViewTab.ALL_MOVIES -> cachedAllAnimeMovies = items
+                            AnimeViewTab.ALL_SHOWS -> cachedAllAnimeShows = items
+                            else -> cachedAllAnimeCollections = items
                         }
                         _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
                     },

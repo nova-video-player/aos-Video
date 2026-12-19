@@ -53,6 +53,7 @@ import com.archos.mediacenter.video.ui.common.CategoryTile
 import com.archos.mediacenter.video.ui.common.CategoryTileArtwork
 import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.PosterArtwork
+import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
@@ -383,37 +384,42 @@ private fun MobileVideoRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(items = items, key = { it.id }) { item ->
-                Column(
-                    modifier = Modifier
-                        .width(118.dp)
-                        .clickable { onClick(item) },
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    PosterArtwork(
-                        item = item,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
-                    )
-                    Text(
-                        text = item.title,
-                        color = NovaTheme.colors.onBackground,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (item.subtitle.isNotBlank()) {
-                        Text(
-                            text = item.subtitle,
-                            color = NovaTheme.colors.textSecondary,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                MobilePosterCard(item, Modifier.width(118.dp), onClick)
             }
+        }
+    }
+}
+
+@Composable
+internal fun MobilePosterCard(item: HomeVideoItem, modifier: Modifier, onClick: (HomeVideoItem) -> Unit) {
+    Column(
+        modifier = modifier
+            .clickable { onClick(item) },
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        PosterArtwork(
+            item = item,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .sharedPosterElement(item.posterKey, onlyWhenActive = true)
+        )
+        Text(
+            text = item.title,
+            color = NovaTheme.colors.onBackground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (item.subtitle.isNotBlank()) {
+            Text(
+                text = item.subtitle,
+                color = NovaTheme.colors.textSecondary,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

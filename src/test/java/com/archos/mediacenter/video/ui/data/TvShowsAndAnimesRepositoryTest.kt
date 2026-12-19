@@ -76,8 +76,6 @@ class TvShowsAndAnimesRepositoryTest {
         assertTrue(yearSql.contains("m_year > 0"))
         assertTrue(yearSql.contains(animeFilter))
 
-        val collSql = TvShowsAndAnimesRepository.buildAnimeBucketsRawSql(AnimeViewTab.COLLECTIONS, animeFilter, false)!!
-        assertTrue(collSql.contains(VideoStore.Video.VideoColumns.SCRAPER_C_ID))
-        assertTrue(collSql.contains(animeFilter))
+        assertNull(TvShowsAndAnimesRepository.buildAnimeBucketsRawSql(AnimeViewTab.COLLECTIONS, animeFilter, false))
     }
 }
