@@ -15,17 +15,23 @@ package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.adapters.`object`.Collection as MovieCollection
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.CollectionDetailsUiState
 import com.archos.mediacenter.video.ui.model.CollectionMovieItem
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.utils.DbUtils
+import com.archos.mediaprovider.video.ScraperStore.MovieCollections
 import com.archos.mediaprovider.video.VideoStore
+import com.archos.mediascraper.ScraperImage
+import com.archos.mediascraper.themoviedb3.MovieCollectionImages
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,7 +39,14 @@ import java.util.Locale
 
 data class CollectionDetailsResult(
     val uiState: CollectionDetailsUiState,
-    val resumeVideo: Video?
+    val resumeVideo: Video?,
+    val poster: ScraperImage? = null,
+    val backdrop: ScraperImage? = null
+)
+
+internal data class CollectionArtwork(
+    val posters: List<ScraperImage>,
+    val backdrops: List<ScraperImage>
 )
 
 class CollectionDetailsRepository(context: Context) {
@@ -159,10 +172,8 @@ class CollectionDetailsRepository(context: Context) {
 
             var name = ""
             var description = ""
-            var posterFile: String? = null
-            var posterUrl: String? = null
-            var backdropFile: String? = null
-            var backdropUrl: String? = null
+            val poster: ScraperImage
+            val backdrop: ScraperImage
             val rawVideos = ArrayList<Video>()
             val castsByMovie = linkedMapOf<String, String>()
 
@@ -179,17 +190,13 @@ class CollectionDetailsRepository(context: Context) {
                 }
                 val nameCol = c.getColumnIndex(COL_NAME)
                 val descCol = c.getColumnIndex(COL_DESC)
-                val posterFileCol = c.getColumnIndex(COL_POSTER_FILE)
-                val posterUrlCol = c.getColumnIndex(COL_POSTER_URL)
-                val backdropFileCol = c.getColumnIndex(COL_BACKDROP_FILE)
-                val backdropUrlCol = c.getColumnIndex(COL_BACKDROP_URL)
-
                 name = if (nameCol >= 0) c.getString(nameCol).orEmpty() else ""
                 description = if (descCol >= 0) c.getString(descCol).orEmpty() else ""
-                posterFile = if (posterFileCol >= 0) c.getString(posterFileCol) else null
-                posterUrl = if (posterUrlCol >= 0) c.getString(posterUrlCol) else null
-                backdropFile = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null
-                backdropUrl = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
+                poster = ScraperImage.fromCursor(c, ScraperImage.Type.COLLECTION_POSTER)
+                backdrop = ScraperImage.fromCursor(c, ScraperImage.Type.COLLECTION_BACKDROP)
+                // A cache cleanup can leave stale paths. Prefer the URL in that case.
+                if (poster.largeFileF?.isFile != true) poster.largeFile = null
+                if (backdrop.largeFileF?.isFile != true) backdrop.largeFile = null
 
                 val actorsCol = c.getColumnIndexOrThrow(VideoStore.Video.VideoColumns.SCRAPER_M_ACTORS)
                 val mapper = VideoCursorMapper()
@@ -257,8 +264,8 @@ class CollectionDetailsRepository(context: Context) {
             val resumePair = pickResumeMovie(moviesWithVideos)
 
             val firstMoviePoster = movies.firstOrNull()?.posterModel
-            val posterModel = resolveImageModel(posterFile, posterUrl) ?: firstMoviePoster
-            val backdropModel = resolveImageModel(backdropFile, backdropUrl) ?: posterModel
+            val posterModel = resolveImageModel(poster.largeFile, poster.largeUrl) ?: firstMoviePoster
+            val backdropModel = resolveImageModel(backdrop.largeFile, backdrop.largeUrl) ?: posterModel
 
             CollectionDetailsResult(
                 uiState = CollectionDetailsUiState(
@@ -283,8 +290,56 @@ class CollectionDetailsRepository(context: Context) {
                     movies = movies,
                     resumeMovie = resumePair?.first
                 ),
-                resumeVideo = resumePair?.second
+                resumeVideo = resumePair?.second,
+                poster = poster,
+                backdrop = backdrop
             )
+        }
+
+    internal suspend fun loadArtwork(details: CollectionDetailsResult): CollectionArtwork? =
+        withContext(Dispatchers.IO) {
+            try {
+                val images = MovieCollectionImages.load(appContext, details.uiState.collectionId)
+                CollectionArtwork(
+                    artworkChoices(details.poster, images.posters),
+                    artworkChoices(details.backdrop, images.backdrops)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Optional network metadata. Keep the local details usable offline.
+                Log.w("CollectionDetails", "Artwork lookup failed (${e.javaClass.simpleName})")
+                null
+            }
+        }
+
+    internal suspend fun applyArtwork(collectionId: Long, image: ScraperImage): File? =
+        withContext(Dispatchers.IO) {
+            val originalLarge = image.largeFile
+            val originalThumb = image.thumbFile
+            try {
+                image.generateFileNames(appContext)
+                if (!image.download(appContext)) return@withContext null
+                val file = image.largeFileF?.takeIf { it.isFile } ?: return@withContext null
+                // A collection stores the selected artwork directly, without a poster/backdrop ID.
+                val values = image.toContentValues(collectionId).apply { remove(MovieCollections.ID) }
+                val updated = appContext.contentResolver.update(
+                    MovieCollections.URI.BASE, values, "${MovieCollections.ID} = ?",
+                    arrayOf(collectionId.toString())
+                )
+                file.takeIf { updated == 1 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("CollectionDetails", "Artwork save failed (${e.javaClass.simpleName})")
+                null
+            } finally {
+                // A failed download must not replace the remote preview with a missing file.
+                if (image.largeFileF?.isFile != true) {
+                    image.largeFile = originalLarge
+                    image.thumbFile = originalThumb
+                }
+            }
         }
 
     suspend fun setWatchedForCollection(state: CollectionDetailsUiState, watched: Boolean) =
@@ -328,6 +383,34 @@ class CollectionDetailsRepository(context: Context) {
         private const val COL_WATCHED_COUNT = "watched_count"
         private const val COL_MIN_YEAR = "min_year"
         private const val COL_MAX_YEAR = "max_year"
+
+        private fun artworkKey(image: ScraperImage?): String? =
+            image?.largeUrl?.takeIf { it.isNotBlank() }?.substringAfterLast('/')
+                ?: image?.largeFile?.takeIf { it.isNotBlank() }
+
+        internal fun artworkChoices(
+            current: ScraperImage?,
+            alternatives: List<ScraperImage>
+        ): List<ScraperImage> {
+            // Keep the original available for undo even if TMDb no longer lists it.
+            val original = current?.takeIf { artworkKey(it) != null }
+            val choices = (listOfNotNull(original) + alternatives).distinctBy(::artworkKey)
+            return if (original != null && choices.size == 1) emptyList() else choices
+        }
+
+        internal fun artworkOptions(
+            choices: List<ScraperImage>,
+            current: ScraperImage?
+        ): List<ArtworkOption> = choices.mapIndexed { index, image ->
+            val selected = artworkKey(image) == artworkKey(current)
+            val full = image.largeFileF ?: image.largeUrl
+            ArtworkOption(
+                id = index.toLong(),
+                previewModel = image.largeFileF ?: image.thumbUrl ?: full,
+                fullModel = full,
+                isSelected = selected
+            )
+        }
 
         /** Rank recurring actors first, then billing position and chronological first appearance. */
         internal fun collectionCast(movieCasts: Iterable<String>): String {

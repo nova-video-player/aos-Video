@@ -17,6 +17,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.ui.data.CollectionArtwork
 import com.archos.mediacenter.video.ui.data.CollectionDetailsRepository
 import com.archos.mediacenter.video.ui.model.CollectionDetailsUiState
 import com.archos.mediacenter.video.ui.model.CollectionPreviewSeed
@@ -37,6 +38,8 @@ class CollectionDetailsViewModel(application: Application) : AndroidViewModel(ap
     private var resumeVideo: Video? = null
     private val requestGeneration = AtomicLong(0L)
     private var loadJob: Job? = null
+    private var artwork: CollectionArtwork? = null
+    private var artworkSave: Job? = null
 
     fun currentResumeVideo(): Video? = resumeVideo
 
@@ -56,6 +59,7 @@ class CollectionDetailsViewModel(application: Application) : AndroidViewModel(ap
     }
 
     fun load(collectionId: Long) {
+        if (collectionId != currentCollectionId) artwork = null
         currentCollectionId = collectionId
         loadInternal(collectionId)
     }
@@ -79,6 +83,29 @@ class CollectionDetailsViewModel(application: Application) : AndroidViewModel(ap
         }
     }
 
+    fun selectArtwork(artworkId: Long, isBackdrop: Boolean, onResult: (Boolean) -> Unit) {
+        val choices = artwork ?: return
+        val id = currentCollectionId
+        val images = if (isBackdrop) choices.backdrops else choices.posters
+        val image = images.getOrNull(artworkId.toInt()) ?: return
+        if (artworkSave?.isActive == true) return
+        artworkSave = viewModelScope.launch {
+            val file = repository.applyArtwork(id, image)
+            if (id != currentCollectionId) return@launch
+            if (file != null) {
+                val state = _uiState.value
+                val options = CollectionDetailsRepository.artworkOptions(images, image)
+                _uiState.value = if (isBackdrop) {
+                    state.copy(backdropModel = file, backdrops = options)
+                } else {
+                    state.copy(posterModel = file, posters = options)
+                }
+                if (loadJob?.isActive == true) loadInternal(id)
+            }
+            onResult(file != null)
+        }
+    }
+
     private fun loadInternal(collectionId: Long) {
         val gen = requestGeneration.incrementAndGet()
         loadJob?.cancel()
@@ -86,7 +113,22 @@ class CollectionDetailsViewModel(application: Application) : AndroidViewModel(ap
             val result = repository.loadCollectionDetails(collectionId)
             if (requestGeneration.get() != gen) return@launch
             resumeVideo = result.resumeVideo
-            _uiState.value = result.uiState
+            if (result.uiState.isMissing) {
+                _uiState.value = result.uiState
+                return@launch
+            }
+            // Publish local details before fetching alternatives. Reuse them on playback return.
+            if (artwork == null) {
+                _uiState.value = result.uiState
+                val fetched = repository.loadArtwork(result) ?: return@launch
+                if (requestGeneration.get() != gen) return@launch
+                artwork = fetched
+            }
+            val choices = artwork ?: return@launch
+            _uiState.value = result.uiState.copy(
+                posters = CollectionDetailsRepository.artworkOptions(choices.posters, result.poster),
+                backdrops = CollectionDetailsRepository.artworkOptions(choices.backdrops, result.backdrop)
+            )
         }
     }
 }

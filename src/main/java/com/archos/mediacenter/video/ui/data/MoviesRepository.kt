@@ -302,7 +302,9 @@ class MoviesRepository(context: Context) {
             val collectionColumns = if (includeCollection) {
                 ", m.${VideoStore.Video.VideoColumns.SCRAPER_M_ACTORS}, c.m_coll_name, c.m_coll_description," +
                     " c.m_coll_po_large_file, c.m_coll_po_large_url," +
-                    " c.m_coll_bd_large_file, c.m_coll_bd_large_url"
+                    " c.m_coll_po_thumb_file, c.m_coll_po_thumb_url," +
+                    " c.m_coll_bd_large_file, c.m_coll_bd_large_url," +
+                    " c.m_coll_bd_thumb_file, c.m_coll_bd_thumb_url"
             } else ""
             val collectionJoin = if (includeCollection) {
                 "INNER JOIN movie_collection AS c ON (c.m_coll_id = m.m_coll_id)"

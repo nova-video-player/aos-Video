@@ -55,6 +55,8 @@ data class CollectionDetailsUiState(
     val isWatched: Boolean = false,
     val posterModel: Any? = null,
     val backdropModel: Any? = null,
+    val posters: List<ArtworkOption> = emptyList(),
+    val backdrops: List<ArtworkOption> = emptyList(),
     val movies: List<CollectionMovieItem> = emptyList(),
     val resumeMovie: CollectionMovieItem? = null
 )
