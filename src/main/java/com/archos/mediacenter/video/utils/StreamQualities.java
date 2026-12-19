@@ -92,10 +92,13 @@ public final class StreamQualities {
     public static final class Info {
         public final List<HlsPlaylist.Variant> variants;
         public final List<AudioTracks.Track> audio;
+        public final List<SubtitleLink> subtitles;
 
-        Info(List<HlsPlaylist.Variant> variants, List<AudioTracks.Track> audio) {
+        Info(List<HlsPlaylist.Variant> variants, List<AudioTracks.Track> audio,
+             List<SubtitleLink> subtitles) {
             this.variants = variants;
             this.audio = audio;
+            this.subtitles = subtitles;
         }
     }
 
@@ -116,6 +119,8 @@ public final class StreamQualities {
         String text = new String(playlist.content, StandardCharsets.UTF_8);
         List<HlsPlaylist.Variant> variants = HlsPlaylist.parse(text);
         return new Info(variants.isEmpty() ? StreamManifests.parse(text) : variants,
-                AudioTracks.parse(text));
+                AudioTracks.parse(text),
+                ManifestSubtitles.parse(text, playlist.location != null ? playlist.location
+                        : video.toString()));
     }
 }
