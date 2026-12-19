@@ -1458,7 +1458,7 @@ private fun TvVersionCard(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TvDetailsGlassCard(
+internal fun TvDetailsGlassCard(
     title: String,
     modifier: Modifier = Modifier,
     maxContentHeight: Dp? = null,
@@ -1559,45 +1559,6 @@ private fun TvDetailsGlassCard(
                 content()
             }
         }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun TvDetailsActionButton(
-    label: String,
-    primary: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val colors = NovaTheme.colors
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(24.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (primary) colors.primary else colors.surface.copy(alpha = 0.85f),
-            contentColor = if (primary) colors.onPrimary else colors.onSurface,
-            focusedContainerColor = if (primary) colors.onBackground else colors.secondary,
-            focusedContentColor = if (primary) colors.background else colors.onSecondary
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = if (primary) {
-                Border.None
-            } else {
-                Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.4f)))
-            },
-            focusedBorder = Border(BorderStroke(2.dp, colors.focusBorder))
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-        modifier = modifier
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-        )
     }
 }
 

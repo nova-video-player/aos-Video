@@ -54,7 +54,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -99,7 +98,6 @@ fun TvShowDetailsScreen(
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
-    val scrim = colors.scrim
     val primaryActionFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -121,29 +119,7 @@ fun TvShowDetailsScreen(
         }
     }
 
-    val detailsBringIntoViewSpec = remember(density) {
-        val marginPx = with(density) { 28.dp.toPx() }
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(
-                offset: Float,
-                size: Float,
-                containerSize: Float
-            ): Float {
-                val trailingEdge = offset + size
-                if (offset >= 0f && trailingEdge <= containerSize - marginPx) {
-                    return 0f
-                }
-                if (offset < marginPx) {
-                    return offset - marginPx
-                }
-                if (trailingEdge > containerSize - marginPx) {
-                    return (trailingEdge - (containerSize - marginPx))
-                        .coerceAtMost(offset - marginPx)
-                }
-                return 0f
-            }
-        }
-    }
+    val detailsBringIntoViewSpec = rememberDetailsBringIntoViewSpec()
 
     val rowBringIntoViewSpec = remember(density) {
         val marginPx = with(density) { 44.dp.toPx() }
@@ -189,53 +165,7 @@ fun TvShowDetailsScreen(
             return
         }
 
-        val backdropRequest = remember(context, uiState.backdropModel) {
-            uiState.backdropModel?.let { model ->
-                ImageRequest.Builder(context)
-                    .data(model)
-                    .size(960, 540)
-                    .scale(Scale.FILL)
-                    .allowRgb565(true)
-                    .crossfade(250)
-                    .build()
-            }
-        }
-        if (backdropRequest != null) {
-            AsyncImage(
-                model = backdropRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0.00f to scrim.copy(alpha = 0.82f),
-                                0.52f to scrim.copy(alpha = 0.50f),
-                                0.82f to scrim.copy(alpha = 0.16f),
-                                1.00f to scrim.copy(alpha = 0.08f)
-                            )
-                        )
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.00f to scrim.copy(alpha = 0.14f),
-                                0.50f to scrim.copy(alpha = 0.24f),
-                                0.82f to scrim.copy(alpha = 0.72f),
-                                1.00f to scrim.copy(alpha = 0.92f)
-                            )
-                        )
-                    )
-            )
-        }
+        TvDetailsBackdropLayer(uiState.backdropModel)
 
         CompositionLocalProvider(LocalBringIntoViewSpec provides detailsBringIntoViewSpec) {
             LazyColumn(
@@ -352,33 +282,7 @@ fun TvShowDetailsScreen(
                                 )
                             }
 
-                            if (uiState.plot.isNotBlank()) {
-                                Text(
-                                    text = uiState.plot,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onSurface,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            if (uiState.actors.isNotBlank()) {
-                                val castLabel = stringResource(R.string.scrap_cast).trimEnd(':', ' ')
-                                val styledCast = remember(castLabel, uiState.actors, colors) {
-                                    buildStyledCastText(
-                                        prefix = "$castLabel: ",
-                                        actors = uiState.actors,
-                                        actorColor = colors.onBackground,
-                                        roleColor = colors.textMuted
-                                    )
-                                }
-                                Text(
-                                    text = styledCast,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            TvDetailsPlotAndCast(uiState.plot, uiState.actors)
 
                             Spacer(modifier = Modifier.height(6.dp))
 
@@ -392,7 +296,7 @@ fun TvShowDetailsScreen(
                                     } else {
                                         "${stringResource(R.string.play_selection)} ${ep.codeLabel}"
                                     }
-                                    TvShowActionButton(
+                                    TvDetailsActionButton(
                                         label = playLabel,
                                         primary = true,
                                         modifier = Modifier.focusRequester(primaryActionFocus),
@@ -401,7 +305,7 @@ fun TvShowDetailsScreen(
                                 }
 
                                 uiState.selectedSeason?.let { season ->
-                                    TvShowActionButton(
+                                    TvDetailsActionButton(
                                         label = stringResource(
                                             if (season.isWatched) R.string.mark_as_not_watched else R.string.mark_as_watched
                                         ) + " (S${season.seasonNumber})",
@@ -415,7 +319,7 @@ fun TvShowDetailsScreen(
                                     )
                                 }
 
-                                TvShowActionButton(
+                                TvDetailsActionButton(
                                     label = stringResource(
                                         if (uiState.isWatched) R.string.mark_as_not_watched else R.string.mark_as_watched
                                     ),
@@ -494,60 +398,7 @@ fun TvShowDetailsScreen(
                 // Section 4: Cast & Studios
                 if (uiState.actors.isNotBlank() || uiState.studios.isNotBlank()) {
                     item(key = "show_cast") {
-                        Surface(
-                            onClick = {},
-                            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-                            colors = ClickableSurfaceDefaults.colors(
-                                containerColor = colors.surface.copy(alpha = 0.78f),
-                                contentColor = colors.onSurface,
-                                focusedContainerColor = colors.surface.copy(alpha = 0.90f),
-                                focusedContentColor = colors.onBackground
-                            ),
-                            border = ClickableSurfaceDefaults.border(
-                                border = Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.16f))),
-                                focusedBorder = Border(BorderStroke(1.5.dp, colors.focusBorder.copy(alpha = 0.75f)))
-                            ),
-                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 44.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.scrap_cast),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.onBackground
-                                )
-                                if (uiState.actors.isNotBlank()) {
-                                    val castLabel = stringResource(R.string.scrap_cast).trimEnd(':', ' ')
-                                    val styledCast = remember(castLabel, uiState.actors, colors) {
-                                        buildStyledCastText(
-                                            prefix = "$castLabel: ",
-                                            actors = uiState.actors,
-                                            actorColor = colors.onBackground,
-                                            roleColor = colors.textMuted
-                                        )
-                                    }
-                                    Text(
-                                        text = styledCast,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                if (uiState.studios.isNotBlank()) {
-                                    Text(
-                                        text = uiState.studios,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.textMuted
-                                    )
-                                }
-                            }
-                        }
+                        TvDetailsCastCard(uiState.actors, uiState.studios)
                     }
                 }
 
@@ -665,7 +516,7 @@ fun TvShowDetailsScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 uiState.webLinks.forEach { link ->
-                                    TvShowActionButton(
+                                    TvDetailsActionButton(
                                         label = link.label,
                                         primary = false,
                                         onClick = { onOpenWebLink(link.url) }
@@ -957,31 +808,7 @@ private fun TvEpisodeCard(
                     }
                 }
 
-                if (episode.technicalBadges.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        episode.technicalBadges.forEachIndexed { idx, badge ->
-                            val isPrimary = idx == 0 && badge == episode.resolutionBadge
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(
-                                        if (isPrimary) colors.primary else colors.surfaceVariant.copy(alpha = 0.88f)
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = badge,
-                                    color = if (isPrimary) colors.onPrimary else colors.onSurface,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
+                TvDetailsTechnicalBadges(episode.technicalBadges, episode.resolutionBadge)
 
                 if (episode.plot.isNotBlank()) {
                     Text(
@@ -994,44 +821,5 @@ private fun TvEpisodeCard(
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun TvShowActionButton(
-    label: String,
-    primary: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val colors = NovaTheme.colors
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(24.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (primary) colors.primary else colors.surface.copy(alpha = 0.85f),
-            contentColor = if (primary) colors.onPrimary else colors.onSurface,
-            focusedContainerColor = if (primary) colors.onBackground else colors.secondary,
-            focusedContentColor = if (primary) colors.background else colors.onSecondary
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = if (primary) {
-                Border.None
-            } else {
-                Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.4f)))
-            },
-            focusedBorder = Border(BorderStroke(2.dp, colors.focusBorder))
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-        modifier = modifier
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-        )
     }
 }

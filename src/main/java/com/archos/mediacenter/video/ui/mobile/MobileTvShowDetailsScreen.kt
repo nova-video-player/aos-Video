@@ -240,16 +240,7 @@ fun MobileTvShowDetailsScreen(
 
             if (uiState.actors.isNotBlank()) {
                 item(key = "mobile_show_cast") {
-                    val castLabel = stringResource(R.string.scrap_cast).trimEnd(':', ' ')
-                    val styledCast = remember(castLabel, uiState.actors, colors) {
-                        buildStyledCastText(
-                            prefix = "$castLabel: ",
-                            actors = uiState.actors,
-                            actorColor = colors.onBackground,
-                            roleColor = colors.textMuted
-                        )
-                    }
-                    Text(text = styledCast, style = MaterialTheme.typography.bodySmall)
+                    MobileDetailsCast(uiState.actors)
                 }
             }
 
@@ -523,4 +514,19 @@ fun MobileTvShowDetailsScreen(
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
+}
+
+@Composable
+internal fun MobileDetailsCast(actors: String) {
+    val colors = NovaTheme.colors
+    val castLabel = stringResource(R.string.scrap_cast).trimEnd(':', ' ')
+    val styledCast = remember(castLabel, actors, colors) {
+        buildStyledCastText(
+            prefix = "$castLabel: ",
+            actors = actors,
+            actorColor = colors.onBackground,
+            roleColor = colors.textMuted
+        )
+    }
+    Text(text = styledCast, style = MaterialTheme.typography.bodySmall)
 }
