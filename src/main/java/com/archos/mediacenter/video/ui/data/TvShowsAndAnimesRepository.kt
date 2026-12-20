@@ -18,15 +18,15 @@ import android.net.Uri
 import android.provider.BaseColumns
 import android.util.Log
 import androidx.preference.PreferenceManager
-import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.loader.AllTvshowsLoader
 import com.archos.mediacenter.video.browser.loader.AnimesLoader
-import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries
+import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
@@ -36,12 +36,12 @@ import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.GenreUtils
+import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.Locale
 
 class TvShowsAndAnimesRepository(context: Context) {
 
@@ -128,7 +128,7 @@ class TvShowsAndAnimesRepository(context: Context) {
         } else {
             "s_name"
         }
-        val sql = buildTvShowBucketsRawSql(
+        val sql = BucketQueries.buildTvShowBucketsRawSql(
             tab = tab,
             hideWatched = hideWatched(),
             alphaColumn = alphaCol
@@ -311,7 +311,7 @@ class TvShowsAndAnimesRepository(context: Context) {
 
     suspend fun loadAnimeBuckets(tab: AnimeViewTab): List<MovieFilterBucket> = withContext(Dispatchers.IO) {
         val animeSelection = GenreUtils.getAnimeSelection(appContext, false, true)
-        val sql = buildAnimeBucketsRawSql(
+        val sql = BucketQueries.buildAnimeBucketsRawSql(
             tab = tab,
             animeSelection = animeSelection,
             hideWatched = hideWatched()
@@ -774,77 +774,6 @@ class TvShowsAndAnimesRepository(context: Context) {
             )
         }
 
-        internal fun buildTvShowBucketsRawSql(
-            tab: TvShowViewTab,
-            hideWatched: Boolean,
-            alphaColumn: String = "s_name"
-        ): String? {
-            val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
-            val commonAnd = if (base.isEmpty()) "" else " AND $base"
-            return when (tab) {
-                TvShowViewTab.ALL -> null
-                TvShowViewTab.EPISODES_BY_DATE -> """
-                    SELECT
-                        MAX(e_aired) AS _id,
-                        strftime('%Y %m/%d', e_aired / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1') || strftime('-%m/%d', e_aired / 1000, 'unixepoch', 'localtime', 'weekday 0') AS name,
-                        group_concat(e_id) AS list,
-                        count(DISTINCT e_id) AS number
-                    FROM (
-                        SELECT e_id, e_aired
-                        FROM video
-                        WHERE e_id IS NOT NULL AND e_aired > 0$commonAnd
-                    )
-                    GROUP BY name
-                    ORDER BY _id DESC
-                """.trimIndent()
-                TvShowViewTab.BY_GENRE -> """
-                    SELECT
-                        _id,
-                        name_genre AS name,
-                        group_concat(s_id) AS list,
-                        count(DISTINCT s_id) AS number
-                    FROM (
-                        SELECT genre._id, genre.name_genre, s_id
-                        FROM video
-                        JOIN belongs_show ON (s_id = show_belongs)
-                        JOIN genre ON (genre._id = genre_belongs)
-                        WHERE s_id IS NOT NULL$commonAnd
-                    )
-                    GROUP BY _id
-                    ORDER BY name COLLATE LOCALIZED ASC
-                """.trimIndent()
-                TvShowViewTab.BY_RATING -> """
-                    SELECT
-                        CAST(s_rating AS int) AS _id,
-                        CAST(s_rating AS int) AS name,
-                        group_concat(s_id) AS list,
-                        count(DISTINCT s_id) AS number
-                    FROM (
-                        SELECT s_id, s_rating
-                        FROM video
-                        WHERE s_id IS NOT NULL AND s_rating > 0$commonAnd
-                    )
-                    GROUP BY name
-                    ORDER BY _id DESC
-                """.trimIndent()
-                TvShowViewTab.BY_ALPHA -> """
-                    SELECT
-                        UNICODE(SUBSTR($alphaColumn, 1, 1)) AS _id,
-                        UPPER(SUBSTR($alphaColumn, 1, 1)) AS name,
-                        group_concat(s_id) AS list,
-                        count(DISTINCT s_id) AS number
-                    FROM (
-                        SELECT s_id, $alphaColumn
-                        FROM video
-                        WHERE s_id IS NOT NULL AND $alphaColumn IS NOT NULL$commonAnd
-                        GROUP BY $alphaColumn COLLATE NOCASE
-                    )
-                    GROUP BY name
-                    ORDER BY name COLLATE LOCALIZED ASC
-                """.trimIndent()
-            }
-        }
-
         internal fun buildAnimeMoviesSpec(
             animeSelection: String,
             hideWatched: Boolean,
@@ -873,48 +802,6 @@ class TvShowsAndAnimesRepository(context: Context) {
                 selection = "$where) GROUP BY (${VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID}",
                 sortOrder = sortOrder
             )
-        }
-
-        internal fun buildAnimeBucketsRawSql(
-            tab: AnimeViewTab,
-            animeSelection: String,
-            hideWatched: Boolean
-        ): String? {
-            val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
-            val commonAnd = if (base.isEmpty()) "" else " AND $base"
-            return when (tab) {
-                AnimeViewTab.ALL_MOVIES, AnimeViewTab.ALL_SHOWS, AnimeViewTab.COLLECTIONS -> null
-                AnimeViewTab.BY_GENRE -> """
-                    SELECT
-                        _id,
-                        name_genre AS name,
-                        group_concat(m_id) AS list,
-                        count(DISTINCT m_id) AS number
-                    FROM (
-                        SELECT genre._id, genre.name_genre, m_id
-                        FROM video
-                        JOIN belongs_movie ON (m_id = movie_belongs)
-                        JOIN genre ON (genre._id = genre_belongs)
-                        WHERE m_id IS NOT NULL AND $animeSelection$commonAnd
-                    )
-                    GROUP BY _id
-                    ORDER BY name COLLATE NOCASE ASC
-                """.trimIndent()
-                AnimeViewTab.BY_YEAR -> """
-                    SELECT
-                        m_year AS _id,
-                        m_year AS name,
-                        group_concat(m_id) AS list,
-                        count(DISTINCT m_id) AS number
-                    FROM (
-                        SELECT m_id, m_year
-                        FROM video
-                        WHERE m_id IS NOT NULL AND m_year > 0 AND $animeSelection$commonAnd
-                    )
-                    GROUP BY name
-                    ORDER BY name COLLATE NOCASE DESC
-                """.trimIndent()
-            }
         }
     }
 }

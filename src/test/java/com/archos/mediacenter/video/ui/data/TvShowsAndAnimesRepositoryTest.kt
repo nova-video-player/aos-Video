@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
+import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediaprovider.video.LoaderUtils
@@ -34,9 +35,9 @@ class TvShowsAndAnimesRepositoryTest {
 
     @Test
     fun buildTvShowBucketsRawSqlCoversEveryTab() {
-        assertNull(TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.ALL, hideWatched = false))
+        assertNull(BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.ALL, hideWatched = false))
 
-        val episodesByWeekSql = TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.EPISODES_BY_DATE, hideWatched = false)!!
+        val episodesByWeekSql = BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.EPISODES_BY_DATE, hideWatched = false)!!
         assertTrue(episodesByWeekSql.contains("weekday 1"))
         assertTrue(episodesByWeekSql.contains("weekday 0"))
         assertTrue(episodesByWeekSql.contains("e_aired > 0"))
@@ -44,14 +45,14 @@ class TvShowsAndAnimesRepositoryTest {
         val epIdsSpec = TvShowsAndAnimesRepository.buildEpisodesByIdsSpec("10,20", hideWatched = false)
         assertTrue(epIdsSpec.selection!!.contains("${VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID} IN (10,20)"))
 
-        val genreSql = TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.BY_GENRE, hideWatched = false)!!
+        val genreSql = BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.BY_GENRE, hideWatched = false)!!
         assertTrue(genreSql.contains("JOIN belongs_show"))
         assertTrue(genreSql.contains("JOIN genre"))
 
-        val ratingSql = TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.BY_RATING, hideWatched = false)!!
+        val ratingSql = BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.BY_RATING, hideWatched = false)!!
         assertTrue(ratingSql.contains("CAST(s_rating AS int)"))
 
-        val alphaSql = TvShowsAndAnimesRepository.buildTvShowBucketsRawSql(TvShowViewTab.BY_ALPHA, hideWatched = false, alphaColumn = "s_sort_name")!!
+        val alphaSql = BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.BY_ALPHA, hideWatched = false, alphaColumn = "s_sort_name")!!
         assertTrue(alphaSql.contains("UPPER(SUBSTR(s_sort_name, 1, 1))"))
     }
 
@@ -65,17 +66,17 @@ class TvShowsAndAnimesRepositoryTest {
         assertTrue(showsSpec.selection!!.contains(animeFilter))
         assertTrue(showsSpec.selection!!.contains("GROUP BY (${VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID}"))
 
-        assertNull(TvShowsAndAnimesRepository.buildAnimeBucketsRawSql(AnimeViewTab.ALL_MOVIES, animeFilter, false))
-        assertNull(TvShowsAndAnimesRepository.buildAnimeBucketsRawSql(AnimeViewTab.ALL_SHOWS, animeFilter, false))
+        assertNull(BucketQueries.buildAnimeBucketsRawSql(AnimeViewTab.ALL_MOVIES, animeFilter, false))
+        assertNull(BucketQueries.buildAnimeBucketsRawSql(AnimeViewTab.ALL_SHOWS, animeFilter, false))
 
-        val genreSql = TvShowsAndAnimesRepository.buildAnimeBucketsRawSql(AnimeViewTab.BY_GENRE, animeFilter, false)!!
+        val genreSql = BucketQueries.buildAnimeBucketsRawSql(AnimeViewTab.BY_GENRE, animeFilter, false)!!
         assertTrue(genreSql.contains("JOIN belongs_movie"))
         assertTrue(genreSql.contains(animeFilter))
 
-        val yearSql = TvShowsAndAnimesRepository.buildAnimeBucketsRawSql(AnimeViewTab.BY_YEAR, animeFilter, false)!!
+        val yearSql = BucketQueries.buildAnimeBucketsRawSql(AnimeViewTab.BY_YEAR, animeFilter, false)!!
         assertTrue(yearSql.contains("m_year > 0"))
         assertTrue(yearSql.contains(animeFilter))
 
-        assertNull(TvShowsAndAnimesRepository.buildAnimeBucketsRawSql(AnimeViewTab.COLLECTIONS, animeFilter, false))
+        assertNull(BucketQueries.buildAnimeBucketsRawSql(AnimeViewTab.COLLECTIONS, animeFilter, false))
     }
 }

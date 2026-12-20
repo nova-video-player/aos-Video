@@ -13,11 +13,11 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
+import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,23 +51,23 @@ class MoviesRepositoryTest {
 
     @Test
     fun buildBucketsRawSqlCoversEveryMovieTab() {
-        assertNull(MoviesRepository.buildBucketsRawSql(MovieViewTab.ALL, hideWatched = false))
+        assertNull(BucketQueries.buildBucketsRawSql(MovieViewTab.ALL, hideWatched = false))
 
-        val genreSql = MoviesRepository.buildBucketsRawSql(MovieViewTab.BY_GENRE, hideWatched = false)!!
+        val genreSql = BucketQueries.buildBucketsRawSql(MovieViewTab.BY_GENRE, hideWatched = false)!!
         assertTrue(genreSql.contains("JOIN belongs_movie"))
         assertTrue(genreSql.contains("JOIN genre"))
 
-        val yearSql = MoviesRepository.buildBucketsRawSql(MovieViewTab.BY_YEAR, hideWatched = true)!!
+        val yearSql = BucketQueries.buildBucketsRawSql(MovieViewTab.BY_YEAR, hideWatched = true)!!
         assertTrue(yearSql.contains("m_year > 0"))
         assertTrue(yearSql.contains(LoaderUtils.HIDE_WATCHED_FILTER))
 
-        val ratingSql = MoviesRepository.buildBucketsRawSql(MovieViewTab.BY_RATING, hideWatched = false)!!
+        val ratingSql = BucketQueries.buildBucketsRawSql(MovieViewTab.BY_RATING, hideWatched = false)!!
         assertTrue(ratingSql.contains("CAST(m_rating AS int)"))
 
-        val alphaSql = MoviesRepository.buildBucketsRawSql(MovieViewTab.BY_ALPHA, hideWatched = false, alphaColumn = "m_sort_name")!!
+        val alphaSql = BucketQueries.buildBucketsRawSql(MovieViewTab.BY_ALPHA, hideWatched = false, alphaColumn = "m_sort_name")!!
         assertTrue(alphaSql.contains("UPPER(SUBSTR(m_sort_name, 1, 1))"))
 
-        assertNull(MoviesRepository.buildBucketsRawSql(MovieViewTab.COLLECTIONS, hideWatched = false))
+        assertNull(BucketQueries.buildBucketsRawSql(MovieViewTab.COLLECTIONS, hideWatched = false))
     }
 
     @Test

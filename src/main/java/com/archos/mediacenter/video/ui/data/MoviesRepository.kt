@@ -16,23 +16,24 @@ package com.archos.mediacenter.video.ui.data
 import android.content.Context
 import android.net.Uri
 import androidx.preference.PreferenceManager
-import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.loader.MoviesLoader
 import com.archos.mediacenter.video.browser.loader.VideoLoader
+import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.VideoStore
+import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.Locale
 
 class MoviesRepository(context: Context) {
 
@@ -94,7 +95,7 @@ class MoviesRepository(context: Context) {
         } else {
             "m_name"
         }
-        val sql = buildBucketsRawSql(
+        val sql = BucketQueries.buildBucketsRawSql(
             tab = tab,
             hideWatched = hideWatched(),
             alphaColumn = alphaCol
@@ -393,77 +394,6 @@ class MoviesRepository(context: Context) {
                 selection = selection,
                 sortOrder = sortOrder
             )
-        }
-
-        internal fun buildBucketsRawSql(
-            tab: MovieViewTab,
-            hideWatched: Boolean,
-            alphaColumn: String = "m_name"
-        ): String? {
-            val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
-            val commonAnd = if (base.isEmpty()) "" else " AND $base"
-            return when (tab) {
-                MovieViewTab.ALL, MovieViewTab.COLLECTIONS -> null
-                MovieViewTab.BY_GENRE -> """
-                    SELECT
-                        _id,
-                        name_genre AS name,
-                        group_concat(m_id) AS list,
-                        count(DISTINCT m_id) AS number
-                    FROM (
-                        SELECT genre._id, genre.name_genre, m_id
-                        FROM video
-                        JOIN belongs_movie ON (m_id = movie_belongs)
-                        JOIN genre ON (genre._id = genre_belongs)
-                        WHERE m_id IS NOT NULL$commonAnd
-                    )
-                    GROUP BY _id
-                    ORDER BY name COLLATE NOCASE ASC
-                """.trimIndent()
-                MovieViewTab.BY_YEAR -> """
-                    SELECT
-                        m_year AS _id,
-                        m_year AS name,
-                        group_concat(m_id) AS list,
-                        count(DISTINCT m_id) AS number
-                    FROM (
-                        SELECT m_id, m_year
-                        FROM video
-                        WHERE m_id IS NOT NULL AND m_year > 0$commonAnd
-                    )
-                    GROUP BY name
-                    ORDER BY name COLLATE NOCASE DESC
-                """.trimIndent()
-                MovieViewTab.BY_RATING -> """
-                    SELECT
-                        CAST(m_rating AS int) AS _id,
-                        CAST(m_rating AS int) AS name,
-                        group_concat(m_id) AS list,
-                        count(DISTINCT m_id) AS number
-                    FROM (
-                        SELECT m_id, m_rating
-                        FROM video
-                        WHERE m_id IS NOT NULL AND m_rating > 0$commonAnd
-                    )
-                    GROUP BY name
-                    ORDER BY _id DESC
-                """.trimIndent()
-                MovieViewTab.BY_ALPHA -> """
-                    SELECT
-                        UNICODE(SUBSTR($alphaColumn, 1, 1)) AS _id,
-                        UPPER(SUBSTR($alphaColumn, 1, 1)) AS name,
-                        group_concat(m_id) AS list,
-                        count(DISTINCT m_id) AS number
-                    FROM (
-                        SELECT m_id, $alphaColumn
-                        FROM video
-                        WHERE m_id IS NOT NULL AND $alphaColumn IS NOT NULL$commonAnd
-                        GROUP BY $alphaColumn COLLATE NOCASE
-                    )
-                    GROUP BY name
-                    ORDER BY name COLLATE LOCALIZED ASC
-                """.trimIndent()
-            }
         }
 
         internal const val INITIAL_LIBRARY_BATCH_LIMIT = 48
