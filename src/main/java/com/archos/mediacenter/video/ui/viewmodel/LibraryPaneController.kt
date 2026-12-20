@@ -44,8 +44,8 @@ internal fun filterItemsByScraperIdsCsv(
 internal enum class LibraryContent { MOVIES, SHOWS, EPISODES, COLLECTIONS }
 
 /**
- * Main-thread state for a single library. A tab either loads a whole grid (possibly in two
- * phases) or supplies buckets of local scraper IDs. Only complete direct grids are cached.
+ * Main-thread state for a single library. A tab either loads a whole grid (with optional
+ * previews) or supplies buckets of local scraper IDs. Only complete direct grids are cached.
  * The activity-scoped owner keeps the selection and focus bookmark across details and Back.
  */
 class LibraryPaneController<T> internal constructor(

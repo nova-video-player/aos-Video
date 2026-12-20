@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
+import android.app.Application
 import android.database.MatrixCursor
 import android.provider.BaseColumns
 import android.provider.MediaStore
@@ -35,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], manifest = Config.NONE)
+@Config(sdk = [33], application = Application::class)
 class VideoCursorToBadgeTest {
 
     private val fiveGiB = 5L * 1024L * 1024L * 1024L

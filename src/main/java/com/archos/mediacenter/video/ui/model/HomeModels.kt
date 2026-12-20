@@ -15,6 +15,18 @@ package com.archos.mediacenter.video.ui.model
 
 import androidx.compose.runtime.Immutable
 
+/** Inputs for a single movie's hero badges. No cursor, media object or I/O is needed on focus. */
+@Immutable
+data class MovieBadgeInput(
+    val definition: Int,
+    val videoFormat: String?,
+    val guessedVideoFormat: String?,
+    val audioFormat: String?,
+    val guessedAudioFormat: String?,
+    val is3d: Boolean,
+    val fileName: String
+)
+
 @Immutable
 data class HomeVideoItem(
     val id: Long,
@@ -31,7 +43,8 @@ data class HomeVideoItem(
     val technicalBadges: List<String> = emptyList(),
     val isTvShow: Boolean = false,
     val isCollection: Boolean = false,
-    val scraperId: Long = -1L
+    val scraperId: Long = -1L,
+    val deferredBadges: MovieBadgeInput? = null
 ) {
     val posterKey: String
         get() = when {

@@ -21,6 +21,7 @@ import android.os.OperationCanceledException
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
+import com.archos.mediacenter.video.ui.data.query.MovieQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
@@ -71,7 +72,8 @@ class LibraryRepositoryIntegrationTest {
         ArchosUtils.setGlobalContext(app)
         Robolectric.setupContentProvider(VideoProvider::class.java, VideoStore.AUTHORITY)
         db = VideoDb.get(app)
-        db.delete("files", "_id BETWEEN 10 AND 16", null)
+        // VideoDb survives between methods, including the bulk grid and Home fixtures.
+        db.delete("files", "_id BETWEEN 10 AND 16 OR _id BETWEEN 100 AND 420", null)
         db.delete("movie_collection", "m_coll_id=8091", null)
         db.delete("show", "_id=3", null)
         db.execSQL("""
@@ -409,6 +411,68 @@ class LibraryRepositoryIntegrationTest {
             throw AssertionError("Cancellation was swallowed")
         } catch (e: CancellationException) {
             assertTrue(generateSequence<Throwable>(e) { it.cause }.any { it is OperationCanceledException })
+        }
+    }
+
+    @Test
+    fun moviePreviewLimitsEligibleFilesWithTheFullTitleOrder() = runBlocking {
+        db.execSQL("UPDATE movie SET m_genre_ids=',16,' WHERE _id IN (41,43)")
+        db.execSQL("UPDATE movie SET name_movie=NULL WHERE _id=41")
+        db.execSQL("UPDATE files SET title='Dune' WHERE _id=13")
+        val resolver = app.contentResolver
+        suspend fun ids(limit: Int?, anime: Boolean, hide: Boolean): List<Long> {
+            val filter = if (anime) "m_genre_ids LIKE '%,16,%'" else null
+            val sql = MovieQueries.buildMoviesRawSql(filter, hide, limit = limit)
+            return checkNotNull(resolver.queryRaw(sql)).use { c ->
+                buildList { while (c.moveToNext()) add(c.getLong(0)) }
+            }
+        }
+        assertEquals(listOf(13L, 14L, 15L), ids(null, false, false))
+        for (anime in listOf(false, true)) {
+            assertEquals(ids(null, anime, false).take(2), ids(2, anime, false))
+        }
+        db.execSQL("UPDATE files SET bookmark=-2 WHERE _id=13")
+        db.execSQL("UPDATE files SET Archos_smbserver=17 WHERE _id=14")
+        assertEquals(listOf(15L), ids(1, false, true))
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=13")
+        assertEquals(listOf(15L), ids(1, true, false))
+    }
+
+    @Test
+    fun progressiveGridKeepsVersionWinnersAndResolvesDeferredBadgesLikeEagerMapping() = runBlocking {
+        db.execSQL("""
+            WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i+1 FROM n WHERE i<420)
+            INSERT INTO files(_id,remote_id,_data,media_type,bookmark,ArchosMediaScraper_type,width,height)
+            SELECT i,i,'/Film.'||i||'.x265.DTS.5.1.mkv',3,0,11,1920,1080 FROM n
+        """)
+        db.execSQL("""
+            INSERT INTO movie(_id,video_id,name_movie,sort_name_movie,year_movie,rating_movie,m_online_id)
+            SELECT _id,_id,'Movie '||_id,'Movie '||_id,2020,7.6,_id+1000 FROM files WHERE _id>=100
+        """)
+        db.execSQL("UPDATE files SET width=NULL,height=NULL WHERE _id=200")
+        db.execSQL("UPDATE movie SET m_online_id=1170 WHERE _id=391")
+        db.execSQL("UPDATE files SET bookmark=12345 WHERE _id=391")
+        val previews = mutableListOf<Int>()
+        val load = async { MoviesRepository(app).loadAllMovies { previews.add(it.size) } }
+        withTimeout(15000) {
+            while (!load.isCompleted) {
+                shadowOf(Looper.getMainLooper()).idle()
+                delay(10)
+            }
+        }
+        val grid = load.await()
+        assertEquals(listOf(47, 143), previews)
+        val sql = MovieQueries.buildMoviesRawSql(null, hideWatched = false)
+        val reference = checkNotNull(app.contentResolver.queryVideosRawWithRowCount(sql)).first
+        assertEquals(reference.map { it.id }, grid.map { it.id })
+        assertTrue(grid.take(48).all { it.deferredBadges == null })
+        val winner = grid.single { it.id == 391L }
+        assertTrue(winner.deferredBadges == null)
+        assertTrue("×2" in winner.technicalBadges)
+        for (id in listOf(199L, 200L, 420L)) {
+            val item = grid.single { it.id == id }
+            val labels = VideoBadgeFormatter.badgesFor(checkNotNull(item.deferredBadges))
+            assertEquals(reference.single { it.id == id }, item.copy(technicalBadges = labels, deferredBadges = null))
         }
     }
 }

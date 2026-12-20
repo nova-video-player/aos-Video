@@ -31,6 +31,17 @@ internal object MovieQueries {
     ): String {
         val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
         val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
+        val eligible = "${VideoQuerySpec.activeFiles(hideWatched)}$extraClause"
+        // The default title needs the file fallback, so SQLite sorts the whole library.
+        // Sort narrow eligible rows before joining artwork. Article-free sorting already
+        // has an index and can stop at the limit. Use the same tie order on the full read.
+        val ordinaryTitle = !includeCollection && sortOrder == MoviesLoader.DEFAULT_SORT
+        val order = if (ordinaryTitle) "$sortOrder, m._id" else sortOrder
+        val where = if (ordinaryTitle && limitClause.isNotEmpty()) {
+            "m._id IN (SELECT m._id FROM movie AS m CROSS JOIN files AS f ON f._id = m.video_id " +
+                "WHERE $eligible ORDER BY COALESCE(m.name_movie, f.${VideoStore.MediaColumns.TITLE}) " +
+                "COLLATE LOCALIZED ASC, m._id$limitClause)"
+        } else eligible
         val collectionColumns = if (includeCollection) {
             ", m.${VideoStore.Video.VideoColumns.SCRAPER_M_ACTORS}, c.m_coll_name, c.m_coll_description," +
                 " c.m_coll_poster_id, c.m_coll_backdrop_id," +
@@ -90,8 +101,8 @@ internal object MovieQueries {
             $collectionJoin
             LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id)
             LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)
-            WHERE ${VideoQuerySpec.activeFiles(hideWatched)}$extraClause
-            ORDER BY $sortOrder$limitClause
+            WHERE $where
+            ORDER BY $order$limitClause
         """.trimIndent()
     }
 

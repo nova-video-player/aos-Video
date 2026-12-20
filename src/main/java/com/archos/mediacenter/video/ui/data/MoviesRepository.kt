@@ -17,6 +17,7 @@ import android.content.Context
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.browser.loader.AnimesLoader
 import com.archos.mediacenter.video.browser.loader.MoviesLoader
+import com.archos.mediacenter.video.ui.data.mapper.parseVideosCursor
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.data.query.MovieQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
@@ -65,10 +66,17 @@ class MoviesRepository(context: Context) {
         suspend fun query(limit: Int?): Pair<List<HomeVideoItem>, Int> {
             val sql = MovieQueries.buildMoviesRawSql(filter, hide, sort, limit)
             val resolver = appContext.contentResolver
-            resolver.queryVideosRawWithRowCount(sql)?.let { return it }
-            val spec = if (filter == null) MovieQueries.buildAllMoviesSpec(hide, sort)
-                else MovieQueries.buildAnimeMoviesSpec(filter, hide, sort)
-            return resolver.queryVideosWithRowCount(if (limit == null) spec else VideoQuerySpec.withLimit(spec, limit))
+            val cursor = queryOrNull { resolver.queryRaw(sql) } ?: run {
+                val spec = if (filter == null) MovieQueries.buildAllMoviesSpec(hide, sort)
+                    else MovieQueries.buildAnimeMoviesSpec(filter, hide, sort)
+                resolver.querySpec(if (limit == null) spec else VideoQuerySpec.withLimit(spec, limit))
+                    ?: error("No cursor for movie grid")
+            }
+            val progress: (suspend (List<HomeVideoItem>) -> Unit)? =
+                if (limit == null && initialLimit == VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT && onInitialBatch != null) {
+                    { items -> publishPreview(items, onInitialBatch) }
+                } else null
+            return parseVideosCursor(cursor, movieGrid = true, onProgress = progress)
         }
 
         if (onInitialBatch != null) {

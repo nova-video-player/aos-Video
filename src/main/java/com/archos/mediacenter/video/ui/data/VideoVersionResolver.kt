@@ -20,10 +20,13 @@ import com.archos.mediacenter.video.player.PlayerActivity
 
 internal data class SelectedCandidate<T>(
     val payload: T,
-    val profile: VideoQualityProfile,
+    private val quality: Lazy<VideoQualityProfile>,
     val versionCount: Int,
     val isWatched: Boolean
-)
+) {
+    // Comparing copies forces quality once per file. A single grid file can skip it entirely.
+    val profile: VideoQualityProfile get() = quality.value
+}
 
 internal object VideoVersionResolver {
     /**
@@ -102,7 +105,7 @@ internal object VideoVersionResolver {
             val watched = previous?.isWatched == true || video.isWatched ||
                 video.resumeMs == PlayerActivity.LAST_POSITION_END
             val count = (previous?.versionCount ?: 0) + 1
-            val candidate = SelectedCandidate(row, profileSelector(row), count, watched)
+            val candidate = SelectedCandidate(row, lazy { profileSelector(row) }, count, watched)
             winners[key] = if (previous == null || compareQuality(candidate.profile, previous.profile) > 0) {
                 candidate
             } else {

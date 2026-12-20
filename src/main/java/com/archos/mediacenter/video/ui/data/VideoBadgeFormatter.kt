@@ -16,8 +16,11 @@ package com.archos.mediacenter.video.ui.data
 import android.net.Uri
 import com.archos.filecorelibrary.FileUtils
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.ui.model.MovieBadgeInput
 import com.archos.mediaprovider.video.VideoStore
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal data class AudioTrackInfo(
     val codecLabel: String?,
@@ -325,6 +328,21 @@ internal object VideoBadgeFormatter {
             fileSize = fileSize,
             localityRank = localityRank
         )
+    }
+
+    suspend fun badgesFor(input: MovieBadgeInput): List<String> = withContext(Dispatchers.Default) {
+        // File size and locality only break ties between versions, never affect the labels.
+        profileFromRaw(
+            normalizedDefinition = input.definition,
+            calculatedVideoFormat = input.videoFormat,
+            guessedVideoFormat = input.guessedVideoFormat,
+            calculatedAudioFormat = input.audioFormat,
+            guessedAudioFormat = input.guessedAudioFormat,
+            is3d = input.is3d,
+            fileSize = 0L,
+            localityRank = 0,
+            filePath = input.fileName
+        ).toTechnicalBadges()
     }
 
     fun profileOf(video: Video): VideoQualityProfile = profileFromRaw(

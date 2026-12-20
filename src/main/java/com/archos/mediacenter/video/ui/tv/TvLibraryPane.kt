@@ -39,6 +39,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +68,9 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
+import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.model.MovieBadgeInput
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.viewmodel.LIBRARY_FOCUS_DEBOUNCE_MS
 import com.archos.mediacenter.video.ui.viewmodel.LibraryPaneController
@@ -107,6 +110,9 @@ fun <T> TvLibraryPane(
     val gridTargetFocusRequester = remember { FocusRequester() }
     var restoredGridFocus by remember(title) { mutableStateOf(false) }
     val focusedItemIdState = remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
+    // Read this only in the hero and the click handler. Badge completion must never
+    // replace the grid or move focus while the user is holding a direction key.
+    val readyBadges = remember(controller) { mutableStateOf<ReadyBadges?>(null) }
     val markPosterFocus = remember(controller, activeTab, selectedBucketId) {
         LauncherPerfTracer.firstPosterFocusTimer()
     }
@@ -174,6 +180,7 @@ fun <T> TvLibraryPane(
         ) {
             // Unified cinematic hero metadata anchored at the top (isolated scope so grid never recomposes on focus move)
             TvLibraryHeroSlot(
+                readyBadges = readyBadges,
                 focusedItemIdState = focusedItemIdState,
                 itemsById = itemsById,
                 defaultHeroItem = defaultHeroItem
@@ -332,6 +339,8 @@ fun <T> TvLibraryPane(
                                 entryFocusRequester
                             } else null,
                             onFocus = {
+                                // Later batches must not restore a position over live D-pad input.
+                                restoredGridFocus = true
                                 markPosterFocus()
                                 focusedItemIdState.value = item.id
                                 onSaveGridFocus(item.id, index, true)
@@ -339,7 +348,7 @@ fun <T> TvLibraryPane(
                             onClick = {
                                 focusedItemIdState.value = item.id
                                 onSaveGridFocus(item.id, index, true)
-                                onItemClick(item)
+                                onItemClick(item.withReadyBadges(readyBadges.value))
                             }
                         )
                     }
@@ -477,12 +486,25 @@ private fun TvLibraryBackdropSlot(
     )
 }
 
+private data class ReadyBadges(val input: MovieBadgeInput, val labels: List<String>)
+
+private fun HomeVideoItem.withReadyBadges(ready: ReadyBadges?): HomeVideoItem =
+    if (ready != null && ready.input == deferredBadges) copy(technicalBadges = ready.labels, deferredBadges = null)
+    else this
+
 @Composable
 private fun TvLibraryHeroSlot(
+    readyBadges: MutableState<ReadyBadges?>,
     focusedItemIdState: State<Long?>,
     itemsById: Map<Long, HomeVideoItem>,
     defaultHeroItem: HomeVideoItem?
 ) {
     val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] } ?: defaultHeroItem
-    TvHeroHeader(item = activeHero, compact = true)
+    val input = activeHero?.deferredBadges
+    LaunchedEffect(input) {
+        if (input != null && readyBadges.value?.input != input) {
+            readyBadges.value = ReadyBadges(input, VideoBadgeFormatter.badgesFor(input))
+        }
+    }
+    TvHeroHeader(item = activeHero?.withReadyBadges(readyBadges.value), compact = true)
 }

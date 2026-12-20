@@ -155,13 +155,13 @@ public class VideoCursorMapper implements CompatibleCursorMapper {
             }catch (java.lang.NumberFormatException e){}
         }
 
-        if(mCalculatedHeightColumn>=0){
+        if (mCalculatedHeightColumn >= 0 && !c.isNull(mCalculatedHeightColumn)) {
             try {
                 calculatedHeight = Integer.valueOf(c.getString(mCalculatedHeightColumn));
             }catch (java.lang.NumberFormatException e){}
 
         }
-        if(mCalculatedWidthColumn>=0){
+        if (mCalculatedWidthColumn >= 0 && !c.isNull(mCalculatedWidthColumn)) {
             try {
                 calculatedWidth = Integer.valueOf(c.getString(mCalculatedWidthColumn));
             }catch (java.lang.NumberFormatException e){}
