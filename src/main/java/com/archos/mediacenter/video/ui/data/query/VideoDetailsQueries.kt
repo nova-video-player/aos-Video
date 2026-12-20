@@ -76,6 +76,8 @@ internal object VideoDetailsQueries {
           AND ${VideoQuerySpec.ACTIVE_FILE_FILTER}
     """.trimIndent()
 
+    // Use all local shows with this online ID. Constraining show_episode lets SQLite
+    // seek the (show, season, episode) index even when several rows describe one show.
     internal fun buildEpisodeSiblingsRawSql(): String = """
         SELECT
             f.${android.provider.BaseColumns._ID} AS ${android.provider.BaseColumns._ID},
@@ -124,7 +126,7 @@ internal object VideoDetailsQueries {
         LEFT JOIN show_backdrops AS sb ON (s.s_backdrop_id = sb._id)
         WHERE e.season_episode = ?
           AND e.number_episode = ?
-          AND s.s_online_id = ?
+          AND e.show_episode IN (SELECT _id FROM show WHERE s_online_id = ?)
           AND ${VideoQuerySpec.ACTIVE_FILE_FILTER}
     """.trimIndent()
 

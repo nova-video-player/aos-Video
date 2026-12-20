@@ -92,10 +92,10 @@ class TvShowsRepository(context: Context) {
         )
         val hide = hideWatched()
         val rawSql = TvShowQueries.buildTvShowsRawSql(
-            extraWhere = "s._id IN ($sanitized)",
+            extraWhere = null,
+            showIdsCsv = sanitized,
             hideWatched = hide,
-            sortOrder = sortOrder,
-            limit = null
+            sortOrder = sortOrder
         )
         queryTvShowsRaw(rawSql) ?: queryTvShows(
             TvShowQueries.buildTvShowsByIdsSpec(

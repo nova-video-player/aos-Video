@@ -97,9 +97,18 @@ internal object TvShowQueries {
         extraWhere: String?,
         hideWatched: Boolean,
         sortOrder: String = TvshowSortOrderEntries.DEFAULT_SORT,
-        limit: Int? = null
+        limit: Int? = null,
+        showIdsCsv: String? = null
     ): String {
-        val extraClause = if (!extraWhere.isNullOrBlank()) " WHERE ($extraWhere)" else ""
+        // Filtering the outer show rows leaves SQLite materializing counts for every series.
+        // Match the leading column of the episode index before GROUP BY. Keep genre names
+        // and IDs scoped to the show table, including the legacy localized genre fallback.
+        val episodeFilter = buildString {
+            if (showIdsCsv != null) append(" AND e.show_episode IN (${VideoQuerySpec.sanitizeCsvIds(showIdsCsv)})")
+            if (!extraWhere.isNullOrBlank()) {
+                append(" AND e.show_episode IN (SELECT s._id FROM show AS s WHERE ($extraWhere))")
+            }
+        }
         val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
         // Map max(date_added) sort expression to the pre-aggregated column.
         val mappedSort = sortOrder
@@ -130,12 +139,12 @@ internal object TvShowQueries {
                     MAX(f.${VideoStore.MediaColumns.DATE_ADDED}) AS max_date_added
                 FROM episode AS e
                 CROSS JOIN files AS f ON (f._id = e.video_id)
-                WHERE ${VideoQuerySpec.activeFiles(hideWatched)}
+                WHERE ${VideoQuerySpec.activeFiles(hideWatched)}$episodeFilter
                 GROUP BY e.show_episode
             ) AS agg
             INNER JOIN show AS s ON (s._id = agg.show_id)
             LEFT JOIN show_posters AS sp ON (s.s_poster_id = sp._id)
-            LEFT JOIN show_backdrops AS sb ON (s.s_backdrop_id = sb._id)$extraClause
+            LEFT JOIN show_backdrops AS sb ON (s.s_backdrop_id = sb._id)
             ORDER BY $mappedSort$limitClause
         """.trimIndent()
     }

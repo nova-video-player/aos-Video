@@ -20,6 +20,7 @@ import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
+import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
@@ -313,5 +314,30 @@ class LibraryRepositoryIntegrationTest {
         assertTrue(shows.loadTvShowBuckets(TvShowViewTab.BY_ALPHA).isEmpty())
         assertTrue(movies.loadAnimeBuckets(AnimeViewTab.BY_GENRE).isEmpty())
         assertEquals("42", movies.loadBuckets(MovieViewTab.BY_GENRE).single().idsCsv)
+    }
+
+    @Test
+    fun filteredSeriesAndSiblingsUseLocalShowIdsBeforeCounting() = runBlocking {
+        db.execSQL("UPDATE show SET s_online_id=801, s_genre_ids=',16,' WHERE _id=3")
+        db.execSQL("INSERT INTO show(_id,s_online_id,name_show) VALUES(4,801,'Copy'),(5,802,'Other')")
+        db.execSQL("UPDATE episode SET show_episode=4 WHERE _id=21")
+        db.execSQL("UPDATE episode SET show_episode=5, number_episode=1 WHERE _id=22")
+        val shows = TvShowsRepository(app)
+        val all = shows.loadAllTvShows()
+        assertEquals(3, all.size)
+        assertEquals(all.filter { it.id == 3L }, shows.loadAllTvShows(animeOnly = true))
+        assertEquals(all.filter { it.id != 4L }, shows.loadTvShowsForBucket("3,5,3"))
+        fun siblings() = db.rawQuery(
+            VideoDetailsQueries.buildEpisodeSiblingsRawSql(), arrayOf("1", "1", "801")
+        ).use { cursor ->
+            buildSet { while (cursor.moveToNext()) add(cursor.getLong(0)) }
+        }
+        assertEquals(setOf(10L, 11L), siblings())
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=11")
+        assertEquals(setOf(10L), siblings())
+        PreferenceManager.getDefaultSharedPreferences(app).edit()
+            .putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, true).apply()
+        assertTrue(shows.loadAllTvShows(animeOnly = true).isEmpty())
+        assertEquals(5L, shows.loadTvShowsForBucket("3,4,5").single().id)
     }
 }
