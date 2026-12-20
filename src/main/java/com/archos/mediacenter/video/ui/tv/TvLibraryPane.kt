@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -176,8 +177,12 @@ fun <T> TvLibraryPane(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Dimension 2: Horizontal view tabs
+        // Keep the active tab mounted when Back restores the grid before the rail receives focus.
+        val tabsState = rememberLazyListState(
+            initialFirstVisibleItemIndex = tabs.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
+        )
         LazyRow(
+            state = tabsState,
             contentPadding = PaddingValues(horizontal = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth()
@@ -318,6 +323,10 @@ fun <T> TvLibraryPane(
                             item = item,
                             focusRequester = if (isTarget) gridTargetFocusRequester else null,
                             leftFocusRequester = if (isFirstColumn) leftRailFocusRequester else null,
+                            // Up must still reach a retry button or bucket row when one is present.
+                            upFocusRequester = if (index < LIBRARY_GRID_COLUMNS && buckets.isEmpty() && !state.hasError) {
+                                entryFocusRequester
+                            } else null,
                             onFocus = {
                                 focusedItemIdState.value = item.id
                                 onSaveGridFocus(item.id, index, true)
@@ -341,8 +350,8 @@ fun <T> TvLibraryPane(
 private fun TvLibraryChip(
     label: String,
     isSelected: Boolean,
-    compact: Boolean = false,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -385,6 +394,7 @@ private fun TvLibraryGridCard(
     item: HomeVideoItem,
     focusRequester: FocusRequester?,
     leftFocusRequester: FocusRequester?,
+    upFocusRequester: FocusRequester?,
     onFocus: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -396,8 +406,11 @@ private fun TvLibraryGridCard(
     if (focusRequester != null) {
         cardModifier = cardModifier.focusRequester(focusRequester)
     }
-    if (leftFocusRequester != null) {
-        cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
+    if (leftFocusRequester != null || upFocusRequester != null) {
+        cardModifier = cardModifier.focusProperties {
+            if (leftFocusRequester != null) left = leftFocusRequester
+            if (upFocusRequester != null) up = upFocusRequester
+        }
     }
     if (isFocused) {
         cardModifier = cardModifier
