@@ -16,6 +16,8 @@ package com.archos.mediacenter.video.ui.data
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
+import com.archos.mediacenter.video.ui.model.NextEpisodeInfo
+import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediaprovider.video.VideoStore.Video.VideoColumns
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -93,5 +95,17 @@ class VideoDetailsRepositoryTest {
         assertEquals("HLG", VideoDetailsFormatter.measuredHdrBadge(18))
         assertNull(VideoDetailsFormatter.measuredHdrBadge(0))
         assertNull(VideoDetailsFormatter.measuredHdrBadge(1))
+    }
+
+    @Test
+    fun tagsReusePositiveAndEmptyNextEpisodeLookupsOnlyForTheSameShow() {
+        val next = NextEpisodeInfo(4L, "S01E02", "Second")
+        val state = VideoDetailsUiState(showId = 3L, nextEpisode = next)
+        val base = VideoDetailsBaseResult(state, null, emptyList(), false, false, nextEpisodeChecked = true)
+        assertEquals(next, base.nextEpisodeFor(3L) { error("Duplicate query") })
+        val last = base.copy(uiState = state.copy(nextEpisode = null))
+        assertNull(last.nextEpisodeFor(3L) { error("Duplicate query after empty cursor") })
+        assertNull(base.nextEpisodeFor(8L) { null })
+        assertEquals(next, last.copy(nextEpisodeChecked = false).nextEpisodeFor(3L) { next })
     }
 }

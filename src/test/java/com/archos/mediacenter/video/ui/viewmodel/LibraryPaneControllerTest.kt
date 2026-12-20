@@ -32,6 +32,28 @@ class LibraryPaneControllerTest {
     private val film = HomeVideoItem(13, "Dune", "", "", 1984, 0f, null, null, 0f, false, null, scraperId = 41)
 
     @Test
+    fun onlyRequestAPreviewWhenThereIsNoGridToKeep() = runBlocking {
+        val requested = mutableListOf<Boolean>()
+        val pane = LibraryPaneController(
+            this, MovieViewTab.ALL,
+            content = { LibraryContent.MOVIES },
+            isDirect = { true },
+            loadAll = { _, preview ->
+                requested.add(preview != null)
+                listOf(film)
+            },
+            loadBuckets = { error("Direct grid") },
+            loadBucket = { _, _ -> error("Direct grid") }
+        )
+        pane.ensureLoaded()
+        yield()
+        pane.invalidate()
+        yield()
+        assertEquals(listOf(true, false), requested)
+        assertEquals(listOf(film), pane.uiState.value.items)
+    }
+
+    @Test
     fun retryRetainsVisiblePostersUntilAValidEmptyResult() = runBlocking {
         var attempts = 0
         val pane = LibraryPaneController(
@@ -145,7 +167,7 @@ class LibraryPaneControllerTest {
             loadAll = { tab, preview ->
                 if (tab == MovieViewTab.COLLECTIONS) listOf(saga) else {
                     attempts++
-                    preview(listOf(film))
+                    checkNotNull(preview)(listOf(film))
                     withContext(NonCancellable) {
                         release.await()
                         preview(emptyList())

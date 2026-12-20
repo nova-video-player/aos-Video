@@ -283,7 +283,7 @@ class VideoDetailsViewModel internal constructor(
 
             // Stage 2: Fast local scraper tags (plot, genres, director, cast, trailers, artwork, web links)
             tagsJob = viewModelScope.launch {
-                val tagsResult = repository.loadScraperTags(video, baseResult.uiState.showId)
+                val tagsResult = repository.loadScraperTags(video, baseResult)
                 if (requestGeneration.get() != generation || tagsResult == null) return@launch
                 rawPostersById = tagsResult.rawPosters.associateBy { it.id }
                 rawBackdropsById = tagsResult.rawBackdrops.associateBy { it.id }
@@ -295,7 +295,7 @@ class VideoDetailsViewModel internal constructor(
                     genres = tagsResult.genres,
                     backdropModel = current.backdropModel ?: tagsResult.backdropModel,
                     showId = if (tagsResult.showId > 0L) tagsResult.showId else current.showId,
-                    nextEpisode = current.nextEpisode ?: tagsResult.nextEpisode,
+                    nextEpisode = tagsResult.nextEpisode,
                     trailers = tagsResult.trailers,
                     posters = tagsResult.posters,
                     backdrops = tagsResult.backdrops,

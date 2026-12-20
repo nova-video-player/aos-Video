@@ -53,7 +53,7 @@ class LibraryPaneController<T> internal constructor(
     initialTab: T,
     private val content: (T) -> LibraryContent,
     private val isDirect: (T) -> Boolean,
-    private val loadAll: suspend (T, (List<HomeVideoItem>) -> Unit) -> List<HomeVideoItem>,
+    private val loadAll: suspend (T, ((List<HomeVideoItem>) -> Unit)?) -> List<HomeVideoItem>,
     private val loadBuckets: suspend (T) -> List<LibraryBucket>,
     private val loadBucket: suspend (T, String) -> List<HomeVideoItem>
 ) {
@@ -144,12 +144,14 @@ class LibraryPaneController<T> internal constructor(
             // including the provisional callback, caches and failures of superseded requests.
             try {
                 val items = if (direct) {
-                    grids[type] ?: loadAll(tab) { first ->
-                        // Keep a focused poster beyond the initial page mounted during refresh.
-                        if (isActive && state.value.items.isEmpty()) {
-                            state.value = state.value.copy(items = first, isLoadingItems = false)
+                    // A non-null callback triggers another SQL query. On refresh the existing
+                    // grid stays mounted, including focus beyond the first page.
+                    val preview: ((List<HomeVideoItem>) -> Unit)? = if (state.value.items.isEmpty()) {
+                        { first ->
+                            if (isActive) state.value = state.value.copy(items = first, isLoadingItems = false)
                         }
-                    }.also {
+                    } else null
+                    grids[type] ?: loadAll(tab, preview).also {
                         ensureActive()
                         grids[type] = it
                     }

@@ -61,8 +61,13 @@ data class VideoDetailsBaseResult(
     val playbackVideo: Video?,
     val versionOrderIds: List<Long>,
     val hasCachedMetadata: Boolean,
-    val isTorrent: Boolean
-)
+    val isTorrent: Boolean,
+    val nextEpisodeChecked: Boolean = false
+) {
+    // An empty cursor confirms the final episode. Only retry failed reads or a corrected show ID.
+    internal inline fun nextEpisodeFor(showId: Long, lookup: () -> NextEpisodeInfo?): NextEpisodeInfo? =
+        if (nextEpisodeChecked && showId == uiState.showId) uiState.nextEpisode else lookup()
+}
 
 data class VideoDetailsTagsResult(
     val plot: String,
@@ -138,7 +143,7 @@ class VideoDetailsRepository(context: Context) {
             video = video,
             cursorBackdrop = cursorBackdrop,
             showId = showId,
-            nextEpisode = nextEpisode,
+            nextEpisode = nextEpisode?.item,
             versions = versionItems,
             cachedMetadata = cachedMetadata,
             isTorrent = torrent
@@ -149,11 +154,12 @@ class VideoDetailsRepository(context: Context) {
             playbackVideo = video,
             versionOrderIds = orderIds,
             hasCachedMetadata = cachedMetadata != null,
-            isTorrent = torrent
+            isTorrent = torrent,
+            nextEpisodeChecked = nextEpisode != null
         )
     }
 
-    suspend fun loadScraperTags(video: Video, currentShowId: Long): VideoDetailsTagsResult? =
+    suspend fun loadScraperTags(video: Video, base: VideoDetailsBaseResult): VideoDetailsTagsResult? =
         withContext(Dispatchers.IO) {
             val tags: BaseTags = runCatching {
                 if (video.hasScraperData()) video.getFullScraperTags(appContext) else null
@@ -162,6 +168,7 @@ class VideoDetailsRepository(context: Context) {
             val director = tags.directorsFormatted.orEmpty()
             var actors = tags.actorsFormatted.orEmpty()
             var genres = ""
+            val currentShowId = base.uiState.showId
             var resolvedShowId = currentShowId
 
             when (tags) {
@@ -185,7 +192,9 @@ class VideoDetailsRepository(context: Context) {
                 ?: tags.defaultBackdrop?.largeUrl?.takeIf { it.isNotBlank() }
 
             val nextEpisode = if (video is Episode && resolvedShowId > 0L) {
-                queryNextEpisode(resolvedShowId, video.seasonNumber, video.episodeNumber)
+                base.nextEpisodeFor(resolvedShowId) {
+                    queryNextEpisode(resolvedShowId, video.seasonNumber, video.episodeNumber)?.item
+                }
             } else {
                 null
             }
@@ -532,7 +541,9 @@ class VideoDetailsRepository(context: Context) {
         return rows
     }
 
-    private fun queryNextEpisode(showId: Long, season: Int, episode: Int): NextEpisodeInfo? {
+    private data class EpisodeLookup(val item: NextEpisodeInfo?)
+
+    private fun queryNextEpisode(showId: Long, season: Int, episode: Int): EpisodeLookup? {
         if (showId <= 0L) return null
         val rawCursor = runCatching {
             appContext.contentResolver.query(
@@ -551,13 +562,13 @@ class VideoDetailsRepository(context: Context) {
 
         if (rawCursor != null) {
             rawCursor.use { c ->
-                if (!c.moveToFirst()) return null
+                if (!c.moveToFirst()) return EpisodeLookup(null)
                 val id = c.getLong(0)
                 val nextSeason = c.getInt(1)
                 val nextEp = c.getInt(2)
                 val epName = c.getString(3).orEmpty()
                 val code = String.format(Locale.US, "S%02dE%02d", nextSeason, nextEp)
-                return NextEpisodeInfo(videoId = id, codeLabel = code, title = epName)
+                return EpisodeLookup(NextEpisodeInfo(videoId = id, codeLabel = code, title = epName))
             }
         }
 
@@ -573,16 +584,16 @@ class VideoDetailsRepository(context: Context) {
         }.getOrNull() ?: return null
 
         cursor.use { c ->
-            if (!c.moveToFirst()) return null
+            if (!c.moveToFirst()) return EpisodeLookup(null)
             val mapper = VideoCursorMapper()
             mapper.bindColumns(c)
             val bound = runCatching { mapper.bind(c) }.getOrNull() as? Episode ?: return null
             val code = String.format(Locale.US, "S%02dE%02d", bound.seasonNumber, bound.episodeNumber)
-            return NextEpisodeInfo(
+            return EpisodeLookup(NextEpisodeInfo(
                 videoId = bound.id,
                 codeLabel = code,
                 title = bound.episodeName.orEmpty()
-            )
+            ))
         }
     }
 
