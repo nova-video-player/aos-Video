@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.viewmodel
 
+import com.archos.mediacenter.video.BuildConfig
 import com.archos.mediacenter.video.ui.data.MoviesRepository
 import com.archos.mediacenter.video.ui.data.TvShowsRepository
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
@@ -29,7 +30,8 @@ internal fun moviePane(scope: CoroutineScope, repo: MoviesRepository) = LibraryP
         else repo.loadAllMovies(onInitialBatch = preview)
     },
     loadBuckets = repo::loadBuckets,
-    loadBucket = { _, ids -> repo.loadMoviesForBucket(ids) }
+    loadBucket = { _, ids -> repo.loadMoviesForBucket(ids) },
+    moviePager = if (BuildConfig.TV_MOVIE_PAGING) MoviePager(scope, repo::moviePagingSource) else null
 )
 
 internal fun showPane(scope: CoroutineScope, repo: TvShowsRepository) = LibraryPaneController(

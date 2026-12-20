@@ -18,8 +18,13 @@ import android.database.MatrixCursor
 import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
 import android.os.OperationCanceledException
+import androidx.paging.PagingConfig
+import androidx.paging.PagingSource.LoadParams
+import androidx.paging.PagingSource.LoadResult
+import androidx.paging.PagingState
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
+import com.archos.mediacenter.video.BuildConfig
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.data.query.MovieQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
@@ -73,7 +78,7 @@ class LibraryRepositoryIntegrationTest {
         Robolectric.setupContentProvider(VideoProvider::class.java, VideoStore.AUTHORITY)
         db = VideoDb.get(app)
         // VideoDb survives between methods, including the bulk grid and Home fixtures.
-        db.delete("files", "_id BETWEEN 10 AND 16 OR _id BETWEEN 100 AND 420", null)
+        db.delete("files", "_id BETWEEN 10 AND 16 OR _id BETWEEN 100 AND 500", null)
         db.delete("movie_collection", "m_coll_id=8091", null)
         db.delete("show", "_id=3", null)
         db.execSQL("""
@@ -99,6 +104,123 @@ class LibraryRepositoryIntegrationTest {
             (42,14,'Dune','Dune',2021,502,'tt2'),
             (43,15,'Dune','Dune',1984,501,'tt1')
         """)
+    }
+
+    @Test
+    fun moviePagesMatchCompleteLoaderAcrossVersionsFiltersAndEviction() = runBlocking {
+        val repo = MoviesRepository(app)
+        db.execSQL("UPDATE movie SET name_movie='Zulu', sort_name_movie='Zulu' WHERE _id=43")
+        db.execSQL("UPDATE files SET bookmark=30000, duration=60000 WHERE _id=15")
+        db.execSQL("UPDATE files SET bookmark=-2 WHERE _id=14")
+        db.execSQL("INSERT INTO files(_id,remote_id,_data,title,media_type) VALUES " +
+            (100..420).joinToString { "($it,$it,'/Film$it.mkv','Film$it',3)" })
+        db.execSQL("INSERT INTO movie(_id,video_id,name_movie,sort_name_movie,m_online_id) VALUES " +
+            (100..420).joinToString {
+                val title = if (it == 105) "NULL" else "'The Film$it'"
+                "($it,$it,$title,'Film$it',0)"
+            })
+        db.execSQL("UPDATE files SET volume_hidden=1 WHERE _id=101")
+        db.execSQL("UPDATE files SET Archos_smbserver=987 WHERE _id=102")
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=103")
+        for (ignore in listOf(false, true)) for (hide in listOf(false, true)) {
+            PreferenceManager.getDefaultSharedPreferences(app).edit()
+                .putBoolean(VideoPreferencesCommon.KEY_SORT_IGNORE_ARTICLES, ignore)
+                .putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, hide).apply()
+            val expected = repo.loadAllMovies()
+            val source = repo.moviePagingSource()
+            var page = source.load(LoadParams.Refresh(null, 48, false)) as LoadResult.Page
+            val cards = page.data.toMutableList()
+            assertEquals(expected.size, cards.first().total)
+            assertEquals(15L, cards.single { it.key.group == "mv_501" }.item.id)
+            while (page.nextKey != null) {
+                page = source.load(LoadParams.Append(page.nextKey!!, 24, false)) as LoadResult.Page
+                cards += page.data
+            }
+            assertEquals(expected, cards.map { it.item })
+            assertEquals(expected.indices.toList(), cards.map { it.key.position })
+            val previous = source.load(LoadParams.Prepend(page.prevKey!!, 24, false)) as LoadResult.Page
+            assertEquals(cards.subList(previous.itemsBefore, page.itemsBefore), previous.data)
+            val anchor = source.getRefreshKey(PagingState(listOf(previous, page), 7, PagingConfig(24), 0))
+            assertEquals(previous.data[7].key, anchor)
+            val restored = repo.moviePagingSource().load(LoadParams.Refresh(anchor, 48, false)) as LoadResult.Page
+            assertTrue(restored.data.contains(previous.data[7]))
+            assertEquals(0, restored.itemsBefore % 6)
+        }
+    }
+
+    @Test
+    fun pagingSwitchOnlyBypassesTheAllMoviesCache() = runBlocking {
+        val pane = moviePane(this, MoviesRepository(app))
+        try {
+            pane.ensureLoaded()
+            if (BuildConfig.TV_MOVIE_PAGING) {
+                val pager = requireNotNull(pane.moviePager)
+                val stream = withTimeout(5000) { pager.pages.first { it != null } }
+                assertTrue(pane.uiState.value.items.isEmpty())
+                pane.invalidate()
+                assertTrue(stream === pager.pages.value)
+                pager.bookmark = MoviePageKey(1, "mv_502")
+                pane.deactivate()
+                assertTrue(pager.pages.value == null)
+                assertEquals(1, pager.bookmark?.position)
+                pane.ensureLoaded()
+                withTimeout(5000) { pager.pages.first { it != null } }
+            } else {
+                assertEquals(2, withTimeout(5000) { pane.uiState.first { !it.isLoadingItems } }.items.size)
+            }
+            pane.selectTab(MovieViewTab.BY_YEAR)
+            val year = withTimeout(5000) { pane.uiState.first { !it.isLoadingItems } }
+            assertEquals(2, year.buckets.size)
+            assertTrue(pane.moviePager?.pages?.value == null)
+            assertTrue(pane.moviePager?.bookmark == null)
+        } finally {
+            pane.deactivate()
+        }
+    }
+
+    @Test
+    fun oneLargeMovieGroupIsResolvedOnceAcrossQueryBatches() = runBlocking {
+        db.execSQL("INSERT INTO files(_id,remote_id,_data,media_type) VALUES " +
+            (100..500).joinToString { "($it,$it,'/Copy$it.mkv',3)" })
+        db.execSQL("INSERT INTO movie(_id,video_id,name_movie,sort_name_movie,m_online_id) VALUES " +
+            (100..500).joinToString { "($it,$it,'Dune','Dune',501)" })
+        db.execSQL("UPDATE files SET bookmark=30000 WHERE _id=500")
+        val repo = MoviesRepository(app)
+        val first = repo.moviePagingSource().load(LoadParams.Refresh(null, 1, false)) as LoadResult.Page
+        assertEquals(500L, first.data.single().item.id)
+        assertEquals(repo.loadAllMovies().first(), first.data.single().item)
+    }
+
+    class ViewOnlyProvider : VideoProvider() {
+        override fun query(
+            uri: android.net.Uri, projection: Array<String>?, selection: String?,
+            args: Array<String>?, sort: String?, signal: android.os.CancellationSignal?
+        ): android.database.Cursor? {
+            if (uri == VideoStore.RAW_QUERY) return null
+            return super.query(uri, projection, selection, args, sort, signal)
+        }
+    }
+
+    @Test
+    fun moviePagingCanReadTheProviderViewWhenRawQueriesAreUnavailable() = runBlocking {
+        val repo = MoviesRepository(app)
+        val expected = repo.loadAllMovies()
+        Robolectric.setupContentProvider(ViewOnlyProvider::class.java, VideoStore.AUTHORITY)
+        val first = repo.moviePagingSource().load(LoadParams.Refresh(null, 48, false))
+        if (first is LoadResult.Error) throw first.throwable
+        assertEquals(expected, (first as LoadResult.Page).data.map { it.item })
+    }
+
+    @Test
+    fun changedMovieMembershipInvalidatesAnOldIndex() = runBlocking {
+        val source = MoviesRepository(app).moviePagingSource()
+        val first = source.load(LoadParams.Refresh(null, 1, false)) as LoadResult.Page
+        assertEquals(2, first.data.single().total)
+        db.execSQL("UPDATE movie SET m_online_id=999 WHERE _id=42")
+        assertTrue(source.load(LoadParams.Append(first.nextKey!!, 1, false)) is LoadResult.Invalid)
+        db.execSQL("UPDATE files SET volume_hidden=1")
+        val empty = MoviesRepository(app).moviePagingSource().load(LoadParams.Refresh(null, 48, false)) as LoadResult.Page
+        assertTrue(empty.data.isEmpty() && empty.prevKey == null && empty.nextKey == null)
     }
 
     @Test

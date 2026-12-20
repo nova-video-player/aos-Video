@@ -50,12 +50,13 @@ internal enum class LibraryContent { MOVIES, SHOWS, EPISODES, COLLECTIONS }
  */
 class LibraryPaneController<T> internal constructor(
     private val scope: CoroutineScope,
-    initialTab: T,
+    private val initialTab: T,
     private val content: (T) -> LibraryContent,
     private val isDirect: (T) -> Boolean,
     private val loadAll: suspend (T, ((List<HomeVideoItem>) -> Unit)?) -> List<HomeVideoItem>,
     private val loadBuckets: suspend (T) -> List<LibraryBucket>,
-    private val loadBucket: suspend (T, String) -> List<HomeVideoItem>
+    private val loadBucket: suspend (T, String) -> List<HomeVideoItem>,
+    internal val moviePager: MoviePager? = null
 ) {
     private val state = MutableStateFlow(LibraryPaneUiState(activeTab = initialTab))
     val uiState = state.asStateFlow()
@@ -78,6 +79,10 @@ class LibraryPaneController<T> internal constructor(
 
     fun deactivate() {
         visible = false
+        if (moviePager?.pages?.value != null) {
+            moviePager.stop()
+            stale = true
+        }
         if (request?.isActive == true) {
             request?.cancel()
             stale = true
@@ -89,6 +94,10 @@ class LibraryPaneController<T> internal constructor(
         grids.clear()
         buckets.clear()
         episodes.clear()
+        if (visible && moviePager?.pages?.value != null) {
+            moviePager.invalidate()
+            return
+        }
         stale = true
         if (visible) reload()
     }
@@ -125,6 +134,8 @@ class LibraryPaneController<T> internal constructor(
         val type = content(tab)
         val changed = tab != previous.activeTab || preferredId != previous.selectedBucketId
         if (changed) {
+            moviePager?.stop()
+            moviePager?.bookmark = null
             savedFocusedItemId = null
             savedFocusedItemIndex = 0
             savedFocusInGrid = false
@@ -140,6 +151,10 @@ class LibraryPaneController<T> internal constructor(
         request = scope.launch {
             if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
             waitingForFocus = false
+            if (moviePager != null && tab == initialTab) {
+                moviePager.start()
+                return@launch
+            }
             // A blocking provider can finish after cancellation. Check before every publication,
             // including the provisional callback, caches and failures of superseded requests.
             try {

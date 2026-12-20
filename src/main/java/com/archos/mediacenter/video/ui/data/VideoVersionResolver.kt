@@ -66,12 +66,14 @@ internal object VideoVersionResolver {
             !video.showName.isNullOrBlank() -> "ep_${video.showName}_${video.seasonNumber}_${video.episodeNumber}"
             else -> "id_${video.id}"
         }
-        is Movie -> when {
-            video.onlineId > 0 -> "mv_${video.onlineId}"
-            video.movieId > 0 -> "mvid_${video.movieId}"
-            else -> "id_${video.id}"
-        }
+        is Movie -> movieGroupKey(video.onlineId, video.movieId, video.id)
         else -> "id_${video.id}"
+    }
+
+    fun movieGroupKey(onlineId: Long, movieId: Long, fileId: Long): String = when {
+        onlineId > 0 -> "mv_$onlineId"
+        movieId > 0 -> "mvid_$movieId"
+        else -> "id_$fileId"
     }
 
     fun <T> resolve(
