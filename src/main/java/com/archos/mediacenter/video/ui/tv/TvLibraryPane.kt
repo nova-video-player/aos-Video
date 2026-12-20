@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,11 +28,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -111,9 +110,9 @@ fun <T> TvLibraryPane(
     }
 
     val colors = NovaTheme.colors
-    val gridState = rememberLazyGridState()
+    val gridState = rememberLazyListState()
     val gridTargetFocusRequester = remember { FocusRequester() }
-    var restoredGridFocus by remember(title) { mutableStateOf(false) }
+    var focusedRowKey by remember(title, activeTab, selectedBucketId) { mutableStateOf<String?>(null) }
     val focusedItemIdState = remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
     // Keep the focus outline, click target and Back bookmark live. Only the hero waits.
     // A new focus cancels both the timer and any wait for the grid to finish scrolling.
@@ -162,15 +161,27 @@ fun <T> TvLibraryPane(
         items.getOrNull(targetItemIndex) ?: items.firstOrNull()
     }
 
-    LaunchedEffect(isLoadingItems, items.size, title) {
-        if (!isLoadingItems &&
-            items.isNotEmpty() &&
-            savedFocusInGrid &&
-            !restoredGridFocus
-        ) {
-            restoredGridFocus = true
-            gridState.scrollToItem(targetItemIndex)
-            withFrameNanos { }
+    LaunchedEffect(isLoadingItems, items, title) {
+        if (isLoadingItems || items.isEmpty() || !savedFocusInGrid) return@LaunchedEffect
+        val row = targetItemIndex / LIBRARY_GRID_COLUMNS
+        // A rescan can move a poster to a different lazy item. Leave live focus
+        // alone when the same row survives, including when a preview grows.
+        if (focusedRowKey != null) {
+            if (isRailExpanded) return@LaunchedEffect
+            val sameRow = focusedRowKey == items[row * LIBRARY_GRID_COLUMNS].posterKey
+            if (sameRow && savedItemId == items[targetItemIndex].id && savedItemIndex == targetItemIndex) {
+                return@LaunchedEffect
+            }
+        }
+        // Removing the old row can temporarily give focus to a tab. Use the
+        // pre-refresh bookmark unless the user has moved to another poster.
+        fun movedToAnotherPoster() = controller.savedFocusInGrid && controller.savedFocusedItemId != savedItemId
+        if (movedToAnotherPoster()) return@LaunchedEffect
+        if (focusedRowKey == null || gridState.layoutInfo.visibleItemsInfo.none { it.index == row }) {
+            gridState.scrollToItem(row)
+        }
+        withFrameNanos { }
+        if (!movedToAnotherPoster()) {
             runCatching { gridTargetFocusRequester.requestFocus() }
         }
     }
@@ -298,7 +309,7 @@ fun <T> TvLibraryPane(
             )
         }
 
-        // Dimension 3: Vertical 5-column poster tile grid
+        // Keep the bookmark in poster coordinates. Only the lazy list uses row indices.
         when {
             isLoadingItems && items.isEmpty() -> {
                 Box(
@@ -326,8 +337,7 @@ fun <T> TvLibraryPane(
                 }
             }
             else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(LIBRARY_GRID_COLUMNS),
+                LazyColumn(
                     state = gridState,
                     contentPadding = PaddingValues(
                         start = 28.dp,
@@ -335,43 +345,68 @@ fun <T> TvLibraryPane(
                         top = 6.dp,
                         bottom = 44.dp
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    itemsIndexed(
-                        items = items,
-                        key = { _, item -> item.posterKey }
-                    ) { index, item ->
-                        val isTarget = index == targetItemIndex
-                        val isFirstColumn = index % LIBRARY_GRID_COLUMNS == 0
-                        TvLibraryGridCard(
-                            item = item,
-                            focusRequester = if (isTarget) gridTargetFocusRequester else null,
-                            leftFocusRequester = if (isFirstColumn) leftRailFocusRequester else null,
-                            // Up must still reach a retry button or bucket row when one is present.
-                            upFocusRequester = if (index < LIBRARY_GRID_COLUMNS && buckets.isEmpty() && !state.hasError) {
-                                entryFocusRequester
-                            } else null,
-                            onFocus = {
-                                // Later batches must not restore a position over live D-pad input.
-                                restoredGridFocus = true
-                                markPosterFocus()
-                                focusedItemIdState.value = item.id
-                                onSaveGridFocus(item.id, index, true)
-                            },
-                            onClick = {
-                                focusedItemIdState.value = item.id
-                                onSaveGridFocus(item.id, index, true)
-                                onItemClick(item.withReadyBadges(readyBadges.value))
-                            }
-                        )
+                    items(
+                        count = (items.size + LIBRARY_GRID_COLUMNS - 1) / LIBRARY_GRID_COLUMNS,
+                        key = { row -> items[row * LIBRARY_GRID_COLUMNS].posterKey }
+                    ) { row ->
+                        TvLibraryPosterRow(items, row) { index, item ->
+                            val isTarget = index == targetItemIndex
+                            val isFirstColumn = index % LIBRARY_GRID_COLUMNS == 0
+                            TvLibraryGridCard(
+                                item = item,
+                                focusRequester = if (isTarget) gridTargetFocusRequester else null,
+                                leftFocusRequester = if (isFirstColumn) leftRailFocusRequester else null,
+                                isLastPoster = index == items.lastIndex,
+                                // Up must still reach a retry button or bucket row when one is present.
+                                upFocusRequester = if (index < LIBRARY_GRID_COLUMNS && buckets.isEmpty() && !state.hasError) {
+                                    entryFocusRequester
+                                } else null,
+                                onFocus = {
+                                    focusedRowKey = items[row * LIBRARY_GRID_COLUMNS].posterKey
+                                    markPosterFocus()
+                                    focusedItemIdState.value = item.id
+                                    onSaveGridFocus(item.id, index, true)
+                                },
+                                onClick = {
+                                    focusedItemIdState.value = item.id
+                                    onSaveGridFocus(item.id, index, true)
+                                    onItemClick(item.withReadyBadges(readyBadges.value))
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
+        }
+    }
+}
+
+// Compose the full row when D-pad navigation looks beyond the viewport. Otherwise
+// focus can land on the first poster composed instead of staying in the same column.
+@Composable
+private fun TvLibraryPosterRow(
+    items: List<HomeVideoItem>,
+    row: Int,
+    card: @Composable (Int, HomeVideoItem) -> Unit
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(LIBRARY_GRID_COLUMNS) { column ->
+            val index = row * LIBRARY_GRID_COLUMNS + column
+            val item = items.getOrNull(index)
+            if (item == null) {
+                // Reserve missing columns without creating focus targets.
+                Spacer(Modifier.weight(1f))
+            } else {
+                key(item.posterKey) {
+                    Box(Modifier.weight(1f)) { card(index, item) }
+                }
+            }
         }
     }
 }
@@ -425,6 +460,7 @@ private fun TvLibraryGridCard(
     item: HomeVideoItem,
     focusRequester: FocusRequester?,
     leftFocusRequester: FocusRequester?,
+    isLastPoster: Boolean,
     upFocusRequester: FocusRequester?,
     onFocus: () -> Unit,
     onClick: () -> Unit
@@ -437,10 +473,12 @@ private fun TvLibraryGridCard(
     if (focusRequester != null) {
         cardModifier = cardModifier.focusRequester(focusRequester)
     }
-    if (leftFocusRequester != null || upFocusRequester != null) {
+    if (leftFocusRequester != null || upFocusRequester != null || isLastPoster) {
         cardModifier = cardModifier.focusProperties {
             if (leftFocusRequester != null) left = leftFocusRequester
             if (upFocusRequester != null) up = upFocusRequester
+            // The nearest poster past a partial row can be diagonally above it.
+            if (isLastPoster) end = FocusRequester.Cancel
         }
     }
     if (isFocused) {
