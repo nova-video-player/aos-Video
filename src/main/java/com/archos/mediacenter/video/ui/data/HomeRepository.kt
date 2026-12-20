@@ -17,14 +17,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.database.ContentObserver
 import android.database.Cursor
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.preference.PreferenceManager
-import com.archos.mediacenter.video.browser.adapters.`object`.Episode
-import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
-import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeRowState
@@ -33,8 +29,6 @@ import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.RowLoadStatus
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.VideoStore
-import java.io.File
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -302,47 +296,7 @@ class HomeRepository(context: Context) {
     }
 
     private fun queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> {
-        val rawRows = ArrayList<Pair<Video, Any?>>()
-        val cursor = appContext.contentResolver.query(
-            spec.buildUri(),
-            spec.projection,
-            spec.selection,
-            spec.selectionArgs,
-            spec.sortOrder
-        ) ?: return emptyList()
-
-        cursor.use { c ->
-            if (!c.moveToFirst()) return emptyList()
-            val mapper = VideoCursorMapper()
-            mapper.bindColumns(c)
-            val backdropFileCol =
-                c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
-            val backdropUrlCol =
-                c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
-            do {
-                val obj = runCatching { mapper.bind(c) }.getOrNull()
-                if (obj is Video) {
-                    val backdropModel = resolveImageModel(
-                        filePath = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null,
-                        urlOrUri = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
-                    )
-                    rawRows.add(obj to backdropModel)
-                }
-            } while (c.moveToNext())
-        }
-        val selected = VideoBadgeFormatter.selectBestCandidates(
-            candidates = rawRows,
-            keySelector = { VideoBadgeFormatter.posterGroupKey(it.first) },
-            profileSelector = { VideoBadgeFormatter.profileOf(it.first) }
-        )
-        return selected.map { candidate ->
-            mapVideoToHomeItem(
-                video = candidate.payload.first,
-                backdropModel = candidate.payload.second,
-                profile = candidate.profile,
-                versionCount = candidate.versionCount
-            )
-        }
+        return appContext.contentResolver.queryVideos(spec)
     }
 
     private fun queryNonScrapedCount(spec: VideoQuerySpec): Int {
@@ -381,99 +335,6 @@ class HomeRepository(context: Context) {
             }
         }
         return 0
-    }
-
-    private fun mapVideoToHomeItem(
-        video: Video,
-        backdropModel: Any?,
-        profile: VideoQualityProfile,
-        versionCount: Int
-    ): HomeVideoItem {
-        val title: String
-        val subtitle: String
-        val plot: String
-        val year: Int
-        val rating: Float
-
-        when (video) {
-            is Episode -> {
-                title = video.showName?.takeIf { it.isNotBlank() } ?: video.name.orEmpty()
-                val epCode = String.format(
-                    Locale.US,
-                    "S%02dE%02d",
-                    video.seasonNumber,
-                    video.episodeNumber
-                )
-                val epName = video.episodeName?.takeIf { it.isNotBlank() }
-                subtitle = if (epName != null) "$epCode · $epName" else epCode
-                plot = video.descriptionBody.orEmpty()
-                year = 0
-                rating = 0f
-            }
-            is Movie -> {
-                title = video.name.orEmpty()
-                val parts = ArrayList<String>(2)
-                if (video.year > 0) parts.add(video.year.toString())
-                if (video.rating > 0f) {
-                    parts.add(String.format(Locale.US, "★ %.1f", video.rating))
-                }
-                subtitle = parts.joinToString(" · ")
-                plot = video.descriptionBody.orEmpty()
-                year = video.year
-                rating = video.rating
-            }
-            else -> {
-                title = video.name.orEmpty()
-                subtitle = ""
-                plot = video.descriptionBody.orEmpty()
-                year = 0
-                rating = 0f
-            }
-        }
-
-        val duration = video.durationMs
-        val resume = video.resumeMs
-        val progress = if (duration > 0 && resume > 0) {
-            (resume.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-
-        val posterModel = resolveUriModel(video.posterUri)
-
-        return HomeVideoItem(
-            id = video.id,
-            title = title,
-            subtitle = subtitle,
-            plot = plot,
-            year = year,
-            rating = rating,
-            posterModel = posterModel,
-            backdropModel = backdropModel ?: posterModel,
-            progressFraction = progress,
-            isWatched = video.isWatched,
-            resolutionBadge = profile.resolutionBadge,
-            technicalBadges = profile.toTechnicalBadges(versionCount)
-        )
-    }
-
-    private fun resolveUriModel(uri: Uri?): Any? {
-        if (uri == null) return null
-        val path = uri.path
-        if ((uri.scheme == null || uri.scheme == "file") && !path.isNullOrBlank()) {
-            return File(path)
-        }
-        return uri
-    }
-
-    private fun resolveImageModel(filePath: String?, urlOrUri: String?): Any? {
-        if (!filePath.isNullOrBlank()) {
-            return File(filePath)
-        }
-        if (!urlOrUri.isNullOrBlank()) {
-            return urlOrUri
-        }
-        return null
     }
 
     companion object {

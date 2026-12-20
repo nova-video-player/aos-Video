@@ -15,16 +15,21 @@ package com.archos.mediacenter.video.ui.data
 
 import android.app.Application
 import android.database.sqlite.SQLiteDatabase
+import android.os.Looper
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
+import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.VideoDb
 import com.archos.mediaprovider.video.VideoProvider
 import com.archos.mediaprovider.video.VideoStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -94,6 +100,22 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun animeMoviesAndSeriesShareTheSameFiltersAndDirectSagaGrid() = runBlocking {
+        db.execSQL("INSERT INTO movie_collection(m_coll_id,m_coll_name) VALUES(8091,'Dune saga')")
+        db.execSQL("UPDATE movie SET m_genre_ids=',16,', m_coll_id=8091 WHERE _id IN (41,43)")
+        db.execSQL("UPDATE show SET s_genre_ids=',16,' WHERE _id=3")
+        val movies = MoviesRepository(app)
+        val shows = TvShowsRepository(app)
+        val bucket = movies.loadAnimeBuckets(AnimeViewTab.BY_YEAR).single()
+        assertEquals(1, bucket.count)
+        assertEquals(1984, movies.loadAllMovies(animeOnly = true).single().year)
+        assertEquals(1984, movies.loadMoviesForBucket(bucket.movieIdsCsv, animeOnly = true).single().year)
+        assertEquals(3L, shows.loadAllTvShows(animeOnly = true).single().id)
+        assertEquals(8091L, movies.loadAllCollections(animeOnly = true).single().id)
+        assertTrue(movies.loadAnimeBuckets(AnimeViewTab.COLLECTIONS).isEmpty())
+    }
+
+    @Test
     fun watchedFilterIsAppliedBeforeCountingVisibleFiles() = runBlocking {
         PreferenceManager.getDefaultSharedPreferences(app).edit()
             .putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, true).apply()
@@ -101,10 +123,27 @@ class LibraryRepositoryIntegrationTest {
         val movies = MoviesRepository(app)
         assertEquals(1, movies.loadBuckets(MovieViewTab.BY_YEAR).single().count)
         assertEquals(2021, movies.loadAllMovies().single().year)
-        val grid = TvShowsAndAnimesRepository(app)
+        val grid = TvShowsRepository(app)
         assertEquals(0f, grid.loadAllTvShows().single().progressFraction, 0f)
         db.execSQL("UPDATE files SET bookmark=-2 WHERE _id=12")
         assertTrue(grid.loadAllTvShows().isEmpty())
+    }
+
+    @Test
+    fun fullPageOfCopiesStillLoadsBeyondTheFirstPage() = runBlocking {
+        db.execSQL("UPDATE movie SET name_movie='Z', sort_name_movie='Z' WHERE _id=42")
+        val previews = mutableListOf<Int>()
+        val load = async {
+            MoviesRepository(app).loadAllMovies(initialLimit = 2) { previews.add(it.size) }
+        }
+        withTimeout(5000) {
+            while (!load.isCompleted) {
+                shadowOf(Looper.getMainLooper()).idle()
+                delay(10)
+            }
+        }
+        assertEquals(listOf(1), previews)
+        assertEquals(2, load.await().size)
     }
 
     @Test
@@ -112,7 +151,7 @@ class LibraryRepositoryIntegrationTest {
         db.execSQL("UPDATE episode SET season_episode=0 WHERE _id IN (20,21)")
         db.execSQL("UPDATE files SET bookmark=0 WHERE _id=10")
         db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=11")
-        val item = TvShowsAndAnimesRepository(app).loadAllTvShows().single()
+        val item = TvShowsRepository(app).loadAllTvShows().single()
         assertEquals(0f, item.progressFraction, 0f)
         val state = TvShowDetailsRepository(app).loadShowBase(3L, null).uiState
         assertEquals(2, state.episodeCount)
@@ -121,7 +160,7 @@ class LibraryRepositoryIntegrationTest {
 
     @Test
     fun watchedCopiesCountOnceInBothSeriesQueriesAndDetails() = runBlocking {
-        val grid = TvShowsAndAnimesRepository(app)
+        val grid = TvShowsRepository(app)
         val details = TvShowDetailsRepository(app)
         val spec = TvShowQueries.buildAllTvShowsSpec(hideWatched = false)
         suspend fun checkProgress() {

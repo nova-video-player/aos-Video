@@ -195,7 +195,7 @@ class MoviesViewModel(application: Application) : AndroidViewModel(application) 
                     if (tab == MovieViewTab.COLLECTIONS) {
                         repository.loadAllCollections()
                     } else {
-                        repository.loadAllMoviesTwoPhase { initialBatch ->
+                        repository.loadAllMovies { initialBatch ->
                             _uiState.value = _uiState.value.copy(
                                 movies = initialBatch,
                                 isLoadingMovies = false,

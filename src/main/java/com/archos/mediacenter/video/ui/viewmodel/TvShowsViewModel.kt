@@ -16,7 +16,7 @@ package com.archos.mediacenter.video.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.archos.mediacenter.video.ui.data.TvShowsAndAnimesRepository
+import com.archos.mediacenter.video.ui.data.TvShowsRepository
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryPaneUiState
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 
 class TvShowsViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = TvShowsAndAnimesRepository(application)
+    private val repository = TvShowsRepository(application)
     private val _uiState = MutableStateFlow(LibraryPaneUiState(activeTab = TvShowViewTab.ALL))
     val uiState: StateFlow<LibraryPaneUiState<TvShowViewTab>> = _uiState.asStateFlow()
 
@@ -185,7 +185,7 @@ class TvShowsViewModel(application: Application) : AndroidViewModel(application)
                     return@launch
                 }
                 val result = runCatching {
-                    repository.loadAllTvShowsTwoPhase { initialBatch ->
+                    repository.loadAllTvShows { initialBatch ->
                         _uiState.value = _uiState.value.copy(
                             items = initialBatch,
                             isLoadingItems = false,

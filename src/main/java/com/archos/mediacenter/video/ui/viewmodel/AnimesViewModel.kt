@@ -13,10 +13,11 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.viewmodel
 
+import com.archos.mediacenter.video.ui.data.MoviesRepository
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.archos.mediacenter.video.ui.data.TvShowsAndAnimesRepository
+import com.archos.mediacenter.video.ui.data.TvShowsRepository
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryPaneUiState
@@ -31,7 +32,8 @@ import kotlinx.coroutines.launch
 
 class AnimesViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = TvShowsAndAnimesRepository(application)
+    private val movies = MoviesRepository(application)
+    private val shows = TvShowsRepository(application)
     private val _uiState = MutableStateFlow(LibraryPaneUiState(activeTab = AnimeViewTab.ALL_MOVIES))
     val uiState: StateFlow<LibraryPaneUiState<AnimeViewTab>> = _uiState.asStateFlow()
 
@@ -114,7 +116,7 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 return@launch
             }
-            val result = runCatching { repository.loadAnimeMoviesForBucket(bucket.movieIdsCsv) }
+            val result = runCatching { movies.loadMoviesForBucket(bucket.movieIdsCsv, animeOnly = true) }
             _uiState.value = result.fold(
                 onSuccess = { items ->
                     _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
@@ -179,21 +181,21 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val result = runCatching {
                     when (tab) {
-                        AnimeViewTab.ALL_MOVIES -> repository.loadAllAnimeMoviesTwoPhase { initialBatch ->
+                        AnimeViewTab.ALL_MOVIES -> movies.loadAllMovies(animeOnly = true) { initialBatch ->
                             _uiState.value = _uiState.value.copy(
                                 items = initialBatch,
                                 isLoadingItems = false,
                                 hasError = false
                             )
                         }
-                        AnimeViewTab.ALL_SHOWS -> repository.loadAllAnimeShowsTwoPhase { initialBatch ->
+                        AnimeViewTab.ALL_SHOWS -> shows.loadAllTvShows(animeOnly = true) { initialBatch ->
                             _uiState.value = _uiState.value.copy(
                                 items = initialBatch,
                                 isLoadingItems = false,
                                 hasError = false
                             )
                         }
-                        else -> repository.loadAllAnimeCollections()
+                        else -> movies.loadAllCollections(animeOnly = true)
                     }
                 }
                 _uiState.value = result.fold(
@@ -243,7 +245,7 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
             activeLoadJob = viewModelScope.launch {
                 if (!immediate) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
                 val bucketsResult = cachedBuckets?.let { Result.success(it) }
-                    ?: runCatching { repository.loadAnimeBuckets(tab) }
+                    ?: runCatching { movies.loadAnimeBuckets(tab) }
                 bucketsResult.fold(
                     onSuccess = { buckets ->
                         cachedBucketsByTab[tab] = buckets
@@ -265,7 +267,7 @@ class AnimesViewModel(application: Application) : AndroidViewModel(application) 
                                     hasError = false
                                 )
                             } else {
-                                val itemsResult = runCatching { repository.loadAnimeMoviesForBucket(chosen.movieIdsCsv) }
+                                val itemsResult = runCatching { movies.loadMoviesForBucket(chosen.movieIdsCsv, animeOnly = true) }
                                 _uiState.value = itemsResult.fold(
                                     onSuccess = { items ->
                                         _uiState.value.copy(items = items, isLoadingItems = false, hasError = false)
