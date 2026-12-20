@@ -17,6 +17,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.ui.data.HomeRepository
+import com.archos.mediacenter.video.ui.data.MoviesRepository
+import com.archos.mediacenter.video.ui.data.TvShowsRepository
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +29,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = HomeRepository(application)
     private val refreshTriggers = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    private val films = MoviesRepository(application)
+    private val series = TvShowsRepository(application)
+    val movies = moviePane(viewModelScope, films)
+    val tvShows = showPane(viewModelScope, series)
+    val animes = animePane(viewModelScope, films, series)
 
     // Preserved across NavHost Home -> Details -> Back transitions and config changes
     var savedTvSectionName: String? = null
@@ -43,6 +51,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     fun refresh() {
+        movies.invalidate()
+        tvShows.invalidate()
+        animes.invalidate()
         refreshTriggers.tryEmit(Unit)
     }
 }

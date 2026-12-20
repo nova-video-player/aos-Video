@@ -90,12 +90,12 @@ class LibraryRepositoryIntegrationTest {
                 .putBoolean(VideoPreferencesCommon.KEY_SORT_IGNORE_ARTICLES, ignoreArticles).apply()
             val bucket = repo.loadBuckets(MovieViewTab.BY_ALPHA).single()
             assertEquals(2, bucket.count)
-            assertEquals(setOf("41", "42", "43"), bucket.movieIdsCsv.split(',').toSet())
-            val direct = repo.loadMoviesForBucket(bucket.movieIdsCsv)
+            assertEquals(setOf("41", "42", "43"), bucket.idsCsv.split(',').toSet())
+            val direct = repo.loadMoviesForBucket(bucket.idsCsv)
             assertEquals(setOf(1984, 2021), direct.map { it.year }.toSet())
             val all = repo.loadAllMovies()
             assertEquals(all.map { it.id }, direct.map { it.id })
-            assertEquals(direct, filterItemsByScraperIdsCsv(all, bucket.movieIdsCsv))
+            assertEquals(direct, filterItemsByScraperIdsCsv(all, bucket.idsCsv))
         }
     }
 
@@ -109,7 +109,7 @@ class LibraryRepositoryIntegrationTest {
         val bucket = movies.loadAnimeBuckets(AnimeViewTab.BY_YEAR).single()
         assertEquals(1, bucket.count)
         assertEquals(1984, movies.loadAllMovies(animeOnly = true).single().year)
-        assertEquals(1984, movies.loadMoviesForBucket(bucket.movieIdsCsv, animeOnly = true).single().year)
+        assertEquals(1984, movies.loadMoviesForBucket(bucket.idsCsv, animeOnly = true).single().year)
         assertEquals(3L, shows.loadAllTvShows(animeOnly = true).single().id)
         assertEquals(8091L, movies.loadAllCollections(animeOnly = true).single().id)
         assertTrue(movies.loadAnimeBuckets(AnimeViewTab.COLLECTIONS).isEmpty())

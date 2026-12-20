@@ -103,11 +103,8 @@ import com.archos.mediacenter.video.ui.tv.TvHomeScreen
 import com.archos.mediacenter.video.ui.tv.TvShowDetailsScreen
 import com.archos.mediacenter.video.ui.tv.TvVideoDetailsScreen
 import com.archos.mediacenter.video.ui.viewmodel.CollectionDetailsViewModel
-import com.archos.mediacenter.video.ui.viewmodel.AnimesViewModel
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
-import com.archos.mediacenter.video.ui.viewmodel.MoviesViewModel
 import com.archos.mediacenter.video.ui.viewmodel.TvShowDetailsViewModel
-import com.archos.mediacenter.video.ui.viewmodel.TvShowsViewModel
 import com.archos.mediacenter.video.ui.viewmodel.VideoDetailsViewModel
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener
 import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter
@@ -123,9 +120,6 @@ import com.archos.environment.NetworkState
 class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, Delete.DeleteListener {
 
     private val homeViewModel: HomeViewModel by viewModels()
-    private val moviesViewModel: MoviesViewModel by viewModels()
-    private val tvShowsViewModel: TvShowsViewModel by viewModels()
-    private val animesViewModel: AnimesViewModel by viewModels()
     private lateinit var permissionChecker: PermissionChecker
     private var isTvMode: Boolean = false
     private var hasCompletedInitialResume: Boolean = false
@@ -224,9 +218,6 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         setContent {
             val navController = rememberNavController()
             val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
-            val moviesUiState by moviesViewModel.uiState.collectAsStateWithLifecycle()
-            val tvShowsUiState by tvShowsViewModel.uiState.collectAsStateWithLifecycle()
-            val animesUiState by animesViewModel.uiState.collectAsStateWithLifecycle()
 
             val content = @OptIn(ExperimentalSharedTransitionApi::class) @androidx.compose.runtime.Composable {
                 var activeSharedPosterKey by remember { mutableStateOf<String?>(null) }
@@ -276,12 +267,9 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                     if (isTvMode) {
                                         TvHomeScreen(
                                             uiState = homeUiState,
-                                            moviesUiState = moviesUiState,
-                                            moviesViewModel = moviesViewModel,
-                                            tvShowsUiState = tvShowsUiState,
-                                            tvShowsViewModel = tvShowsViewModel,
-                                            animesUiState = animesUiState,
-                                            animesViewModel = animesViewModel,
+                                            movies = homeViewModel.movies,
+                                            tvShows = homeViewModel.tvShows,
+                                            animes = homeViewModel.animes,
                                             focusStore = homeViewModel,
                                             onVideoClick = openItem,
                                             onNavigate = { handleNavigation(it, navController) }
@@ -301,15 +289,18 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                                 arguments = listOf(navArgument("anime") { type = NavType.BoolType })
                             ) { entry ->
                                 val anime = entry.arguments?.getBoolean("anime") == true
-                                LaunchedEffect(anime) {
-                                    if (anime) animesViewModel.selectTab(AnimeViewTab.COLLECTIONS)
-                                    else moviesViewModel.selectTab(MovieViewTab.COLLECTIONS)
+                                val pane = if (anime) homeViewModel.animes else homeViewModel.movies
+                                val grid by pane.uiState.collectAsStateWithLifecycle()
+                                DisposableEffect(anime) {
+                                    if (anime) homeViewModel.animes.selectTab(AnimeViewTab.COLLECTIONS)
+                                    else homeViewModel.movies.selectTab(MovieViewTab.COLLECTIONS)
+                                    onDispose { pane.deactivate() }
                                 }
                                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                     MobileCollectionsScreen(
                                         anime = anime,
-                                        items = if (anime) animesUiState.items else moviesUiState.movies,
-                                        loading = if (anime) animesUiState.isLoadingItems else moviesUiState.isLoadingMovies,
+                                        items = grid.items,
+                                        loading = grid.isLoadingItems,
                                         onBack = { navController.popBackStack() },
                                         onClick = openItem
                                     )
@@ -676,9 +667,6 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
 
     private fun refreshLibraries() {
         homeViewModel.refresh()
-        moviesViewModel.refresh()
-        tvShowsViewModel.refresh()
-        animesViewModel.refresh()
     }
 
     @Suppress("DEPRECATION")

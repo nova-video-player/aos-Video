@@ -24,26 +24,3 @@ enum class MovieViewTab {
     BY_ALPHA,
     COLLECTIONS
 }
-
-@Immutable
-data class MovieFilterBucket(
-    val id: Long,
-    val label: String,
-    val movieIdsCsv: String,
-    val count: Int
-)
-
-@Immutable
-data class MoviesUiState(
-    val activeTab: MovieViewTab = MovieViewTab.ALL,
-    val buckets: List<MovieFilterBucket> = emptyList(),
-    val selectedBucketId: Long? = null,
-    val movies: List<HomeVideoItem> = emptyList(),
-    val isLoadingBuckets: Boolean = false,
-    val isLoadingMovies: Boolean = true,
-    val hasError: Boolean = false
-) {
-    val selectedBucket: MovieFilterBucket?
-        get() = selectedBucketId?.let { id -> buckets.firstOrNull { it.id == id } }
-            ?: buckets.firstOrNull()
-}

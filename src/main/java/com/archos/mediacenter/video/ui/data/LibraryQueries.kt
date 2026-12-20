@@ -18,7 +18,7 @@ import com.archos.mediacenter.video.ui.data.mapper.parseVideosCursor
 import com.archos.mediacenter.video.ui.data.mapper.readBuckets
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
-import com.archos.mediacenter.video.ui.model.MovieFilterBucket
+import com.archos.mediacenter.video.ui.model.LibraryBucket
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -46,7 +46,7 @@ internal fun ContentResolver.queryVideosWithRowCount(spec: VideoQuerySpec): Pair
     return parseVideosCursor(cursor)
 }
 
-internal fun ContentResolver.queryBuckets(sql: String, isRatingTab: Boolean): List<MovieFilterBucket> =
+internal fun ContentResolver.queryBuckets(sql: String, isRatingTab: Boolean): List<LibraryBucket> =
     query(VideoStore.RAW_QUERY, null, sql, null, null)?.readBuckets(isRatingTab).orEmpty()
 
 internal suspend fun publishPreview(items: List<HomeVideoItem>, publish: (List<HomeVideoItem>) -> Unit) {

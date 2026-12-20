@@ -14,10 +14,10 @@
 package com.archos.mediacenter.video.ui.data.mapper
 
 import android.database.Cursor
-import com.archos.mediacenter.video.ui.model.MovieFilterBucket
+import com.archos.mediacenter.video.ui.model.LibraryBucket
 
-internal fun Cursor.readBuckets(isRatingTab: Boolean): List<MovieFilterBucket> {
-    val result = ArrayList<MovieFilterBucket>()
+internal fun Cursor.readBuckets(isRatingTab: Boolean): List<LibraryBucket> {
+    val result = ArrayList<LibraryBucket>()
     use { c ->
         if (!c.moveToFirst()) return emptyList()
         val idCol = c.getColumnIndex("_id")
@@ -32,10 +32,10 @@ internal fun Cursor.readBuckets(isRatingTab: Boolean): List<MovieFilterBucket> {
             if (rawName.isNotBlank() && listCsv.isNotBlank()) {
                 val label = if (isRatingTab) "★ $rawName+" else rawName
                 result.add(
-                    MovieFilterBucket(
+                    LibraryBucket(
                         id = id,
                         label = label,
-                        movieIdsCsv = listCsv,
+                        idsCsv = listCsv,
                         count = count
                     )
                 )

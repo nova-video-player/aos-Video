@@ -33,17 +33,26 @@ enum class AnimeViewTab {
     COLLECTIONS
 }
 
+/** Local scraper row IDs. The active tab determines whether they identify movies, shows or episodes. */
+@Immutable
+data class LibraryBucket(
+    val id: Long,
+    val label: String,
+    val idsCsv: String,
+    val count: Int
+)
+
 @Immutable
 data class LibraryPaneUiState<T>(
     val activeTab: T,
-    val buckets: List<MovieFilterBucket> = emptyList(),
+    val buckets: List<LibraryBucket> = emptyList(),
     val selectedBucketId: Long? = null,
     val items: List<HomeVideoItem> = emptyList(),
     val isLoadingBuckets: Boolean = false,
     val isLoadingItems: Boolean = true,
     val hasError: Boolean = false
 ) {
-    val selectedBucket: MovieFilterBucket?
+    val selectedBucket: LibraryBucket?
         get() = selectedBucketId?.let { id -> buckets.firstOrNull { it.id == id } }
             ?: buckets.firstOrNull()
 }

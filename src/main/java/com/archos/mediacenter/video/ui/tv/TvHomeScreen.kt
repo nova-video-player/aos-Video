@@ -16,14 +16,12 @@ package com.archos.mediacenter.video.ui.tv
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -58,7 +56,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,12 +90,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -117,15 +111,11 @@ import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
-import com.archos.mediacenter.video.ui.model.LibraryPaneUiState
 import com.archos.mediacenter.video.ui.model.MovieViewTab
-import com.archos.mediacenter.video.ui.model.MoviesUiState
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.ui.theme.NovaTheme
-import com.archos.mediacenter.video.ui.viewmodel.AnimesViewModel
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
-import com.archos.mediacenter.video.ui.viewmodel.MoviesViewModel
-import com.archos.mediacenter.video.ui.viewmodel.TvShowsViewModel
+import com.archos.mediacenter.video.ui.viewmodel.LibraryPaneController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -149,12 +139,9 @@ private enum class TvHomeSection {
 @Composable
 fun TvHomeScreen(
     uiState: HomeUiState,
-    moviesUiState: MoviesUiState,
-    moviesViewModel: MoviesViewModel,
-    tvShowsUiState: LibraryPaneUiState<TvShowViewTab>,
-    tvShowsViewModel: TvShowsViewModel,
-    animesUiState: LibraryPaneUiState<AnimeViewTab>,
-    animesViewModel: AnimesViewModel,
+    movies: LibraryPaneController<MovieViewTab>,
+    tvShows: LibraryPaneController<TvShowViewTab>,
+    animes: LibraryPaneController<AnimeViewTab>,
     focusStore: HomeViewModel? = null,
     onVideoClick: (HomeVideoItem) -> Unit,
     onNavigate: (HomeDestination) -> Unit
@@ -330,9 +317,9 @@ fun TvHomeScreen(
 
             if (isLibraryPaneSection(targetSection)) {
                 val savedInGrid = when (targetSection) {
-                    TvHomeSection.MOVIES -> moviesViewModel.savedFocusInGrid
-                    TvHomeSection.TV_SHOWS -> tvShowsViewModel.savedFocusInGrid
-                    TvHomeSection.ANIMES -> animesViewModel.savedFocusInGrid
+                    TvHomeSection.MOVIES -> movies.savedFocusInGrid
+                    TvHomeSection.TV_SHOWS -> tvShows.savedFocusInGrid
+                    TvHomeSection.ANIMES -> animes.savedFocusInGrid
                     else -> false
                 }
                 if (focusStore?.savedTvFocusedInContent == true && !savedInGrid) {
@@ -382,34 +369,17 @@ fun TvHomeScreen(
         }
     }
 
-    var pendingRailLoadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-
     fun selectSection(section: TvHomeSection, enterRow: Boolean) {
         activeSection = section
         focusStore?.savedTvSectionName = section.name
         focusStore?.savedTvFocusedInContent = enterRow
 
-        pendingRailLoadJob?.cancel()
         if (isLibraryPaneSection(section)) {
             isVideoRowFocused = false
-            val triggerLoad: () -> Unit = {
-                when (section) {
-                    TvHomeSection.MOVIES -> moviesViewModel.ensureLoaded()
-                    TvHomeSection.TV_SHOWS -> tvShowsViewModel.ensureLoaded()
-                    TvHomeSection.ANIMES -> animesViewModel.ensureLoaded()
-                    else -> Unit
-                }
-            }
             if (enterRow) {
-                triggerLoad()
                 coroutineScope.launch {
                     withFrameNanos { }
                     runCatching { rowFocusRequesters[section]?.requestFocus() }
-                }
-            } else {
-                pendingRailLoadJob = coroutineScope.launch {
-                    kotlinx.coroutines.delay(150L)
-                    triggerLoad()
                 }
             }
             return
@@ -514,7 +484,7 @@ fun TvHomeScreen(
                     TvHomeSection.MOVIES -> TvLibraryPane(
                         title = stringResource(R.string.movies),
                         emptyMessage = stringResource(
-                            if (moviesUiState.activeTab == MovieViewTab.COLLECTIONS) R.string.you_have_no_movie_collections
+                            if (movies.uiState.collectAsStateWithLifecycle().value.activeTab == MovieViewTab.COLLECTIONS) R.string.you_have_no_movie_collections
                             else R.string.you_have_no_movies
                         ),
                         tabs = remember {
@@ -527,25 +497,10 @@ fun TvHomeScreen(
                                 MovieViewTab.COLLECTIONS to R.string.movie_collections
                             )
                         },
-                        activeTab = moviesUiState.activeTab,
-                        buckets = moviesUiState.buckets,
-                        selectedBucketId = moviesUiState.selectedBucketId,
-                        items = moviesUiState.movies,
-                        isLoadingItems = moviesUiState.isLoadingMovies,
+                        controller = movies,
                         isRailExpanded = isRailFocused,
-                        savedItemId = moviesViewModel.savedFocusedMovieId,
-                        savedItemIndex = moviesViewModel.savedFocusedMovieIndex,
-                        savedFocusInGrid = moviesViewModel.savedFocusInGrid,
-                        onEnsureLoaded = { moviesViewModel.ensureLoaded() },
-                        onSaveGridFocus = { id, idx, inGrid ->
-                            moviesViewModel.savedFocusedMovieId = id
-                            moviesViewModel.savedFocusedMovieIndex = idx
-                            moviesViewModel.savedFocusInGrid = inGrid
-                        },
                         entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.MOVIES),
                         leftRailFocusRequester = railFocusRequesters[TvHomeSection.MOVIES],
-                        onSelectTab = { tab, immediate -> moviesViewModel.selectTab(tab, immediate = immediate) },
-                        onSelectBucket = { bucket, immediate -> moviesViewModel.selectBucket(bucket, immediate = immediate) },
                         onItemClick = { movie ->
                             focusStore?.savedTvSectionName = TvHomeSection.MOVIES.name
                             focusStore?.savedTvFocusedInContent = true
@@ -572,25 +527,10 @@ fun TvHomeScreen(
                                 TvShowViewTab.EPISODES_BY_DATE to R.string.episodes_by_date
                             )
                         },
-                        activeTab = tvShowsUiState.activeTab,
-                        buckets = tvShowsUiState.buckets,
-                        selectedBucketId = tvShowsUiState.selectedBucketId,
-                        items = tvShowsUiState.items,
-                        isLoadingItems = tvShowsUiState.isLoadingItems,
+                        controller = tvShows,
                         isRailExpanded = isRailFocused,
-                        savedItemId = tvShowsViewModel.savedFocusedItemId,
-                        savedItemIndex = tvShowsViewModel.savedFocusedItemIndex,
-                        savedFocusInGrid = tvShowsViewModel.savedFocusInGrid,
-                        onEnsureLoaded = { tvShowsViewModel.ensureLoaded() },
-                        onSaveGridFocus = { id, idx, inGrid ->
-                            tvShowsViewModel.savedFocusedItemId = id
-                            tvShowsViewModel.savedFocusedItemIndex = idx
-                            tvShowsViewModel.savedFocusInGrid = inGrid
-                        },
                         entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.TV_SHOWS),
                         leftRailFocusRequester = railFocusRequesters[TvHomeSection.TV_SHOWS],
-                        onSelectTab = { tab, immediate -> tvShowsViewModel.selectTab(tab, immediate = immediate) },
-                        onSelectBucket = { bucket, immediate -> tvShowsViewModel.selectBucket(bucket, immediate = immediate) },
                         onItemClick = { item ->
                             focusStore?.savedTvSectionName = TvHomeSection.TV_SHOWS.name
                             focusStore?.savedTvFocusedInContent = true
@@ -608,7 +548,7 @@ fun TvHomeScreen(
                     TvHomeSection.ANIMES -> TvLibraryPane(
                         title = stringResource(R.string.animes),
                         emptyMessage = stringResource(
-                            if (animesUiState.activeTab == AnimeViewTab.COLLECTIONS) R.string.you_have_no_anime_collections
+                            if (animes.uiState.collectAsStateWithLifecycle().value.activeTab == AnimeViewTab.COLLECTIONS) R.string.you_have_no_anime_collections
                             else R.string.you_have_no_animes
                         ),
                         tabs = remember {
@@ -620,25 +560,10 @@ fun TvHomeScreen(
                                 AnimeViewTab.COLLECTIONS to R.string.anime_collections
                             )
                         },
-                        activeTab = animesUiState.activeTab,
-                        buckets = animesUiState.buckets,
-                        selectedBucketId = animesUiState.selectedBucketId,
-                        items = animesUiState.items,
-                        isLoadingItems = animesUiState.isLoadingItems,
+                        controller = animes,
                         isRailExpanded = isRailFocused,
-                        savedItemId = animesViewModel.savedFocusedItemId,
-                        savedItemIndex = animesViewModel.savedFocusedItemIndex,
-                        savedFocusInGrid = animesViewModel.savedFocusInGrid,
-                        onEnsureLoaded = { animesViewModel.ensureLoaded() },
-                        onSaveGridFocus = { id, idx, inGrid ->
-                            animesViewModel.savedFocusedItemId = id
-                            animesViewModel.savedFocusedItemIndex = idx
-                            animesViewModel.savedFocusInGrid = inGrid
-                        },
                         entryFocusRequester = rowFocusRequesters.getValue(TvHomeSection.ANIMES),
                         leftRailFocusRequester = railFocusRequesters[TvHomeSection.ANIMES],
-                        onSelectTab = { tab, immediate -> animesViewModel.selectTab(tab, immediate = immediate) },
-                        onSelectBucket = { bucket, immediate -> animesViewModel.selectBucket(bucket, immediate = immediate) },
                         onItemClick = { item ->
                             focusStore?.savedTvSectionName = TvHomeSection.ANIMES.name
                             focusStore?.savedTvFocusedInContent = true

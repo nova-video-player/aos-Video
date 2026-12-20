@@ -25,7 +25,7 @@ import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
-import com.archos.mediacenter.video.ui.model.MovieFilterBucket
+import com.archos.mediacenter.video.ui.model.LibraryBucket
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
@@ -70,7 +70,7 @@ class TvShowsRepository(context: Context) {
         queryTvShows(spec)
     }
 
-    suspend fun loadTvShowBuckets(tab: TvShowViewTab): List<MovieFilterBucket> = withContext(Dispatchers.IO) {
+    suspend fun loadTvShowBuckets(tab: TvShowViewTab): List<LibraryBucket> = withContext(Dispatchers.IO) {
         val alphaCol = if (tab == TvShowViewTab.BY_ALPHA) {
             SortUtils.getAlphaBucketColumn(appContext, SortUtils.SortScope.SHOW)
         } else {

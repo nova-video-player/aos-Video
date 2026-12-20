@@ -13,7 +13,6 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.tv
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +36,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -47,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -58,20 +56,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
-import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import com.archos.mediacenter.video.ui.viewmodel.LIBRARY_FOCUS_DEBOUNCE_MS
+import com.archos.mediacenter.video.ui.viewmodel.LibraryPaneController
 
 private const val LIBRARY_GRID_COLUMNS = 6
 
@@ -81,24 +77,28 @@ fun <T> TvLibraryPane(
     title: String,
     emptyMessage: String,
     tabs: List<Pair<T, Int>>,
-    activeTab: T,
-    buckets: List<MovieFilterBucket>,
-    selectedBucketId: Long?,
-    items: List<HomeVideoItem>,
-    isLoadingItems: Boolean,
+    controller: LibraryPaneController<T>,
     isRailExpanded: Boolean = false,
-    savedItemId: Long?,
-    savedItemIndex: Int,
-    savedFocusInGrid: Boolean,
-    onEnsureLoaded: () -> Unit,
-    onSaveGridFocus: (itemId: Long?, index: Int, inGrid: Boolean) -> Unit,
     entryFocusRequester: FocusRequester,
     leftRailFocusRequester: FocusRequester?,
-    onSelectTab: (T, Boolean) -> Unit,
-    onSelectBucket: (MovieFilterBucket, Boolean) -> Unit,
     onItemClick: (HomeVideoItem) -> Unit,
     onContentFocusChanged: (Boolean) -> Unit
 ) {
+    val state by controller.uiState.collectAsStateWithLifecycle()
+    val activeTab = state.activeTab
+    val buckets = state.buckets
+    val selectedBucketId = state.selectedBucketId
+    val items = state.items
+    val isLoadingItems = state.isLoadingItems
+    val savedItemId = controller.savedFocusedItemId
+    val savedItemIndex = controller.savedFocusedItemIndex
+    val savedFocusInGrid = controller.savedFocusInGrid
+    fun onSaveGridFocus(itemId: Long?, index: Int, inGrid: Boolean) {
+        controller.savedFocusedItemId = itemId
+        controller.savedFocusedItemIndex = index
+        controller.savedFocusInGrid = inGrid
+    }
+
     val colors = NovaTheme.colors
     val gridState = rememberLazyGridState()
     val gridTargetFocusRequester = remember { FocusRequester() }
@@ -110,11 +110,12 @@ fun <T> TvLibraryPane(
         }
     }
 
-    LaunchedEffect(title) {
-        if (isRailExpanded) {
-            kotlinx.coroutines.delay(150L)
-        }
-        onEnsureLoaded()
+    DisposableEffect(controller) {
+        onDispose { controller.deactivate() }
+    }
+    LaunchedEffect(controller, isRailExpanded) {
+        if (isRailExpanded) kotlinx.coroutines.delay(LIBRARY_FOCUS_DEBOUNCE_MS)
+        controller.ensureLoaded()
     }
 
     val targetItemIndex = remember(items, savedItemId, savedItemIndex) {
@@ -201,12 +202,12 @@ fun <T> TvLibraryPane(
                     modifier = chipModifier.onFocusChanged { state ->
                         if (state.isFocused) {
                             onSaveGridFocus(savedItemId, savedItemIndex, false)
-                            onSelectTab(tab, false)
+                            controller.selectTab(tab, false)
                         }
                     },
                     onClick = {
                         onSaveGridFocus(savedItemId, savedItemIndex, false)
-                        onSelectTab(tab, true)
+                        controller.selectTab(tab, true)
                     }
                 )
             }
@@ -236,12 +237,12 @@ fun <T> TvLibraryPane(
                         modifier = bucketModifier.onFocusChanged { state ->
                             if (state.isFocused) {
                                 onSaveGridFocus(savedItemId, savedItemIndex, false)
-                                onSelectBucket(bucket, false)
+                                controller.selectBucket(bucket, false)
                             }
                         },
                         onClick = {
                             onSaveGridFocus(savedItemId, savedItemIndex, false)
-                            onSelectBucket(bucket, true)
+                            controller.selectBucket(bucket, true)
                         }
                     )
                 }

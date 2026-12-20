@@ -22,7 +22,7 @@ import com.archos.mediacenter.video.ui.data.query.MovieQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
-import com.archos.mediacenter.video.ui.model.MovieFilterBucket
+import com.archos.mediacenter.video.ui.model.LibraryBucket
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
@@ -79,7 +79,7 @@ class MoviesRepository(context: Context) {
         query(null).first
     }
 
-    suspend fun loadBuckets(tab: MovieViewTab): List<MovieFilterBucket> = withContext(Dispatchers.IO) {
+    suspend fun loadBuckets(tab: MovieViewTab): List<LibraryBucket> = withContext(Dispatchers.IO) {
         if (tab == MovieViewTab.ALL) return@withContext emptyList()
         val alphaCol = if (tab == MovieViewTab.BY_ALPHA) {
             SortUtils.getAlphaBucketColumn(appContext, SortUtils.SortScope.MOVIE)
@@ -95,7 +95,7 @@ class MoviesRepository(context: Context) {
         appContext.contentResolver.queryBuckets(sql, isRatingTab = tab == MovieViewTab.BY_RATING)
     }
 
-    suspend fun loadAnimeBuckets(tab: AnimeViewTab): List<MovieFilterBucket> = withContext(Dispatchers.IO) {
+    suspend fun loadAnimeBuckets(tab: AnimeViewTab): List<LibraryBucket> = withContext(Dispatchers.IO) {
         val animeSelection = animeFilter()
         val sql = BucketQueries.buildAnimeBucketsRawSql(
             tab = tab,
