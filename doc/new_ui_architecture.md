@@ -1,0 +1,150 @@
+# Nova UI architecture
+
+Nova uses **Jetpack Compose** for the modern launcher and details screens. TV uses Compose for TV Material 3. Phone and tablet use Compose Material 3. Both render the same library data and share the rules for choosing a file, displaying progress and saving changes.
+
+The design follows three principles.
+
+1. **Keep the library consistent.** The same film, episode or saga should have the same identity wherever it appears. Classic and modern screens read the same MediaLib provider. Reuse its columns, watched flags and selected artwork.
+2. **Make the next action available early.** Draw the selected poster and title from the card when possible. Load enough local data to make playback safe. Let tags, artwork choices, remote resume and track information arrive independently.
+3. **Share behavior through composition.** Leanback grouped common behavior in loader and presenter hierarchies. Compose distributes those responsibilities among query builders, repositories, state holders and reusable UI components. An ordinary filter tab supplies a query and a label. A new layout consumes the same state and actions.
+
+## Screen design and interaction
+
+**TV.** Start with the focused item. The rail selects a section, tabs select a view, and an optional row of buckets narrows the poster grid. Use a bucket only when the user has a meaningful choice to make, such as a year or genre. Choosing Sagas should immediately display the collections. Keep the hero, backdrop and card highlight in sync with D-pad focus. Moving focus may preview content. Only an explicit action should start playback, navigate to details or change the library.
+
+**Phone and tablet.** Offer touch targets, scrolling and visible Back navigation in the mobile layout. Keep item identity, ordering, resume rules, source selection and actions consistent with TV. The mobile collection grid and details routes are implemented in Compose. Several other mobile library destinations still open existing activities through `ModernMainActivity.handleNavigation`. Check that mapping before adding a route.
+
+**Details.** Put playback, progress and the identity of the selected title first. Keep longer descriptions, cast, technical information and secondary actions reachable below the hero. Use optional sections only when the data or action exists. A slow share, unavailable metadata or missing image should leave the rest of the screen usable.
+
+| Destination | What varies by content |
+| --- | --- |
+| Video | A playable file can have alternate versions. Preserve source order while switching versions. Keep local and remote resume, video and audio tracks, and embedded and external subtitles distinct. Unscraped files still have a usable file-based view. |
+| TV show | A show owns seasons and episodes. Preserve the selected season, show episode progress and open the chosen file in video details. |
+| Saga | A collection owns an ordered list of films. Aggregate cast from the member films, count each actor once per film, and rank recurring actors first. Open a movie in video details. The saga has its own artwork selection. |
+
+**Visual consistency.** Use `NovaTvTheme` or `NovaMobileTheme` and read semantic colors from `NovaTheme.colors`. The modern preset can follow the app theme or override it. Use the focus border, surface, scrim, secondary text and badge colors from the palette. Keep labels in Android string resources. Check long translated titles, missing posters, bright backdrops and the contrast of focused and unfocused controls.
+
+- Use `PosterArtwork` for the shared poster treatment, fallback, badges and progress. Keep the focus outline visible as the card scales.
+- Use `TvDetailsPlotAndCast` for the show and saga hero. It gives the cast up to four lines beneath the plot. Keep the full cast available farther down the screen.
+- Reuse the TV artwork rows and the mobile cast and artwork components. Keep platform-specific focus and touch behavior in their respective packages. Put shared text styling in `common/`.
+- Give only the active poster the shared transition. Use a content-specific key and allow a normal render when transition scopes or preview images are absent. TV backdrop requests currently target 960 × 540 and allow RGB_565 to limit memory use.
+
+## Data flow and lifetime
+
+```text
+User action → screen callback → route or controller
+                                       ↓
+                            ViewModel or controller
+                                       ↓
+Query builder ←────────────────── repository ───────→ MediaLib provider ⇄ SQLite
+                                       ↑                      ↓
+                                       └──── cursor mapper ───┘
+
+Repository result → ViewModel or controller → StateFlow → TV or mobile screen
+```
+
+The repository executes the query and returns the mapped result. Each cursor must close within the data layer, including on an early return. It also owns file and network work. Keep SQL, cursors, Android loaders and filesystem checks out of composables. A ViewModel decides which result is current and which actions are available. A screen renders state and reports user intent through callbacks.
+
+| Lifetime | Keep here | Example |
+| --- | --- | --- |
+| Activity | Android launchers, permissions, external intents and mode changes | Launch a subtitle picker and deliver its result to the active route. |
+| Home ViewModel | Home rows and independent library controllers | Remember the selected year and focused movie while video details are open. |
+| Navigation entry | Details state, jobs and the current playable file | Switching sources updates the open video session. Popping its route releases the ViewModel. |
+| Composition | Focus requesters, scroll position and visual effects | Attach a requester to the restored poster once its grid item exists. |
+| Persistent storage | Library changes and user preferences | Store the selected poster by persistent artwork ID. Read the updated selection on the next visit. |
+
+A ViewModel can survive configuration changes. Process recreation requires saved arguments and a fresh load. Treat card previews, image models and in-memory caches as disposable. Use the route ID to recover authoritative content. `VideoDetailsViewModel` also uses saved state to distinguish the initial route from the current file after a source or episode change.
+
+## Walkthrough — opening a saga from Animations
+
+1. `TvHomeScreen` displays the Animations controller in `TvLibraryPane`. `AnimeViewTab.COLLECTIONS` selects a direct grid. The movie repository supplies the animation predicate to the collection repository.
+2. The collection query tests whether a saga has a matching film. It aggregates all visible member films for the count, years and watched state. A saga with one animated film and two other visible films appears once with three films.
+3. Clicking the card sets the active poster key and supplies a `CollectionPreviewSeed`. `NovaNavHost` navigates to `collection/{collectionId}`. A matching seed lets the route show the hero while the collection ViewModel loads the movie list.
+4. The repository groups versions, chooses the playable file, derives credits and progress, and orders films by release. The ViewModel loads artwork choices separately. Selecting a poster updates the collection through the repository. The route reports the outcome and requests a library refresh on success.
+5. Opening a movie uses `details/{videoId}`. Back returns to the saga and then to the original library selection. Restore by stable item ID first. If a rescan removed that item, use the saved index clamped to the remaining range.
+
+The other Compose destinations are `home`, `tvshow/{showId}` and `collections/{anime}`. The plural collections route is the mobile grid. The singular collection route is the selected saga on either platform.
+
+## Where a change belongs
+
+All source paths below start in [the UI package](../src/main/java/com/archos/mediacenter/video/ui).
+
+| Responsibility | Owner |
+| --- | --- |
+| Permissions, Android activity results, playback intents, external screens, UI mode and theme | `ModernMainActivity` |
+| Destination arguments, shared transitions, preview seeds and route callbacks | `navigation/NovaNavHost`, `NovaNavigation` and the destination files in `navigation/` |
+| Home rows, library lifetimes and focus bookmarks | `viewmodel/HomeViewModel`, `LibraryPaneController` and the feature bindings in `LibraryPanes` |
+| Individual details sessions | The video, TV show and collection ViewModels scoped to their navigation entries |
+| Tab definitions and immutable state | `model/MoviesModels`, `LibraryPaneModels` and the details models |
+| Provider requests, dispatcher selection, fallback and persistence | Feature repositories in `data/` and the resolver extensions in `data/LibraryQueries` |
+| SQL, provider projections, predicates, bound parameters and limits | `data/query/`, including `VideoQuerySpec` |
+| Cursor binding, artwork fallback, technical labels and resume presentation | `data/mapper/` and `data/VideoBadgeFormatter` |
+| D-pad focus and TV components | `tv/TvHomeScreen`, `TvLibraryPane` and `TvDetailsSharedComponents` |
+| Touch layouts and shared mobile cast and artwork | `mobile/` and `MobileDetailsSharedComponents` |
+| Cross-platform artwork, cast text and transitions | `common/` |
+
+## Loading a library
+
+1. Home owns one controller each for Movies, TV Shows and Animations. They share the activity lifetime. Each keeps its own selected tab, selected bucket, caches, request job and focus bookmark. Animations reuses the movie and show repositories with an animation predicate.
+2. The visible pane calls `ensureLoaded()` and deactivates on disposal. D-pad movement highlights the new selection immediately and delays its library load by 160 ms. A click can bypass that wait. Keep focus requesters in Compose. Store the focused item ID and fallback index in the controller. A new selection clears incompatible cards and focus keys.
+3. `LibraryPanes.kt` maps each tab to its content type and decides whether to load a direct grid or a list of buckets. Sagas are direct grids in both Movies and Animations. The dedicated mobile collection route uses the same controllers.
+4. A new request cancels the last one. A blocking provider call can still return. Check coroutine activity before publishing a preview, filling a cache, setting an error or replacing state. Propagate cancellation. The main thread owns controller state and repository callbacks return to it.
+5. The movie preview reads up to 48 **files**. Count raw rows before merging versions to decide whether another query is needed. The series preview uses an indexed `EXISTS` check with provisional counts. The full query supplies totals and watched progress. Date-added ordering requires aggregation and skips the preview. Where the repository provides a fallback, use the provider spec when the raw query fails. Keep an existing grid mounted while refreshing so a focused card past the first page remains available.
+
+### IDs, copies and visibility
+
+| Value | Meaning |
+| --- | --- |
+| `HomeVideoItem.id` | File ID for playback, show ID for show details, or collection ID for saga details. Use `posterKey` for transitions across these namespaces. |
+| `LibraryBucket.idsCsv` | Local movie, show or episode row IDs, determined by the tab. Sanitize before building an SQL list. |
+| `HomeVideoItem.scraperId` | Local movie or show ID used to filter a complete cached grid. Query directly if the filtered count disagrees with the bucket. Episodes by date have a separate cache. |
+| Logical movie | Positive online movie ID, otherwise local movie ID. Count a film once and retain all its matching local IDs. Equal titles alone cannot identify a film. |
+| Logical episode | Season and episode number within one show, including season zero. Count each pair once in both the total and watched counts. |
+
+A visible copy with an end bookmark or Trakt watched flag completes an episode. Choose playback quality independently. Use the same rule for series aggregates and details. The Hide Watched preference filters individual rows in the library before aggregation. Details retain the episode list for browsing. Sagas check completion across the whole group.
+
+Keep the active-file predicate in `VideoQuerySpec` consistent with the provider. Raw queries rely on the `f` alias for files. Preserve the indexed join order for show episodes and collection members. Grid artwork accepts nonblank paths without a filesystem check per poster. Video details can verify the path on the I/O dispatcher before using a fallback.
+
+## Refresh and playback
+
+`NovaNavHost` collects Home state while the host is active. The shared Home stream subscribes to `LibraryChangeObserver`, which registers one video observer and one preferences listener. It merges explicit refreshes, emits the initial load immediately and debounces subsequent bursts by 250 ms. The Home state uses `SharingStarted.WhileSubscribed(5_000L)`. After the last subscriber has been absent for five seconds the flow stops and unregisters its listeners. Resubscribing then invalidates cached panes. A visible pane reloads its selection. Hidden panes reload on their next activation. A long continuous scan can postpone refresh until notifications settle.
+
+### Video details and playback
+
+The first state can come from the selected card. `loadBaseDetails` then resolves the current file, versions and cached metadata. After the base load, local scraper enrichment and the metadata probe can run concurrently. Merge each result into the current state so one cannot overwrite the other. Compare the request generation before publishing. A late subtitle result for file A must never populate the screen for file B.
+
+Handle an unreachable source as a recoverable state. Keep available local metadata visible and let the user retry the probe. For playback, send the chosen file and `PlaybackMode` through the activity's existing player integration. Preserve version order across refreshes so a newly measured codec cannot move a source under the cursor.
+
+The activity forwards external player results to the player integration. Resume reconciles the active details session and requests a library refresh. Subtitle results have a dedicated callback. Each route owns the callback binding for its ViewModel. During a transition, disposing the outgoing route must leave the incoming route's binding intact.
+
+Video and show mutations use their data revisions. Collection actions request a refresh on completion. Operations that immediately pop a route, such as deletion, explicitly invalidate Home. Do not refresh all panes from a disposal callback. Keep the initial preview seed, local details, tag enrichment and asynchronous probing separate so that navigation can draw before metadata is ready.
+
+## Example change — add a Movies by decade tab
+
+1. Add `BY_DECADE` to `MovieViewTab`, provide a localized label and add the tab to the Movies list in `TvHomeScreen`.
+2. Extend `BucketQueries.buildBucketsRawSql`. Exclude unknown years, group by decade and return the existing projection of `_id`, `name`, `list` and `number`. Use a stable numeric decade key. Retain all matching local movie IDs in the list and count distinct logical movies. Reuse the current visibility filters.
+3. The Movies binding already treats filtered tabs as movie buckets. Reuse `loadBuckets` and `loadMoviesForBucket`. A new content type would also need an explicit identity and cache policy in `LibraryPanes`.
+4. Add provider cases for a decade boundary, two versions, remakes and missing years. Check direct and cached results and the selection after invalidation. On TV, move rapidly between tabs, click during the delay, open a card and press Back.
+
+## Review checklist
+
+- **One owner per rule.** If the change alters which files appear, put the rule in the query layer. If it changes how one logical item is derived from several files, change the mapper or repository and test it with copies. If it changes only presentation, keep it in the platform UI.
+- **No work per recomposition.** Start loads from a keyed effect or a user action. Keep disk, network, cursor iteration and metadata probing off the main thread. Cancel obsolete jobs and check their ownership before writing results.
+- **Actionable state.** Distinguish an empty result from a pending or failed load. Keep working actions reachable when an optional section is missing. Require explicit confirmation for deletion and target the selected file.
+- **Stable navigation.** Check rapid focus movement, a click during the delay, a missing preview seed, Back after artwork changes and a rescan that removes the focused item.
+- **Compatible persistence.** Reuse the provider and scraper APIs. If persistent data really must change, follow MediaLib's scraper guide in `MediaLib/doc/SCRAPE.md` and database update procedure in `MediaLib/doc/DATABASE_UPDATE.md`. Check the same library in Classic.
+
+## Verification
+
+Run the following from the Video repository.
+
+```bash
+./gradlew --offline testNoamazonDebugUnitTest --tests 'com.archos.mediacenter.video.ui.*'
+./gradlew --offline lintNoamazonDebug assembleNoamazonDebug
+```
+
+- [Provider integration tests](../src/test/java/com/archos/mediacenter/video/ui/data/LibraryRepositoryIntegrationTest.kt) cover SQL execution, fallback aggregates, copies, visibility, animation filters, progressive loading and provider notifications.
+- [Controller tests](../src/test/java/com/archos/mediacenter/video/ui/viewmodel/LibraryPaneControllerTest.kt) exercise delayed and cancelled requests, immediate clicks, hidden panes, focus and episode ID isolation.
+- [Artwork tests](../src/test/java/com/archos/mediacenter/video/ui/data/ArtworkModelResolverTest.kt) check local paths and remote fallback. [Video details tests](../src/test/java/com/archos/mediacenter/video/ui/data/VideoDetailsRepositoryTest.kt) cover resume, HDR and version ordering.
+
+For query changes compare actual IDs, counts, ordering and `EXPLAIN QUERY PLAN` on the same dataset. Use `LauncherPerfTracer` and the `NovaPerf` log tag for first Home content. Measure SQL, first focus, full-grid rendering and D-pad responsiveness separately. Repeat with a scan in progress. For route changes check playback return, manual scraping, artwork, permissions, deletion, recreation and Back on a disposable library. Verify TV and mobile independently.
