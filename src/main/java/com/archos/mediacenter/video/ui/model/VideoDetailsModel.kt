@@ -116,6 +116,7 @@ data class VideoPreviewSeed(
 data class VideoDetailsUiState(
     val isLoading: Boolean = true,
     val isMissing: Boolean = false,
+    val isSourceReady: Boolean = false,
     val videoId: Long = -1L,
     val kind: VideoKind = VideoKind.UNSCRAPED,
     val title: String = "",
@@ -153,24 +154,5 @@ data class VideoDetailsUiState(
     val backdrops: List<ArtworkOption> = emptyList(),
     val webLinks: List<WebLinkItem> = emptyList()
 ) {
-    val canResume: Boolean
-        get() = canResumeLocal || canResumeRemote
-
-    val resumeLabel: String?
-        get() = localResumeLabel ?: remoteResumeLabel
-
-    val canScrap: Boolean
-        get() = isIndexed && !hasScraperData
-
-    val canUnscrap: Boolean
-        get() = isIndexed && hasScraperData
-
-    val canAddToList: Boolean
-        get() = isIndexed && hasScraperData
-
-    val canIndex: Boolean
-        get() = !isIndexed
-
-    val canUnindex: Boolean
-        get() = isIndexed
+    val actions: VideoActions = VideoActions.forSource(this)
 }

@@ -89,6 +89,8 @@ import coil3.request.crossfade
 import coil3.size.Scale
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.buildStyledCastText
+import com.archos.mediacenter.video.ui.common.label
+import com.archos.mediacenter.video.ui.common.playbackLabel
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.PlaybackMode
@@ -96,6 +98,7 @@ import com.archos.mediacenter.video.ui.model.SubtitleTrackSpec
 import com.archos.mediacenter.video.ui.model.TrailerItem
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoKind
+import com.archos.mediacenter.video.ui.model.VideoManagementAction
 import com.archos.mediacenter.video.ui.model.VideoVersionItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import kotlinx.coroutines.launch
@@ -112,17 +115,13 @@ fun TvVideoDetailsScreen(
     onToggleWatched: () -> Unit,
     onDownloadSubtitles: () -> Unit,
     onChooseSubtitles: () -> Unit,
-    onAddToList: () -> Unit,
-    onScrap: () -> Unit,
-    onUnscrap: () -> Unit,
-    onIndex: () -> Unit,
-    onUnindex: () -> Unit,
-    onDelete: () -> Unit,
+    onManage: (VideoManagementAction) -> Unit,
     onOpenTrailer: (String) -> Unit,
     onSelectPoster: (Long) -> Unit,
     onSelectBackdrop: (Long) -> Unit,
     onOpenWebLink: (String) -> Unit
 ) {
+    val actions = uiState.actions
     val context = LocalContext.current
     val colors = NovaTheme.colors
     val scrim = colors.scrim
@@ -179,10 +178,8 @@ fun TvVideoDetailsScreen(
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                         KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                            if (!uiState.isLoading && !uiState.isMissing) {
-                                onPlay(
-                                    if (uiState.canResume) PlaybackMode.DEFAULT else PlaybackMode.FROM_START
-                                )
+                            actions.primaryPlayback?.let {
+                                onPlay(it)
                                 return@onPreviewKeyEvent true
                             }
                         }
@@ -500,62 +497,17 @@ fun TvVideoDetailsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            when {
-                                uiState.hasDistinctResumePositions -> {
-                                    TvDetailsActionButton(
-                                        label = "${stringResource(R.string.resume)} (${uiState.localResumeLabel})",
-                                        primary = true,
-                                        modifier = Modifier.focusRequester(primaryActionFocus),
-                                        onClick = { onPlay(PlaybackMode.LOCAL_RESUME) }
-                                    )
-                                    TvDetailsActionButton(
-                                        label = "${stringResource(R.string.remote_resume)} (${uiState.remoteResumeLabel})",
-                                        primary = false,
-                                        onClick = { onPlay(PlaybackMode.REMOTE_RESUME) }
-                                    )
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.play_from_beginning),
-                                        primary = false,
-                                        onClick = { onPlay(PlaybackMode.FROM_START) }
-                                    )
-                                }
-                                uiState.canResumeRemote && !uiState.canResumeLocal -> {
-                                    TvDetailsActionButton(
-                                        label = "${stringResource(R.string.remote_resume)} (${uiState.remoteResumeLabel})",
-                                        primary = true,
-                                        modifier = Modifier.focusRequester(primaryActionFocus),
-                                        onClick = { onPlay(PlaybackMode.REMOTE_RESUME) }
-                                    )
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.play_from_beginning),
-                                        primary = false,
-                                        onClick = { onPlay(PlaybackMode.FROM_START) }
-                                    )
-                                }
-                                uiState.canResumeLocal -> {
-                                    TvDetailsActionButton(
-                                        label = "${stringResource(R.string.resume)} (${uiState.localResumeLabel})",
-                                        primary = true,
-                                        modifier = Modifier.focusRequester(primaryActionFocus),
-                                        onClick = { onPlay(PlaybackMode.DEFAULT) }
-                                    )
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.play_from_beginning),
-                                        primary = false,
-                                        onClick = { onPlay(PlaybackMode.FROM_START) }
-                                    )
-                                }
-                                else -> {
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.play_selection),
-                                        primary = true,
-                                        modifier = Modifier.focusRequester(primaryActionFocus),
-                                        onClick = { onPlay(PlaybackMode.FROM_START) }
-                                    )
-                                }
+                            // Keep the focus node mounted while the preview is replaced by the file.
+                            actions.playback.ifEmpty { listOf(PlaybackMode.FROM_START) }.forEachIndexed { index, mode ->
+                                TvDetailsActionButton(
+                                    label = uiState.playbackLabel(mode),
+                                    primary = index == 0,
+                                    modifier = if (index == 0) Modifier.focusRequester(primaryActionFocus) else Modifier,
+                                    onClick = { if (actions.primaryPlayback != null) onPlay(mode) }
+                                )
                             }
 
-                            uiState.nextEpisode?.let { next ->
+                            actions.nextEpisode?.let { next ->
                                 TvDetailsActionButton(
                                     label = "${stringResource(R.string.next_episode)} ${next.codeLabel}",
                                     primary = uiState.focusNextEpisodeByDefault,
@@ -565,16 +517,15 @@ fun TvVideoDetailsScreen(
                             }
                         }
 
-                        // Action Row 2: All Episodes, Watched, Subtitles, More
-                        FlowRow(
+                        if (actions.primaryPlayback != null) FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (uiState.showId > 0L) {
+                            actions.showId?.let { showId ->
                                 TvDetailsActionButton(
                                     label = stringResource(R.string.list_episodes),
                                     primary = false,
-                                    onClick = { onAllEpisodes(uiState.showId) }
+                                    onClick = { onAllEpisodes(showId) }
                                 )
                             }
                             TvDetailsActionButton(
@@ -589,7 +540,7 @@ fun TvVideoDetailsScreen(
                                 primary = false,
                                 onClick = onDownloadSubtitles
                             )
-                            if (uiState.subtitles.canChooseLocal) {
+                            if (actions.canChooseSubtitles) {
                                 TvDetailsActionButton(
                                     label = stringResource(R.string.get_subtitles_on_drive),
                                     primary = false,
@@ -606,73 +557,25 @@ fun TvVideoDetailsScreen(
                             )
                         }
 
-                        // Inline More actions drawer (capability-driven management actions + Classic Details fallback)
-                        if (showMoreActions) {
+                        if (showMoreActions && actions.management.isNotEmpty()) {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (uiState.canAddToList) {
+                                actions.management.forEach { action ->
                                     TvDetailsActionButton(
-                                        label = stringResource(R.string.add_to_list),
+                                        label = action.label(),
                                         primary = false,
                                         onClick = {
-                                            pendingDeleteConfirm = false
-                                            onAddToList()
+                                            pendingDeleteConfirm = action == VideoManagementAction.DELETE
+                                            if (!pendingDeleteConfirm) onManage(action)
                                         }
-                                    )
-                                }
-                                if (uiState.canScrap) {
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.leanback_scrap),
-                                        primary = false,
-                                        onClick = {
-                                            pendingDeleteConfirm = false
-                                            onScrap()
-                                        }
-                                    )
-                                }
-                                if (uiState.canUnscrap) {
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.leanback_unscrap),
-                                        primary = false,
-                                        onClick = {
-                                            pendingDeleteConfirm = false
-                                            onUnscrap()
-                                        }
-                                    )
-                                }
-                                if (uiState.canIndex) {
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.video_browser_index_file),
-                                        primary = false,
-                                        onClick = {
-                                            pendingDeleteConfirm = false
-                                            onIndex()
-                                        }
-                                    )
-                                }
-                                if (uiState.canUnindex) {
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.video_browser_unindex_file),
-                                        primary = false,
-                                        onClick = {
-                                            pendingDeleteConfirm = false
-                                            onUnindex()
-                                        }
-                                    )
-                                }
-                                if (uiState.canDelete) {
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.delete),
-                                        primary = false,
-                                        onClick = { pendingDeleteConfirm = true }
                                     )
                                 }
                             }
 
                             // Safe 2-step Delete confirmation (Cancel focused by default, held OK blocked)
-                            if (pendingDeleteConfirm && uiState.canDelete) {
+                            if (pendingDeleteConfirm && actions.canDelete) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -719,7 +622,7 @@ fun TvVideoDetailsScreen(
                                                 onClick = {
                                                     pendingDeleteConfirm = false
                                                     showMoreActions = false
-                                                    onDelete()
+                                                    onManage(VideoManagementAction.DELETE)
                                                 }
                                             )
                                         }

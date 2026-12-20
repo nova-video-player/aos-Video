@@ -24,6 +24,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import com.archos.mediacenter.video.ui.mobile.MobileVideoDetailsScreen
 import com.archos.mediacenter.video.ui.model.PlaybackMode
+import com.archos.mediacenter.video.ui.model.VideoManagementAction
 import com.archos.mediacenter.video.ui.tv.TvVideoDetailsScreen
 import com.archos.mediacenter.video.ui.viewmodel.VideoDetailsViewModel
 import com.archos.mediacenter.video.utils.WebUtils
@@ -52,31 +53,21 @@ internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navContr
     }
     BindResults(detailsViewModel, detailsViewModel::reconcilePlaybackReturn, detailsViewModel::refreshSubtitles)
 
-    val handleAddToList: () -> Unit = {
+    val manage: (VideoManagementAction) -> Unit = { action ->
         detailsViewModel.currentPlaybackVideo()?.let { video ->
-            openAddToList(video)
-        }
-    }
-    val handleScrap: () -> Unit = {
-        detailsViewModel.currentPlaybackVideo()?.let { video ->
-            openManualScrape(video)
-        }
-    }
-    val handleUnscrap: () -> Unit = { detailsViewModel.unscrap() }
-    val handleIndex: () -> Unit = { detailsViewModel.indexVideo() }
-    val handleUnindex: () -> Unit = {
-        detailsViewModel.unindexVideo {
-            homeViewModel.refresh()
-            if (navController.currentBackStackEntry === entry) navController.popBackStack()
-        }
-    }
-    val handleDelete: () -> Unit = {
-        detailsViewModel.currentPlaybackVideo()?.let { video ->
-            startDeleteVideo(video) {
+            val finishRemoval: () -> Unit = {
                 homeViewModel.refresh()
                 if (navController.currentBackStackEntry === entry &&
                     detailsViewModel.currentPlaybackVideo()?.id == video.id
                 ) navController.popBackStack()
+            }
+            when (action) {
+                VideoManagementAction.ADD_TO_LIST -> openAddToList(video)
+                VideoManagementAction.SCRAP -> openManualScrape(video)
+                VideoManagementAction.UNSCRAP -> detailsViewModel.unscrap()
+                VideoManagementAction.INDEX -> detailsViewModel.indexVideo()
+                VideoManagementAction.UNINDEX -> detailsViewModel.unindexVideo(finishRemoval)
+                VideoManagementAction.DELETE -> startDeleteVideo(video, finishRemoval)
             }
         }
     }
@@ -103,21 +94,14 @@ internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navContr
         TvVideoDetailsScreen(
             uiState = detailsUiState,
             onPlay = play,
-            onSelectVersion = { versionId ->
-                detailsViewModel.selectVersion(versionId)
-            },
-            onNextEpisode = { detailsViewModel.loadNextEpisode() },
+            onSelectVersion = detailsViewModel::selectVersion,
+            onNextEpisode = detailsViewModel::loadNextEpisode,
             onAllEpisodes = { showId -> navController.navigate(tvShowRoute(showId)) },
-            onRetryProbe = { detailsViewModel.retryProbe() },
-            onToggleWatched = { detailsViewModel.toggleWatched() },
+            onRetryProbe = detailsViewModel::retryProbe,
+            onToggleWatched = detailsViewModel::toggleWatched,
             onDownloadSubtitles = download,
             onChooseSubtitles = choose,
-            onAddToList = handleAddToList,
-            onScrap = handleScrap,
-            onUnscrap = handleUnscrap,
-            onIndex = handleIndex,
-            onUnindex = handleUnindex,
-            onDelete = handleDelete,
+            onManage = manage,
             onOpenTrailer = openTrailer,
             onSelectPoster = handleSelectPoster,
             onSelectBackdrop = handleSelectBackdrop,
@@ -128,21 +112,14 @@ internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navContr
             uiState = detailsUiState,
             onBack = { navController.popBackStack() },
             onPlay = play,
-            onSelectVersion = { versionId ->
-                detailsViewModel.selectVersion(versionId)
-            },
-            onNextEpisode = { detailsViewModel.loadNextEpisode() },
+            onSelectVersion = detailsViewModel::selectVersion,
+            onNextEpisode = detailsViewModel::loadNextEpisode,
             onAllEpisodes = { showId -> navController.navigate(tvShowRoute(showId)) },
-            onRetryProbe = { detailsViewModel.retryProbe() },
-            onToggleWatched = { detailsViewModel.toggleWatched() },
+            onRetryProbe = detailsViewModel::retryProbe,
+            onToggleWatched = detailsViewModel::toggleWatched,
             onDownloadSubtitles = download,
             onChooseSubtitles = choose,
-            onAddToList = handleAddToList,
-            onScrap = handleScrap,
-            onUnscrap = handleUnscrap,
-            onIndex = handleIndex,
-            onUnindex = handleUnindex,
-            onDelete = handleDelete,
+            onManage = manage,
             onOpenTrailer = openTrailer,
             onSelectPoster = handleSelectPoster,
             onSelectBackdrop = handleSelectBackdrop,

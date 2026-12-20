@@ -70,9 +70,12 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.buildStyledCastText
+import com.archos.mediacenter.video.ui.common.label
+import com.archos.mediacenter.video.ui.common.playbackLabel
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoKind
+import com.archos.mediacenter.video.ui.model.VideoManagementAction
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -88,23 +91,19 @@ fun MobileVideoDetailsScreen(
     onToggleWatched: () -> Unit,
     onDownloadSubtitles: () -> Unit,
     onChooseSubtitles: () -> Unit,
-    onAddToList: () -> Unit,
-    onScrap: () -> Unit,
-    onUnscrap: () -> Unit,
-    onIndex: () -> Unit,
-    onUnindex: () -> Unit,
-    onDelete: () -> Unit,
+    onManage: (VideoManagementAction) -> Unit,
     onOpenTrailer: (String) -> Unit,
     onSelectPoster: (Long) -> Unit,
     onSelectBackdrop: (Long) -> Unit,
     onOpenWebLink: (String) -> Unit
 ) {
+    val actions = uiState.actions
     val context = LocalContext.current
     val colors = NovaTheme.colors
     val bgColor = MaterialTheme.colorScheme.background
     var confirmDeleteDialog by remember(uiState.videoId) { mutableStateOf(false) }
 
-    if (confirmDeleteDialog && uiState.canDelete) {
+    if (confirmDeleteDialog && actions.canDelete) {
         AlertDialog(
             onDismissRequest = { confirmDeleteDialog = false },
             title = { Text(stringResource(R.string.delete)) },
@@ -124,7 +123,7 @@ fun MobileVideoDetailsScreen(
                 Button(
                     onClick = {
                         confirmDeleteDialog = false
-                        onDelete()
+                        onManage(VideoManagementAction.DELETE)
                     }
                 ) {
                     Text(stringResource(R.string.confirm_delete_short))
@@ -326,66 +325,29 @@ fun MobileVideoDetailsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    when {
-                        uiState.hasDistinctResumePositions -> {
+                    actions.playback.forEachIndexed { index, mode ->
+                        if (index == 0) {
                             Button(
-                                onClick = { onPlay(PlaybackMode.LOCAL_RESUME) },
+                                onClick = { onPlay(mode) },
                                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-                            ) {
-                                Text("${stringResource(R.string.resume)} (${uiState.localResumeLabel})")
-                            }
-                            OutlinedButton(onClick = { onPlay(PlaybackMode.REMOTE_RESUME) }) {
-                                Text("${stringResource(R.string.remote_resume)} (${uiState.remoteResumeLabel})")
-                            }
-                            OutlinedButton(onClick = { onPlay(PlaybackMode.FROM_START) }) {
-                                Text(stringResource(R.string.play_from_beginning))
-                            }
-                        }
-                        uiState.canResumeRemote && !uiState.canResumeLocal -> {
-                            Button(
-                                onClick = { onPlay(PlaybackMode.REMOTE_RESUME) },
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-                            ) {
-                                Text("${stringResource(R.string.remote_resume)} (${uiState.remoteResumeLabel})")
-                            }
-                            OutlinedButton(onClick = { onPlay(PlaybackMode.FROM_START) }) {
-                                Text(stringResource(R.string.play_from_beginning))
-                            }
-                        }
-                        uiState.canResumeLocal -> {
-                            Button(
-                                onClick = { onPlay(PlaybackMode.DEFAULT) },
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-                            ) {
-                                Text("${stringResource(R.string.resume)} (${uiState.localResumeLabel})")
-                            }
-                            OutlinedButton(onClick = { onPlay(PlaybackMode.FROM_START) }) {
-                                Text(stringResource(R.string.play_from_beginning))
-                            }
-                        }
-                        else -> {
-                            Button(
-                                onClick = { onPlay(PlaybackMode.FROM_START) },
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-                            ) {
-                                Text(stringResource(R.string.play_selection))
-                            }
+                            ) { Text(uiState.playbackLabel(mode)) }
+                        } else {
+                            OutlinedButton(onClick = { onPlay(mode) }) { Text(uiState.playbackLabel(mode)) }
                         }
                     }
-                    uiState.nextEpisode?.let { next ->
+                    actions.nextEpisode?.let { next ->
                         OutlinedButton(onClick = onNextEpisode) {
                             Text("${stringResource(R.string.next_episode)} ${next.codeLabel}")
                         }
                     }
                 }
 
-                // Secondary actions
-                FlowRow(
+                if (actions.primaryPlayback != null) FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (uiState.showId > 0L) {
-                        OutlinedButton(onClick = { onAllEpisodes(uiState.showId) }) {
+                    actions.showId?.let { showId ->
+                        OutlinedButton(onClick = { onAllEpisodes(showId) }) {
                             Text(stringResource(R.string.list_episodes))
                         }
                     }
@@ -399,40 +361,16 @@ fun MobileVideoDetailsScreen(
                     OutlinedButton(onClick = onDownloadSubtitles) {
                         Text(stringResource(R.string.get_subtitles_online))
                     }
-                    if (uiState.subtitles.canChooseLocal) {
+                    if (actions.canChooseSubtitles) {
                         OutlinedButton(onClick = onChooseSubtitles) {
                             Text(stringResource(R.string.get_subtitles_on_drive))
                         }
                     }
-                    if (uiState.canAddToList) {
-                        OutlinedButton(onClick = onAddToList) {
-                            Text(stringResource(R.string.add_to_list))
-                        }
-                    }
-                    if (uiState.canScrap) {
-                        OutlinedButton(onClick = onScrap) {
-                            Text(stringResource(R.string.leanback_scrap))
-                        }
-                    }
-                    if (uiState.canUnscrap) {
-                        OutlinedButton(onClick = onUnscrap) {
-                            Text(stringResource(R.string.leanback_unscrap))
-                        }
-                    }
-                    if (uiState.canIndex) {
-                        OutlinedButton(onClick = onIndex) {
-                            Text(stringResource(R.string.video_browser_index_file))
-                        }
-                    }
-                    if (uiState.canUnindex) {
-                        OutlinedButton(onClick = onUnindex) {
-                            Text(stringResource(R.string.video_browser_unindex_file))
-                        }
-                    }
-                    if (uiState.canDelete) {
-                        OutlinedButton(onClick = { confirmDeleteDialog = true }) {
-                            Text(stringResource(R.string.delete))
-                        }
+                    actions.management.forEach { action ->
+                        OutlinedButton(onClick = {
+                            if (action == VideoManagementAction.DELETE) confirmDeleteDialog = true
+                            else onManage(action)
+                        }) { Text(action.label()) }
                     }
                 }
 

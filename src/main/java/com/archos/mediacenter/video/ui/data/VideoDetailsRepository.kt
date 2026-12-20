@@ -664,6 +664,7 @@ class VideoDetailsRepository(context: Context) {
         return VideoDetailsUiState(
             isLoading = false,
             isMissing = false,
+            isSourceReady = true,
             videoId = video.id,
             kind = kind,
             title = title,

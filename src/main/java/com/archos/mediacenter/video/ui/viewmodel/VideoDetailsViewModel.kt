@@ -237,6 +237,7 @@ class VideoDetailsViewModel internal constructor(
 
         // Keep the source row mounted for D-pad focus, but detach its old file immediately.
         if (isNewVideo) {
+            if (keepVersionOrder) _uiState.value = _uiState.value.copy(isSourceReady = false)
             playbackVideo = null
             awaitingPlaybackReturn = false
             rawPostersById = emptyMap()

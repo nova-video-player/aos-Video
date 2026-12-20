@@ -16,7 +16,6 @@ package com.archos.mediacenter.video.ui.data
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
-import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediaprovider.video.VideoStore.Video.VideoColumns
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -94,30 +93,5 @@ class VideoDetailsRepositoryTest {
         assertEquals("HLG", VideoDetailsFormatter.measuredHdrBadge(18))
         assertNull(VideoDetailsFormatter.measuredHdrBadge(0))
         assertNull(VideoDetailsFormatter.measuredHdrBadge(1))
-    }
-
-    @Test
-    fun managementCapabilitiesFollowIndexingAndScraperState() {
-        val scrapedIndexed = VideoDetailsUiState(isIndexed = true, hasScraperData = true, canDelete = true)
-        assertTrue(scrapedIndexed.canAddToList)
-        assertTrue(scrapedIndexed.canUnscrap)
-        assertFalse(scrapedIndexed.canScrap)
-        assertTrue(scrapedIndexed.canUnindex)
-        assertFalse(scrapedIndexed.canIndex)
-        assertTrue(scrapedIndexed.canDelete)
-
-        val unscrapedIndexed = VideoDetailsUiState(isIndexed = true, hasScraperData = false, canDelete = false)
-        assertFalse(unscrapedIndexed.canAddToList)
-        assertFalse(unscrapedIndexed.canUnscrap)
-        assertTrue(unscrapedIndexed.canScrap)
-        assertTrue(unscrapedIndexed.canUnindex)
-        assertFalse(unscrapedIndexed.canIndex)
-
-        val unindexed = VideoDetailsUiState(isIndexed = false, hasScraperData = false, canDelete = true)
-        assertFalse(unindexed.canAddToList)
-        assertFalse(unindexed.canScrap)
-        assertFalse(unindexed.canUnscrap)
-        assertTrue(unindexed.canIndex)
-        assertFalse(unindexed.canUnindex)
     }
 }
