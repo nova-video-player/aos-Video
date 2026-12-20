@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -116,7 +117,7 @@ fun TvVideoDetailsScreen(
     var showMoreActions by remember { mutableStateOf(false) }
     var pendingDeleteConfirm by remember { mutableStateOf(false) }
     // Track whether the last videoId change was an explicit version switch (keep focus on version card)
-    var lastVersionSwitchId by remember { mutableStateOf(-1L) }
+    var lastVersionSwitchId by remember { mutableLongStateOf(-1L) }
 
     BackHandler(enabled = showMoreActions || pendingDeleteConfirm) {
         when {

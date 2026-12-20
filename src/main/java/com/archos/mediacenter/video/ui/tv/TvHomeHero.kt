@@ -70,8 +70,8 @@ private const val HERO_BACKDROP_HEIGHT_PX = 540
 @Composable
 internal fun TvHeroBackdropLayer(
     backdropModel: Any?,
-    isRailExpanded: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isRailExpanded: Boolean = false
 ) {
     val background = NovaTheme.colors.background
     val context = LocalContext.current

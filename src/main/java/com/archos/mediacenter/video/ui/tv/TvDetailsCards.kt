@@ -174,21 +174,19 @@ internal fun TvDetailsGlassCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     content = content
                 )
-                if (scrollState.maxValue > 0) {
-                    val canUp = scrollState.value > 0
-                    val canDown = scrollState.value < scrollState.maxValue
-                    val hint = buildString {
-                        if (canUp) append("▲ ")
-                        if (canDown) append("▼")
-                    }.trim()
-                    if (hint.isNotEmpty()) {
-                        Text(
-                            text = hint,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted,
-                            modifier = Modifier.align(Alignment.End)
-                        )
-                    }
+                val hint = when {
+                    scrollState.canScrollBackward && scrollState.canScrollForward -> "▲ ▼"
+                    scrollState.canScrollBackward -> "▲"
+                    scrollState.canScrollForward -> "▼"
+                    else -> ""
+                }
+                if (hint.isNotEmpty()) {
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        modifier = Modifier.align(Alignment.End)
+                    )
                 }
             } else {
                 content()
