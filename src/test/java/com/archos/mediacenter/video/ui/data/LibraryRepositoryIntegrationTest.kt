@@ -21,6 +21,7 @@ import com.archos.environment.ArchosUtils
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
+import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
@@ -339,5 +340,34 @@ class LibraryRepositoryIntegrationTest {
             .putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, true).apply()
         assertTrue(shows.loadAllTvShows(animeOnly = true).isEmpty())
         assertEquals(5L, shows.loadTvShowsForBucket("3,4,5").single().id)
+    }
+
+    @Test
+    fun lastAddedKeepsProviderOrderingAndSmartRepresentativesBeforeApplyingLimit() = runBlocking {
+        db.execSQL("UPDATE show SET s_imdb_id='tt3' WHERE _id=3")
+        db.execSQL("UPDATE files SET date_added=100 WHERE _id IN (10,11,13,14,15)")
+        db.execSQL("UPDATE files SET date_added=NULL WHERE _id=12")
+        db.execSQL("UPDATE files SET Archos_lastTimePlayed=55 WHERE _id=14")
+        val resolver = app.contentResolver
+        fun compare(expectedCount: Int? = null) {
+            for (smart in listOf(false, true)) for (hide in listOf(false, true)) {
+                val reference = resolver.queryVideos(VideoQuerySpec.lastAdded(hide, smart))
+                val sql = VideoQuerySpec.lastAddedRawSql(hide, smart)
+                val result = checkNotNull(resolver.queryVideosRawWithRowCount(sql))
+                assertEquals("smart=$smart hide=$hide", reference.map { it.id }, result.first.map { it.id })
+                if (expectedCount != null) assertEquals(expectedCount, result.second)
+            }
+        }
+        compare()
+        db.execSQL("UPDATE files SET date_added=150 WHERE _id=15")
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=10")
+        db.execSQL("UPDATE files SET Archos_smbserver=17 WHERE _id=11")
+        compare()
+        for (id in 160 downTo 100) {
+            db.execSQL("INSERT INTO files(_id,remote_id,_data,media_type,date_added,bookmark) " +
+                "VALUES($id,$id,'/$id.mkv',3,$id,0)")
+            db.execSQL("INSERT INTO movie(_id,video_id,name_movie,m_imdb_id) VALUES($id,$id,'F$id','tt$id')")
+        }
+        compare(50)
     }
 }

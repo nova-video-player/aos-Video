@@ -236,7 +236,9 @@ class HomeRepository(context: Context) {
             },
             loadLastAdded = {
                 withContext(Dispatchers.IO) {
-                    queryVideos(VideoQuerySpec.lastAdded(hideWatched = hideWatched, smartRecentlyRows = smartRows))
+                    val sql = VideoQuerySpec.lastAddedRawSql(hideWatched, smartRows)
+                    appContext.contentResolver.queryVideosRawWithRowCount(sql)?.first
+                        ?: queryVideos(VideoQuerySpec.lastAdded(hideWatched, smartRows))
                 }
             },
             loadLastPlayed = {

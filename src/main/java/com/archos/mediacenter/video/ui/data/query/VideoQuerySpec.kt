@@ -158,6 +158,31 @@ data class VideoQuerySpec(
             return if (base.isEmpty()) extra else "$base AND $extra"
         }
 
+        private const val DATE_ADDED = VideoStore.MediaColumns.DATE_ADDED
+        private val RELEASE_ORDER =
+            "COALESCE(${VideoStore.Video.VideoColumns.SCRAPER_M_RELEASE_DATE}, " +
+                "date(${VideoStore.Video.VideoColumns.SCRAPER_E_AIRED}/1000, 'unixepoch')) DESC"
+
+        private val SMART_ADDED_TIES = "$RELEASE_ORDER, $SMART_GROUP_BY"
+
+        // Limit narrow rows first. IN allows SQLite to look up the 50 winners by file ID
+        // without materializing the full video view. Reapply the order after the lookup.
+        internal fun lastAddedRawSql(hideWatched: Boolean, smartRecentlyRows: Boolean): String {
+            val spec = lastAdded(hideWatched, smartRecentlyRows)
+            // Preserve the grouped view's IMDb key order on ties. The outer IN lookup
+            // otherwise returns ties in file ID order, which can move the focused card.
+            val order = if (smartRecentlyRows) SMART_ADDED_TIES else "_id"
+            val picks = if (smartRecentlyRows) {
+                // Keep the view's IMDb groups and MAX representative, including tied copies.
+                "SELECT _id FROM video WHERE ${spec.selection} GROUP BY ${spec.groupBy} " +
+                    "HAVING ${spec.having} ORDER BY ${spec.sortOrder}"
+            } else {
+                "SELECT f._id FROM files f WHERE ${activeFiles(hideWatched)} ORDER BY $DATE_ADDED DESC, $order LIMIT 50"
+            }
+            return "SELECT ${spec.projection.joinToString(", ")} FROM video WHERE _id IN ($picks) " +
+                "ORDER BY $DATE_ADDED DESC, $order"
+        }
+
         fun lastAdded(
             hideWatched: Boolean,
             smartRecentlyRows: Boolean,
@@ -170,11 +195,9 @@ data class VideoQuerySpec(
                 base
             }
             val sortOrder = if (smartRecentlyRows) {
-                "MAX(${VideoStore.MediaColumns.DATE_ADDED}) DESC, " +
-                    "COALESCE(${VideoStore.Video.VideoColumns.SCRAPER_M_RELEASE_DATE}, " +
-                    "date(${VideoStore.Video.VideoColumns.SCRAPER_E_AIRED}/1000, 'unixepoch')) DESC LIMIT 50"
+                "MAX($DATE_ADDED) DESC, $SMART_ADDED_TIES LIMIT 50"
             } else {
-                "${VideoStore.MediaColumns.DATE_ADDED} DESC LIMIT 50"
+                "$DATE_ADDED DESC LIMIT 50"
             }
             return VideoQuerySpec(
                 projection = BADGE_PROJECTION,
