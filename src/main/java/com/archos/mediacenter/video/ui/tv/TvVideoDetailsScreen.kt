@@ -18,24 +18,19 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,9 +38,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -61,19 +54,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -84,18 +73,14 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.allowRgb565
 import coil3.request.crossfade
-import coil3.size.Scale
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.buildStyledCastText
 import com.archos.mediacenter.video.ui.common.label
 import com.archos.mediacenter.video.ui.common.playbackLabel
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
-import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.SubtitleTrackSpec
-import com.archos.mediacenter.video.ui.model.TrailerItem
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoKind
 import com.archos.mediacenter.video.ui.model.VideoManagementAction
@@ -124,22 +109,17 @@ fun TvVideoDetailsScreen(
     val actions = uiState.actions
     val context = LocalContext.current
     val colors = NovaTheme.colors
-    val scrim = colors.scrim
     val primaryActionFocus = remember { FocusRequester() }
     val nextEpisodeFocus = remember { FocusRequester() }
     val cancelDeleteFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     var showMoreActions by remember { mutableStateOf(false) }
     var pendingDeleteConfirm by remember { mutableStateOf(false) }
-    var artworkPreviewIsBackdrop by remember { mutableStateOf<Boolean?>(null) }
-    var artworkPreviewIndex by remember { mutableStateOf(0) }
-
     // Track whether the last videoId change was an explicit version switch (keep focus on version card)
     var lastVersionSwitchId by remember { mutableStateOf(-1L) }
 
-    BackHandler(enabled = artworkPreviewIsBackdrop != null || showMoreActions || pendingDeleteConfirm) {
+    BackHandler(enabled = showMoreActions || pendingDeleteConfirm) {
         when {
-            artworkPreviewIsBackdrop != null -> artworkPreviewIsBackdrop = null
             pendingDeleteConfirm -> pendingDeleteConfirm = false
             else -> showMoreActions = false
         }
@@ -153,7 +133,6 @@ fun TvVideoDetailsScreen(
 
     LaunchedEffect(uiState.videoId, uiState.isLoading, uiState.focusNextEpisodeByDefault) {
         pendingDeleteConfirm = false
-        artworkPreviewIsBackdrop = null
         if (!uiState.isLoading && !uiState.isMissing && uiState.videoId >= 0L) {
             if (lastVersionSwitchId == uiState.videoId) {
                 lastVersionSwitchId = -1L
@@ -210,101 +189,11 @@ fun TvVideoDetailsScreen(
             return
         }
 
-        // Full-bleed backdrop with lightened cinema scrim
-        val backdropRequest = remember(context, uiState.backdropModel) {
-            uiState.backdropModel?.let { model ->
-                ImageRequest.Builder(context)
-                    .data(model)
-                    .size(960, 540)
-                    .scale(Scale.FILL)
-                    .allowRgb565(true)
-                    .crossfade(250)
-                    .build()
-            }
-        }
-        if (backdropRequest != null) {
-            AsyncImage(
-                model = backdropRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0.00f to scrim.copy(alpha = 0.82f),
-                                0.52f to scrim.copy(alpha = 0.50f),
-                                0.82f to scrim.copy(alpha = 0.16f),
-                                1.00f to scrim.copy(alpha = 0.08f)
-                            )
-                        )
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color.Transparent,
-                                0.55f to scrim.copy(alpha = 0.20f),
-                                0.85f to scrim.copy(alpha = 0.72f),
-                                1.00f to scrim
-                            )
-                        )
-                    )
-            )
-        }
+        TvDetailsBackdropLayer(uiState.backdropModel, fadeToBackground = true)
 
-    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
-    val detailsBringIntoViewSpec = remember(density) {
-        val marginPx = with(density) { 28.dp.toPx() }
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(
-                offset: Float,
-                size: Float,
-                containerSize: Float
-            ): Float {
-                val trailingEdge = offset + size
-                // Keep Hero buttons pinned at the top instead of scrolling the title & poster off-screen
-                if (offset >= 0f && trailingEdge <= containerSize - marginPx) {
-                    return 0f
-                }
-                if (offset < marginPx) {
-                    return offset - marginPx
-                }
-                if (trailingEdge > containerSize - marginPx) {
-                    return (trailingEdge - (containerSize - marginPx))
-                        .coerceAtMost(offset - marginPx)
-                }
-                return 0f
-            }
-        }
-    }
-    val rowBringIntoViewSpec = remember(density) {
-        val marginPx = with(density) { 44.dp.toPx() }
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(
-                offset: Float,
-                size: Float,
-                containerSize: Float
-            ): Float {
-                val trailingEdge = offset + size
-                if (offset < marginPx) {
-                    return offset - marginPx
-                }
-                if (trailingEdge > containerSize - marginPx) {
-                    return (trailingEdge - (containerSize - marginPx))
-                        .coerceAtMost(offset - marginPx)
-                }
-                return 0f
-            }
-        }
-    }
+    val detailsBringIntoViewSpec = rememberDetailsBringIntoViewSpec()
+    val rowBringIntoViewSpec = rememberDetailsRowBringIntoViewSpec()
 
     CompositionLocalProvider(LocalBringIntoViewSpec provides detailsBringIntoViewSpec) {
         LazyColumn(
@@ -916,79 +805,16 @@ fun TvVideoDetailsScreen(
                 }
             }
 
-            // Section 6: Posters / Season Posters chooser
-            if (uiState.posters.isNotEmpty()) {
-                val isEpisode = uiState.kind == VideoKind.EPISODE || uiState.kind == VideoKind.ANIME_EPISODE
-                item(key = "posters") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = stringResource(
-                                if (isEpisode) R.string.leanback_season_posters_header else R.string.leanback_posters_header
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.onBackground,
-                            modifier = Modifier.padding(horizontal = 44.dp)
-                        )
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 44.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                items(items = uiState.posters, key = { "poster_${it.id}" }) { option ->
-                                    val idx = uiState.posters.indexOf(option).coerceAtLeast(0)
-                                    TvArtworkOptionCard(
-                                        option = option,
-                                        isBackdrop = false,
-                                        onClick = { onSelectPoster(option.id) },
-                                        onLongClick = {
-                                            artworkPreviewIndex = idx
-                                            artworkPreviewIsBackdrop = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Section 7: Backdrops chooser
-            if (uiState.backdrops.isNotEmpty()) {
-                val isEpisode = uiState.kind == VideoKind.EPISODE || uiState.kind == VideoKind.ANIME_EPISODE
-                item(key = "backdrops") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = stringResource(
-                                if (isEpisode) R.string.leanback_tvshow_backdrops_header else R.string.leanback_backdrops_header
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.onBackground,
-                            modifier = Modifier.padding(horizontal = 44.dp)
-                        )
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides rowBringIntoViewSpec) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 44.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                items(items = uiState.backdrops, key = { "backdrop_${it.id}" }) { option ->
-                                    val idx = uiState.backdrops.indexOf(option).coerceAtLeast(0)
-                                    TvArtworkOptionCard(
-                                        option = option,
-                                        isBackdrop = true,
-                                        onClick = { onSelectBackdrop(option.id) },
-                                        onLongClick = {
-                                            artworkPreviewIndex = idx
-                                            artworkPreviewIsBackdrop = true
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            val isEpisode = uiState.kind == VideoKind.EPISODE || uiState.kind == VideoKind.ANIME_EPISODE
+            groupArtwork(
+                prefix = "",
+                posters = uiState.posters,
+                backdrops = uiState.backdrops,
+                posterTitle = if (isEpisode) R.string.leanback_season_posters_header else R.string.leanback_posters_header,
+                backdropTitle = if (isEpisode) R.string.leanback_tvshow_backdrops_header else R.string.leanback_backdrops_header,
+                onSelectPoster = onSelectPoster,
+                onSelectBackdrop = onSelectBackdrop
+            )
 
             // Section 8: Web Links (TMDb / IMDb)
             if (uiState.webLinks.isNotEmpty()) {
@@ -1020,140 +846,6 @@ fun TvVideoDetailsScreen(
             }
         }
     }
-
-        // Large browsable Poster / Backdrop preview lightbox (opened via long-press OK)
-        artworkPreviewIsBackdrop?.let { isBackdrop ->
-            val options = if (isBackdrop) uiState.backdrops else uiState.posters
-            if (options.isNotEmpty()) {
-                TvArtworkLightbox(
-                    options = options,
-                    currentIndex = artworkPreviewIndex.coerceIn(0, options.lastIndex),
-                    isBackdrop = isBackdrop,
-                    onIndexChange = { artworkPreviewIndex = it },
-                    onApply = { option ->
-                        if (isBackdrop) onSelectBackdrop(option.id) else onSelectPoster(option.id)
-                        artworkPreviewIsBackdrop = null
-                    },
-                    onDismiss = { artworkPreviewIsBackdrop = null }
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-internal fun TvTrailerCard(
-    trailer: TrailerItem,
-    onClick: () -> Unit
-) {
-    val colors = NovaTheme.colors
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = colors.surface.copy(alpha = 0.82f),
-            contentColor = colors.onSurface,
-            focusedContainerColor = colors.secondary,
-            focusedContentColor = colors.onSecondary
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.25f))),
-            focusedBorder = Border(BorderStroke(2.dp, colors.focusBorder))
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-        modifier = Modifier.width(230.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = "▶  ${trailer.name}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (trailer.site.isNotBlank()) {
-                Text(
-                    text = trailer.site,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-internal fun TvArtworkOptionCard(
-    option: ArtworkOption,
-    isBackdrop: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
-) {
-    val context = LocalContext.current
-    val colors = NovaTheme.colors
-    val cardWidth = if (isBackdrop) 224.dp else 118.dp
-    val cardRatio = if (isBackdrop) 16f / 9f else 2f / 3f
-    val imageRequest = remember(context, option.previewModel, isBackdrop) {
-        ImageRequest.Builder(context)
-            .data(option.previewModel)
-            .size(if (isBackdrop) 320 else 200, if (isBackdrop) 180 else 300)
-            .scale(Scale.FILL)
-            .allowRgb565(isBackdrop)
-            .crossfade(false)
-            .build()
-    }
-    Surface(
-        onClick = onClick,
-        onLongClick = onLongClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = colors.surfaceVariant,
-            focusedContainerColor = colors.surfaceVariant
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = if (option.isSelected) {
-                Border(BorderStroke(2.dp, colors.primary))
-            } else {
-                Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.22f)))
-            },
-            focusedBorder = Border(BorderStroke(2.5.dp, colors.focusBorder))
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-        modifier = Modifier
-            .width(cardWidth)
-            .aspectRatio(cardRatio)
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = imageRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (option.isSelected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(colors.primary)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "✓",
-                        color = colors.onPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1308,248 +1000,6 @@ private fun TvVersionCard(
                     }
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-internal fun TvDetailsGlassCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    maxContentHeight: Dp? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val colors = NovaTheme.colors
-    val scrollState = if (maxContentHeight != null) rememberScrollState() else null
-    val coroutineScope = rememberCoroutineScope()
-    val scrollStepPx = with(LocalDensity.current) { 72.dp.toPx().toInt() }
-    val scrollKeyModifier = if (scrollState != null) {
-        Modifier.onPreviewKeyEvent { keyEvent ->
-            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
-                scrollState.maxValue > 0
-            ) {
-                when (keyEvent.nativeKeyEvent.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (scrollState.value < scrollState.maxValue) {
-                            coroutineScope.launch {
-                                scrollState.animateScrollTo(
-                                    (scrollState.value + scrollStepPx).coerceAtMost(scrollState.maxValue)
-                                )
-                            }
-                            return@onPreviewKeyEvent true
-                        }
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (scrollState.value > 0) {
-                            coroutineScope.launch {
-                                scrollState.animateScrollTo(
-                                    (scrollState.value - scrollStepPx).coerceAtLeast(0)
-                                )
-                            }
-                            return@onPreviewKeyEvent true
-                        }
-                    }
-                }
-            }
-            false
-        }
-    } else {
-        Modifier
-    }
-
-    Surface(
-        onClick = {},
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = colors.surface.copy(alpha = 0.78f),
-            contentColor = colors.onSurface,
-            focusedContainerColor = colors.surface.copy(alpha = 0.90f),
-            focusedContentColor = colors.onBackground
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, colors.textMuted.copy(alpha = 0.16f))),
-            focusedBorder = Border(BorderStroke(1.5.dp, colors.focusBorder.copy(alpha = 0.75f)))
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
-        modifier = modifier.then(scrollKeyModifier)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground
-            )
-            if (maxContentHeight != null && scrollState != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = maxContentHeight)
-                        .verticalScroll(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    content = content
-                )
-                if (scrollState.maxValue > 0) {
-                    val canUp = scrollState.value > 0
-                    val canDown = scrollState.value < scrollState.maxValue
-                    val hint = buildString {
-                        if (canUp) append("▲ ")
-                        if (canDown) append("▼")
-                    }.trim()
-                    if (hint.isNotEmpty()) {
-                        Text(
-                            text = hint,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted,
-                            modifier = Modifier.align(Alignment.End)
-                        )
-                    }
-                }
-            } else {
-                content()
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-internal fun TvArtworkLightbox(
-    options: List<ArtworkOption>,
-    currentIndex: Int,
-    isBackdrop: Boolean,
-    onIndexChange: (Int) -> Unit,
-    onApply: (ArtworkOption) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val colors = NovaTheme.colors
-    val lightboxFocus = remember { FocusRequester() }
-    val current = options[currentIndex]
-
-    LaunchedEffect(Unit) {
-        runCatching { lightboxFocus.requestFocus() }
-    }
-
-    val imageRequest = remember(context, current.fullModel, isBackdrop) {
-        ImageRequest.Builder(context)
-            .data(current.fullModel)
-            .size(if (isBackdrop) 1280 else 600, if (isBackdrop) 720 else 900)
-            .scale(Scale.FIT)
-            .allowRgb565(isBackdrop)
-            .crossfade(120)
-            .build()
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.88f))
-            .focusRequester(lightboxFocus)
-            .focusable()
-            .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
-                    when (keyEvent.nativeKeyEvent.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT -> {
-                            if (currentIndex > 0) onIndexChange(currentIndex - 1)
-                            true
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            if (currentIndex < options.lastIndex) onIndexChange(currentIndex + 1)
-                            true
-                        }
-                        KeyEvent.KEYCODE_DPAD_CENTER,
-                        KeyEvent.KEYCODE_ENTER -> {
-                            if (keyEvent.nativeKeyEvent.repeatCount == 0) {
-                                onApply(current)
-                            }
-                            true
-                        }
-                        KeyEvent.KEYCODE_BACK -> {
-                            onDismiss()
-                            true
-                        }
-                        else -> true
-                    }
-                } else {
-                    false
-                }
-            }
-            .padding(horizontal = 48.dp, vertical = 28.dp)
-    ) {
-        val artworkModifier = if (isBackdrop) {
-            Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth(0.82f)
-                .aspectRatio(16f / 9f)
-        } else {
-            Modifier
-                .align(Alignment.Center)
-                .fillMaxHeight(0.78f)
-                .aspectRatio(2f / 3f)
-        }
-
-        Box(
-            modifier = artworkModifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.surfaceVariant)
-        ) {
-            AsyncImage(
-                model = imageRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (current.isSelected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.primary)
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "✓",
-                        color = colors.onPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.surface.copy(alpha = 0.88f))
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (currentIndex > 0) "◀" else " ",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onBackground
-            )
-            Text(
-                text = "${currentIndex + 1} / ${options.size}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground
-            )
-            Text(
-                text = if (currentIndex < options.lastIndex) "▶" else " ",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onBackground
-            )
         }
     }
 }
