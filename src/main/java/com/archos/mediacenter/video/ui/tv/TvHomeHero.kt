@@ -38,10 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -71,7 +71,8 @@ private const val HERO_BACKDROP_HEIGHT_PX = 540
 internal fun TvHeroBackdropLayer(
     backdropModel: Any?,
     modifier: Modifier = Modifier,
-    isRailExpanded: Boolean = false
+    isRailExpanded: Boolean = false,
+    isLibraryGrid: Boolean = false
 ) {
     val background = NovaTheme.colors.background
     val context = LocalContext.current
@@ -82,14 +83,14 @@ internal fun TvHeroBackdropLayer(
         label = "heroBackdropScale"
     )
 
-    var debouncedBackdrop by remember { mutableStateOf(backdropModel) }
-    LaunchedEffect(backdropModel) {
-        if (debouncedBackdrop == null || backdropModel == null) {
-            debouncedBackdrop = backdropModel
-        } else if (debouncedBackdrop != backdropModel) {
-            delay(150L)
-            debouncedBackdrop = backdropModel
+    // Library grids already settle their title, badges and backdrop together.
+    val debouncedBackdrop = if (isLibraryGrid) backdropModel else {
+        var current by remember { mutableStateOf(backdropModel) }
+        LaunchedEffect(backdropModel) {
+            if (current != null && backdropModel != null && current != backdropModel) delay(150L)
+            current = backdropModel
         }
+        current
     }
 
     val backdropRequest = remember(context, debouncedBackdrop) {
@@ -133,7 +134,13 @@ internal fun TvHeroBackdropLayer(
                     .align(Alignment.TopEnd)
                     .fillMaxWidth(0.74f)
                     .fillMaxHeight(0.68f)
-                    .clipToBounds()
+                    .graphicsLayer {
+                        clip = true
+                        // The grid holds this artwork still during a scroll. Reuse the
+                        // cropped image and both gradients as a single layer underneath it.
+                        compositingStrategy = if (isLibraryGrid) CompositingStrategy.Offscreen
+                            else CompositingStrategy.Auto
+                    }
             ) {
                 AsyncImage(
                     model = backdropRequest,

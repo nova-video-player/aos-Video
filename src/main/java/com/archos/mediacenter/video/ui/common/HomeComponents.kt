@@ -214,13 +214,14 @@ fun PosterArtwork(
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
-    val imageRequest = remember(context, item.posterModel) {
+    val imageRequest = remember(context, item.posterModel, clipCorners) {
         item.posterModel?.let { model ->
             ImageRequest.Builder(context)
                 .data(model)
                 .size(POSTER_DECODE_WIDTH_PX, POSTER_DECODE_HEIGHT_PX)
                 .scale(Scale.FILL)
-                .transformations(POSTER_ROUNDED_TRANSFORMATION)
+                // A clipped grid card already rounds the image. Skip the extra bitmap copy.
+                .apply { if (!clipCorners) transformations(POSTER_ROUNDED_TRANSFORMATION) }
                 .crossfade(false)
                 .build()
         }

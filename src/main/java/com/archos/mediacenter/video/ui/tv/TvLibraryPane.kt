@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,8 +75,12 @@ import com.archos.mediacenter.video.ui.model.MovieBadgeInput
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.viewmodel.LIBRARY_FOCUS_DEBOUNCE_MS
 import com.archos.mediacenter.video.ui.viewmodel.LibraryPaneController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 private const val LIBRARY_GRID_COLUMNS = 6
+private const val HERO_SETTLE_MS = 180L
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -110,6 +115,18 @@ fun <T> TvLibraryPane(
     val gridTargetFocusRequester = remember { FocusRequester() }
     var restoredGridFocus by remember(title) { mutableStateOf(false) }
     val focusedItemIdState = remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
+    // Keep the focus outline, click target and Back bookmark live. Only the hero waits.
+    // A new focus cancels both the timer and any wait for the grid to finish scrolling.
+    val heroItemId = remember(focusedItemIdState) { mutableStateOf(savedItemId) }
+    LaunchedEffect(focusedItemIdState, gridState) {
+        snapshotFlow { focusedItemIdState.value }.collectLatest { id ->
+            if (id != heroItemId.value) {
+                delay(HERO_SETTLE_MS)
+                snapshotFlow { gridState.isScrollInProgress }.first { !it }
+                heroItemId.value = id
+            }
+        }
+    }
     // Read this only in the hero and the click handler. Badge completion must never
     // replace the grid or move focus while the user is holding a direction key.
     val readyBadges = remember(controller) { mutableStateOf<ReadyBadges?>(null) }
@@ -126,7 +143,7 @@ fun <T> TvLibraryPane(
         onDispose { controller.deactivate() }
     }
     LaunchedEffect(controller, isRailExpanded) {
-        if (isRailExpanded) kotlinx.coroutines.delay(LIBRARY_FOCUS_DEBOUNCE_MS)
+        if (isRailExpanded) delay(LIBRARY_FOCUS_DEBOUNCE_MS)
         controller.ensureLoaded()
     }
 
@@ -168,7 +185,7 @@ fun <T> TvLibraryPane(
     ) {
         // Top-right cinematic backdrop spilling softly behind the tabs and top poster row
         TvLibraryBackdropSlot(
-            focusedItemIdState = focusedItemIdState,
+            heroItemId = heroItemId,
             itemsById = itemsById,
             defaultHeroItem = defaultHeroItem,
             isRailExpanded = isRailExpanded,
@@ -181,7 +198,7 @@ fun <T> TvLibraryPane(
             // Unified cinematic hero metadata anchored at the top (isolated scope so grid never recomposes on focus move)
             TvLibraryHeroSlot(
                 readyBadges = readyBadges,
-                focusedItemIdState = focusedItemIdState,
+                heroItemId = heroItemId,
                 itemsById = itemsById,
                 defaultHeroItem = defaultHeroItem
             )
@@ -446,6 +463,7 @@ private fun TvLibraryGridCard(
         ) {
             PosterArtwork(
                 item = item,
+                clipCorners = true,
                 modifier = Modifier.fillMaxSize().sharedPosterElement(item.posterKey, onlyWhenActive = true)
             )
         }
@@ -472,15 +490,16 @@ private fun TvLibraryGridCard(
 
 @Composable
 private fun TvLibraryBackdropSlot(
-    focusedItemIdState: State<Long?>,
+    heroItemId: State<Long?>,
     itemsById: Map<Long, HomeVideoItem>,
     defaultHeroItem: HomeVideoItem?,
     isRailExpanded: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] } ?: defaultHeroItem
+    val activeHero = heroItemId.value?.let { id -> itemsById[id] } ?: defaultHeroItem
     TvHeroBackdropLayer(
         backdropModel = activeHero?.backdropModel,
+        isLibraryGrid = true,
         isRailExpanded = isRailExpanded,
         modifier = modifier
     )
@@ -495,11 +514,11 @@ private fun HomeVideoItem.withReadyBadges(ready: ReadyBadges?): HomeVideoItem =
 @Composable
 private fun TvLibraryHeroSlot(
     readyBadges: MutableState<ReadyBadges?>,
-    focusedItemIdState: State<Long?>,
+    heroItemId: State<Long?>,
     itemsById: Map<Long, HomeVideoItem>,
     defaultHeroItem: HomeVideoItem?
 ) {
-    val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] } ?: defaultHeroItem
+    val activeHero = heroItemId.value?.let { id -> itemsById[id] } ?: defaultHeroItem
     val input = activeHero?.deferredBadges
     LaunchedEffect(input) {
         if (input != null && readyBadges.value?.input != input) {
