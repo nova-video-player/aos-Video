@@ -29,11 +29,6 @@ internal object MovieQueries {
         limit: Int? = null,
         includeCollection: Boolean = false
     ): String {
-        val watchedClause = if (hideWatched) {
-            " AND (${com.archos.mediaprovider.video.LoaderUtils.HIDE_WATCHED_FILTER})"
-        } else {
-            ""
-        }
         val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
         val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
         val collectionColumns = if (includeCollection) {
@@ -95,7 +90,7 @@ internal object MovieQueries {
             $collectionJoin
             LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id)
             LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)
-            WHERE ${VideoQuerySpec.ACTIVE_FILE_FILTER}$watchedClause$extraClause
+            WHERE ${VideoQuerySpec.activeFiles(hideWatched)}$extraClause
             ORDER BY $sortOrder$limitClause
         """.trimIndent()
     }

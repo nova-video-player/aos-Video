@@ -61,14 +61,14 @@ class MoviesRepositoryTest {
         assertTrue(genreSql.contains("JOIN genre"))
 
         val yearSql = BucketQueries.buildBucketsRawSql(MovieViewTab.BY_YEAR, hideWatched = true)!!
-        assertTrue(yearSql.contains("m_year > 0"))
+        assertTrue(yearSql.contains("m.year_movie > 0"))
         assertTrue(yearSql.contains(LoaderUtils.HIDE_WATCHED_FILTER))
 
         val ratingSql = BucketQueries.buildBucketsRawSql(MovieViewTab.BY_RATING, hideWatched = false)!!
-        assertTrue(ratingSql.contains("CAST(m_rating AS int)"))
+        assertTrue(ratingSql.contains("CAST(m.rating_movie AS int)"))
 
         val alphaSql = BucketQueries.buildBucketsRawSql(MovieViewTab.BY_ALPHA, hideWatched = false, alphaColumn = "m_sort_name")!!
-        assertTrue(alphaSql.contains("UPPER(SUBSTR(m_sort_name, 1, 1))"))
+        assertTrue(alphaSql.contains("UPPER(SUBSTR(m.sort_name_movie, 1, 1))"))
 
         assertNull(BucketQueries.buildBucketsRawSql(MovieViewTab.COLLECTIONS, hideWatched = false))
     }

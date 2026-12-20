@@ -44,7 +44,7 @@ internal object CollectionQueries {
         val genreFilter = if (extraMovieWhere.isNullOrBlank()) "" else
             " HAVING MAX(CASE WHEN ($extraMovieWhere) THEN 1 ELSE 0 END) = 1"
         val watchedFilter = if (hideWatched) " AND agg.watched_count < agg.movie_count" else ""
-        val movieKey = "CASE WHEN m.m_online_id > 0 THEN m.m_online_id ELSE -m._id END"
+        val movieKey = BucketQueries.MOVIE_KEY
         val watched = "(f.${VideoStore.Video.VideoColumns.BOOKMARK} = ${PlayerActivity.LAST_POSITION_END}" +
             " OR f.${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN} = 1)"
         return """

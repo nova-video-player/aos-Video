@@ -17,7 +17,6 @@ import android.provider.BaseColumns
 import com.archos.mediacenter.video.browser.loader.AllTvshowsLoader
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries
-import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 
 internal object TvShowQueries {
@@ -48,21 +47,21 @@ internal object TvShowQueries {
         "${watchedCount("", viewKey)} AS ${AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT}"
     )
 
-    /**
-     * Fast Phase-1 query directly on `show` (~228 rows) using `CROSS JOIN` inside `EXISTS`
-     * so SQLite seeks `EPISODE_show_idx (show_episode=?)` and checks only the first active
-     * episode per show (228 PK lookups instead of ~10,000+ rows).
-     */
+    /** Probe only as far as the first eligible episode per show in previews and buckets. */
+    internal fun hasVisibleEpisode(hideWatched: Boolean): String = """
+        EXISTS (
+            SELECT 1
+            FROM episode AS e
+            CROSS JOIN files AS f ON (f._id = e.video_id)
+            WHERE e.show_episode = s._id AND ${VideoQuerySpec.activeFiles(hideWatched)}
+        )
+    """.trimIndent()
+
     internal fun buildTvShowsFastRawSql(
         extraWhere: String?,
         hideWatched: Boolean,
         sortOrder: String = TvshowSortOrderEntries.DEFAULT_SORT
     ): String {
-        val watchedClause = if (hideWatched) {
-            " AND (${LoaderUtils.HIDE_WATCHED_FILTER})"
-        } else {
-            ""
-        }
         val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
         return """
             SELECT
@@ -84,13 +83,7 @@ internal object TvShowQueries {
             FROM show AS s
             LEFT JOIN show_posters AS sp ON (s.s_poster_id = sp._id)
             LEFT JOIN show_backdrops AS sb ON (s.s_backdrop_id = sb._id)
-            WHERE EXISTS (
-                SELECT 1
-                FROM episode AS e
-                CROSS JOIN files AS f ON (f._id = e.video_id)
-                WHERE e.show_episode = s._id
-                  AND ${VideoQuerySpec.ACTIVE_FILE_FILTER}$watchedClause
-            )$extraClause
+            WHERE ${hasVisibleEpisode(hideWatched)}$extraClause
             ORDER BY $sortOrder
         """.trimIndent()
     }
@@ -106,11 +99,6 @@ internal object TvShowQueries {
         sortOrder: String = TvshowSortOrderEntries.DEFAULT_SORT,
         limit: Int? = null
     ): String {
-        val watchedClause = if (hideWatched) {
-            " AND (${LoaderUtils.HIDE_WATCHED_FILTER})"
-        } else {
-            ""
-        }
         val extraClause = if (!extraWhere.isNullOrBlank()) " WHERE ($extraWhere)" else ""
         val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
         // Map max(date_added) sort expression to the pre-aggregated column.
@@ -142,7 +130,7 @@ internal object TvShowQueries {
                     MAX(f.${VideoStore.MediaColumns.DATE_ADDED}) AS max_date_added
                 FROM episode AS e
                 CROSS JOIN files AS f ON (f._id = e.video_id)
-                WHERE ${VideoQuerySpec.ACTIVE_FILE_FILTER}$watchedClause
+                WHERE ${VideoQuerySpec.activeFiles(hideWatched)}
                 GROUP BY e.show_episode
             ) AS agg
             INNER JOIN show AS s ON (s._id = agg.show_id)

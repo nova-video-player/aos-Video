@@ -53,10 +53,10 @@ class TvShowsAndAnimesRepositoryTest {
         assertTrue(genreSql.contains("JOIN genre"))
 
         val ratingSql = BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.BY_RATING, hideWatched = false)!!
-        assertTrue(ratingSql.contains("CAST(s_rating AS int)"))
+        assertTrue(ratingSql.contains("CAST(s.rating_show AS int)"))
 
         val alphaSql = BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.BY_ALPHA, hideWatched = false, alphaColumn = "s_sort_name")!!
-        assertTrue(alphaSql.contains("UPPER(SUBSTR(s_sort_name, 1, 1))"))
+        assertTrue(alphaSql.contains("UPPER(SUBSTR(s.sort_name_show, 1, 1))"))
     }
 
     @Test
@@ -77,7 +77,7 @@ class TvShowsAndAnimesRepositoryTest {
         assertTrue(genreSql.contains(animeFilter))
 
         val yearSql = BucketQueries.buildAnimeBucketsRawSql(AnimeViewTab.BY_YEAR, animeFilter, false)!!
-        assertTrue(yearSql.contains("m_year > 0"))
+        assertTrue(yearSql.contains("m.year_movie > 0"))
         assertTrue(yearSql.contains(animeFilter))
 
         assertNull(BucketQueries.buildAnimeBucketsRawSql(AnimeViewTab.COLLECTIONS, animeFilter, false))

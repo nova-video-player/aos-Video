@@ -19,78 +19,46 @@ import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediaprovider.video.VideoStore
 
 internal object BucketQueries {
+    // A logical movie can have several file IDs. Use the same key as the saga grid, while
+    // retaining every local movie row ID for filtering and explicit version selection.
+    internal const val MOVIE_KEY = "CASE WHEN m.m_online_id > 0 THEN m.m_online_id ELSE -m._id END"
+
     internal fun buildBucketsRawSql(
         tab: MovieViewTab,
         hideWatched: Boolean,
         alphaColumn: String = "m_name",
         animeSelection: String? = null
     ): String? {
-        val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
-        val commonAnd = listOfNotNull(animeSelection, base).filter { it.isNotBlank() }
-            .joinToString("") { " AND $it" }
-        // Count the same identities as posterGroupKey, but retain every local ID for filtering.
-        val online = VideoStore.Video.VideoColumns.SCRAPER_VIDEO_ONLINE_ID
-        val key = "CASE WHEN $online > 0 THEN $online ELSE -m_id END AS movie_key"
+        val column = if (alphaColumn == VideoStore.Video.VideoColumns.SCRAPER_M_SORT_NAME) {
+            "m.sort_name_movie"
+        } else "m.name_movie"
+        val anime = if (animeSelection.isNullOrBlank()) "" else " AND ($animeSelection)"
+        val source = "FROM movie AS m CROSS JOIN files AS f ON (f._id = m.video_id)"
+        val eligible = VideoQuerySpec.activeFiles(hideWatched) + anime
+        val rows = "group_concat(m._id) AS list, count(DISTINCT $MOVIE_KEY) AS number"
         return when (tab) {
             MovieViewTab.ALL, MovieViewTab.COLLECTIONS -> null
             MovieViewTab.BY_GENRE -> """
-                SELECT
-                    _id,
-                    name_genre AS name,
-                    group_concat(DISTINCT m_id) AS list,
-                    count(DISTINCT movie_key) AS number
-                FROM (
-                    SELECT $key, genre._id, genre.name_genre, m_id
-                    FROM video
-                    JOIN belongs_movie ON (m_id = movie_belongs)
-                    JOIN genre ON (genre._id = genre_belongs)
-                    WHERE m_id IS NOT NULL$commonAnd
-                )
-                GROUP BY _id
-                ORDER BY name COLLATE NOCASE ASC
+                SELECT g._id AS _id, g.name_genre AS name, $rows
+                $source
+                JOIN belongs_movie AS b ON (b.movie_belongs = m._id)
+                JOIN genre AS g ON (g._id = b.genre_belongs)
+                WHERE $eligible
+                GROUP BY g._id ORDER BY name COLLATE NOCASE ASC
             """.trimIndent()
             MovieViewTab.BY_YEAR -> """
-                SELECT
-                    m_year AS _id,
-                    m_year AS name,
-                    group_concat(DISTINCT m_id) AS list,
-                    count(DISTINCT movie_key) AS number
-                FROM (
-                    SELECT $key, m_id, m_year
-                    FROM video
-                    WHERE m_id IS NOT NULL AND m_year > 0$commonAnd
-                )
-                GROUP BY name
-                ORDER BY name COLLATE NOCASE DESC
+                SELECT m.year_movie AS _id, m.year_movie AS name, $rows
+                $source
+                WHERE m.year_movie > 0 AND $eligible
+                GROUP BY m.year_movie ORDER BY name COLLATE NOCASE DESC
             """.trimIndent()
             MovieViewTab.BY_RATING -> """
-                SELECT
-                    CAST(m_rating AS int) AS _id,
-                    CAST(m_rating AS int) AS name,
-                    group_concat(DISTINCT m_id) AS list,
-                    count(DISTINCT movie_key) AS number
-                FROM (
-                    SELECT $key, m_id, m_rating
-                    FROM video
-                    WHERE m_id IS NOT NULL AND m_rating > 0$commonAnd
-                )
-                GROUP BY name
-                ORDER BY _id DESC
+                SELECT CAST(m.rating_movie AS int) AS _id, CAST(m.rating_movie AS int) AS name, $rows
+                $source
+                WHERE m.rating_movie > 0 AND $eligible
+                GROUP BY 1 ORDER BY 1 DESC
             """.trimIndent()
-            MovieViewTab.BY_ALPHA -> """
-                SELECT
-                    UNICODE(UPPER(SUBSTR($alphaColumn, 1, 1))) AS _id,
-                    UPPER(SUBSTR($alphaColumn, 1, 1)) AS name,
-                    group_concat(DISTINCT m_id) AS list,
-                    count(DISTINCT movie_key) AS number
-                FROM (
-                    SELECT $key, m_id, $alphaColumn
-                    FROM video
-                    WHERE m_id IS NOT NULL AND $alphaColumn IS NOT NULL$commonAnd
-                )
-                GROUP BY name
-                ORDER BY name COLLATE LOCALIZED ASC
-            """.trimIndent()
+            MovieViewTab.BY_ALPHA -> initials(column, rows, source, eligible)
         }
     }
 
@@ -99,57 +67,40 @@ internal object BucketQueries {
         hideWatched: Boolean,
         alphaColumn: String = "s_name"
     ): String? {
-        val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
-        val commonAnd = if (base.isEmpty()) "" else " AND $base"
+        val column = if (alphaColumn == VideoStore.Video.VideoColumns.SCRAPER_S_SORT_NAME) {
+            "s.sort_name_show"
+        } else "s.name_show"
+        // One row per eligible show (also one per genre by the belongs_show primary key).
+        val eligible = TvShowQueries.hasVisibleEpisode(hideWatched)
+        val rows = "group_concat(s._id) AS list, count(*) AS number"
         return when (tab) {
-            TvShowViewTab.ALL -> null
-            TvShowViewTab.EPISODES_BY_DATE -> weeklyEpisodes(hideWatched)
             TvShowViewTab.BY_GENRE -> """
-                SELECT
-                    _id,
-                    name_genre AS name,
-                    group_concat(DISTINCT s_id) AS list,
-                    count(DISTINCT s_id) AS number
-                FROM (
-                    SELECT genre._id, genre.name_genre, s_id
-                    FROM video
-                    JOIN belongs_show ON (s_id = show_belongs)
-                    JOIN genre ON (genre._id = genre_belongs)
-                    WHERE s_id IS NOT NULL$commonAnd
-                )
-                GROUP BY _id
-                ORDER BY name COLLATE LOCALIZED ASC
+                SELECT g._id AS _id, g.name_genre AS name, $rows
+                FROM show AS s
+                JOIN belongs_show AS b ON (b.show_belongs = s._id)
+                JOIN genre AS g ON (g._id = b.genre_belongs)
+                WHERE $eligible
+                GROUP BY g._id ORDER BY name COLLATE LOCALIZED ASC
             """.trimIndent()
             TvShowViewTab.BY_RATING -> """
-                SELECT
-                    CAST(s_rating AS int) AS _id,
-                    CAST(s_rating AS int) AS name,
-                    group_concat(DISTINCT s_id) AS list,
-                    count(DISTINCT s_id) AS number
-                FROM (
-                    SELECT s_id, s_rating
-                    FROM video
-                    WHERE s_id IS NOT NULL AND s_rating > 0$commonAnd
-                )
-                GROUP BY name
-                ORDER BY _id DESC
+                SELECT CAST(s.rating_show AS int) AS _id, CAST(s.rating_show AS int) AS name, $rows
+                FROM show AS s
+                WHERE s.rating_show > 0 AND $eligible
+                GROUP BY 1 ORDER BY 1 DESC
             """.trimIndent()
-            TvShowViewTab.BY_ALPHA -> """
-                SELECT
-                    UNICODE(UPPER(SUBSTR($alphaColumn, 1, 1))) AS _id,
-                    UPPER(SUBSTR($alphaColumn, 1, 1)) AS name,
-                    group_concat(DISTINCT s_id) AS list,
-                    count(DISTINCT s_id) AS number
-                FROM (
-                    SELECT s_id, $alphaColumn
-                    FROM video
-                    WHERE s_id IS NOT NULL AND $alphaColumn IS NOT NULL$commonAnd
-                )
-                GROUP BY name
-                ORDER BY name COLLATE LOCALIZED ASC
-            """.trimIndent()
+            TvShowViewTab.BY_ALPHA -> initials(column, rows, "FROM show AS s", eligible)
+            TvShowViewTab.EPISODES_BY_DATE -> weeklyEpisodes(hideWatched)
+            TvShowViewTab.ALL -> null
         }
     }
+
+    private fun initials(column: String, rows: String, source: String, eligible: String): String = """
+        SELECT UNICODE(UPPER(SUBSTR($column, 1, 1))) AS _id,
+               UPPER(SUBSTR($column, 1, 1)) AS name, $rows
+        $source
+        WHERE $column IS NOT NULL AND $eligible
+        GROUP BY 2 ORDER BY name COLLATE LOCALIZED ASC
+    """.trimIndent()
 
     // Group by local Monday. Only format the display range once per week. Keep the latest
     // broadcast as the stable bucket ID and all local episode IDs, including alternate files.

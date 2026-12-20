@@ -286,4 +286,32 @@ class LibraryRepositoryIntegrationTest {
         assertTrue(shows.loadTvShowBuckets(TvShowViewTab.EPISODES_BY_DATE).isEmpty())
         assertTrue(shows.loadEpisodesForBucket(ids).isEmpty())
     }
+
+    @Test
+    fun directBucketsApplyMovieIdentityGenreVisibilityAndShowEligibility() = runBlocking {
+        db.execSQL("INSERT INTO genre(_id,name_genre) VALUES(91,'Drama')")
+        db.execSQL("INSERT INTO belongs_movie(movie_belongs,genre_belongs) VALUES(41,91),(42,91),(43,91)")
+        db.execSQL("INSERT INTO belongs_show(show_belongs,genre_belongs) VALUES(3,91)")
+        db.execSQL("UPDATE movie SET rating_movie=8.5, m_genre_ids=',16,' WHERE _id IN (41,43)")
+        db.execSQL("UPDATE show SET rating_show=7.8, sort_name_show='Another' WHERE _id=3")
+        val movies = MoviesRepository(app)
+        val shows = TvShowsRepository(app)
+        val genre = movies.loadBuckets(MovieViewTab.BY_GENRE).single()
+        assertEquals(2, genre.count)
+        assertEquals(setOf("41", "42", "43"), genre.idsCsv.split(',').toSet())
+        assertEquals(1, movies.loadAnimeBuckets(AnimeViewTab.BY_GENRE).single().count)
+        assertEquals(8L, movies.loadBuckets(MovieViewTab.BY_RATING).single().id)
+        assertEquals(7L, shows.loadTvShowBuckets(TvShowViewTab.BY_RATING).single().id)
+        assertEquals(1, shows.loadTvShowBuckets(TvShowViewTab.BY_GENRE).single().count)
+        PreferenceManager.getDefaultSharedPreferences(app).edit()
+            .putBoolean(VideoPreferencesCommon.KEY_SORT_IGNORE_ARTICLES, true)
+            .putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, true).apply()
+        assertEquals("A", shows.loadTvShowBuckets(TvShowViewTab.BY_ALPHA).single().label)
+        db.execSQL("UPDATE files SET volume_hidden=1 WHERE _id IN (12,13)")
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=15")
+        assertTrue(shows.loadTvShowBuckets(TvShowViewTab.BY_GENRE).isEmpty())
+        assertTrue(shows.loadTvShowBuckets(TvShowViewTab.BY_ALPHA).isEmpty())
+        assertTrue(movies.loadAnimeBuckets(AnimeViewTab.BY_GENRE).isEmpty())
+        assertEquals("42", movies.loadBuckets(MovieViewTab.BY_GENRE).single().idsCsv)
+    }
 }
