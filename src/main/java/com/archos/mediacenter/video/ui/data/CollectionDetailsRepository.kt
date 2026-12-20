@@ -320,30 +320,6 @@ class CollectionDetailsRepository(context: Context) {
             }
         }
 
-    internal suspend fun applyArtwork(collectionId: Long, image: ScraperImage): File? =
-        withContext(Dispatchers.IO) {
-            if (image.remoteId != collectionId || image.id <= 0) return@withContext null
-            val originalLarge = image.largeFile
-            val originalThumb = image.thumbFile
-            try {
-                image.generateFileNames(appContext)
-                if (!image.download(appContext)) return@withContext null
-                val file = image.largeFileF?.takeIf { it.isFile } ?: return@withContext null
-                file.takeIf { image.setAsDefault(appContext) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("CollectionDetails", "Artwork save failed (${e.javaClass.simpleName})")
-                null
-            } finally {
-                // A failed download must not replace the remote preview with a missing file.
-                if (image.largeFileF?.isFile != true) {
-                    image.largeFile = originalLarge
-                    image.thumbFile = originalThumb
-                }
-            }
-        }
-
     suspend fun setWatchedForCollection(state: CollectionDetailsUiState, watched: Boolean) =
         withContext(Dispatchers.IO) {
             val collection = MovieCollection(

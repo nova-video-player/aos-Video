@@ -307,28 +307,6 @@ class TvShowDetailsRepository(context: Context) {
             }
         }
 
-    suspend fun applyShowPoster(poster: ScraperImage): Any? = withContext(Dispatchers.IO) {
-        runCatching {
-            if (poster.download(appContext)) {
-                poster.setAsDefault(appContext)
-                poster.largeFileF?.takeIf { it.exists() } ?: poster.largeUrl
-            } else {
-                null
-            }
-        }.getOrNull()
-    }
-
-    suspend fun applyShowBackdrop(backdrop: ScraperImage): Any? = withContext(Dispatchers.IO) {
-        runCatching {
-            if (backdrop.setAsDefault(appContext)) {
-                backdrop.download(appContext)
-                backdrop.largeFileF?.takeIf { it.exists() } ?: backdrop.largeUrl
-            } else {
-                null
-            }
-        }.getOrNull()
-    }
-
     private fun mapEpisodes(rawVideos: List<Video>): List<Pair<EpisodeRowItem, Video>> {
         // The query is scoped to one show. Different scraper IDs for copies of the same
         // season/episode must not split the count, even if a different file wins on quality.

@@ -263,39 +263,6 @@ class VideoDetailsRepository(context: Context) {
             )
         }
 
-    suspend fun applyPoster(video: Video, poster: ScraperImage): Any? = withContext(Dispatchers.IO) {
-        runCatching {
-            val season = when (video) {
-                is Movie -> {
-                    poster.setOnlineId(video.onlineId)
-                    -1
-                }
-                is Episode -> {
-                    poster.setOnlineId(video.onlineId)
-                    video.seasonNumber
-                }
-                else -> -1
-            }
-            if (poster.download(appContext)) {
-                poster.setAsDefault(appContext, season)
-                poster.largeFileF?.takeIf { it.exists() } ?: poster.largeUrl
-            } else {
-                null
-            }
-        }.getOrNull()
-    }
-
-    suspend fun applyBackdrop(backdrop: ScraperImage): Any? = withContext(Dispatchers.IO) {
-        runCatching {
-            if (backdrop.setAsDefault(appContext)) {
-                backdrop.download(appContext)
-                backdrop.largeFileF?.takeIf { it.exists() } ?: backdrop.largeUrl
-            } else {
-                null
-            }
-        }.getOrNull()
-    }
-
     private fun buildWebLinks(tags: BaseTags): List<WebLinkItem> {
         val links = ArrayList<WebLinkItem>(2)
         val language = Scraper.getLanguage(appContext)

@@ -21,6 +21,7 @@ import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.player.PlaybackExitInfoCache
+import com.archos.mediacenter.video.ui.data.ArtworkRepository
 import com.archos.mediacenter.video.ui.data.VideoDetailsRepository
 import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
@@ -151,43 +152,24 @@ class VideoDetailsViewModel internal constructor(
         }
     }
 
-    fun selectPoster(artworkId: Long, onResult: (Boolean) -> Unit) {
-        val video = playbackVideo ?: return
-        val image = rawPostersById[artworkId] ?: return
-        val gen = requestGeneration.get()
-        viewModelScope.launch {
-            val updatedModel = repository.applyPoster(video, image)
-            if (requestGeneration.get() != gen) return@launch
-            if (updatedModel != null) {
-                _dataRevision.value += 1
-                val current = _uiState.value
-                _uiState.value = current.copy(
-                    posterModel = updatedModel,
-                    posters = current.posters.map { it.copy(isSelected = it.id == artworkId) }
-                )
-                onResult(true)
-            } else {
-                onResult(false)
-            }
-        }
-    }
+    private val artworkSelection = ArtworkSelection(
+        ArtworkRepository(application), viewModelScope, requestGeneration::get
+    ) { _dataRevision.value += 1 }
 
-    fun selectBackdrop(artworkId: Long, onResult: (Boolean) -> Unit) {
-        val image = rawBackdropsById[artworkId] ?: return
-        val gen = requestGeneration.get()
-        viewModelScope.launch {
-            val updatedModel = repository.applyBackdrop(image)
-            if (requestGeneration.get() != gen) return@launch
-            if (updatedModel != null) {
-                _dataRevision.value += 1
-                val current = _uiState.value
-                _uiState.value = current.copy(
-                    backdropModel = updatedModel,
-                    backdrops = current.backdrops.map { it.copy(isSelected = it.id == artworkId) }
-                )
-                onResult(true)
+    fun selectPoster(artworkId: Long, onResult: (Boolean) -> Unit) =
+        selectArtwork(artworkId, backdrop = false, onResult)
+
+    fun selectBackdrop(artworkId: Long, onResult: (Boolean) -> Unit) =
+        selectArtwork(artworkId, backdrop = true, onResult)
+
+    private fun selectArtwork(id: Long, backdrop: Boolean, onResult: (Boolean) -> Unit) {
+        val image = (if (backdrop) rawBackdropsById else rawPostersById)[id] ?: return
+        artworkSelection.select(image, playbackVideo.takeUnless { backdrop }, onResult) { file ->
+            val state = _uiState.value
+            _uiState.value = if (backdrop) {
+                state.copy(backdropModel = file, backdrops = state.backdrops.map { it.copy(isSelected = it.id == id) })
             } else {
-                onResult(false)
+                state.copy(posterModel = file, posters = state.posters.map { it.copy(isSelected = it.id == id) })
             }
         }
     }

@@ -17,19 +17,21 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.ui.data.ArtworkRepository
 import com.archos.mediacenter.video.ui.data.CollectionArtwork
 import com.archos.mediacenter.video.ui.data.CollectionDetailsRepository
 import com.archos.mediacenter.video.ui.model.CollectionDetailsUiState
 import com.archos.mediacenter.video.ui.model.CollectionPreviewSeed
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicLong
 
 class CollectionDetailsViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val artworkRepository = ArtworkRepository(application)
     private val repository = CollectionDetailsRepository(application)
     private val _uiState = MutableStateFlow(CollectionDetailsUiState())
     val uiState: StateFlow<CollectionDetailsUiState> = _uiState.asStateFlow()
@@ -90,7 +92,7 @@ class CollectionDetailsViewModel(application: Application) : AndroidViewModel(ap
         val image = images.firstOrNull { it.id == artworkId } ?: return
         if (artworkSave?.isActive == true) return
         artworkSave = viewModelScope.launch {
-            val file = repository.applyArtwork(id, image)
+            val file = artworkRepository.applyArtwork(id, image)
             if (id != currentCollectionId) return@launch
             if (file != null) {
                 val state = _uiState.value

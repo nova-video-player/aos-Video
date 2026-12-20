@@ -79,7 +79,7 @@ class CollectionArtworkTest {
             ShadowContentResolver.registerProviderInternal(MovieCollections.URI.BASE.authority, provider)
             val db = holder.get()
             db.execSQL("INSERT INTO movie_collection(m_coll_id, m_coll_name) VALUES (10, 'A'), (20, 'B')")
-            val repository = CollectionDetailsRepository(context)
+            val repository = ArtworkRepository(context)
             val poster = File(context.cacheDir, "poster.jpg").apply { writeText("poster") }
             val backdrop = File(context.cacheDir, "backdrop.jpg").apply { writeText("backdrop") }
             val first = ScraperImage.fromExistingCover(poster.path, ScraperImage.Type.COLLECTION_POSTER)
