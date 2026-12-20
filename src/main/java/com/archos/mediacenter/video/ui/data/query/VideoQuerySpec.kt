@@ -88,6 +88,10 @@ data class VideoQuerySpec(
             "f.volume_hidden = 0 AND f.media_type = 3 AND f.Archos_hiddenByUser = 0 AND " +
                 "(f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))"
 
+        /** Raw queries must use f for files. The video view applies volume, media and SMB checks itself. */
+        internal fun activeFiles(hideWatched: Boolean): String =
+            if (hideWatched) "$ACTIVE_FILE_FILTER AND (${LoaderUtils.HIDE_WATCHED_FILTER})" else ACTIVE_FILE_FILTER
+
         private const val WATCHING_UP_NEXT_SELECTION =
             "(" +
                 "_id IN (SELECT _id FROM (" +

@@ -103,20 +103,7 @@ internal object BucketQueries {
         val commonAnd = if (base.isEmpty()) "" else " AND $base"
         return when (tab) {
             TvShowViewTab.ALL -> null
-            TvShowViewTab.EPISODES_BY_DATE -> """
-                SELECT
-                    MAX(e_aired) AS _id,
-                    strftime('%Y %m/%d', e_aired / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1') || strftime('-%m/%d', e_aired / 1000, 'unixepoch', 'localtime', 'weekday 0') AS name,
-                    group_concat(e_id) AS list,
-                    count(DISTINCT e_id) AS number
-                FROM (
-                    SELECT e_id, e_aired
-                    FROM video
-                    WHERE e_id IS NOT NULL AND e_aired > 0$commonAnd
-                )
-                GROUP BY name
-                ORDER BY _id DESC
-            """.trimIndent()
+            TvShowViewTab.EPISODES_BY_DATE -> weeklyEpisodes(hideWatched)
             TvShowViewTab.BY_GENRE -> """
                 SELECT
                     _id,
@@ -163,6 +150,22 @@ internal object BucketQueries {
             """.trimIndent()
         }
     }
+
+    // Group by local Monday. Only format the display range once per week. Keep the latest
+    // broadcast as the stable bucket ID and all local episode IDs, including alternate files.
+    private fun weeklyEpisodes(hideWatched: Boolean): String = """
+        SELECT
+            MAX(e.aired_episode) AS _id,
+            strftime('%Y %m/%d', MAX(e.aired_episode) / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1')
+                || strftime('-%m/%d', MAX(e.aired_episode) / 1000, 'unixepoch', 'localtime', 'weekday 0') AS name,
+            group_concat(e._id) AS list,
+            count(*) AS number
+        FROM episode AS e
+        CROSS JOIN files AS f ON (f._id = e.video_id)
+        WHERE e.aired_episode > 0 AND ${VideoQuerySpec.activeFiles(hideWatched)}
+        GROUP BY date(e.aired_episode / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1')
+        ORDER BY MAX(e.aired_episode) DESC
+    """.trimIndent()
 
     internal fun buildAnimeBucketsRawSql(
         tab: AnimeViewTab,

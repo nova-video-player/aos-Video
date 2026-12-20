@@ -18,9 +18,11 @@ import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
+import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.MovieViewTab
+import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
 import com.archos.mediacenter.video.ui.viewmodel.moviePane
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
@@ -252,5 +254,36 @@ class LibraryRepositoryIntegrationTest {
         db.execSQL("UPDATE files SET bookmark=0 WHERE _id IN (10,11)")
         db.execSQL("UPDATE files SET ${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN}=1 WHERE _id=11")
         checkProgress()
+    }
+
+    @Test
+    fun weeklyEpisodesKeepLocalBoundariesCopiesAndVisibility() = runBlocking {
+        // Use SQLite's local time zone for both the fixture and the query, even on a UTC host.
+        fun aired(id: Int, date: String) {
+            db.execSQL("UPDATE episode SET aired_episode=strftime('%s', '$date', 'utc') * 1000 WHERE _id=$id")
+        }
+        aired(20, "2021-01-03 23:59:59")
+        aired(21, "2020-12-28 00:00:00")
+        aired(22, "2021-01-04 00:00:00")
+        val shows = TvShowsRepository(app)
+        val weeks = shows.loadTvShowBuckets(TvShowViewTab.EPISODES_BY_DATE)
+        assertEquals(listOf("2021 01/04-01/10", "2020 12/28-01/03"), weeks.map { it.label })
+        assertEquals(2, weeks.last().count)
+        assertEquals(setOf("20", "21"), weeks.last().idsCsv.split(',').toSet())
+        assertEquals(weeks.last().id, db.rawQuery("SELECT aired_episode FROM episode WHERE _id=20", null).use {
+            it.moveToFirst()
+            it.getLong(0)
+        })
+        val ids = "20,21,22"
+        val rows = shows.loadEpisodesForBucket(ids)
+        assertEquals(listOf(12L, 10L), rows.map { it.id })
+        assertEquals(rows, app.contentResolver.queryVideos(EpisodeQueries.buildEpisodesByIdsSpec(ids, false)))
+        PreferenceManager.getDefaultSharedPreferences(app).edit()
+            .putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, true).apply()
+        assertEquals("22", shows.loadTvShowBuckets(TvShowViewTab.EPISODES_BY_DATE).single().idsCsv)
+        assertEquals(12L, shows.loadEpisodesForBucket(ids).single().id)
+        db.execSQL("UPDATE files SET Archos_smbserver=987 WHERE _id=12")
+        assertTrue(shows.loadTvShowBuckets(TvShowViewTab.EPISODES_BY_DATE).isEmpty())
+        assertTrue(shows.loadEpisodesForBucket(ids).isEmpty())
     }
 }

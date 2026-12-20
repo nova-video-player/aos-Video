@@ -52,6 +52,34 @@ internal object EpisodeQueries {
      */
     internal fun buildEpisodesRawSql(filterBySeason: Boolean): String {
         val seasonClause = if (filterBySeason) " AND e.season_episode = ?" else ""
+        return episodeRows(
+            filter = "e.show_episode = ?$seasonClause",
+            order = "e.season_episode ASC, e.number_episode ASC",
+            includeShowHeader = true
+        )
+    }
+
+    /** The weekly bucket holds episode row IDs, not file IDs. */
+    internal fun buildEpisodesByIdsRawSql(episodeIdsCsv: String, hideWatched: Boolean): String =
+        episodeRows(
+            filter = "e._id IN (${VideoQuerySpec.sanitizeCsvIds(episodeIdsCsv)})",
+            order = "e.aired_episode DESC",
+            hideWatched = hideWatched
+        )
+
+    private fun episodeRows(
+        filter: String,
+        order: String,
+        hideWatched: Boolean = false,
+        includeShowHeader: Boolean = false
+    ): String {
+        val header = if (includeShowHeader) """
+                , COALESCE(sp.s_po_large_file, s.cover_show) AS ${VideoStore.Video.VideoColumns.SCRAPER_S_COVER},
+                s.plot_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_PLOT},
+                s.rating_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_RATING},
+                s.s_content_rating AS ${VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING},
+                s.s_studios AS ${VideoStore.Video.VideoColumns.SCRAPER_S_STUDIOS}
+            """.trimIndent().replace("\n", " ") else ""
         return """
             SELECT
                 f.${BaseColumns._ID} AS ${BaseColumns._ID},
@@ -92,21 +120,16 @@ internal object EpisodeQueries {
                 f.${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_AUDIO_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_AUDIO_FORMAT},
                 f.${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_VIDEO_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_VIDEO_FORMAT},
                 f.${MediaStore.Video.VideoColumns.HEIGHT} AS ${MediaStore.Video.VideoColumns.HEIGHT},
-                f.${MediaStore.Video.VideoColumns.WIDTH} AS ${MediaStore.Video.VideoColumns.WIDTH},
-                COALESCE(sp.s_po_large_file, s.cover_show) AS ${VideoStore.Video.VideoColumns.SCRAPER_S_COVER},
-                s.plot_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_PLOT},
-                s.rating_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_RATING},
-                s.s_content_rating AS ${VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING},
-                s.s_studios AS ${VideoStore.Video.VideoColumns.SCRAPER_S_STUDIOS}
+                f.${MediaStore.Video.VideoColumns.WIDTH} AS ${MediaStore.Video.VideoColumns.WIDTH}$header
             FROM episode AS e
             CROSS JOIN files AS f ON (f._id = e.video_id)
             INNER JOIN show AS s ON (s._id = e.show_episode)
             LEFT JOIN show_posters AS ep ON (e.e_poster_id = ep._id)
             LEFT JOIN show_posters AS sp ON (s.s_poster_id = sp._id)
             LEFT JOIN show_backdrops AS sb ON (s.s_backdrop_id = sb._id)
-            WHERE e.show_episode = ?$seasonClause
-              AND ${VideoQuerySpec.ACTIVE_FILE_FILTER}
-            ORDER BY e.season_episode ASC, e.number_episode ASC
+            WHERE $filter
+              AND ${VideoQuerySpec.activeFiles(hideWatched)}
+            ORDER BY $order
         """.trimIndent()
     }
 

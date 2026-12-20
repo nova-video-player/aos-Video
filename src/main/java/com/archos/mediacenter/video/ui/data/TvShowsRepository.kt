@@ -109,11 +109,10 @@ class TvShowsRepository(context: Context) {
     suspend fun loadEpisodesForBucket(episodeIdsCsv: String): List<HomeVideoItem> = withContext(Dispatchers.IO) {
         val sanitized = VideoQuerySpec.sanitizeCsvIds(episodeIdsCsv)
         if (sanitized.isEmpty()) return@withContext emptyList()
-        val spec = EpisodeQueries.buildEpisodesByIdsSpec(
-            episodeIdsCsv = sanitized,
-            hideWatched = hideWatched()
-        )
-        appContext.contentResolver.queryVideos(spec)
+        val hide = hideWatched()
+        val resolver = appContext.contentResolver
+        resolver.queryVideosRawWithRowCount(EpisodeQueries.buildEpisodesByIdsRawSql(sanitized, hide))?.first
+            ?: resolver.queryVideos(EpisodeQueries.buildEpisodesByIdsSpec(sanitized, hide))
     }
 
     // --- Cursor execution ---

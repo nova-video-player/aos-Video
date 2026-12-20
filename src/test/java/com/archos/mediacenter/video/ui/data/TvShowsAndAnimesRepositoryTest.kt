@@ -43,7 +43,7 @@ class TvShowsAndAnimesRepositoryTest {
         val episodesByWeekSql = BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.EPISODES_BY_DATE, hideWatched = false)!!
         assertTrue(episodesByWeekSql.contains("weekday 1"))
         assertTrue(episodesByWeekSql.contains("weekday 0"))
-        assertTrue(episodesByWeekSql.contains("e_aired > 0"))
+        assertTrue(episodesByWeekSql.contains("e.aired_episode > 0"))
 
         val epIdsSpec = EpisodeQueries.buildEpisodesByIdsSpec("10,20", hideWatched = false)
         assertTrue(epIdsSpec.selection!!.contains("${VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID} IN (10,20)"))
