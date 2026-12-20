@@ -48,10 +48,6 @@ class MoviesRepository(context: Context) {
         if (animeOnly) AnimesLoader.DEFAULT_SORT else MoviesLoader.DEFAULT_SORT
     )
 
-    internal fun moviePagingSource(focusedMovie: () -> MoviePageKey? = { null }) = MoviePagingSource(
-        appContext.contentResolver, hideWatched(), sortOrder(animeOnly = false), focusedMovie
-    )
-
     suspend fun loadAllCollections(animeOnly: Boolean = false): List<HomeVideoItem> =
         collectionsRepository.loadAllCollections(
             extraMovieWhere = if (animeOnly) animeFilter() else null,

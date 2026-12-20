@@ -18,22 +18,6 @@ import com.archos.mediacenter.video.browser.loader.MoviesLoader
 import com.archos.mediaprovider.video.VideoStore
 
 internal object MovieQueries {
-    /** Same two sort modes as All Movies. Keep artwork, plots and codecs out of the sort. */
-    fun movieIndexSql(hideWatched: Boolean, sortOrder: String): String {
-        val title = if (sortOrder == MoviesLoader.DEFAULT_SORT) {
-            "COALESCE(m.name_movie, f.${VideoStore.MediaColumns.TITLE})"
-        } else {
-            "m.sort_name_movie"
-        }
-        return """
-            SELECT m._id AS ${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID}, f._id AS _id,
-                   m.m_online_id AS ${VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID}
-            FROM movie AS m CROSS JOIN files AS f ON f._id = m.video_id
-            WHERE ${VideoQuerySpec.activeFiles(hideWatched)}
-            ORDER BY $title COLLATE LOCALIZED ASC, m._id
-        """.trimIndent()
-    }
-
     /**
      * Indexed raw SQL starting from `movie` + `files` (skipping all TV episodes and
      * all 4 show/episode tables from the 9-way `video` view).

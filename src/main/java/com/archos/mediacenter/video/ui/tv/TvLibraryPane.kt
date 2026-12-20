@@ -49,20 +49,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.paging.LoadState
-import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
@@ -72,7 +68,6 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
-import com.archos.mediacenter.video.ui.data.PagedMovie
 import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieBadgeInput
@@ -85,21 +80,6 @@ import kotlinx.coroutines.flow.first
 
 private const val LIBRARY_GRID_COLUMNS = 6
 private const val HERO_SETTLE_MS = 180L
-
-/** Snapshot lookups never trigger paging. Only composed poster cells send viewport hints. */
-private class LibraryPosters(
-    val items: List<HomeVideoItem>,
-    val page: List<PagedMovie>?
-) {
-    val offset = page?.firstOrNull()?.key?.position ?: 0
-    val total = page?.firstOrNull()?.total ?: items.size
-    private val byId = if (page == null) items.associateBy { it.id } else null
-
-    fun find(id: Long): HomeVideoItem? =
-        if (byId != null) byId[id] else items.firstOrNull { it.id == id }
-
-    fun key(index: Int): String = page?.get(index)?.key?.group ?: items[index].posterKey
-}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -118,25 +98,14 @@ fun <T> TvLibraryPane(
     val activeTab = state.activeTab
     val buckets = state.buckets
     val selectedBucketId = state.selectedBucketId
-    val stream = controller.moviePager?.pages?.collectAsStateWithLifecycle()?.value
-    val paging = stream?.collectAsLazyPagingItems()
-    val snapshot = paging?.itemSnapshotList
-    val posters = remember(state.items, snapshot) {
-        val page = snapshot?.items
-        LibraryPosters(page?.map { it.item } ?: state.items, page)
-    }
-    val items = posters.items
-    val loads = paging?.loadState
-    val isLoadingItems = if (loads == null) state.isLoadingItems else loads.refresh is LoadState.Loading
-    val hasError = state.hasError || loads?.refresh is LoadState.Error || loads?.prepend is LoadState.Error
-    val focusManager = LocalFocusManager.current
+    val items = state.items
+    val isLoadingItems = state.isLoadingItems
     val savedItemId = controller.savedFocusedItemId
     val savedItemIndex = controller.savedFocusedItemIndex
     val savedFocusInGrid = controller.savedFocusInGrid
     fun onSaveGridFocus(itemId: Long?, index: Int, inGrid: Boolean) {
         controller.savedFocusedItemId = itemId
-        controller.savedFocusedItemIndex = if (inGrid) posters.offset + index else index
-        if (inGrid) controller.moviePager?.bookmark = posters.page?.get(index)?.key
+        controller.savedFocusedItemIndex = index
         controller.savedFocusInGrid = inGrid
     }
 
@@ -163,6 +132,12 @@ fun <T> TvLibraryPane(
     val markPosterFocus = remember(controller, activeTab, selectedBucketId) {
         LauncherPerfTracer.firstPosterFocusTimer()
     }
+    val itemsById = remember(items) {
+        HashMap<Long, HomeVideoItem>(items.size).apply {
+            items.forEach { put(it.id, it) }
+        }
+    }
+
     DisposableEffect(controller) {
         onDispose { controller.deactivate() }
     }
@@ -171,16 +146,14 @@ fun <T> TvLibraryPane(
         controller.ensureLoaded()
     }
 
-    val targetItemIndex = remember(posters, savedItemId, savedItemIndex) {
+    val targetItemIndex = remember(items, savedItemId, savedItemIndex) {
         if (items.isEmpty()) {
             0
         } else {
-            val group = controller.moviePager?.bookmark?.group
-            val byGroup = posters.page?.indexOfFirst { it.key.group == group }?.takeIf { it >= 0 }
             val byId = savedItemId?.let { id ->
                 items.indexOfFirst { it.id == id }
             }?.takeIf { it >= 0 }
-            byGroup ?: byId ?: (savedItemIndex - posters.offset).coerceIn(0, items.lastIndex)
+            byId ?: savedItemIndex.coerceIn(0, items.lastIndex)
         }
     }
 
@@ -188,15 +161,15 @@ fun <T> TvLibraryPane(
         items.getOrNull(targetItemIndex) ?: items.firstOrNull()
     }
 
-    LaunchedEffect(isLoadingItems, posters, title) {
+    LaunchedEffect(isLoadingItems, items, title) {
         if (isLoadingItems || items.isEmpty() || !savedFocusInGrid) return@LaunchedEffect
         val row = targetItemIndex / LIBRARY_GRID_COLUMNS
         // A rescan can move a poster to a different lazy item. Leave live focus
         // alone when the same row survives, including when a preview grows.
         if (focusedRowKey != null) {
             if (isRailExpanded) return@LaunchedEffect
-            val sameRow = focusedRowKey == posters.key(row * LIBRARY_GRID_COLUMNS)
-            if (sameRow && savedItemId == items[targetItemIndex].id && savedItemIndex == posters.offset + targetItemIndex) {
+            val sameRow = focusedRowKey == items[row * LIBRARY_GRID_COLUMNS].posterKey
+            if (sameRow && savedItemId == items[targetItemIndex].id && savedItemIndex == targetItemIndex) {
                 return@LaunchedEffect
             }
         }
@@ -224,7 +197,7 @@ fun <T> TvLibraryPane(
         // Top-right cinematic backdrop spilling softly behind the tabs and top poster row
         TvLibraryBackdropSlot(
             heroItemId = heroItemId,
-            posters = posters,
+            itemsById = itemsById,
             defaultHeroItem = defaultHeroItem,
             isRailExpanded = isRailExpanded,
             modifier = Modifier.fillMaxSize()
@@ -237,7 +210,7 @@ fun <T> TvLibraryPane(
             TvLibraryHeroSlot(
                 readyBadges = readyBadges,
                 heroItemId = heroItemId,
-                posters = posters,
+                itemsById = itemsById,
                 defaultHeroItem = defaultHeroItem
             )
 
@@ -256,8 +229,8 @@ fun <T> TvLibraryPane(
             itemsIndexed(items = tabs, key = { _, pair -> pair.first.toString() }) { index, (tab, labelRes) ->
                 val isSelected = activeTab == tab
                 val baseLabel = stringResource(labelRes)
-                val tabLabel = if (isSelected && buckets.isEmpty() && !isLoadingItems && !hasError) {
-                    "$baseLabel (${posters.total})"
+                val tabLabel = if (isSelected && buckets.isEmpty() && !isLoadingItems && !state.hasError) {
+                    "$baseLabel (${items.size})"
                 } else {
                     baseLabel
                 }
@@ -273,11 +246,7 @@ fun <T> TvLibraryPane(
                     isSelected = isSelected,
                     modifier = chipModifier.onFocusChanged { state ->
                         if (state.isFocused) {
-                            // During Back the active chip can be the only focus target
-                            // until Paging presents the bookmarked movie's first page.
-                            val restoring = isSelected && controller.moviePager?.bookmark != null &&
-                                items.isEmpty() && isLoadingItems && controller.savedFocusInGrid
-                            if (!restoring) onSaveGridFocus(savedItemId, savedItemIndex, false)
+                            onSaveGridFocus(savedItemId, savedItemIndex, false)
                             controller.selectTab(tab, false)
                         }
                     },
@@ -327,13 +296,13 @@ fun <T> TvLibraryPane(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (hasError) {
+        if (state.hasError) {
             TvLibraryChip(
                 label = stringResource(R.string.error) + " · " + stringResource(R.string.refresh),
                 isSelected = false,
                 modifier = Modifier.padding(horizontal = 28.dp),
                 onClick = {
-                    if (paging != null) paging.retry() else controller.retry()
+                    controller.retry()
                     // The button disappears immediately, so give focus back to the active tab.
                     entryFocusRequester.requestFocus()
                 }
@@ -354,7 +323,7 @@ fun <T> TvLibraryPane(
                     )
                 }
             }
-            hasError && items.isEmpty() -> Unit
+            state.hasError && items.isEmpty() -> Unit
             items.isEmpty() -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -383,10 +352,9 @@ fun <T> TvLibraryPane(
                 ) {
                     items(
                         count = (items.size + LIBRARY_GRID_COLUMNS - 1) / LIBRARY_GRID_COLUMNS,
-                        key = { row -> posters.key(row * LIBRARY_GRID_COLUMNS) }
+                        key = { row -> items[row * LIBRARY_GRID_COLUMNS].posterKey }
                     ) { row ->
                         TvLibraryPosterRow(items, row) { index, item ->
-                            if (paging != null && paging.itemSnapshotList === snapshot) paging[index]
                             val isTarget = index == targetItemIndex
                             val isFirstColumn = index % LIBRARY_GRID_COLUMNS == 0
                             TvLibraryGridCard(
@@ -395,11 +363,11 @@ fun <T> TvLibraryPane(
                                 leftFocusRequester = if (isFirstColumn) leftRailFocusRequester else null,
                                 isLastPoster = index == items.lastIndex,
                                 // Up must still reach a retry button or bucket row when one is present.
-                                upFocusRequester = if (index + posters.offset < LIBRARY_GRID_COLUMNS && buckets.isEmpty() && !hasError) {
+                                upFocusRequester = if (index < LIBRARY_GRID_COLUMNS && buckets.isEmpty() && !state.hasError) {
                                     entryFocusRequester
                                 } else null,
                                 onFocus = {
-                                    focusedRowKey = posters.key(row * LIBRARY_GRID_COLUMNS)
+                                    focusedRowKey = items[row * LIBRARY_GRID_COLUMNS].posterKey
                                     markPosterFocus()
                                     focusedItemIdState.value = item.id
                                     onSaveGridFocus(item.id, index, true)
@@ -408,18 +376,6 @@ fun <T> TvLibraryPane(
                                     focusedItemIdState.value = item.id
                                     onSaveGridFocus(item.id, index, true)
                                     onItemClick(item.withReadyBadges(readyBadges.value))
-                                }
-                            )
-                        }
-                    }
-                    if (loads?.append is LoadState.Error) {
-                        item(key = "retry_append") {
-                            TvLibraryChip(
-                                label = stringResource(R.string.error) + " · " + stringResource(R.string.refresh),
-                                isSelected = false,
-                                onClick = {
-                                    focusManager.moveFocus(FocusDirection.Up)
-                                    paging.retry()
                                 }
                             )
                         }
@@ -573,12 +529,12 @@ private fun TvLibraryGridCard(
 @Composable
 private fun TvLibraryBackdropSlot(
     heroItemId: State<Long?>,
-    posters: LibraryPosters,
+    itemsById: Map<Long, HomeVideoItem>,
     defaultHeroItem: HomeVideoItem?,
     isRailExpanded: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val activeHero = heroItemId.value?.let(posters::find) ?: defaultHeroItem
+    val activeHero = heroItemId.value?.let { id -> itemsById[id] } ?: defaultHeroItem
     TvHeroBackdropLayer(
         backdropModel = activeHero?.backdropModel,
         isLibraryGrid = true,
@@ -597,10 +553,10 @@ private fun HomeVideoItem.withReadyBadges(ready: ReadyBadges?): HomeVideoItem =
 private fun TvLibraryHeroSlot(
     readyBadges: MutableState<ReadyBadges?>,
     heroItemId: State<Long?>,
-    posters: LibraryPosters,
+    itemsById: Map<Long, HomeVideoItem>,
     defaultHeroItem: HomeVideoItem?
 ) {
-    val activeHero = heroItemId.value?.let(posters::find) ?: defaultHeroItem
+    val activeHero = heroItemId.value?.let { id -> itemsById[id] } ?: defaultHeroItem
     val input = activeHero?.deferredBadges
     LaunchedEffect(input) {
         if (input != null && readyBadges.value?.input != input) {

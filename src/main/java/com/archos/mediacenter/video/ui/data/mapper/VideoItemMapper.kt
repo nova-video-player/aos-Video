@@ -19,8 +19,6 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
-import com.archos.mediacenter.video.ui.data.MovieIndexChanged
-import com.archos.mediacenter.video.ui.data.MoviePage
 import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
 import com.archos.mediacenter.video.ui.data.VideoQualityProfile
 import com.archos.mediacenter.video.ui.data.VideoVersionResolver
@@ -41,7 +39,6 @@ private class VideoRow(val video: Video, val backdrop: Any?) {
 internal suspend fun parseVideosCursor(
     cursor: Cursor,
     movieGrid: Boolean = false,
-    moviePage: MoviePage? = null,
     onProgress: (suspend (List<HomeVideoItem>) -> Unit)? = null
 ): Pair<List<HomeVideoItem>, Int> {
     val rows = ArrayList<VideoRow>()
@@ -64,7 +61,7 @@ internal suspend fun parseVideosCursor(
             context.ensureActive()
             val video = candidate.payload.video
             val defer = movieGrid && video is Movie && candidate.versionCount == 1 &&
-                index + (moviePage?.start ?: 0) >= VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT
+                index >= VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT
             mapVideoToItem(
                 video = video,
                 backdropModel = candidate.payload.backdrop,
@@ -103,11 +100,6 @@ internal suspend fun parseVideosCursor(
             onProgress(cards())
         }
         readUntil(Int.MAX_VALUE)
-    }
-    if (moviePage != null) {
-        check(rows.size == rawCount && rows.all { it.video is Movie }) { "Invalid movie page" }
-        rows.sortBy { moviePage.position(it.video as Movie) }
-        if (!moviePage.matches(rows.map { it.video as Movie })) throw MovieIndexChanged()
     }
     return cards() to rawCount
 }
