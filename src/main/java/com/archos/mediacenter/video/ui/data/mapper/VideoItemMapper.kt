@@ -17,15 +17,11 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
-import com.archos.mediacenter.video.player.PlayerActivity
-import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
 import com.archos.mediacenter.video.ui.data.VideoQualityProfile
+import com.archos.mediacenter.video.ui.data.VideoVersionResolver
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediaprovider.video.VideoStore
 import java.util.Locale
-
-internal val Video.isCompleted: Boolean
-    get() = isWatched || resumeMs == PlayerActivity.LAST_POSITION_END
 
 /** The first page may collapse several files into one poster. Only raw rows indicate a full page. */
 internal fun parseVideosCursor(cursor: android.database.Cursor): Pair<List<HomeVideoItem>, Int> {
@@ -51,16 +47,13 @@ internal fun parseVideosCursor(cursor: android.database.Cursor): Pair<List<HomeV
             }
         } while (c.moveToNext())
     }
-    val selected = VideoBadgeFormatter.selectBestCandidates(
-        candidates = rawRows,
-        keySelector = { VideoBadgeFormatter.posterGroupKey(it.first) },
-        profileSelector = { VideoBadgeFormatter.profileOf(it.first) }
-    )
+    val selected = VideoVersionResolver.resolve(rawRows, videoOf = { it.first })
     val items = selected.map { candidate ->
         mapVideoToItem(
             video = candidate.payload.first,
             backdropModel = candidate.payload.second,
             profile = candidate.profile,
+            watched = candidate.isWatched,
             versionCount = candidate.versionCount
         )
     }
@@ -71,6 +64,7 @@ private fun mapVideoToItem(
     video: Video,
     backdropModel: Any?,
     profile: VideoQualityProfile,
+    watched: Boolean,
     versionCount: Int
 ): HomeVideoItem {
     val title: String
@@ -102,7 +96,7 @@ private fun mapVideoToItem(
 
     val duration = video.durationMs
     val resume = video.resumeMs
-    val progress = if (duration > 0 && resume > 0) {
+    val progress = if (!watched && duration > 0 && resume > 0) {
         (resume.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
@@ -118,7 +112,7 @@ private fun mapVideoToItem(
         posterModel = posterModel,
         backdropModel = backdropModel ?: posterModel,
         progressFraction = progress,
-        isWatched = video.isCompleted,
+        isWatched = watched,
         resolutionBadge = profile.resolutionBadge,
         technicalBadges = profile.toTechnicalBadges(versionCount),
         isTvShow = false,

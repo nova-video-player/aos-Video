@@ -122,6 +122,29 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun watchedAndResumableCopiesAgreeAcrossGridAndSaga() = runBlocking {
+        db.execSQL("INSERT INTO movie_collection(m_coll_id,m_coll_name) VALUES(8091,'Dune saga')")
+        db.execSQL("UPDATE movie SET m_coll_id=8091 WHERE _id IN (41,43)")
+        db.execSQL("UPDATE files SET _size=5000000 WHERE _id=13")
+        val movies = MoviesRepository(app)
+        val sagas = CollectionDetailsRepository(app)
+        suspend fun checkSelection(id: Long, watched: Boolean) {
+            val grid = movies.loadAllMovies()
+            val item = grid.single { it.year == 1984 }
+            assertFalse(grid.single { it.year == 2021 }.isWatched)
+            val saga = sagas.loadCollectionDetails(8091).uiState.movies.single()
+            assertEquals(id, item.id)
+            assertEquals(id, saga.videoId)
+            assertEquals(watched, item.isWatched)
+            assertEquals(watched, saga.isWatched)
+        }
+        db.execSQL("UPDATE files SET bookmark=30000 WHERE _id=15")
+        checkSelection(15, false)
+        db.execSQL("UPDATE files SET bookmark=-2 WHERE _id=15")
+        checkSelection(13, true)
+    }
+
+    @Test
     fun watchedFilterIsAppliedBeforeCountingVisibleFiles() = runBlocking {
         PreferenceManager.getDefaultSharedPreferences(app).edit()
             .putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, true).apply()

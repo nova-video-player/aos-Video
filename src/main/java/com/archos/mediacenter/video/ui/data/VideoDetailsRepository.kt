@@ -108,7 +108,7 @@ class VideoDetailsRepository(context: Context) {
 
         val (video, cursorBackdrop, showId) = loaded
         val siblings = querySiblingVersions(videoId, video)
-        val orderedSiblings = orderSiblingVersions(siblings, frozenVersionOrderIds)
+        val orderedSiblings = VideoVersionResolver.orderSiblingVersions(siblings, frozenVersionOrderIds)
         val orderIds = orderedSiblings.map { it.id }
 
         val versionItems = orderedSiblings.map { candidate ->
@@ -713,29 +713,5 @@ class VideoDetailsRepository(context: Context) {
 
         internal fun isEmptyMetadata(metadata: VideoMetadata): Boolean =
             metadata.fileSize == 0L && metadata.videoTrack == null && metadata.audioTrackNb == 0
-
-        /**
-         * Preserves [frozenOrderIds] while navigating versions so sorting never
-         * silently reorders cards under the user's cursor; otherwise sorts by quality.
-         */
-        internal fun orderSiblingVersions(
-            siblings: List<Video>,
-            frozenOrderIds: List<Long>
-        ): List<Video> {
-            if (siblings.size <= 1) return siblings
-            if (frozenOrderIds.isNotEmpty()) {
-                val orderMap = frozenOrderIds.withIndex().associate { it.value to it.index }
-                return siblings.sortedWith(
-                    compareBy<Video> { orderMap[it.id] ?: Int.MAX_VALUE }
-                        .thenByDescending { VideoBadgeFormatter.profileOf(it).resolutionRank }
-                )
-            }
-            return siblings.sortedWith { a, b ->
-                VideoBadgeFormatter.compareQuality(
-                    VideoBadgeFormatter.profileOf(b),
-                    VideoBadgeFormatter.profileOf(a)
-                )
-            }
-        }
     }
 }

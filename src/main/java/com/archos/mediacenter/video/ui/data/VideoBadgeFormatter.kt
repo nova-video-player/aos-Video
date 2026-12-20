@@ -15,8 +15,6 @@ package com.archos.mediacenter.video.ui.data
 
 import android.net.Uri
 import com.archos.filecorelibrary.FileUtils
-import com.archos.mediacenter.video.browser.adapters.`object`.Episode
-import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediaprovider.video.VideoStore
 import java.util.Locale
@@ -56,12 +54,6 @@ internal data class VideoQualityProfile(
         return badges
     }
 }
-
-internal data class SelectedCandidate<T>(
-    val payload: T,
-    val profile: VideoQualityProfile,
-    val versionCount: Int
-)
 
 internal object VideoBadgeFormatter {
 
@@ -354,89 +346,6 @@ internal object VideoBadgeFormatter {
             !FileUtils.isSlowRemote(uri) -> 1
             else -> 0
         }
-    }
-
-    /**
-     * Returns > 0 when [a] is higher quality than [b].
-     * Priority:
-     * 1. Resolution (UHD > FHD > HD > SD > Unknown)
-     * 2. Audio channels (7.1 > 6.1 > 5.1 > 2.0 > 1.0 > Unknown)
-     * 3. Audio codec tier (TrueHD/DTS-HD/FLAC/PCM > Atmos/EAC3/DTS > AC3 > AAC/Opus > MP3)
-     * 4. Video codec (AV1 > HEVC > VP9 > H.264 > MPEG-4/MPEG-2/VC-1)
-     * 5. File size (larger = higher bitrate tie-breaker)
-     * 6. Source locality (Local > LAN > Slow remote)
-     */
-    fun compareQuality(a: VideoQualityProfile, b: VideoQualityProfile): Int {
-        if (a.resolutionRank != b.resolutionRank) {
-            return a.resolutionRank.compareTo(b.resolutionRank)
-        }
-        val aCh = a.bestAudio?.channelsRank ?: 0
-        val bCh = b.bestAudio?.channelsRank ?: 0
-        if (aCh != bCh) return aCh.compareTo(bCh)
-
-        val aAudio = a.bestAudio?.codecTier ?: 0
-        val bAudio = b.bestAudio?.codecTier ?: 0
-        if (aAudio != bAudio) return aAudio.compareTo(bAudio)
-
-        if (a.videoCodecRank != b.videoCodecRank) {
-            return a.videoCodecRank.compareTo(b.videoCodecRank)
-        }
-        if (a.fileSize != b.fileSize) {
-            return a.fileSize.compareTo(b.fileSize)
-        }
-        return a.localityRank.compareTo(b.localityRank)
-    }
-
-    fun posterGroupKey(video: Video): String = when (video) {
-        is Episode -> when {
-            video.onlineId > 0 -> "ep_${video.onlineId}_${video.seasonNumber}_${video.episodeNumber}"
-            !video.showName.isNullOrBlank() -> "ep_${video.showName}_${video.seasonNumber}_${video.episodeNumber}"
-            else -> "id_${video.id}"
-        }
-        is Movie -> when {
-            video.onlineId > 0 -> "mv_${video.onlineId}"
-            video.movieId > 0 -> "mvid_${video.movieId}"
-            else -> "id_${video.id}"
-        }
-        else -> "id_${video.id}"
-    }
-
-    /**
-     * Groups [candidates] by [keySelector], preserving the first-seen order of each group,
-     * while picking the highest-quality candidate according to [compareQuality] and
-     * tracking how many file versions belong to that group.
-     */
-    fun <T> selectBestCandidates(
-        candidates: List<T>,
-        keySelector: (T) -> String,
-        profileSelector: (T) -> VideoQualityProfile
-    ): List<SelectedCandidate<T>> {
-        if (candidates.isEmpty()) return emptyList()
-        val winners = LinkedHashMap<String, SelectedCandidate<T>>(candidates.size)
-        for (candidate in candidates) {
-            val key = keySelector(candidate)
-            val profile = profileSelector(candidate)
-            val existing = winners[key]
-            if (existing == null) {
-                winners[key] = SelectedCandidate(
-                    payload = candidate,
-                    profile = profile,
-                    versionCount = 1
-                )
-            } else {
-                val best = if (compareQuality(profile, existing.profile) > 0) {
-                    SelectedCandidate(
-                        payload = candidate,
-                        profile = profile,
-                        versionCount = existing.versionCount + 1
-                    )
-                } else {
-                    existing.copy(versionCount = existing.versionCount + 1)
-                }
-                winners[key] = best
-            }
-        }
-        return ArrayList(winners.values)
     }
 
     private fun cleanToken(raw: String?): String? {

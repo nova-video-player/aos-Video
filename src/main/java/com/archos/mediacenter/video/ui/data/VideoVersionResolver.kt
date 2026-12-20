@@ -1,0 +1,146 @@
+// Copyright 2026 Nova Video Player
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package com.archos.mediacenter.video.ui.data
+
+import com.archos.mediacenter.video.browser.adapters.`object`.Episode
+import com.archos.mediacenter.video.browser.adapters.`object`.Movie
+import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.player.PlayerActivity
+
+internal data class SelectedCandidate<T>(
+    val payload: T,
+    val profile: VideoQualityProfile,
+    val versionCount: Int,
+    val isWatched: Boolean
+)
+
+internal object VideoVersionResolver {
+    /**
+     * Returns > 0 when [a] is higher quality than [b].
+     * Priority:
+     * 1. Resolution (UHD > FHD > HD > SD > Unknown)
+     * 2. Audio channels (7.1 > 6.1 > 5.1 > 2.0 > 1.0 > Unknown)
+     * 3. Audio codec tier (TrueHD/DTS-HD/FLAC/PCM > Atmos/EAC3/DTS > AC3 > AAC/Opus > MP3)
+     * 4. Video codec (AV1 > HEVC > VP9 > H.264 > MPEG-4/MPEG-2/VC-1)
+     * 5. File size (larger = higher bitrate tie-breaker)
+     * 6. Source locality (Local > LAN > Slow remote)
+     */
+    fun compareQuality(a: VideoQualityProfile, b: VideoQualityProfile): Int {
+        if (a.resolutionRank != b.resolutionRank) {
+            return a.resolutionRank.compareTo(b.resolutionRank)
+        }
+        val aCh = a.bestAudio?.channelsRank ?: 0
+        val bCh = b.bestAudio?.channelsRank ?: 0
+        if (aCh != bCh) return aCh.compareTo(bCh)
+
+        val aAudio = a.bestAudio?.codecTier ?: 0
+        val bAudio = b.bestAudio?.codecTier ?: 0
+        if (aAudio != bAudio) return aAudio.compareTo(bAudio)
+
+        if (a.videoCodecRank != b.videoCodecRank) {
+            return a.videoCodecRank.compareTo(b.videoCodecRank)
+        }
+        if (a.fileSize != b.fileSize) {
+            return a.fileSize.compareTo(b.fileSize)
+        }
+        return a.localityRank.compareTo(b.localityRank)
+    }
+
+    fun posterGroupKey(video: Video): String = when (video) {
+        is Episode -> when {
+            video.onlineId > 0 -> "ep_${video.onlineId}_${video.seasonNumber}_${video.episodeNumber}"
+            !video.showName.isNullOrBlank() -> "ep_${video.showName}_${video.seasonNumber}_${video.episodeNumber}"
+            else -> "id_${video.id}"
+        }
+        is Movie -> when {
+            video.onlineId > 0 -> "mv_${video.onlineId}"
+            video.movieId > 0 -> "mvid_${video.movieId}"
+            else -> "id_${video.id}"
+        }
+        else -> "id_${video.id}"
+    }
+
+    fun <T> resolve(
+        rows: List<T>,
+        videoOf: (T) -> Video,
+        keyOf: (Video) -> String = ::posterGroupKey
+    ): List<SelectedCandidate<T>> = selectBestCandidates(
+        candidates = rows,
+        keySelector = { keyOf(videoOf(it)) },
+        profileSelector = { VideoBadgeFormatter.profileOf(videoOf(it)) },
+        videoOf = videoOf
+    )
+
+    /**
+     * Preserve first occurrence order and rank each file once. Completion on any visible
+     * copy wins. Otherwise resume the most recently played partial copy, including its
+     * own badges and file ID. Explicit source selection bypasses this aggregation.
+     */
+    internal fun <T> selectBestCandidates(
+        candidates: List<T>,
+        keySelector: (T) -> String,
+        profileSelector: (T) -> VideoQualityProfile,
+        videoOf: (T) -> Video
+    ): List<SelectedCandidate<T>> {
+        val winners = LinkedHashMap<String, SelectedCandidate<T>>(candidates.size)
+        val resumes = mutableMapOf<String, SelectedCandidate<T>>()
+        for (row in candidates) {
+            val key = keySelector(row)
+            val previous = winners[key]
+            val video = videoOf(row)
+            val watched = previous?.isWatched == true || video.isWatched ||
+                video.resumeMs == PlayerActivity.LAST_POSITION_END
+            val count = (previous?.versionCount ?: 0) + 1
+            val candidate = SelectedCandidate(row, profileSelector(row), count, watched)
+            winners[key] = if (previous == null || compareQuality(candidate.profile, previous.profile) > 0) {
+                candidate
+            } else {
+                previous.copy(versionCount = count, isWatched = watched)
+            }
+            if (!watched && video.resumeMs > 0) {
+                val last = resumes[key]?.let { videoOf(it.payload).lastPlayed }
+                if (last == null || video.lastPlayed > last) resumes[key] = candidate
+            }
+        }
+        for ((key, resume) in resumes) {
+            val winner = winners.getValue(key)
+            if (!winner.isWatched) winners[key] = resume.copy(versionCount = winner.versionCount)
+        }
+        return ArrayList(winners.values)
+    }
+
+    /**
+     * Preserves [frozenOrderIds] while navigating versions so sorting never
+     * silently reorders cards under the user's cursor; otherwise sorts by quality.
+     */
+    internal fun orderSiblingVersions(
+        siblings: List<Video>,
+        frozenOrderIds: List<Long>
+    ): List<Video> {
+        if (siblings.size <= 1) return siblings
+        if (frozenOrderIds.isNotEmpty()) {
+            val orderMap = frozenOrderIds.withIndex().associate { it.value to it.index }
+            return siblings.sortedWith(
+                compareBy<Video> { orderMap[it.id] ?: Int.MAX_VALUE }
+                    .thenByDescending { VideoBadgeFormatter.profileOf(it).resolutionRank }
+            )
+        }
+        return siblings.sortedWith { a, b ->
+            compareQuality(
+                VideoBadgeFormatter.profileOf(b),
+                VideoBadgeFormatter.profileOf(a)
+            )
+        }
+    }
+}

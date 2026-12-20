@@ -22,7 +22,6 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
-import com.archos.mediacenter.video.ui.data.mapper.isCompleted
 import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
 import com.archos.mediacenter.video.ui.data.mapper.resolveUriModel
 import com.archos.mediacenter.video.ui.data.query.CollectionQueries
@@ -35,7 +34,6 @@ import com.archos.mediaprovider.video.ScraperStore.MovieCollections
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.ScraperImage
 import com.archos.mediascraper.themoviedb3.MovieCollectionImages
-import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -215,27 +213,18 @@ class CollectionDetailsRepository(context: Context) {
                         val actors = c.getString(actorsCol)
                         if (!actors.isNullOrBlank()) {
                             // Keep one billing list per movie, even when the library holds several files.
-                            val key = VideoBadgeFormatter.posterGroupKey(bound)
+                            val key = VideoVersionResolver.posterGroupKey(bound)
                             if (key !in castsByMovie) castsByMovie[key] = actors
                         }
                     }
                 } while (c.moveToNext())
             }
 
-            val versions = rawVideos.groupBy(VideoBadgeFormatter::posterGroupKey)
-            val selected = VideoBadgeFormatter.selectBestCandidates(
-                candidates = rawVideos,
-                keySelector = { VideoBadgeFormatter.posterGroupKey(it) },
-                profileSelector = { VideoBadgeFormatter.profileOf(it) }
-            )
-
+            val selected = VideoVersionResolver.resolve(rawVideos, videoOf = { it })
             val moviesWithVideos = selected.map { candidate ->
-                val copies = versions.getValue(VideoBadgeFormatter.posterGroupKey(candidate.payload))
-                val isWatched = copies.any { it.isCompleted }
-                val video = if (isWatched) candidate.payload else {
-                    copies.filter { it.resumeMs > 0 }.maxByOrNull { it.lastPlayed } ?: candidate.payload
-                }
-                val profile = if (video === candidate.payload) candidate.profile else VideoBadgeFormatter.profileOf(video)
+                val isWatched = candidate.isWatched
+                val video = candidate.payload
+                val profile = candidate.profile
                 val year = if (video is Movie) video.year else 0
                 val rating = if (video is Movie) video.rating else 0f
                 val durationMs = video.durationMs

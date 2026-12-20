@@ -22,7 +22,6 @@ import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
-import com.archos.mediacenter.video.ui.data.mapper.isCompleted
 import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
 import com.archos.mediacenter.video.ui.data.mapper.resolveUriModel
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
@@ -315,13 +314,7 @@ class TvShowDetailsRepository(context: Context) {
         } else {
             "file_${video.id}"
         }
-        val completed = rawVideos.asSequence().filter { it.isCompleted }.mapTo(HashSet(), ::episodeKey)
-        val selected = VideoBadgeFormatter.selectBestCandidates(
-            candidates = rawVideos,
-            keySelector = ::episodeKey,
-            profileSelector = { VideoBadgeFormatter.profileOf(it) }
-        )
-
+        val selected = VideoVersionResolver.resolve(rawVideos, videoOf = { it }, keyOf = ::episodeKey)
         return selected.map { candidate ->
             val video = candidate.payload
             val seasonNum = if (video is Episode) video.seasonNumber else 0
@@ -340,7 +333,7 @@ class TvShowDetailsRepository(context: Context) {
                 0f
             }
             val durationLabel = if (durationMs > 0) VideoDetailsFormatter.formatDuration(durationMs) else ""
-            val isWatched = episodeKey(video) in completed
+            val isWatched = candidate.isWatched
 
             val pictureUri = (video as? Episode)?.pictureUri
             val previewModel = resolveUriModel(pictureUri) ?: resolveUriModel(video.posterUri)
