@@ -342,10 +342,8 @@ fun <T> TvLibraryPane(
                     contentPadding = PaddingValues(
                         start = 28.dp,
                         end = 28.dp,
-                        top = 6.dp,
-                        bottom = 44.dp
+                        bottom = 34.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -467,9 +465,7 @@ private fun TvLibraryGridCard(
 ) {
     val colors = NovaTheme.colors
     var isFocused by remember { mutableStateOf(false) }
-    var cardModifier: Modifier = Modifier
-        .fillMaxWidth()
-        .aspectRatio(2f / 3f)
+    var cardModifier: Modifier = Modifier.fillMaxWidth()
     if (focusRequester != null) {
         cardModifier = cardModifier.focusRequester(focusRequester)
     }
@@ -481,8 +477,9 @@ private fun TvLibraryGridCard(
             if (isLastPoster) end = FocusRequester.Cancel
         }
     }
+    var posterModifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
     if (isFocused) {
-        cardModifier = cardModifier
+        posterModifier = posterModifier
             .graphicsLayer {
                 scaleX = 1.05f
                 scaleY = 1.05f
@@ -490,15 +487,18 @@ private fun TvLibraryGridCard(
             .border(2.5.dp, colors.focusBorder, RoundedCornerShape(8.dp))
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = cardModifier
-                .onFocusChanged { state ->
-                    isFocused = state.isFocused
-                    if (state.isFocused) onFocus()
-                }
-                .clickable(onClick = onClick)
-        ) {
+    // Include both captions and the row spacing in the bounds scrolled into view.
+    // Leave room above for the poster zoom and below for the last line of text.
+    Column(
+        modifier = cardModifier
+            .onFocusChanged { state ->
+                isFocused = state.isFocused
+                if (state.isFocused) onFocus()
+            }
+            .clickable(onClick = onClick)
+            .padding(top = 6.dp, bottom = 10.dp)
+    ) {
+        Box(modifier = posterModifier) {
             PosterArtwork(
                 item = item,
                 clipCorners = true,
