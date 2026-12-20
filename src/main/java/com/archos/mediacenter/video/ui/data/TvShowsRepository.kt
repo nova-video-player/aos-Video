@@ -32,6 +32,7 @@ import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.GenreUtils
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -124,6 +125,7 @@ class TvShowsRepository(context: Context) {
         val cursor = runCatching {
             appContext.contentResolver.query(VideoStore.RAW_QUERY, null, rawSql, null, null)
         }.onFailure { err ->
+            if (err is CancellationException) throw err
             Log.w("TvShowsRepo", "queryTvShowsRaw($label) failed, falling back: ${err.message}")
         }.getOrNull() ?: return null
         return parseTvShowCursor(cursor)
@@ -136,7 +138,7 @@ class TvShowsRepository(context: Context) {
             spec.selection,
             spec.selectionArgs,
             spec.sortOrder
-        ) ?: return emptyList()
+        ) ?: error("No cursor for TV shows")
         return parseTvShowCursor(cursor)
     }
 

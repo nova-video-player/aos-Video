@@ -62,6 +62,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
@@ -184,7 +185,7 @@ fun <T> TvLibraryPane(
             itemsIndexed(items = tabs, key = { _, pair -> pair.first.toString() }) { index, (tab, labelRes) ->
                 val isSelected = activeTab == tab
                 val baseLabel = stringResource(labelRes)
-                val tabLabel = if (isSelected && buckets.isEmpty() && !isLoadingItems) {
+                val tabLabel = if (isSelected && buckets.isEmpty() && !isLoadingItems && !state.hasError) {
                     "$baseLabel (${items.size})"
                 } else {
                     baseLabel
@@ -251,6 +252,19 @@ fun <T> TvLibraryPane(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        if (state.hasError) {
+            TvLibraryChip(
+                label = stringResource(R.string.error) + " · " + stringResource(R.string.refresh),
+                isSelected = false,
+                modifier = Modifier.padding(horizontal = 28.dp),
+                onClick = {
+                    controller.retry()
+                    // The button disappears immediately, so give focus back to the active tab.
+                    entryFocusRequester.requestFocus()
+                }
+            )
+        }
+
         // Dimension 3: Vertical 5-column poster tile grid
         when {
             isLoadingItems && items.isEmpty() -> {
@@ -265,6 +279,7 @@ fun <T> TvLibraryPane(
                     )
                 }
             }
+            state.hasError && items.isEmpty() -> Unit
             items.isEmpty() -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),

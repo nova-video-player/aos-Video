@@ -63,9 +63,8 @@ class CollectionDetailsRepository(context: Context) {
             extraMovieWhere = extraMovieWhere,
             hideWatched = hideWatched
         )
-        val cursor = runCatching {
-            appContext.contentResolver.query(VideoStore.RAW_QUERY, null, sql, null, null)
-        }.getOrNull() ?: return@withContext emptyList()
+        val cursor = appContext.contentResolver.query(VideoStore.RAW_QUERY, null, sql, null, null)
+            ?: error("No cursor for collections")
 
         val result = ArrayList<HomeVideoItem>()
         cursor.use { c ->

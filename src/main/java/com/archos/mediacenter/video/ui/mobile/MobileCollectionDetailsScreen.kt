@@ -345,6 +345,8 @@ internal fun MobileCollectionsScreen(
     anime: Boolean,
     items: List<HomeVideoItem>,
     loading: Boolean,
+    hasError: Boolean,
+    onRetry: () -> Unit,
     onBack: () -> Unit,
     onClick: (HomeVideoItem) -> Unit
 ) {
@@ -356,21 +358,29 @@ internal fun MobileCollectionsScreen(
             )
         }
     ) { padding ->
-        if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                if (loading) CircularProgressIndicator()
-                else Text(stringResource(if (anime) R.string.you_have_no_anime_collections else R.string.you_have_no_movie_collections))
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (hasError) {
+                TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(stringResource(R.string.error) + " · " + stringResource(R.string.refresh))
+                }
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(116.dp),
-                modifier = Modifier.padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                items(items, key = { it.posterKey }) { item ->
-                    MobilePosterCard(item, Modifier.fillMaxWidth(), onClick)
+            if (items.isEmpty() && !hasError) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (loading) CircularProgressIndicator()
+                    else Text(
+                        stringResource(if (anime) R.string.you_have_no_anime_collections else R.string.you_have_no_movie_collections)
+                    )
+                }
+            } else if (items.isNotEmpty()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(116.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(items, key = { it.posterKey }) { item ->
+                        MobilePosterCard(item, Modifier.fillMaxWidth(), onClick)
+                    }
                 }
             }
         }

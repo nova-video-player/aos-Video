@@ -122,6 +122,11 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun validEmptyCollectionsAreNotAnError() = runBlocking {
+        assertTrue(MoviesRepository(app).loadAllCollections().isEmpty())
+    }
+
+    @Test
     fun watchedAndResumableCopiesAgreeAcrossGridAndSaga() = runBlocking {
         db.execSQL("INSERT INTO movie_collection(m_coll_id,m_coll_name) VALUES(8091,'Dune saga')")
         db.execSQL("UPDATE movie SET m_coll_id=8091 WHERE _id IN (41,43)")

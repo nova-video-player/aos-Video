@@ -93,13 +93,17 @@ class LibraryPaneController<T> internal constructor(
         if (visible) reload()
     }
 
+    fun retry() {
+        if (state.value.hasError) invalidate()
+    }
+
     private fun reload() = request(state.value.activeTab, state.value.selectedBucketId, immediate = true)
 
     fun selectTab(tab: T, immediate: Boolean = true) {
         visible = true
         val current = state.value
         if (tab == current.activeTab) {
-            if (stale || current.hasError || (waitingForFocus && immediate)) reload()
+            if (stale || (immediate && (current.hasError || waitingForFocus))) reload()
             return
         }
         request(tab, null, immediate)
@@ -156,6 +160,7 @@ class LibraryPaneController<T> internal constructor(
                     }
                     val selected = options.firstOrNull { it.id == preferredId } ?: options.firstOrNull()
                     state.value = state.value.copy(
+                        items = if (selected?.id == preferredId) state.value.items else emptyList(),
                         buckets = options, selectedBucketId = selected?.id, isLoadingBuckets = false
                     )
                     when {

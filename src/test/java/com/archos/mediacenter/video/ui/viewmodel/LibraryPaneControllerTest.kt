@@ -32,6 +32,43 @@ class LibraryPaneControllerTest {
     private val film = HomeVideoItem(13, "Dune", "", "", 1984, 0f, null, null, 0f, false, null, scraperId = 41)
 
     @Test
+    fun retryRetainsVisiblePostersUntilAValidEmptyResult() = runBlocking {
+        var attempts = 0
+        val pane = LibraryPaneController(
+            this, MovieViewTab.ALL,
+            content = { LibraryContent.MOVIES },
+            isDirect = { true },
+            loadAll = { _, _ ->
+                when (++attempts) {
+                    1, 3 -> error("No cursor")
+                    2 -> listOf(film)
+                    else -> emptyList()
+                }
+            },
+            loadBuckets = { error("Direct grid") },
+            loadBucket = { _, _ -> error("Direct grid") }
+        )
+        pane.ensureLoaded()
+        yield()
+        assertTrue(pane.uiState.value.hasError)
+        assertFalse(pane.uiState.value.isLoadingItems)
+        pane.retry()
+        yield()
+        assertEquals(listOf(film), pane.uiState.value.items)
+        assertFalse(pane.uiState.value.hasError)
+        pane.savedFocusedItemId = film.id
+        pane.invalidate()
+        yield()
+        assertTrue(pane.uiState.value.hasError)
+        assertEquals(listOf(film), pane.uiState.value.items)
+        assertEquals(film.id, pane.savedFocusedItemId)
+        pane.retry()
+        yield()
+        assertFalse(pane.uiState.value.hasError)
+        assertTrue(pane.uiState.value.items.isEmpty())
+    }
+
+    @Test
     fun lateProviderFailureCannotClearNewTab() = runBlocking {
         val release = CompletableDeferred<Unit>()
         val pane = LibraryPaneController(

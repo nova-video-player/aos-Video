@@ -70,6 +70,8 @@ internal fun NovaNavigation.MobileCollectionsRoute(
         anime = anime,
         items = grid.items,
         loading = grid.isLoadingItems,
+        hasError = grid.hasError,
+        onRetry = pane::retry,
         onBack = { navController.popBackStack() },
         onClick = openItem
     )
