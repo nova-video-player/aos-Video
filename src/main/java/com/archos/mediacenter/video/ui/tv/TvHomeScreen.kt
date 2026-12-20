@@ -434,10 +434,10 @@ fun TvHomeScreen(
                         tabs = remember {
                             listOf(
                                 MovieViewTab.ALL to R.string.all_movies,
-                                MovieViewTab.BY_GENRE to R.string.movies_by_genre,
                                 MovieViewTab.BY_YEAR to R.string.movies_by_year,
-                                MovieViewTab.BY_RATING to R.string.movies_by_rating,
                                 MovieViewTab.BY_ALPHA to R.string.movies_by_alpha,
+                                MovieViewTab.BY_RATING to R.string.movies_by_rating,
+                                MovieViewTab.BY_GENRE to R.string.movies_by_genre,
                                 MovieViewTab.COLLECTIONS to R.string.movie_collections
                             )
                         },
@@ -465,10 +465,10 @@ fun TvHomeScreen(
                         tabs = remember {
                             listOf(
                                 TvShowViewTab.ALL to R.string.all_tvshows,
-                                TvShowViewTab.BY_GENRE to R.string.tvshows_by_genre,
-                                TvShowViewTab.BY_RATING to R.string.tvshows_by_rating,
+                                TvShowViewTab.EPISODES_BY_DATE to R.string.episodes_by_date,
                                 TvShowViewTab.BY_ALPHA to R.string.tvshows_by_alpha,
-                                TvShowViewTab.EPISODES_BY_DATE to R.string.episodes_by_date
+                                TvShowViewTab.BY_RATING to R.string.tvshows_by_rating,
+                                TvShowViewTab.BY_GENRE to R.string.tvshows_by_genre
                             )
                         },
                         controller = tvShows,
