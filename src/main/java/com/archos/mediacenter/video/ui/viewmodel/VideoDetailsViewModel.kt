@@ -162,10 +162,6 @@ class VideoDetailsViewModel(
         }
     }
 
-    fun markExternalMutation() {
-        _dataRevision.value += 1
-    }
-
     fun selectPoster(artworkId: Long, onResult: (Boolean) -> Unit) {
         val video = playbackVideo ?: return
         val image = rawPostersById[artworkId] ?: return
