@@ -14,7 +14,6 @@
 package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
-import android.net.Uri
 import android.util.Log
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.adapters.`object`.Collection as MovieCollection
@@ -22,6 +21,10 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
+import com.archos.mediacenter.video.ui.data.mapper.isCompleted
+import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
+import com.archos.mediacenter.video.ui.data.mapper.resolveUriModel
 import com.archos.mediacenter.video.ui.data.query.CollectionQueries
 import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.CollectionDetailsUiState
@@ -228,7 +231,7 @@ class CollectionDetailsRepository(context: Context) {
 
             val moviesWithVideos = selected.map { candidate ->
                 val copies = versions.getValue(VideoBadgeFormatter.posterGroupKey(candidate.payload))
-                val isWatched = copies.any { it.isWatched || it.resumeMs == PlayerActivity.LAST_POSITION_END }
+                val isWatched = copies.any { it.isCompleted }
                 val video = if (isWatched) candidate.payload else {
                     copies.filter { it.resumeMs > 0 }.maxByOrNull { it.lastPlayed } ?: candidate.payload
                 }
@@ -242,7 +245,7 @@ class CollectionDetailsRepository(context: Context) {
                 } else {
                     0f
                 }
-                val durationLabel = if (durationMs > 0) VideoDetailsRepository.formatDuration(durationMs) else ""
+                val durationLabel = if (durationMs > 0) VideoDetailsFormatter.formatDuration(durationMs) else ""
 
                 CollectionMovieItem(
                     videoId = video.id,
@@ -352,21 +355,6 @@ class CollectionDetailsRepository(context: Context) {
 
     private fun movieCountLabel(count: Int) =
         appContext.resources.getQuantityString(R.plurals.Nmovies, count, count)
-
-    private fun resolveUriModel(uri: Uri?): Any? {
-        if (uri == null) return null
-        val path = uri.path
-        if ((uri.scheme == null || uri.scheme == "file") && !path.isNullOrBlank()) {
-            return File(path)
-        }
-        return uri
-    }
-
-    private fun resolveImageModel(filePath: String?, urlOrUri: String?): Any? {
-        if (!filePath.isNullOrBlank()) return File(filePath)
-        if (!urlOrUri.isNullOrBlank()) return urlOrUri
-        return null
-    }
 
     companion object {
         private fun artworkKey(image: ScraperImage?): String? =

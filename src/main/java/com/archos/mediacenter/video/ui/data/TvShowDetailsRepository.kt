@@ -14,7 +14,6 @@
 package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
-import android.net.Uri
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
@@ -22,6 +21,10 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
+import com.archos.mediacenter.video.ui.data.mapper.isCompleted
+import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
+import com.archos.mediacenter.video.ui.data.mapper.resolveUriModel
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.EpisodeRowItem
@@ -36,7 +39,6 @@ import com.archos.mediascraper.Scraper
 import com.archos.mediascraper.ScraperImage
 import com.archos.mediascraper.ShowTags
 import com.archos.mediascraper.TagsFactory
-import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -335,7 +337,7 @@ class TvShowDetailsRepository(context: Context) {
         } else {
             "file_${video.id}"
         }
-        val completed = rawVideos.asSequence().filter { it.isWatched || it.resumeMs == PlayerActivity.LAST_POSITION_END }.mapTo(HashSet(), ::episodeKey)
+        val completed = rawVideos.asSequence().filter { it.isCompleted }.mapTo(HashSet(), ::episodeKey)
         val selected = VideoBadgeFormatter.selectBestCandidates(
             candidates = rawVideos,
             keySelector = ::episodeKey,
@@ -359,7 +361,7 @@ class TvShowDetailsRepository(context: Context) {
             } else {
                 0f
             }
-            val durationLabel = if (durationMs > 0) VideoDetailsRepository.formatDuration(durationMs) else ""
+            val durationLabel = if (durationMs > 0) VideoDetailsFormatter.formatDuration(durationMs) else ""
             val isWatched = episodeKey(video) in completed
 
             val pictureUri = (video as? Episode)?.pictureUri
@@ -446,21 +448,6 @@ class TvShowDetailsRepository(context: Context) {
             links.add(WebLinkItem(label = "IMDb", url = appContext.getString(R.string.imdb_title_url) + imdbId))
         }
         return links
-    }
-
-    private fun resolveUriModel(uri: Uri?): Any? {
-        if (uri == null) return null
-        val path = uri.path
-        if ((uri.scheme == null || uri.scheme == "file") && !path.isNullOrBlank()) {
-            return File(path)
-        }
-        return uri
-    }
-
-    private fun resolveImageModel(filePath: String?, urlOrUri: String?): Any? {
-        if (!filePath.isNullOrBlank()) return File(filePath)
-        if (!urlOrUri.isNullOrBlank()) return urlOrUri
-        return null
     }
 
     companion object {

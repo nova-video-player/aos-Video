@@ -15,7 +15,6 @@ package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
 import android.net.Uri
-import android.text.format.Formatter
 import android.util.LruCache
 import androidx.preference.PreferenceManager
 import com.archos.filecorelibrary.FileUtils
@@ -26,16 +25,16 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
-import com.archos.mediacenter.video.browser.subtitlesmanager.ISO639codes
 import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager
 import com.archos.mediacenter.video.info.VideoInfoCommonClass
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
+import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
+import com.archos.mediacenter.video.ui.data.mapper.resolveUriModel
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.ArtworkOption
-import com.archos.mediacenter.video.ui.model.AudioTrackSpec
 import com.archos.mediacenter.video.ui.model.NextEpisodeInfo
-import com.archos.mediacenter.video.ui.model.SubtitleTrackSpec
 import com.archos.mediacenter.video.ui.model.TrailerItem
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoKind
@@ -46,7 +45,6 @@ import com.archos.mediacenter.video.ui.model.WebLinkItem
 import com.archos.mediacenter.video.utils.DbUtils
 import com.archos.mediacenter.video.utils.VideoMetadata
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
-import com.archos.mediacenter.video.utils.VideoUtils
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.BaseTags
 import com.archos.mediascraper.EpisodeTags
@@ -54,19 +52,9 @@ import com.archos.mediascraper.MovieTags
 import com.archos.mediascraper.Scraper
 import com.archos.mediascraper.ScraperImage
 import com.archos.mediascraper.ShowTags
-import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-internal data class ResumeState(
-    val canResumeLocal: Boolean,
-    val canResumeRemote: Boolean,
-    val localResumeLabel: String?,
-    val remoteResumeLabel: String?,
-    val hasDistinctResumePositions: Boolean,
-    val progressFraction: Float
-)
 
 data class VideoDetailsBaseResult(
     val uiState: VideoDetailsUiState,
@@ -103,6 +91,7 @@ data class VideoDetailsProbeResult(
 class VideoDetailsRepository(context: Context) {
 
     private val appContext = context.applicationContext
+    private val formatter = VideoDetailsFormatter(appContext)
 
     suspend fun loadBaseDetails(
         videoId: Long,
@@ -126,9 +115,9 @@ class VideoDetailsRepository(context: Context) {
             val profile = VideoBadgeFormatter.profileOf(candidate)
             VideoVersionItem(
                 videoId = candidate.id,
-                sourceLabel = formatSourceLabel(candidate.fileUri),
+                sourceLabel = formatter.formatSourceLabel(candidate.fileUri),
                 badges = profile.toTechnicalBadges(),
-                fileSizeLabel = formatSize(candidate.size),
+                fileSizeLabel = formatter.formatSize(candidate.size),
                 isSelected = candidate.id == video.id
             )
         }
@@ -392,13 +381,13 @@ class VideoDetailsRepository(context: Context) {
             video.remoteResumeMs = remoteResumeMs
         }
 
-        val specs = buildTechnicalSpecs(
+        val specs = formatter.buildTechnicalSpecs(
             video = video,
             metadata = metadata,
             isLoading = false,
             isUnreachable = isUnreachable
         )
-        val subtitles = buildSubtitlesState(
+        val subtitles = formatter.buildSubtitlesState(
             video = video,
             metadata = metadata,
             externalSubs = externalSubs,
@@ -406,7 +395,7 @@ class VideoDetailsRepository(context: Context) {
         )
 
         val updatedBadges = if (metadata != null) {
-            buildBadgesFromMetadata(video, metadata, specs.hdrBadge)
+            formatter.buildBadgesFromMetadata(video, metadata, specs.hdrBadge)
         } else {
             null
         }
@@ -429,7 +418,7 @@ class VideoDetailsRepository(context: Context) {
                 ?: emptyList()
         }.getOrDefault(emptyList())
 
-        buildSubtitlesState(
+        formatter.buildSubtitlesState(
             video = video,
             metadata = metadata,
             externalSubs = externalSubs,
@@ -497,7 +486,7 @@ class VideoDetailsRepository(context: Context) {
                 val fileCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
                 val urlCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
                 val showIdCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID)
-                val backdrop = resolveImageModel(
+                val backdrop = verifiedImageModel(
                     filePath = if (fileCol >= 0) c.getString(fileCol) else null,
                     urlOrUri = if (urlCol >= 0) c.getString(urlCol) else null
                 )
@@ -674,22 +663,22 @@ class VideoDetailsRepository(context: Context) {
         }
 
         val durationMs = video.durationMs
-        val durationLabel = if (durationMs > 0) formatDuration(durationMs) else ""
+        val durationLabel = if (durationMs > 0) VideoDetailsFormatter.formatDuration(durationMs) else ""
         if (durationLabel.isNotBlank()) subtitleParts.add(durationLabel)
 
-        val resume = resolveResumeState(
+        val resume = VideoDetailsFormatter.resolveResumeState(
             localResumeMs = video.resumeMs,
             remoteResumeMs = video.remoteResumeMs,
             durationMs = durationMs
         )
 
-        val specs = buildTechnicalSpecs(
+        val specs = formatter.buildTechnicalSpecs(
             video = video,
             metadata = cachedMetadata,
             isLoading = cachedMetadata == null && !isTorrent,
             isUnreachable = false
         )
-        val subtitles = buildSubtitlesState(
+        val subtitles = formatter.buildSubtitlesState(
             video = video,
             metadata = cachedMetadata,
             externalSubs = emptyList(),
@@ -697,12 +686,12 @@ class VideoDetailsRepository(context: Context) {
         )
 
         val badges = if (cachedMetadata != null) {
-            buildBadgesFromMetadata(video, cachedMetadata, specs.hdrBadge)
+            formatter.buildBadgesFromMetadata(video, cachedMetadata, specs.hdrBadge)
         } else {
             VideoBadgeFormatter.profileOf(video).toTechnicalBadges(versions.size)
         }
 
-        val posterModel = resolveUriModel(video.posterUri)
+        val posterModel = verifiedUriModel(video.posterUri)
         val backdropModel = cursorBackdrop ?: posterModel
 
         return VideoDetailsUiState(
@@ -733,197 +722,17 @@ class VideoDetailsRepository(context: Context) {
             technicalSpecs = specs,
             subtitles = subtitles,
             filePath = video.filePath.orEmpty(),
-            fileSizeLabel = formatSize(video.size),
+            fileSizeLabel = formatter.formatSize(video.size),
             isIndexed = video.isIndexed,
             hasScraperData = video.hasScraperData(),
             canDelete = video.locationSupportsDelete()
         )
     }
 
-    private fun buildTechnicalSpecs(
-        video: Video,
-        metadata: VideoMetadata?,
-        isLoading: Boolean,
-        isUnreachable: Boolean
-    ): VideoTechnicalSpecsState {
-        val fileName = video.filenameNonCryptic?.takeIf { it.isNotBlank() } ?: video.name.orEmpty()
-        val parentPath = runCatching { VideoInfoCommonClass.getParentPath(video) }.getOrNull().orEmpty()
-        val sizeBytes = metadata?.fileSize?.takeIf { it > 0L } ?: video.size
-        val sizeLabel = formatSize(sizeBytes)
+    private fun verifiedUriModel(uri: Uri?) = resolveUriModel(uri, verifyLocal = true)
 
-        if (metadata == null) {
-            return VideoTechnicalSpecsState(
-                isLoading = isLoading,
-                isUnreachable = isUnreachable,
-                fileName = fileName,
-                parentPath = parentPath,
-                fileSizeLabel = sizeLabel
-            )
-        }
-
-        val videoSummary = if (metadata.videoTrack != null) {
-            runCatching { VideoInfoCommonClass.getVideoTrackString(metadata, appContext.resources) }
-                .getOrNull()
-                .orEmpty()
-                .trim()
-        } else {
-            ""
-        }
-
-        val hdrBadge = measuredHdrBadge(metadata.videoTrack?.colorTrc ?: 0)
-        val audioTracks = buildAudioTrackSpecs(metadata)
-
-        return VideoTechnicalSpecsState(
-            isLoading = false,
-            isUnreachable = isUnreachable,
-            fileName = fileName,
-            parentPath = parentPath,
-            fileSizeLabel = sizeLabel,
-            videoTrackSummary = videoSummary,
-            hdrBadge = hdrBadge,
-            audioTracks = audioTracks
-        )
-    }
-
-    private fun buildAudioTrackSpecs(metadata: VideoMetadata): List<AudioTrackSpec> {
-        val count = metadata.audioTrackNb
-        if (count <= 0) return emptyList()
-        val res = appContext.resources
-        val result = ArrayList<AudioTrackSpec>(count)
-        for (i in 0 until count) {
-            val audio = metadata.getAudioTrack(i) ?: continue
-            val parts = ArrayList<String>(7)
-            val prefix = if (count > 1) "${i + 1}." else ""
-            val trackName = ISO639codes.generateTrackName(
-                appContext,
-                audio.name,
-                audio.language,
-                null,
-                audio.disposition,
-                true
-            )
-            if (prefix.isNotEmpty()) parts.add(prefix)
-            if (!trackName.isNullOrBlank()) parts.add(trackName)
-            if (!audio.format.isNullOrBlank()) parts.add(audio.format)
-            if (!audio.channels.isNullOrBlank()) parts.add(audio.channels)
-            if (audio.bitRate > 0) parts.add("${audio.bitRate} kb/s")
-            if (audio.sampleRate > 0) parts.add("${audio.sampleRate} Hz")
-            if (audio.vbr) parts.add(res.getString(R.string.info_audio_vbr))
-            val label = parts.joinToString(" · ")
-            if (label.isNotBlank()) {
-                result.add(AudioTrackSpec(key = "aud_$i", label = label))
-            }
-        }
-        return result
-    }
-
-    private fun buildSubtitlesState(
-        video: Video,
-        metadata: VideoMetadata?,
-        externalSubs: List<SubtitleManager.SubtitleFile>,
-        isLoading: Boolean
-    ): VideoSubtitlesState {
-        val embedded = ArrayList<SubtitleTrackSpec>()
-        if (metadata != null) {
-            var idx = 0
-            for (n in 0 until metadata.subtitleTrackNb) {
-                val sub = metadata.getSubtitleTrack(n) ?: continue
-                // Exclude external tracks from embedded list (matches SubtitlesDetailsRowPresenter)
-                if (sub.isExternal) continue
-                idx += 1
-                val trackName = ISO639codes.generateTrackName(
-                    appContext,
-                    sub.name,
-                    sub.language,
-                    VideoUtils.getSubtitleFormatLabel(appContext, sub.format),
-                    sub.disposition,
-                    true
-                )
-                val label = if (!trackName.isNullOrBlank()) "$idx. $trackName" else "$idx."
-                embedded.add(SubtitleTrackSpec(key = "emb_$n", label = label))
-            }
-        }
-
-        val external = externalSubs.mapIndexedNotNull { index, subFile ->
-            val rawName = subFile.mName?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
-            val displayName = rawName.replaceFirstChar { ch ->
-                if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
-            }
-            SubtitleTrackSpec(key = "ext_${index}_$rawName", label = "${index + 1}. $displayName")
-        }
-
-        val scheme = video.fileUri?.scheme
-        val canChoose = scheme == "file" || scheme == "smb"
-
-        return VideoSubtitlesState(
-            isLoading = isLoading,
-            embeddedTracks = embedded,
-            externalTracks = external,
-            canChooseLocal = canChoose
-        )
-    }
-
-    private fun buildBadgesFromMetadata(
-        video: Video,
-        metadata: VideoMetadata,
-        hdrBadge: String?
-    ): List<String> {
-        val videoTrack = metadata.videoTrack
-        val width = metadata.videoWidth
-        val height = metadata.videoHeight
-        val def = when {
-            width >= 3800 || height >= 2000 -> VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_4K
-            width >= 1800 || height >= 1000 -> VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_1080P
-            width >= 1200 || height >= 700 -> VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_720P
-            width > 0 || height > 0 -> VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_SD
-            else -> video.normalizedDefinition
-        }
-        val audioTracks = (0 until metadata.audioTrackNb).mapNotNull { i ->
-            val a = metadata.getAudioTrack(i) ?: return@mapNotNull null
-            val (codec, tier) = VideoBadgeFormatter.normalizeAudioCodec(a.format)
-            val (ch, chRank) = VideoBadgeFormatter.normalizeChannels(a.channels)
-            if (codec != null || ch != null) AudioTrackInfo(codec, tier, ch, chRank) else null
-        }
-        val bestAudio = audioTracks.maxWithOrNull(
-            compareBy<AudioTrackInfo> { it.channelsRank }.thenBy { it.codecTier }
-        )
-
-        val badges = ArrayList<String>(5)
-        VideoBadgeFormatter.resolutionBadge(def)?.let { badges.add(it) }
-        VideoBadgeFormatter.normalizeVideoCodec(videoTrack?.format).first?.let { badges.add(it) }
-        hdrBadge?.let { badges.add(it) }
-        bestAudio?.badgeLabel?.let { badges.add(it) }
-        if (video.is3D || (videoTrack?.s3dMode ?: 0) > 0) badges.add("3D")
-        return badges
-    }
-
-    private fun formatSize(sizeBytes: Long): String =
-        if (sizeBytes > 0L) Formatter.formatShortFileSize(appContext, sizeBytes) else ""
-
-    private fun formatSourceLabel(uri: Uri?): String {
-        if (uri == null) return "Local"
-        if (FileUtils.isLocal(uri)) return "Local"
-        return uri.scheme?.uppercase(Locale.US) ?: "Network"
-    }
-
-    private fun resolveUriModel(uri: Uri?): Any? {
-        if (uri == null) return null
-        val path = uri.path
-        if ((uri.scheme == null || uri.scheme == "file") && !path.isNullOrBlank()) {
-            val file = File(path)
-            if (file.exists()) return file
-        }
-        return uri
-    }
-
-    private fun resolveImageModel(filePath: String?, urlOrUri: String?): Any? {
-        if (!filePath.isNullOrBlank()) {
-            val file = File(filePath)
-            if (file.exists()) return file
-        }
-        if (!urlOrUri.isNullOrBlank()) return urlOrUri
-        return null
-    }
+    private fun verifiedImageModel(filePath: String?, urlOrUri: String?) =
+        resolveImageModel(filePath, urlOrUri, verifyLocal = true)
 
     companion object {
         // Bounded in-memory cache of complete probe results (tracks, languages, embedded subs)
@@ -937,68 +746,6 @@ class VideoDetailsRepository(context: Context) {
 
         internal fun isEmptyMetadata(metadata: VideoMetadata): Boolean =
             metadata.fileSize == 0L && metadata.videoTrack == null && metadata.audioTrackNb == 0
-
-        /**
-         * Measured HDR transfer characteristic (AVCOL_TRC_* from FFmpeg/avos):
-         * 16 = SMPTE ST 2084 (PQ), 18 = ARIB STD-B67 (HLG).
-         * Returns null when unmeasured (e.g. background retriever leaves colorTrc == 0).
-         */
-        internal fun measuredHdrBadge(colorTrc: Int): String? = when (colorTrc) {
-            16 -> "PQ"
-            18 -> "HLG"
-            else -> null
-        }
-
-        internal fun resolveResumeState(
-            localResumeMs: Int,
-            remoteResumeMs: Int,
-            durationMs: Int
-        ): ResumeState {
-            val validLocal = localResumeMs > 0 &&
-                localResumeMs != PlayerActivity.LAST_POSITION_END &&
-                (durationMs <= 0 || localResumeMs < durationMs)
-            val validRemote = remoteResumeMs > 0 &&
-                remoteResumeMs != PlayerActivity.LAST_POSITION_END &&
-                (durationMs <= 0 || remoteResumeMs < durationMs)
-
-            // Treat positions within 2 seconds of each other as equal
-            val distinct = validLocal && validRemote && kotlin.math.abs(localResumeMs - remoteResumeMs) > 2_000
-
-            val localLabel = if (validLocal) formatDuration(localResumeMs) else null
-            val remoteLabel = if (validRemote) formatDuration(remoteResumeMs) else null
-
-            val bestResume = when {
-                validLocal && validRemote -> maxOf(localResumeMs, remoteResumeMs)
-                validLocal -> localResumeMs
-                validRemote -> remoteResumeMs
-                else -> 0
-            }
-            val progress = if (durationMs > 0 && bestResume > 0) {
-                (bestResume.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-
-            return ResumeState(
-                canResumeLocal = validLocal,
-                canResumeRemote = validRemote,
-                localResumeLabel = localLabel,
-                remoteResumeLabel = remoteLabel,
-                hasDistinctResumePositions = distinct,
-                progressFraction = progress
-            )
-        }
-
-        internal fun formatDuration(durationMs: Int): String {
-            val totalMinutes = (durationMs / 60_000).coerceAtLeast(1)
-            val hours = totalMinutes / 60
-            val minutes = totalMinutes % 60
-            return if (hours > 0) {
-                String.format(Locale.US, "%dh %02dm", hours, minutes)
-            } else {
-                String.format(Locale.US, "%dm", minutes)
-            }
-        }
 
         /**
          * Preserves [frozenOrderIds] while navigating versions so sorting never

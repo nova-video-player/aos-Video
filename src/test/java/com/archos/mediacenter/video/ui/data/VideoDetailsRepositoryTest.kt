@@ -14,6 +14,7 @@
 package com.archos.mediacenter.video.ui.data
 
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediaprovider.video.VideoStore.Video.VideoColumns
@@ -47,7 +48,7 @@ class VideoDetailsRepositoryTest {
     @Test
     fun resolveResumeStateHandlesEqualDistinctRemoteOnlyAndEndSentinel() {
         // Equal local & remote -> single resume
-        val equal = VideoDetailsRepository.resolveResumeState(
+        val equal = VideoDetailsFormatter.resolveResumeState(
             localResumeMs = 600_000,
             remoteResumeMs = 601_000,
             durationMs = 3_600_000
@@ -58,7 +59,7 @@ class VideoDetailsRepositoryTest {
         assertEquals("10m", equal.localResumeLabel)
 
         // Distinct positive positions (even when remote is shorter) -> both selectable
-        val distinct = VideoDetailsRepository.resolveResumeState(
+        val distinct = VideoDetailsFormatter.resolveResumeState(
             localResumeMs = 1_200_000,
             remoteResumeMs = 600_000,
             durationMs = 3_600_000
@@ -68,7 +69,7 @@ class VideoDetailsRepositoryTest {
         assertEquals("10m", distinct.remoteResumeLabel)
 
         // Remote-only resume
-        val remoteOnly = VideoDetailsRepository.resolveResumeState(
+        val remoteOnly = VideoDetailsFormatter.resolveResumeState(
             localResumeMs = 0,
             remoteResumeMs = 900_000,
             durationMs = 3_600_000
@@ -78,7 +79,7 @@ class VideoDetailsRepositoryTest {
         assertEquals("15m", remoteOnly.remoteResumeLabel)
 
         // End-of-video sentinel (-2) is not resumable
-        val ended = VideoDetailsRepository.resolveResumeState(
+        val ended = VideoDetailsFormatter.resolveResumeState(
             localResumeMs = PlayerActivity.LAST_POSITION_END,
             remoteResumeMs = 0,
             durationMs = 3_600_000
@@ -89,10 +90,10 @@ class VideoDetailsRepositoryTest {
 
     @Test
     fun measuredHdrBadgeOnlyReportsMeasuredTransferCharacteristics() {
-        assertEquals("PQ", VideoDetailsRepository.measuredHdrBadge(16))
-        assertEquals("HLG", VideoDetailsRepository.measuredHdrBadge(18))
-        assertNull(VideoDetailsRepository.measuredHdrBadge(0))
-        assertNull(VideoDetailsRepository.measuredHdrBadge(1))
+        assertEquals("PQ", VideoDetailsFormatter.measuredHdrBadge(16))
+        assertEquals("HLG", VideoDetailsFormatter.measuredHdrBadge(18))
+        assertNull(VideoDetailsFormatter.measuredHdrBadge(0))
+        assertNull(VideoDetailsFormatter.measuredHdrBadge(1))
     }
 
     @Test

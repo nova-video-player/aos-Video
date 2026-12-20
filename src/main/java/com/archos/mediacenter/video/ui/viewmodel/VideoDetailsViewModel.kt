@@ -22,15 +22,16 @@ import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.player.PlaybackExitInfoCache
 import com.archos.mediacenter.video.ui.data.VideoDetailsRepository
+import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoPreviewSeed
 import com.archos.mediascraper.ScraperImage
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicLong
 
 class VideoDetailsViewModel(
     application: Application,
@@ -353,7 +354,7 @@ class VideoDetailsViewModel(
             if (requestGeneration.get() != generation) return@launch
 
             val current = _uiState.value
-            val resume = VideoDetailsRepository.resolveResumeState(
+            val resume = VideoDetailsFormatter.resolveResumeState(
                 localResumeMs = video.resumeMs,
                 remoteResumeMs = probeResult.remoteResumeMs,
                 durationMs = video.durationMs
