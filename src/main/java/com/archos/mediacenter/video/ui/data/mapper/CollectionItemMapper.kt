@@ -17,8 +17,10 @@ import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
 import com.archos.mediacenter.video.ui.data.query.CollectionQueries
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
-internal fun parseCollectionCursor(
+internal suspend fun parseCollectionCursor(
     cursor: android.database.Cursor,
     movieCountLabel: (Int) -> String
 ): List<HomeVideoItem> {
@@ -40,6 +42,7 @@ internal fun parseCollectionCursor(
         val maxYearCol = c.getColumnIndex(CollectionQueries.COL_MAX_YEAR)
 
         do {
+            currentCoroutineContext().ensureActive()
             val id = if (idCol >= 0) c.getLong(idCol) else continue
             val name = if (nameCol >= 0) c.getString(nameCol).orEmpty() else ""
             if (name.isBlank()) continue

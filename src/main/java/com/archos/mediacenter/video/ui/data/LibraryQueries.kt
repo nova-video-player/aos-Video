@@ -19,36 +19,26 @@ import com.archos.mediacenter.video.ui.data.mapper.readBuckets
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryBucket
-import com.archos.mediaprovider.video.VideoStore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-internal fun ContentResolver.queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> =
+internal suspend fun ContentResolver.queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> =
     queryVideosWithRowCount(spec).first
 
-internal fun ContentResolver.queryVideosRawWithRowCount(rawSql: String): Pair<List<HomeVideoItem>, Int>? {
-    val cursor = runCatching {
-        query(VideoStore.RAW_QUERY, null, rawSql, null, null)
-    }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
+internal suspend fun ContentResolver.queryVideosRawWithRowCount(rawSql: String): Pair<List<HomeVideoItem>, Int>? {
+    val cursor = queryOrNull { queryRaw(rawSql) } ?: return null
     return parseVideosCursor(cursor)
 }
 
-internal fun ContentResolver.queryVideosWithRowCount(spec: VideoQuerySpec): Pair<List<HomeVideoItem>, Int> {
-    val cursor = query(
-        spec.buildUri(),
-        spec.projection,
-        spec.selection,
-        spec.selectionArgs,
-        spec.sortOrder
-    ) ?: error("No cursor for video query")
+internal suspend fun ContentResolver.queryVideosWithRowCount(spec: VideoQuerySpec): Pair<List<HomeVideoItem>, Int> {
+    val cursor = querySpec(spec) ?: error("No cursor for video query")
     return parseVideosCursor(cursor)
 }
 
-internal fun ContentResolver.queryBuckets(sql: String, isRatingTab: Boolean): List<LibraryBucket> =
-    checkNotNull(query(VideoStore.RAW_QUERY, null, sql, null, null)) {
+internal suspend fun ContentResolver.queryBuckets(sql: String, isRatingTab: Boolean): List<LibraryBucket> =
+    checkNotNull(queryRaw(sql)) {
         "No cursor for library buckets"
     }.readBuckets(isRatingTab)
 

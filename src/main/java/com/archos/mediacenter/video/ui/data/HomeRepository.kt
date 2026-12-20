@@ -24,7 +24,7 @@ import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.RowLoadStatus
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
-import com.archos.mediaprovider.video.VideoStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -95,6 +95,9 @@ internal fun streamHomeRows(
         isPrivateMode = prefs.isPrivateMode
     )
 
+    suspend fun <T> loadRow(load: suspend () -> T): Result<T> =
+        runCatching { load() }.onFailure { if (it is CancellationException) throw it }
+
     suspend fun publish(update: (HomeUiState) -> HomeUiState) {
         val next = mutex.withLock {
             current = update(current)
@@ -105,7 +108,7 @@ internal fun streamHomeRows(
 
     if (showWatchingUpNext) {
         launch {
-            val result = runCatching { loadWatchingUpNext() }
+            val result = loadRow { loadWatchingUpNext() }
             publish { state ->
                 result.fold(
                     onSuccess = { items ->
@@ -128,7 +131,7 @@ internal fun streamHomeRows(
 
     if (prefs.showLastAdded) {
         launch {
-            val result = runCatching { loadLastAdded() }
+            val result = loadRow { loadLastAdded() }
             publish { state ->
                 result.fold(
                     onSuccess = { items ->
@@ -151,7 +154,7 @@ internal fun streamHomeRows(
 
     if (prefs.showLastPlayed) {
         launch {
-            val result = runCatching { loadLastPlayed() }
+            val result = loadRow { loadLastPlayed() }
             publish { state ->
                 result.fold(
                     onSuccess = { items ->
@@ -173,7 +176,7 @@ internal fun streamHomeRows(
     }
 
     launch {
-        val result = runCatching { loadNonScrapedCount() }
+        val result = loadRow { loadNonScrapedCount() }
         publish { state ->
             result.fold(
                 onSuccess = { count ->
@@ -254,25 +257,19 @@ class HomeRepository(context: Context) {
         )
     }
 
-    private fun queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> {
+    private suspend fun queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> {
         return appContext.contentResolver.queryVideos(spec)
     }
 
-    private fun queryNonScrapedCount(spec: VideoQuerySpec): Int {
+    private suspend fun queryNonScrapedCount(spec: VideoQuerySpec): Int {
         val cameraArg = spec.selectionArgs?.firstOrNull()
         if (cameraArg != null) {
             val rawSql = VideoQuerySpec.nonScrapedCountSql(
                 hideWatched = prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)
             )
-            val rawCursor = runCatching {
-                appContext.contentResolver.query(
-                    VideoStore.RAW_QUERY,
-                    null,
-                    rawSql,
-                    arrayOf(cameraArg),
-                    null
-                )
-            }.getOrNull()
+            val rawCursor = queryOrNull {
+                appContext.contentResolver.queryRaw(rawSql, arrayOf(cameraArg))
+            }
             if (rawCursor != null) {
                 rawCursor.use { c ->
                     if (c.moveToFirst()) return c.getInt(0)
@@ -280,13 +277,7 @@ class HomeRepository(context: Context) {
                 return 0
             }
         }
-        val cursor: Cursor = appContext.contentResolver.query(
-            spec.buildUri(),
-            spec.projection,
-            spec.selection,
-            spec.selectionArgs,
-            spec.sortOrder
-        ) ?: return 0
+        val cursor: Cursor = appContext.contentResolver.querySpec(spec) ?: return 0
 
         cursor.use { c ->
             if (c.moveToFirst()) {

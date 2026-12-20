@@ -14,7 +14,6 @@
 package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
-import android.util.Log
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries
 import com.archos.mediacenter.video.ui.data.mapper.parseTvShowCursor
@@ -27,9 +26,7 @@ import com.archos.mediacenter.video.ui.model.LibraryBucket
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
-import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.GenreUtils
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -52,11 +49,11 @@ class TvShowsRepository(context: Context) {
         val filter = if (animeOnly) GenreUtils.getAnimeSelection(appContext, true, true) else null
         // Date order depends on MAX(date_added), which the preview deliberately skips.
         val preview = if (onInitialBatch != null && !sort.contains("date_added", ignoreCase = true)) {
-            queryTvShowsRaw(TvShowQueries.buildTvShowsFastRawSql(filter, hide, sort), "preview")
+            queryTvShowsRaw(TvShowQueries.buildTvShowsFastRawSql(filter, hide, sort))
                 ?.takeIf { it.isNotEmpty() }?.also { publishPreview(it, onInitialBatch) }
         } else null
 
-        queryTvShowsRaw(TvShowQueries.buildTvShowsRawSql(filter, hide, sort), "full")
+        queryTvShowsRaw(TvShowQueries.buildTvShowsRawSql(filter, hide, sort))
             ?.let { return@withContext it }
         val spec = if (filter == null) TvShowQueries.buildAllTvShowsSpec(hide, sort)
             else TvShowQueries.buildAnimeShowsSpec(filter, hide, sort)
@@ -117,24 +114,13 @@ class TvShowsRepository(context: Context) {
 
     // --- Cursor execution ---
 
-    private fun queryTvShowsRaw(rawSql: String, label: String = "tvShows"): List<HomeVideoItem>? {
-        val cursor = runCatching {
-            appContext.contentResolver.query(VideoStore.RAW_QUERY, null, rawSql, null, null)
-        }.onFailure { err ->
-            if (err is CancellationException) throw err
-            Log.w("TvShowsRepo", "queryTvShowsRaw($label) failed, falling back: ${err.message}")
-        }.getOrNull() ?: return null
+    private suspend fun queryTvShowsRaw(rawSql: String): List<HomeVideoItem>? {
+        val cursor = queryOrNull { appContext.contentResolver.queryRaw(rawSql) } ?: return null
         return parseTvShowCursor(cursor)
     }
 
-    private fun queryTvShows(spec: VideoQuerySpec): List<HomeVideoItem> {
-        val cursor = appContext.contentResolver.query(
-            spec.buildUri(),
-            spec.projection,
-            spec.selection,
-            spec.selectionArgs,
-            spec.sortOrder
-        ) ?: error("No cursor for TV shows")
+    private suspend fun queryTvShows(spec: VideoQuerySpec): List<HomeVideoItem> {
+        val cursor = appContext.contentResolver.querySpec(spec) ?: error("No cursor for TV shows")
         return parseTvShowCursor(cursor)
     }
 }

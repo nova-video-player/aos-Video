@@ -15,8 +15,10 @@ package com.archos.mediacenter.video.ui.data.mapper
 
 import android.database.Cursor
 import com.archos.mediacenter.video.ui.model.LibraryBucket
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
-internal fun Cursor.readBuckets(isRatingTab: Boolean): List<LibraryBucket> {
+internal suspend fun Cursor.readBuckets(isRatingTab: Boolean): List<LibraryBucket> {
     val result = ArrayList<LibraryBucket>()
     use { c ->
         if (!c.moveToFirst()) return emptyList()
@@ -25,6 +27,7 @@ internal fun Cursor.readBuckets(isRatingTab: Boolean): List<LibraryBucket> {
         val listCol = c.getColumnIndex("list")
         val countCol = c.getColumnIndex("number")
         do {
+            currentCoroutineContext().ensureActive()
             val id = if (idCol >= 0) c.getLong(idCol) else result.size.toLong()
             val rawName = if (nameCol >= 0) c.getString(nameCol).orEmpty() else ""
             val listCsv = if (listCol >= 0) c.getString(listCol).orEmpty() else ""

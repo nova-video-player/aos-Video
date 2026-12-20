@@ -22,9 +22,11 @@ import com.archos.mediacenter.video.ui.data.VideoVersionResolver
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediaprovider.video.VideoStore
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** The first page may collapse several files into one poster. Only raw rows indicate a full page. */
-internal fun parseVideosCursor(cursor: android.database.Cursor): Pair<List<HomeVideoItem>, Int> {
+internal suspend fun parseVideosCursor(cursor: android.database.Cursor): Pair<List<HomeVideoItem>, Int> {
     val rawRows = ArrayList<Pair<Video, Any?>>()
     var rawRowCount = 0
     cursor.use { c ->
@@ -36,6 +38,7 @@ internal fun parseVideosCursor(cursor: android.database.Cursor): Pair<List<HomeV
         val backdropUrlCol =
             c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
         do {
+            currentCoroutineContext().ensureActive()
             rawRowCount++
             val obj = runCatching { mapper.bind(c) }.getOrNull()
             if (obj is Video) {
@@ -47,8 +50,10 @@ internal fun parseVideosCursor(cursor: android.database.Cursor): Pair<List<HomeV
             }
         } while (c.moveToNext())
     }
+    currentCoroutineContext().ensureActive()
     val selected = VideoVersionResolver.resolve(rawRows, videoOf = { it.first })
     val items = selected.map { candidate ->
+        currentCoroutineContext().ensureActive()
         mapVideoToItem(
             video = candidate.payload.first,
             backdropModel = candidate.payload.second,

@@ -14,8 +14,10 @@
 package com.archos.mediacenter.video.ui.data
 
 import android.app.Application
+import android.database.MatrixCursor
 import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
+import android.os.OperationCanceledException
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
@@ -31,6 +33,11 @@ import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.VideoDb
 import com.archos.mediaprovider.video.VideoProvider
 import com.archos.mediaprovider.video.VideoStore
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -349,7 +356,7 @@ class LibraryRepositoryIntegrationTest {
         db.execSQL("UPDATE files SET date_added=NULL WHERE _id=12")
         db.execSQL("UPDATE files SET Archos_lastTimePlayed=55 WHERE _id=14")
         val resolver = app.contentResolver
-        fun compare(expectedCount: Int? = null) {
+        suspend fun compare(expectedCount: Int? = null) {
             for (smart in listOf(false, true)) for (hide in listOf(false, true)) {
                 val reference = resolver.queryVideos(VideoQuerySpec.lastAdded(hide, smart))
                 val sql = VideoQuerySpec.lastAddedRawSql(hide, smart)
@@ -369,5 +376,39 @@ class LibraryRepositoryIntegrationTest {
             db.execSQL("INSERT INTO movie(_id,video_id,name_movie,m_imdb_id) VALUES($id,$id,'F$id','tt$id')")
         }
         compare(50)
+    }
+
+    @Test
+    fun cancelledReadSignalsProviderClosesLateCursorAndSkipsFallback() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CountDownLatch(1)
+        val late = MatrixCursor(arrayOf("_id"))
+        var fallback = false
+        val job = launch(Dispatchers.IO) {
+            queryOrNull {
+                cancellableCursor { signal ->
+                    signal.setOnCancelListener { cancelled.countDown() }
+                    started.complete(Unit)
+                    check(cancelled.await(5, TimeUnit.SECONDS))
+                    late
+                }
+            }?.close() ?: run { fallback = true }
+        }
+        withTimeout(5000) { started.await() }
+        job.cancelAndJoin()
+        assertEquals(0L, cancelled.count)
+        assertTrue(late.isClosed)
+        assertFalse(fallback)
+    }
+
+    @Test
+    fun onlyOrdinaryProviderFailuresAllowFallback() = runBlocking {
+        assertEquals(null, queryOrNull { cancellableCursor { error("Unavailable") } })
+        try {
+            queryOrNull { cancellableCursor { throw OperationCanceledException() } }
+            throw AssertionError("Cancellation was swallowed")
+        } catch (e: CancellationException) {
+            assertTrue(generateSequence<Throwable>(e) { it.cause }.any { it is OperationCanceledException })
+        }
     }
 }

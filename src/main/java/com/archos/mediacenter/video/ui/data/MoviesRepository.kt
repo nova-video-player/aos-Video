@@ -62,7 +62,7 @@ class MoviesRepository(context: Context) {
         val sort = sortOrder(animeOnly)
         val hide = hideWatched()
         val filter = if (animeOnly) animeFilter() else null
-        fun query(limit: Int?): Pair<List<HomeVideoItem>, Int> {
+        suspend fun query(limit: Int?): Pair<List<HomeVideoItem>, Int> {
             val sql = MovieQueries.buildMoviesRawSql(filter, hide, sort, limit)
             val resolver = appContext.contentResolver
             resolver.queryVideosRawWithRowCount(sql)?.let { return it }

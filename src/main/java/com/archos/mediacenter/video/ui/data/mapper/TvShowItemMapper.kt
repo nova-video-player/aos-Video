@@ -19,8 +19,10 @@ import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediaprovider.video.VideoStore
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
-internal fun parseTvShowCursor(cursor: android.database.Cursor): List<HomeVideoItem> {
+internal suspend fun parseTvShowCursor(cursor: android.database.Cursor): List<HomeVideoItem> {
     val result = ArrayList<HomeVideoItem>()
     cursor.use { c ->
         if (!c.moveToFirst()) return emptyList()
@@ -35,6 +37,7 @@ internal fun parseTvShowCursor(cursor: android.database.Cursor): List<HomeVideoI
         val episodeCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_EPISODE_COUNT)
         val watchedCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT)
         do {
+            currentCoroutineContext().ensureActive()
             val id = if (idCol >= 0) c.getLong(idCol) else continue
             val title = if (titleCol >= 0) c.getString(titleCol).orEmpty() else ""
             val coverPath = if (coverCol >= 0) c.getString(coverCol) else null

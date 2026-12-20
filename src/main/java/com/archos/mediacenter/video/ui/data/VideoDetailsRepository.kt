@@ -54,6 +54,8 @@ import com.archos.mediascraper.ScraperImage
 import com.archos.mediascraper.ShowTags
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class VideoDetailsBaseResult(
@@ -428,30 +430,25 @@ class VideoDetailsRepository(context: Context) {
 
     suspend fun findVideoIdByUri(uri: Uri): Long? = withContext(Dispatchers.IO) {
         val path = FileUtils.getMediaDbPath(uri) ?: uri.toString()
-        val cursor = appContext.contentResolver.query(
-            VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(VideoStore.MediaColumns._ID),
-            "${VideoStore.MediaColumns.DATA}=?",
-            arrayOf(path),
-            null
-        ) ?: return@withContext null
+        val cursor = cancellableCursor { signal ->
+            appContext.contentResolver.query(
+                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(VideoStore.MediaColumns._ID),
+                "${VideoStore.MediaColumns.DATA}=?",
+                arrayOf(path),
+                null,
+                signal
+            )
+        } ?: return@withContext null
         cursor.use { c ->
             if (c.moveToFirst()) c.getLong(0) else null
         }
     }
 
-    private fun reloadVideoById(videoId: Long): Triple<Video, Any?, Long>? {
+    private suspend fun reloadVideoById(videoId: Long): Triple<Video, Any?, Long>? {
         if (videoId < 0L) return null
         val spec = VideoQuerySpec.videoById(videoId)
-        val cursor = runCatching {
-            appContext.contentResolver.query(
-                spec.buildUri(),
-                spec.projection,
-                spec.selection,
-                spec.selectionArgs,
-                spec.sortOrder
-            )
-        }.getOrNull() ?: return null
+        val cursor = queryOrNull { appContext.contentResolver.querySpec(spec) } ?: return null
 
         cursor.use { c ->
             if (!c.moveToFirst()) return null
@@ -473,7 +470,7 @@ class VideoDetailsRepository(context: Context) {
         return null
     }
 
-    private fun querySiblingVersions(videoId: Long, activeVideo: Video): List<Video> {
+    private suspend fun querySiblingVersions(videoId: Long, activeVideo: Video): List<Video> {
         // Unscraped videos have no scraped sibling versions.
         if (activeVideo !is Movie && activeVideo !is Episode) {
             return listOf(activeVideo)
@@ -483,43 +480,29 @@ class VideoDetailsRepository(context: Context) {
             is Movie -> {
                 val onlineId = activeVideo.onlineId
                 if (onlineId <= 0L) return listOf(activeVideo)
-                runCatching {
-                    appContext.contentResolver.query(
-                        VideoStore.RAW_QUERY,
-                        null,
+                queryOrNull {
+                    appContext.contentResolver.queryRaw(
                         VideoDetailsQueries.buildMovieSiblingsRawSql(),
-                        arrayOf(onlineId.toString()),
-                        null
+                        arrayOf(onlineId.toString())
                     )
-                }.getOrNull()
+                }
             }
             is Episode -> {
                 val onlineId = activeVideo.onlineId
                 if (onlineId <= 0L) return listOf(activeVideo)
-                runCatching {
-                    appContext.contentResolver.query(
-                        VideoStore.RAW_QUERY,
-                        null,
+                queryOrNull {
+                    appContext.contentResolver.queryRaw(
                         VideoDetailsQueries.buildEpisodeSiblingsRawSql(),
-                        arrayOf(activeVideo.seasonNumber.toString(), activeVideo.episodeNumber.toString(), onlineId.toString()),
-                        null
+                        arrayOf(activeVideo.seasonNumber.toString(), activeVideo.episodeNumber.toString(), onlineId.toString())
                     )
-                }.getOrNull()
+                }
             }
             else -> null
         }
 
         val cursor = rawCursor ?: run {
             val spec = VideoDetailsQueries.buildSiblingVersionsSpec(videoId)
-            runCatching {
-                appContext.contentResolver.query(
-                    spec.buildUri(),
-                    spec.projection,
-                    spec.selection,
-                    spec.selectionArgs,
-                    spec.sortOrder
-                )
-            }.getOrNull()
+            queryOrNull { appContext.contentResolver.querySpec(spec) }
         }
 
         cursor?.use { c ->
@@ -527,6 +510,7 @@ class VideoDetailsRepository(context: Context) {
                 val mapper = VideoCursorMapper()
                 mapper.bindColumns(c)
                 do {
+                    currentCoroutineContext().ensureActive()
                     val bound = runCatching { mapper.bind(c) }.getOrNull()
                     if (bound is Video) {
                         rows.add(bound)
@@ -543,22 +527,19 @@ class VideoDetailsRepository(context: Context) {
 
     private data class EpisodeLookup(val item: NextEpisodeInfo?)
 
-    private fun queryNextEpisode(showId: Long, season: Int, episode: Int): EpisodeLookup? {
+    private suspend fun queryNextEpisode(showId: Long, season: Int, episode: Int): EpisodeLookup? {
         if (showId <= 0L) return null
-        val rawCursor = runCatching {
-            appContext.contentResolver.query(
-                VideoStore.RAW_QUERY,
-                null,
+        val rawCursor = queryOrNull {
+            appContext.contentResolver.queryRaw(
                 VideoDetailsQueries.buildNextEpisodeRawSql(),
                 arrayOf(
                     showId.toString(),
                     season.toString(),
                     (episode + 1).toString(),
                     (season + 1).toString()
-                ),
-                null
+                )
             )
-        }.getOrNull()
+        }
 
         if (rawCursor != null) {
             rawCursor.use { c ->
@@ -573,15 +554,7 @@ class VideoDetailsRepository(context: Context) {
         }
 
         val spec = VideoDetailsQueries.buildNextEpisodeSpec(showId = showId, season = season, episode = episode)
-        val cursor = runCatching {
-            appContext.contentResolver.query(
-                spec.buildUri(),
-                spec.projection,
-                spec.selection,
-                spec.selectionArgs,
-                spec.sortOrder
-            )
-        }.getOrNull() ?: return null
+        val cursor = queryOrNull { appContext.contentResolver.querySpec(spec) } ?: return null
 
         cursor.use { c ->
             if (!c.moveToFirst()) return EpisodeLookup(null)

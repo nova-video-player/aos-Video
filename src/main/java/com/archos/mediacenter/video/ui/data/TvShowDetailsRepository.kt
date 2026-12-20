@@ -40,6 +40,8 @@ import com.archos.mediascraper.ShowTags
 import com.archos.mediascraper.TagsFactory
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class TvShowBaseResult(
@@ -127,6 +129,7 @@ class TvShowDetailsRepository(context: Context) {
             val mapper = VideoCursorMapper()
             mapper.bindColumns(c)
             do {
+                currentCoroutineContext().ensureActive()
                 if (seasonCol >= 0 && seasonCoverCol >= 0) {
                     val sNum = c.getInt(seasonCol)
                     if (!seasonCoverByNumber.containsKey(sNum)) {
@@ -355,37 +358,23 @@ class TvShowDetailsRepository(context: Context) {
         }
     }
 
-    private fun queryEpisodesCursor(showId: Long, seasonNumber: Int?): android.database.Cursor? {
+    private suspend fun queryEpisodesCursor(showId: Long, seasonNumber: Int?): android.database.Cursor? {
         val rawSql = EpisodeQueries.buildEpisodesRawSql(seasonNumber != null)
         val rawArgs = if (seasonNumber != null) {
             arrayOf(showId.toString(), seasonNumber.toString())
         } else {
             arrayOf(showId.toString())
         }
-        val rawCursor = runCatching {
-            appContext.contentResolver.query(
-                VideoStore.RAW_QUERY,
-                null,
-                rawSql,
-                rawArgs,
-                null
-            )
-        }.getOrNull()
+        val rawCursor = queryOrNull {
+            appContext.contentResolver.queryRaw(rawSql, rawArgs)
+        }
         if (rawCursor != null) return rawCursor
 
         val spec = EpisodeQueries.buildEpisodesSpec(showId = showId, seasonNumber = seasonNumber)
-        return runCatching {
-            appContext.contentResolver.query(
-                spec.buildUri(),
-                spec.projection,
-                spec.selection,
-                spec.selectionArgs,
-                spec.sortOrder
-            )
-        }.getOrNull()
+        return queryOrNull { appContext.contentResolver.querySpec(spec) }
     }
 
-    private fun queryRawEpisodeVideos(showId: Long, seasonNumber: Int?): List<Video> {
+    private suspend fun queryRawEpisodeVideos(showId: Long, seasonNumber: Int?): List<Video> {
         val cursor = queryEpisodesCursor(showId = showId, seasonNumber = seasonNumber)
             ?: return emptyList()
 
@@ -395,6 +384,7 @@ class TvShowDetailsRepository(context: Context) {
             val mapper = VideoCursorMapper()
             mapper.bindColumns(c)
             do {
+                currentCoroutineContext().ensureActive()
                 val obj = runCatching { mapper.bind(c) }.getOrNull()
                 if (obj is Video) result.add(obj)
             } while (c.moveToNext())

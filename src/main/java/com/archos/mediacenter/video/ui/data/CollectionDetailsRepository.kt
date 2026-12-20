@@ -38,6 +38,8 @@ import com.archos.mediascraper.ScraperImage
 import com.archos.mediascraper.themoviedb3.MovieCollectionImages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class CollectionDetailsResult(
@@ -64,7 +66,7 @@ class CollectionDetailsRepository(context: Context) {
             extraMovieWhere = extraMovieWhere,
             hideWatched = hideWatched
         )
-        val cursor = appContext.contentResolver.query(VideoStore.RAW_QUERY, null, sql, null, null)
+        val cursor = appContext.contentResolver.queryRaw(sql)
             ?: error("No cursor for collections")
 
         parseCollectionCursor(cursor, ::movieCountLabel)
@@ -83,15 +85,12 @@ class CollectionDetailsRepository(context: Context) {
                 )
             }
 
-            val cursor = runCatching {
-                appContext.contentResolver.query(
-                    VideoStore.RAW_QUERY,
-                    null,
+            val cursor = queryOrNull {
+                appContext.contentResolver.queryRaw(
                     CollectionQueries.buildCollectionMoviesRawSql(),
-                    arrayOf(collectionId.toString()),
-                    null
+                    arrayOf(collectionId.toString())
                 )
-            }.getOrNull()
+            }
                 ?: return@withContext CollectionDetailsResult(
                     uiState = CollectionDetailsUiState(
                         isLoading = false,
@@ -136,6 +135,7 @@ class CollectionDetailsRepository(context: Context) {
                 val mapper = VideoCursorMapper()
                 mapper.bindColumns(c)
                 do {
+                    currentCoroutineContext().ensureActive()
                     val bound = runCatching { mapper.bind(c) }.getOrNull()
                     if (bound is Video) {
                         rawVideos.add(bound)
