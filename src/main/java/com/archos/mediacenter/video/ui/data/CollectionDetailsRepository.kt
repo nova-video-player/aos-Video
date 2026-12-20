@@ -22,6 +22,8 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.player.PlayerActivity
 import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
+import com.archos.mediacenter.video.ui.data.mapper.formatCollectionSubtitle
+import com.archos.mediacenter.video.ui.data.mapper.parseCollectionCursor
 import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
 import com.archos.mediacenter.video.ui.data.mapper.resolveUriModel
 import com.archos.mediacenter.video.ui.data.query.CollectionQueries
@@ -34,7 +36,6 @@ import com.archos.mediaprovider.video.ScraperStore.MovieCollections
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.ScraperImage
 import com.archos.mediascraper.themoviedb3.MovieCollectionImages
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -66,78 +67,7 @@ class CollectionDetailsRepository(context: Context) {
         val cursor = appContext.contentResolver.query(VideoStore.RAW_QUERY, null, sql, null, null)
             ?: error("No cursor for collections")
 
-        val result = ArrayList<HomeVideoItem>()
-        cursor.use { c ->
-            if (!c.moveToFirst()) return@withContext emptyList()
-            val idCol = c.getColumnIndex(CollectionQueries.COL_ID)
-            val nameCol = c.getColumnIndex(CollectionQueries.COL_NAME)
-            val descCol = c.getColumnIndex(CollectionQueries.COL_DESC)
-            val posterFileCol = c.getColumnIndex(CollectionQueries.COL_POSTER_FILE)
-            val posterUrlCol = c.getColumnIndex(CollectionQueries.COL_POSTER_URL)
-            val backdropFileCol = c.getColumnIndex(CollectionQueries.COL_BACKDROP_FILE)
-            val backdropUrlCol = c.getColumnIndex(CollectionQueries.COL_BACKDROP_URL)
-            val fallbackPosterCol = c.getColumnIndex(CollectionQueries.COL_FALLBACK_POSTER)
-            val fallbackBackdropCol = c.getColumnIndex(CollectionQueries.COL_FALLBACK_BACKDROP)
-            val countCol = c.getColumnIndex(CollectionQueries.COL_MOVIE_COUNT)
-            val watchedCol = c.getColumnIndex(CollectionQueries.COL_WATCHED_COUNT)
-            val minYearCol = c.getColumnIndex(CollectionQueries.COL_MIN_YEAR)
-            val maxYearCol = c.getColumnIndex(CollectionQueries.COL_MAX_YEAR)
-
-            do {
-                val id = if (idCol >= 0) c.getLong(idCol) else continue
-                val name = if (nameCol >= 0) c.getString(nameCol).orEmpty() else ""
-                if (name.isBlank()) continue
-                val desc = if (descCol >= 0) c.getString(descCol).orEmpty() else ""
-                val posterFile = if (posterFileCol >= 0) c.getString(posterFileCol) else null
-                val posterUrl = if (posterUrlCol >= 0) c.getString(posterUrlCol) else null
-                val backdropFile = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null
-                val backdropUrl = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
-                val fallbackPoster = if (fallbackPosterCol >= 0) c.getString(fallbackPosterCol) else null
-                val fallbackBackdrop = if (fallbackBackdropCol >= 0) c.getString(fallbackBackdropCol) else null
-                val movieCount = if (countCol >= 0) c.getInt(countCol) else 0
-                val watchedCount = if (watchedCol >= 0) c.getInt(watchedCol) else 0
-                val minYear = if (minYearCol >= 0) c.getInt(minYearCol) else 0
-                val maxYear = if (maxYearCol >= 0) c.getInt(maxYearCol) else 0
-
-                val posterModel = resolveImageModel(posterFile, posterUrl)
-                    ?: resolveImageModel(fallbackPoster, null)
-                val backdropModel = resolveImageModel(backdropFile, backdropUrl)
-                    ?: resolveImageModel(fallbackBackdrop, null)
-                    ?: posterModel
-
-                val subtitle = formatCollectionSubtitle(
-                    movieCountLabel = movieCountLabel(movieCount),
-                    minYear = minYear,
-                    maxYear = maxYear,
-                    avgRating = 0f
-                )
-
-                result.add(
-                    HomeVideoItem(
-                        id = id,
-                        title = name,
-                        subtitle = subtitle,
-                        plot = desc,
-                        year = minYear,
-                        rating = 0f,
-                        posterModel = posterModel,
-                        backdropModel = backdropModel,
-                        progressFraction = if (movieCount > 0 && watchedCount in 1 until movieCount) {
-                            watchedCount.toFloat() / movieCount.toFloat()
-                        } else {
-                            0f
-                        },
-                        isWatched = movieCount > 0 && watchedCount >= movieCount,
-                        resolutionBadge = null,
-                        technicalBadges = emptyList(),
-                        isTvShow = false,
-                        isCollection = true,
-                        scraperId = id
-                    )
-                )
-            } while (c.moveToNext())
-        }
-        result
+        parseCollectionCursor(cursor, ::movieCountLabel)
     }
 
     suspend fun loadCollectionDetails(collectionId: Long): CollectionDetailsResult =
@@ -402,25 +332,6 @@ class CollectionDetailsRepository(context: Context) {
             return movies.firstOrNull { it.first.progressFraction > 0f && !it.first.isWatched }
                 ?: movies.firstOrNull { !it.first.isWatched }
                 ?: movies.first()
-        }
-
-        internal fun formatCollectionSubtitle(
-            movieCountLabel: String,
-            minYear: Int,
-            maxYear: Int,
-            avgRating: Float
-        ): String {
-            val parts = ArrayList<String>(3)
-            parts.add(movieCountLabel)
-            if (minYear > 0 && maxYear > minYear) {
-                parts.add("$minYear–$maxYear")
-            } else if (minYear > 0) {
-                parts.add(minYear.toString())
-            }
-            if (avgRating > 0f) {
-                parts.add(String.format(Locale.US, "★ %.1f", avgRating))
-            }
-            return parts.joinToString(" · ")
         }
     }
 }

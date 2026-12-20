@@ -14,12 +14,10 @@
 package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
-import android.provider.BaseColumns
 import android.util.Log
 import androidx.preference.PreferenceManager
-import com.archos.mediacenter.video.browser.loader.AllTvshowsLoader
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries
-import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
+import com.archos.mediacenter.video.ui.data.mapper.parseTvShowCursor
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
@@ -31,7 +29,6 @@ import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.GenreUtils
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -140,69 +137,5 @@ class TvShowsRepository(context: Context) {
             spec.sortOrder
         ) ?: error("No cursor for TV shows")
         return parseTvShowCursor(cursor)
-    }
-
-    private fun parseTvShowCursor(cursor: android.database.Cursor): List<HomeVideoItem> {
-        val result = ArrayList<HomeVideoItem>()
-        cursor.use { c ->
-            if (!c.moveToFirst()) return emptyList()
-            val idCol = c.getColumnIndex(BaseColumns._ID)
-            val titleCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_TITLE)
-            val coverCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_COVER)
-            val backdropFileCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
-            val backdropUrlCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
-            val plotCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_PLOT)
-            val ratingCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_RATING)
-            val seasonCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_SEASON_COUNT)
-            val episodeCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_EPISODE_COUNT)
-            val watchedCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT)
-            do {
-                val id = if (idCol >= 0) c.getLong(idCol) else continue
-                val title = if (titleCol >= 0) c.getString(titleCol).orEmpty() else ""
-                val coverPath = if (coverCol >= 0) c.getString(coverCol) else null
-                val backdropFile = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null
-                val backdropUrl = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
-                val plot = if (plotCol >= 0) c.getString(plotCol).orEmpty() else ""
-                val rating = if (ratingCol >= 0) c.getFloat(ratingCol) else 0f
-                val seasons = if (seasonCountCol >= 0) c.getInt(seasonCountCol) else 0
-                val episodes = if (episodeCountCol >= 0) c.getInt(episodeCountCol) else 0
-                val watched = if (watchedCountCol >= 0) c.getInt(watchedCountCol) else 0
-
-                val parts = ArrayList<String>(2)
-                if (seasons > 0 && episodes > 0) {
-                    parts.add("${seasons}S · ${episodes}E")
-                } else if (episodes > 0) {
-                    parts.add("${episodes}E")
-                }
-                if (rating > 0f) {
-                    parts.add(String.format(Locale.US, "★ %.1f", rating))
-                }
-                val posterModel = resolveImageModel(coverPath, null)
-                val backdropModel = resolveImageModel(backdropFile, backdropUrl) ?: posterModel
-                val progress = if (episodes > 0 && watched > 0 && watched < episodes) {
-                    (watched.toFloat() / episodes.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                result.add(
-                    HomeVideoItem(
-                        id = id,
-                        title = title,
-                        subtitle = parts.joinToString(" · "),
-                        plot = plot,
-                        year = 0,
-                        rating = rating,
-                        posterModel = posterModel,
-                        backdropModel = backdropModel,
-                        progressFraction = progress,
-                        isWatched = episodes > 0 && watched >= episodes,
-                        resolutionBadge = null,
-                        isTvShow = true,
-                        scraperId = id
-                    )
-                )
-            } while (c.moveToNext())
-        }
-        return result
     }
 }

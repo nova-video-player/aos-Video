@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
+import com.archos.mediacenter.video.ui.data.mapper.formatCollectionSubtitle
 import com.archos.mediacenter.video.ui.data.query.CollectionQueries
 import com.archos.mediacenter.video.ui.model.CollectionMovieItem
 import org.junit.Assert.assertEquals
@@ -84,10 +85,10 @@ class CollectionDetailsRepositoryTest {
 
     @Test
     fun subtitleUsesLocalizedCountAndSkipsMissingMetadata() {
-        assertEquals("1 film", CollectionDetailsRepository.formatCollectionSubtitle("1 film", 0, 0, 0f))
-        assertEquals("2 films · 2001", CollectionDetailsRepository.formatCollectionSubtitle("2 films", 2001, 2001, 0f))
+        assertEquals("1 film", formatCollectionSubtitle("1 film", 0, 0, 0f))
+        assertEquals("2 films · 2001", formatCollectionSubtitle("2 films", 2001, 2001, 0f))
         assertEquals("3 films · 2001–2004 · ★ 8.5",
-            CollectionDetailsRepository.formatCollectionSubtitle("3 films", 2001, 2004, 8.5f))
+            formatCollectionSubtitle("3 films", 2001, 2004, 8.5f))
     }
 
     private fun movie(id: Long, watched: Boolean = false, progress: Float = 0f) =
