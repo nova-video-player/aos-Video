@@ -60,7 +60,7 @@ A ViewModel can survive configuration changes. Process recreation requires saved
 1. `TvHomeScreen` displays the Animations controller in `TvLibraryPane`. `AnimeViewTab.COLLECTIONS` selects a direct grid. The movie repository supplies the animation predicate to the collection repository.
 2. The collection query tests whether a saga has a matching film. It aggregates all visible member films for the count, years and watched state. A saga with one animated film and two other visible films appears once with three films.
 3. Clicking the card sets the active poster key and supplies a `CollectionPreviewSeed`. `NovaNavHost` navigates to `collection/{collectionId}`. A matching seed lets the route show the hero while the collection ViewModel loads the movie list.
-4. The repository groups versions, chooses the playable file, derives credits and progress, and orders films by release. The ViewModel loads artwork choices separately. Selecting a poster updates the collection through the repository. The route reports the outcome and requests a library refresh on success.
+4. The repository uses `VideoVersionResolver` to group copies and choose the playable file. It derives credits and progress and orders films by release. The ViewModel loads artwork choices separately. Selecting a poster updates the collection through the repository. The route reports the outcome and requests a library refresh on success.
 5. Opening a movie uses `details/{videoId}`. Back returns to the saga and then to the original library selection. Restore by stable item ID first. If a rescan removed that item, use the saved index clamped to the remaining range.
 
 The other Compose destinations are `home`, `tvshow/{showId}` and `collections/{anime}`. The plural collections route is the mobile grid. The singular collection route is the selected saga on either platform.
@@ -79,17 +79,21 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 | Provider requests, dispatcher selection, fallback and persistence | Feature repositories in `data/` and the resolver extensions in `data/LibraryQueries` |
 | SQL, provider projections, predicates, bound parameters and limits | `data/query/`, including `VideoQuerySpec` |
 | Cursor binding, artwork fallback, technical labels and resume presentation | `data/mapper/` and `data/VideoBadgeFormatter` |
-| D-pad focus and TV components | `tv/TvHomeScreen`, `TvLibraryPane` and `TvDetailsSharedComponents` |
+| File grouping, aggregate watched state, automatic playback and source order | `data/VideoVersionResolver` |
+| Playback choices, management ordering and labels | `model/VideoActions` and `common/VideoActionLabels` |
+| Home focus, rail, hero and rows | `tv/TvHomeScreen` owns focus and scrolling. `TvNavigationRail`, `TvHomeHero` and `TvHomeRows` render its sections. `TvLibraryPane` owns the library grid. |
+| Shared TV details components | `tv/TvDetailsSharedComponents`, `TvDetailsCards` and `TvArtworkChooser` |
 | Touch layouts and shared mobile cast and artwork | `mobile/` and `MobileDetailsSharedComponents` |
 | Cross-platform artwork, cast text and transitions | `common/` |
 
 ## Loading a library
 
 1. Home owns one controller each for Movies, TV Shows and Animations. They share the activity lifetime. Each keeps its own selected tab, selected bucket, caches, request job and focus bookmark. Animations reuses the movie and show repositories with an animation predicate.
-2. The visible pane calls `ensureLoaded()` and deactivates on disposal. D-pad movement highlights the new selection immediately and delays its library load by 160 ms. A click can bypass that wait. Keep focus requesters in Compose. Store the focused item ID and fallback index in the controller. A new selection clears incompatible cards and focus keys.
+2. The visible pane calls `ensureLoaded()` and deactivates on disposal. D-pad movement highlights the new selection immediately and delays its library load by 160 ms. A click can bypass that wait. Keep focus requesters in Compose. Store the focused item ID and fallback index in the controller. A new selection clears incompatible cards and focus keys. Restore the selected tab into view when returning to the grid. Up from the top row returns to that tab unless a bucket row or retry control intervenes.
 3. `LibraryPanes.kt` maps each tab to its content type and decides whether to load a direct grid or a list of buckets. Sagas are direct grids in both Movies and Animations. The dedicated mobile collection route uses the same controllers.
 4. A new request cancels the last one. A blocking provider call can still return. Check coroutine activity before publishing a preview, filling a cache, setting an error or replacing state. Propagate cancellation. The main thread owns controller state and repository callbacks return to it.
 5. The movie preview reads up to 48 **files**. Count raw rows before merging versions to decide whether another query is needed. The series preview uses an indexed `EXISTS` check with provisional counts. The full query supplies totals and watched progress. Date-added ordering requires aggregation and skips the preview. Where the repository provides a fallback, use the provider spec when the raw query fails. Keep an existing grid mounted while refreshing so a focused card past the first page remains available.
+6. A valid cursor with zero rows means the library is empty. A missing cursor or exception after the last available query is a failure. `LibraryPaneController` keeps the current selection’s usable rows and bookmark on a failed refresh. Clear them when changing the tab or bucket. Show Refresh in `TvLibraryPane` and `MobileCollectionsScreen`. `retry()` invalidates the pane caches and requests the selection again. A cancelled request must never show an error.
 
 ### IDs, copies and visibility
 
@@ -101,7 +105,9 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 | Logical movie | Positive online movie ID, otherwise local movie ID. Count a film once and retain all its matching local IDs. Equal titles alone cannot identify a film. |
 | Logical episode | Season and episode number within one show, including season zero. Count each pair once in both the total and watched counts. |
 
-A visible copy with an end bookmark or Trakt watched flag completes an episode. Choose playback quality independently. Use the same rule for series aggregates and details. The Hide Watched preference filters individual rows in the library before aggregation. Details retain the episode list for browsing. Sagas check completion across the whole group.
+`VideoVersionResolver` groups the files returned by each query in first-seen order. A visible copy with an end bookmark or Trakt watched flag completes the group. For an unfinished group, prefer the most recently played copy with a positive bookmark. Otherwise choose the best quality. Keep the chosen file ID, badges and progress together. A completed group shows no partial progress. The Hide Watched preference filters individual library rows before aggregation. Details retain all visible members. A limited preview can lack copies that appear in the full result.
+
+For example, suppose a film has an untouched UHD file and a partially played HD file. The grid and saga open the HD copy. Completing that copy marks the film watched and restores the UHD file as the quality choice. If the user picks a source in video details, its own resume and watched state apply. `orderSiblingVersions` keeps the source buttons in place during the switch.
 
 Keep the active-file predicate in `VideoQuerySpec` consistent with the provider. Raw queries rely on the `f` alias for files. Preserve the indexed join order for show episodes and collection members. Grid artwork accepts nonblank paths without a filesystem check per poster. Video details can verify the path on the I/O dispatcher before using a fallback.
 
@@ -113,11 +119,28 @@ Keep the active-file predicate in `VideoQuerySpec` consistent with the provider.
 
 The first state can come from the selected card. `loadBaseDetails` then resolves the current file, versions and cached metadata. After the base load, local scraper enrichment and the metadata probe can run concurrently. Merge each result into the current state so one cannot overwrite the other. Compare the request generation before publishing. A late subtitle result for file A must never populate the screen for file B.
 
+A preview can display the hero before the base file exists. Only the base result sets `isSourceReady`. A version switch clears the action target immediately while keeping the source row mounted. Check the generation after writes and asynchronous playback lookup. A completed write can still invalidate Home. Only the current selection may trigger a reload or exit. A removal callback must still own the top navigation entry.
+
+`VideoActions` supplies ordered modes to both layouts. The TV media key uses the first mode. Keep deletion confirmation and focus handling on the platform. Dispatch the confirmed action in `VideoDetailsRoute`.
+
+| Valid positions | Buttons in order |
+| --- | --- |
+| None | Play from start |
+| Local only or equivalent positions | Default resume, start over |
+| Remote only | Remote resume, start over |
+| Distinct local and remote | Local resume, remote resume, start over |
+
 Handle an unreachable source as a recoverable state. Keep available local metadata visible and let the user retry the probe. For playback, send the chosen file and `PlaybackMode` through the activity's existing player integration. Preserve version order across refreshes so a newly measured codec cannot move a source under the cursor.
 
 The activity forwards external player results to the player integration. Resume reconciles the active details session and requests a library refresh. Subtitle results have a dedicated callback. Each route owns the callback binding for its ViewModel. During a transition, disposing the outgoing route must leave the incoming route's binding intact.
 
 Video and show mutations use their data revisions. Collection actions request a refresh on completion. Operations that immediately pop a route, such as deletion, explicitly invalidate Home. Do not refresh all panes from a disposal callback. Keep the initial preview seed, local details, tag enrichment and asynchronous probing separate so that navigation can draw before metadata is ready.
+
+### Artwork
+
+`ArtworkRepository` requires positive image and owner IDs. Collection images must match the requested collection. Generate missing paths, download, verify the local file and check cancellation before calling `setAsDefault`. A movie poster uses the online movie ID across versions. Episode posters use the selected season. Only publish a new image after a successful provider update. A failed operation restores the original preview paths. Each screen allows one save at a time.
+
+Use `groupArtwork` for TV and `MobileDetailsArtworkRow` for touch layouts. Episode screens provide season-specific poster titles. The TV dialog owns focus while browsing a long-press preview. Keep the underlying row mounted so Back can return to the same card.
 
 ## Example change — add a Movies by decade tab
 
@@ -145,6 +168,7 @@ Run the following from the Video repository.
 
 - [Provider integration tests](../src/test/java/com/archos/mediacenter/video/ui/data/LibraryRepositoryIntegrationTest.kt) cover SQL execution, fallback aggregates, copies, visibility, animation filters, progressive loading and provider notifications.
 - [Controller tests](../src/test/java/com/archos/mediacenter/video/ui/viewmodel/LibraryPaneControllerTest.kt) exercise delayed and cancelled requests, immediate clicks, hidden panes, focus and episode ID isolation.
-- [Artwork tests](../src/test/java/com/archos/mediacenter/video/ui/data/ArtworkModelResolverTest.kt) check local paths and remote fallback. [Video details tests](../src/test/java/com/archos/mediacenter/video/ui/data/VideoDetailsRepositoryTest.kt) cover resume, HDR and version ordering.
+- [Artwork path tests](../src/test/java/com/archos/mediacenter/video/ui/data/ArtworkModelResolverTest.kt), [save failures](../src/test/java/com/archos/mediacenter/video/ui/data/ArtworkRepositoryTest.kt) and [collection persistence](../src/test/java/com/archos/mediacenter/video/ui/data/CollectionArtworkTest.kt) cover file fallback, cancellation and ownership.
+- [Version selection](../src/test/java/com/archos/mediacenter/video/ui/data/VideoVersionResolverTest.kt), [video details](../src/test/java/com/archos/mediacenter/video/ui/data/VideoDetailsRepositoryTest.kt), [action ordering](../src/test/java/com/archos/mediacenter/video/ui/model/VideoActionsTest.kt) and [late completions](../src/test/java/com/archos/mediacenter/video/ui/viewmodel/VideoSelectionTest.kt) cover the path from a logical item to the selected file.
 
 For query changes compare actual IDs, counts, ordering and `EXPLAIN QUERY PLAN` on the same dataset. Use `LauncherPerfTracer` and the `NovaPerf` log tag for first Home content. Measure SQL, first focus, full-grid rendering and D-pad responsiveness separately. Repeat with a scan in progress. For route changes check playback return, manual scraping, artwork, permissions, deletion, recreation and Back on a disposable library. Verify TV and mobile independently.
