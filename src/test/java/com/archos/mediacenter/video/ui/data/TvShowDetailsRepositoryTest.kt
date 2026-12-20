@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
+import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.model.EpisodeRowItem
 import com.archos.mediaprovider.video.VideoStore
 import org.junit.Assert.assertEquals
@@ -24,7 +25,7 @@ class TvShowDetailsRepositoryTest {
 
     @Test
     fun buildEpisodesSpec_includesShowHeaderAndBadgeColumnsInSingleQuery() {
-        val allSpec = TvShowDetailsRepository.buildEpisodesSpec(showId = 42L, seasonNumber = null)
+        val allSpec = EpisodeQueries.buildEpisodesSpec(showId = 42L, seasonNumber = null)
         assertTrue(allSpec.selection!!.contains(VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID))
         assertEquals(listOf("42"), allSpec.selectionArgs?.toList())
         assertTrue(allSpec.sortOrder!!.contains(VideoStore.Video.VideoColumns.SCRAPER_E_SEASON))
@@ -43,20 +44,20 @@ class TvShowDetailsRepositoryTest {
 
     @Test
     fun buildEpisodesRawSql_startsFromIndexedEpisodeTableAndSupportsSeasonFilter() {
-        val allSql = TvShowDetailsRepository.buildEpisodesRawSql(filterBySeason = false)
+        val allSql = EpisodeQueries.buildEpisodesRawSql(filterBySeason = false)
         assertTrue(allSql.contains("FROM episode AS e"))
         assertTrue(allSql.contains("CROSS JOIN files AS f ON (f._id = e.video_id)"))
         assertTrue(allSql.contains("WHERE e.show_episode = ?"))
         assertTrue(!allSql.contains("e.season_episode = ?"))
         assertTrue(allSql.contains("ORDER BY e.season_episode ASC, e.number_episode ASC"))
 
-        val seasonSql = TvShowDetailsRepository.buildEpisodesRawSql(filterBySeason = true)
+        val seasonSql = EpisodeQueries.buildEpisodesRawSql(filterBySeason = true)
         assertTrue(seasonSql.contains("AND e.season_episode = ?"))
     }
 
     @Test
     fun buildEpisodesSpec_filtersBySeasonWhenRequested() {
-        val s2Spec = TvShowDetailsRepository.buildEpisodesSpec(showId = 10L, seasonNumber = 2)
+        val s2Spec = EpisodeQueries.buildEpisodesSpec(showId = 10L, seasonNumber = 2)
         assertEquals(listOf("10", "2"), s2Spec.selectionArgs?.toList())
         assertTrue(s2Spec.selection!!.contains(VideoStore.Video.VideoColumns.SCRAPER_E_SEASON))
     }

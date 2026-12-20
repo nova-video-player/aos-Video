@@ -14,6 +14,9 @@
 package com.archos.mediacenter.video.ui.data
 
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
+import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
+import com.archos.mediacenter.video.ui.data.query.MovieQueries
+import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediaprovider.video.LoaderUtils
@@ -26,7 +29,7 @@ class TvShowsAndAnimesRepositoryTest {
 
     @Test
     fun buildAllTvShowsSpecGroupsByShowId() {
-        val spec = TvShowsAndAnimesRepository.buildAllTvShowsSpec(hideWatched = true)
+        val spec = TvShowQueries.buildAllTvShowsSpec(hideWatched = true)
         val selection = spec.selection!!
         assertTrue(selection.contains(LoaderUtils.HIDE_WATCHED_FILTER))
         assertTrue(selection.contains("${VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID} > '0'"))
@@ -42,7 +45,7 @@ class TvShowsAndAnimesRepositoryTest {
         assertTrue(episodesByWeekSql.contains("weekday 0"))
         assertTrue(episodesByWeekSql.contains("e_aired > 0"))
 
-        val epIdsSpec = TvShowsAndAnimesRepository.buildEpisodesByIdsSpec("10,20", hideWatched = false)
+        val epIdsSpec = EpisodeQueries.buildEpisodesByIdsSpec("10,20", hideWatched = false)
         assertTrue(epIdsSpec.selection!!.contains("${VideoStore.Video.VideoColumns.SCRAPER_EPISODE_ID} IN (10,20)"))
 
         val genreSql = BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.BY_GENRE, hideWatched = false)!!
@@ -59,10 +62,10 @@ class TvShowsAndAnimesRepositoryTest {
     @Test
     fun buildAnimeSpecsAndBucketsIncludeAnimeFilter() {
         val animeFilter = "(m_genres LIKE '%Animation%')"
-        val moviesSpec = TvShowsAndAnimesRepository.buildAnimeMoviesSpec(animeFilter, hideWatched = false)
+        val moviesSpec = MovieQueries.buildAnimeMoviesSpec(animeFilter, hideWatched = false)
         assertTrue(moviesSpec.selection!!.contains(animeFilter))
 
-        val showsSpec = TvShowsAndAnimesRepository.buildAnimeShowsSpec(animeFilter, hideWatched = false)
+        val showsSpec = TvShowQueries.buildAnimeShowsSpec(animeFilter, hideWatched = false)
         assertTrue(showsSpec.selection!!.contains(animeFilter))
         assertTrue(showsSpec.selection!!.contains("GROUP BY (${VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID}"))
 

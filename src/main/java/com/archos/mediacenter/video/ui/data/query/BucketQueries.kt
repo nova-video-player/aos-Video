@@ -13,7 +13,6 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data.query
 
-import com.archos.mediacenter.video.ui.data.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab

@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
+import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import org.junit.Assert.assertArrayEquals

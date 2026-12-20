@@ -18,10 +18,11 @@ import android.net.Uri
 import android.util.Log
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.adapters.`object`.Collection as MovieCollection
-import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.data.query.CollectionQueries
 import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.CollectionDetailsUiState
 import com.archos.mediacenter.video.ui.model.CollectionMovieItem
@@ -31,11 +32,11 @@ import com.archos.mediaprovider.video.ScraperStore.MovieCollections
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.ScraperImage
 import com.archos.mediascraper.themoviedb3.MovieCollectionImages
+import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.Locale
 
 data class CollectionDetailsResult(
     val uiState: CollectionDetailsUiState,
@@ -57,7 +58,7 @@ class CollectionDetailsRepository(context: Context) {
         extraMovieWhere: String?,
         hideWatched: Boolean
     ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
-        val sql = buildCollectionsRawSql(
+        val sql = CollectionQueries.buildCollectionsRawSql(
             extraMovieWhere = extraMovieWhere,
             hideWatched = hideWatched
         )
@@ -68,19 +69,19 @@ class CollectionDetailsRepository(context: Context) {
         val result = ArrayList<HomeVideoItem>()
         cursor.use { c ->
             if (!c.moveToFirst()) return@withContext emptyList()
-            val idCol = c.getColumnIndex(COL_ID)
-            val nameCol = c.getColumnIndex(COL_NAME)
-            val descCol = c.getColumnIndex(COL_DESC)
-            val posterFileCol = c.getColumnIndex(COL_POSTER_FILE)
-            val posterUrlCol = c.getColumnIndex(COL_POSTER_URL)
-            val backdropFileCol = c.getColumnIndex(COL_BACKDROP_FILE)
-            val backdropUrlCol = c.getColumnIndex(COL_BACKDROP_URL)
-            val fallbackPosterCol = c.getColumnIndex(COL_FALLBACK_POSTER)
-            val fallbackBackdropCol = c.getColumnIndex(COL_FALLBACK_BACKDROP)
-            val countCol = c.getColumnIndex(COL_MOVIE_COUNT)
-            val watchedCol = c.getColumnIndex(COL_WATCHED_COUNT)
-            val minYearCol = c.getColumnIndex(COL_MIN_YEAR)
-            val maxYearCol = c.getColumnIndex(COL_MAX_YEAR)
+            val idCol = c.getColumnIndex(CollectionQueries.COL_ID)
+            val nameCol = c.getColumnIndex(CollectionQueries.COL_NAME)
+            val descCol = c.getColumnIndex(CollectionQueries.COL_DESC)
+            val posterFileCol = c.getColumnIndex(CollectionQueries.COL_POSTER_FILE)
+            val posterUrlCol = c.getColumnIndex(CollectionQueries.COL_POSTER_URL)
+            val backdropFileCol = c.getColumnIndex(CollectionQueries.COL_BACKDROP_FILE)
+            val backdropUrlCol = c.getColumnIndex(CollectionQueries.COL_BACKDROP_URL)
+            val fallbackPosterCol = c.getColumnIndex(CollectionQueries.COL_FALLBACK_POSTER)
+            val fallbackBackdropCol = c.getColumnIndex(CollectionQueries.COL_FALLBACK_BACKDROP)
+            val countCol = c.getColumnIndex(CollectionQueries.COL_MOVIE_COUNT)
+            val watchedCol = c.getColumnIndex(CollectionQueries.COL_WATCHED_COUNT)
+            val minYearCol = c.getColumnIndex(CollectionQueries.COL_MIN_YEAR)
+            val maxYearCol = c.getColumnIndex(CollectionQueries.COL_MAX_YEAR)
 
             do {
                 val id = if (idCol >= 0) c.getLong(idCol) else continue
@@ -156,7 +157,7 @@ class CollectionDetailsRepository(context: Context) {
                 appContext.contentResolver.query(
                     VideoStore.RAW_QUERY,
                     null,
-                    buildCollectionMoviesRawSql(),
+                    CollectionQueries.buildCollectionMoviesRawSql(),
                     arrayOf(collectionId.toString()),
                     null
                 )
@@ -188,8 +189,8 @@ class CollectionDetailsRepository(context: Context) {
                         resumeVideo = null
                     )
                 }
-                val nameCol = c.getColumnIndex(COL_NAME)
-                val descCol = c.getColumnIndex(COL_DESC)
+                val nameCol = c.getColumnIndex(CollectionQueries.COL_NAME)
+                val descCol = c.getColumnIndex(CollectionQueries.COL_DESC)
                 name = if (nameCol >= 0) c.getString(nameCol).orEmpty() else ""
                 description = if (descCol >= 0) c.getString(descCol).orEmpty() else ""
                 poster = ScraperImage.fromCursor(c, ScraperImage.Type.COLLECTION_POSTER)
@@ -368,20 +369,6 @@ class CollectionDetailsRepository(context: Context) {
     }
 
     companion object {
-        private const val COL_ID = "m_coll_id"
-        private const val COL_NAME = "m_coll_name"
-        private const val COL_DESC = "m_coll_description"
-        private const val COL_POSTER_FILE = "m_coll_po_large_file"
-        private const val COL_POSTER_URL = "m_coll_po_large_url"
-        private const val COL_BACKDROP_FILE = "m_coll_bd_large_file"
-        private const val COL_BACKDROP_URL = "m_coll_bd_large_url"
-        private const val COL_FALLBACK_POSTER = "fallback_poster"
-        private const val COL_FALLBACK_BACKDROP = "fallback_backdrop"
-        private const val COL_MOVIE_COUNT = "movie_count"
-        private const val COL_WATCHED_COUNT = "watched_count"
-        private const val COL_MIN_YEAR = "min_year"
-        private const val COL_MAX_YEAR = "max_year"
-
         private fun artworkKey(image: ScraperImage?): String? =
             image?.largeUrl?.takeIf { it.isNotBlank() }?.substringAfterLast('/')
                 ?: image?.largeFile?.takeIf { it.isNotBlank() }
@@ -483,70 +470,5 @@ class CollectionDetailsRepository(context: Context) {
             }
             return parts.joinToString(" · ")
         }
-
-        /**
-         * Indexed raw SQL starting from `movie CROSS JOIN files` grouped by `m.m_coll_id`,
-         * joined once per saga to `movie_collection`. Reused for both Movies -> Sagas and
-         * Animations -> Sagas (with `extraMovieWhere = GenreUtils.getAnimeSelection(...)`).
-         */
-        internal fun buildCollectionsRawSql(
-            extraMovieWhere: String?,
-            hideWatched: Boolean
-        ): String {
-            // Match sagas by genre, but count the same visible movies shown in details.
-            val genreFilter = if (extraMovieWhere.isNullOrBlank()) "" else
-                " HAVING MAX(CASE WHEN ($extraMovieWhere) THEN 1 ELSE 0 END) = 1"
-            val watchedFilter = if (hideWatched) " AND agg.watched_count < agg.movie_count" else ""
-            val movieKey = "CASE WHEN m.m_online_id > 0 THEN m.m_online_id ELSE -m._id END"
-            val watched = "(f.${VideoStore.Video.VideoColumns.BOOKMARK} = ${PlayerActivity.LAST_POSITION_END}" +
-                " OR f.${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN} = 1)"
-            return """
-                SELECT
-                    c.m_coll_id AS $COL_ID,
-                    c.m_coll_name AS $COL_NAME,
-                    c.m_coll_description AS $COL_DESC,
-                    c.m_coll_po_large_file AS $COL_POSTER_FILE,
-                    c.m_coll_po_large_url AS $COL_POSTER_URL,
-                    c.m_coll_bd_large_file AS $COL_BACKDROP_FILE,
-                    c.m_coll_bd_large_url AS $COL_BACKDROP_URL,
-                    agg.fallback_poster AS $COL_FALLBACK_POSTER,
-                    agg.fallback_backdrop AS $COL_FALLBACK_BACKDROP,
-                    agg.movie_count AS $COL_MOVIE_COUNT,
-                    agg.watched_count AS $COL_WATCHED_COUNT,
-                    agg.min_year AS $COL_MIN_YEAR,
-                    agg.max_year AS $COL_MAX_YEAR
-                FROM (
-                    SELECT
-                        m.m_coll_id AS coll_id,
-                        COUNT(DISTINCT $movieKey) AS movie_count,
-                        COUNT(DISTINCT CASE WHEN $watched THEN $movieKey END) AS watched_count,
-                        MIN(CASE WHEN m.year_movie > 0 THEN m.year_movie ELSE NULL END) AS min_year,
-                        MAX(CASE WHEN m.year_movie > 0 THEN m.year_movie ELSE NULL END) AS max_year,
-                        MIN(COALESCE(mp.m_po_large_file, m.cover_movie)) AS fallback_poster,
-                        MIN(COALESCE(mb.m_bd_large_file, m.backdrop_movie)) AS fallback_backdrop
-                    FROM movie AS m
-                    CROSS JOIN files AS f ON (f._id = m.video_id)
-                    LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id)
-                    LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)
-                    WHERE m.m_coll_id > 0
-                      AND f.volume_hidden = 0
-                      AND f.media_type = 3
-                      AND f.${VideoStore.Video.VideoColumns.ARCHOS_HIDDEN_BY_USER} = 0
-                      AND (f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))
-                    GROUP BY m.m_coll_id$genreFilter
-                ) AS agg
-                INNER JOIN movie_collection AS c ON (c.m_coll_id = agg.coll_id)
-                WHERE c.m_coll_name IS NOT NULL AND c.m_coll_name != ''$watchedFilter
-                ORDER BY COALESCE(NULLIF(c.m_coll_sort_name, ''), c.m_coll_name) COLLATE LOCALIZED ASC
-            """.trimIndent()
-        }
-
-        internal fun buildCollectionMoviesRawSql(): String = MoviesRepository.buildMoviesRawSql(
-            extraWhere = "m.m_coll_id = ?",
-            hideWatched = false,
-            includeCollection = true,
-            sortOrder = "CASE WHEN m.year_movie > 0 THEN 0 ELSE 1 END, m.year_movie, " +
-                "m.release_date_movie, m.sort_name_movie COLLATE LOCALIZED, f._id"
-        )
     }
 }

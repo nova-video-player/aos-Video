@@ -14,10 +14,13 @@
 package com.archos.mediacenter.video.ui.data
 
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
+import com.archos.mediacenter.video.ui.data.query.MovieQueries
+import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,14 +31,14 @@ class MoviesRepositoryTest {
     fun sanitizeCsvIdsDropsInvalidAndDuplicateTokens() {
         assertEquals(
             "12,34,56",
-            MoviesRepository.sanitizeCsvIds(" 12, 34, 12, bad, 56 , ")
+            VideoQuerySpec.sanitizeCsvIds(" 12, 34, 12, bad, 56 , ")
         )
-        assertEquals("", MoviesRepository.sanitizeCsvIds("abc, ; DROP TABLE video"))
+        assertEquals("", VideoQuerySpec.sanitizeCsvIds("abc, ; DROP TABLE video"))
     }
 
     @Test
     fun buildAllMoviesSpecAppliesMovieAndWatchedFilters() {
-        val spec = MoviesRepository.buildAllMoviesSpec(hideWatched = true)
+        val spec = MovieQueries.buildAllMoviesSpec(hideWatched = true)
         val selection = spec.selection!!
         assertTrue(selection.contains(LoaderUtils.HIDE_USER_HIDDEN_FILTER))
         assertTrue(selection.contains(LoaderUtils.HIDE_WATCHED_FILTER))
@@ -45,7 +48,7 @@ class MoviesRepositoryTest {
 
     @Test
     fun buildMoviesByIdsSpecUsesSanitizedIdList() {
-        val spec = MoviesRepository.buildMoviesByIdsSpec(movieIdsCsv = "5,8,13", hideWatched = false)
+        val spec = MovieQueries.buildMoviesByIdsSpec(movieIdsCsv = "5,8,13", hideWatched = false)
         assertTrue(spec.selection!!.contains("${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IN (5,8,13)"))
     }
 
@@ -72,12 +75,12 @@ class MoviesRepositoryTest {
 
     @Test
     fun withLimitAppendsLimitOnceAndHandlesEmptySort() {
-        val base = MoviesRepository.buildAllMoviesSpec(hideWatched = false, sortOrder = "m_name ASC")
-        val limited = MoviesRepository.withLimit(base, 48)
+        val base = MovieQueries.buildAllMoviesSpec(hideWatched = false, sortOrder = "m_name ASC")
+        val limited = VideoQuerySpec.withLimit(base, 48)
         assertEquals("m_name ASC LIMIT 48", limited.sortOrder)
-        assertEquals("m_name ASC LIMIT 48", MoviesRepository.withLimit(limited, 24).sortOrder)
+        assertEquals("m_name ASC LIMIT 48", VideoQuerySpec.withLimit(limited, 24).sortOrder)
 
         val noSort = base.copy(sortOrder = null)
-        assertEquals("LIMIT 48", MoviesRepository.withLimit(noSort, 48).sortOrder)
+        assertEquals("LIMIT 48", VideoQuerySpec.withLimit(noSort, 48).sortOrder)
     }
 }

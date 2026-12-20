@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
+import com.archos.mediacenter.video.ui.data.query.CollectionQueries
 import com.archos.mediacenter.video.ui.model.CollectionMovieItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,8 +24,8 @@ import org.junit.Test
 class CollectionDetailsRepositoryTest {
     @Test
     fun gridFiltersWholeSagasAndDeduplicatesFileVersions() {
-        val movies = CollectionDetailsRepository.buildCollectionsRawSql(null, hideWatched = false)
-        val anime = CollectionDetailsRepository.buildCollectionsRawSql("m_genre_ids LIKE '%,16,%'", hideWatched = true)
+        val movies = CollectionQueries.buildCollectionsRawSql(null, hideWatched = false)
+        val anime = CollectionQueries.buildCollectionsRawSql("m_genre_ids LIKE '%,16,%'", hideWatched = true)
         assertTrue(movies.contains("GROUP BY m.m_coll_id"))
         assertTrue(movies.contains("COUNT(DISTINCT CASE WHEN m.m_online_id > 0 THEN m.m_online_id ELSE -m._id END)"))
         assertFalse(movies.contains("HAVING"))
@@ -35,7 +36,7 @@ class CollectionDetailsRepositoryTest {
 
     @Test
     fun detailsQueryBindsCollectionAndOrdersByRelease() {
-        val sql = CollectionDetailsRepository.buildCollectionMoviesRawSql()
+        val sql = CollectionQueries.buildCollectionMoviesRawSql()
         assertTrue(sql.contains("m.m_coll_id = ?"))
         assertTrue(sql.contains("CROSS JOIN files AS f ON (f._id = m.video_id)"))
         assertTrue(sql.contains("INNER JOIN movie_collection AS c"))

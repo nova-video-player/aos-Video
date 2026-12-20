@@ -14,6 +14,7 @@
 package com.archos.mediacenter.video.ui.data
 
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediaprovider.video.VideoStore.Video.VideoColumns
 import org.junit.Assert.assertArrayEquals
@@ -27,7 +28,7 @@ class VideoDetailsRepositoryTest {
 
     @Test
     fun siblingVersionsSpecUsesVideoOnlineIdAndSeparatesMovieAndEpisodeTypes() {
-        val spec = VideoDetailsRepository.buildSiblingVersionsSpec(42L)
+        val spec = VideoDetailsQueries.buildSiblingVersionsSpec(42L)
         val sel = spec.selection!!
         assertTrue(sel.contains(VideoColumns.SCRAPER_VIDEO_ONLINE_ID))
         assertTrue(sel.contains("${VideoColumns.SCRAPER_MOVIE_ID} IS NOT NULL"))
@@ -38,7 +39,7 @@ class VideoDetailsRepositoryTest {
 
     @Test
     fun nextEpisodeSpecCoversCurrentSeasonNextAndNextSeasonEpisodeOne() {
-        val spec = VideoDetailsRepository.buildNextEpisodeSpec(showId = 77L, season = 2, episode = 9)
+        val spec = VideoDetailsQueries.buildNextEpisodeSpec(showId = 77L, season = 2, episode = 9)
         assertArrayEquals(arrayOf("77", "2", "10", "3", "1"), spec.selectionArgs)
         assertTrue(spec.sortOrder!!.contains("LIMIT 1"))
     }

@@ -20,8 +20,9 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.loader.MoviesLoader
-import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
+import com.archos.mediacenter.video.ui.data.query.MovieQueries
+import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieFilterBucket
 import com.archos.mediacenter.video.ui.model.MovieViewTab
@@ -58,12 +59,12 @@ class MoviesRepository(context: Context) {
         )
         val hide = hideWatched()
         queryMoviesRawWithRowCount(
-            buildMoviesRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder, limit = null)
-        )?.first ?: queryMovies(buildAllMoviesSpec(hideWatched = hide, sortOrder = sortOrder))
+            MovieQueries.buildMoviesRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder, limit = null)
+        )?.first ?: queryMovies(MovieQueries.buildAllMoviesSpec(hideWatched = hide, sortOrder = sortOrder))
     }
 
     suspend fun loadAllMoviesTwoPhase(
-        initialLimit: Int = INITIAL_LIBRARY_BATCH_LIMIT,
+        initialLimit: Int = VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT,
         onInitialBatch: (List<HomeVideoItem>) -> Unit
     ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
         val sortOrder = SortUtils.resolveSortOrder(
@@ -73,8 +74,8 @@ class MoviesRepository(context: Context) {
         )
         val hide = hideWatched()
         val (firstBatch, rawCount) = queryMoviesRawWithRowCount(
-            buildMoviesRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder, limit = initialLimit)
-        ) ?: queryMoviesWithRowCount(withLimit(buildAllMoviesSpec(hideWatched = hide, sortOrder = sortOrder), initialLimit))
+            MovieQueries.buildMoviesRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder, limit = initialLimit)
+        ) ?: queryMoviesWithRowCount(VideoQuerySpec.withLimit(MovieQueries.buildAllMoviesSpec(hideWatched = hide, sortOrder = sortOrder), initialLimit))
         if (rawCount < initialLimit) {
             return@withContext firstBatch
         }
@@ -84,8 +85,8 @@ class MoviesRepository(context: Context) {
         }
         currentCoroutineContext().ensureActive()
         queryMoviesRawWithRowCount(
-            buildMoviesRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder, limit = null)
-        )?.first ?: queryMoviesWithRowCount(buildAllMoviesSpec(hideWatched = hide, sortOrder = sortOrder)).first
+            MovieQueries.buildMoviesRawSql(extraWhere = null, hideWatched = hide, sortOrder = sortOrder, limit = null)
+        )?.first ?: queryMoviesWithRowCount(MovieQueries.buildAllMoviesSpec(hideWatched = hide, sortOrder = sortOrder)).first
     }
 
     suspend fun loadBuckets(tab: MovieViewTab): List<MovieFilterBucket> = withContext(Dispatchers.IO) {
@@ -136,7 +137,7 @@ class MoviesRepository(context: Context) {
     }
 
     suspend fun loadMoviesForBucket(movieIdsCsv: String): List<HomeVideoItem> = withContext(Dispatchers.IO) {
-        val sanitizedIds = sanitizeCsvIds(movieIdsCsv)
+        val sanitizedIds = VideoQuerySpec.sanitizeCsvIds(movieIdsCsv)
         if (sanitizedIds.isEmpty()) return@withContext emptyList()
         val sortOrder = SortUtils.resolveSortOrder(
             appContext,
@@ -145,9 +146,9 @@ class MoviesRepository(context: Context) {
         )
         val hide = hideWatched()
         queryMoviesRawWithRowCount(
-            buildMoviesRawSql(extraWhere = "m._id IN ($sanitizedIds)", hideWatched = hide, sortOrder = sortOrder, limit = null)
+            MovieQueries.buildMoviesRawSql(extraWhere = "m._id IN ($sanitizedIds)", hideWatched = hide, sortOrder = sortOrder, limit = null)
         )?.first ?: queryMovies(
-            buildMoviesByIdsSpec(
+            MovieQueries.buildMoviesByIdsSpec(
                 movieIdsCsv = sanitizedIds,
                 hideWatched = hide,
                 sortOrder = sortOrder
@@ -274,139 +275,5 @@ class MoviesRepository(context: Context) {
             "CASE WHEN ${VideoStore.Video.VideoColumns.SCRAPER_VIDEO_ONLINE_ID}>0 " +
                 "THEN ${VideoStore.Video.VideoColumns.SCRAPER_VIDEO_ONLINE_ID} " +
                 "ELSE ${VideoStore.Video.VideoColumns._ID} END"
-
-        internal fun sanitizeCsvIds(csv: String): String =
-            csv.split(',')
-                .map { it.trim() }
-                .filter { it.isNotEmpty() && it.all(Char::isDigit) }
-                .distinct()
-                .joinToString(",")
-
-        /**
-         * Indexed raw SQL starting from `movie` + `files` (skipping all TV episodes and
-         * all 4 show/episode tables from the 9-way `video` view).
-         */
-        internal fun buildMoviesRawSql(
-            extraWhere: String?,
-            hideWatched: Boolean,
-            sortOrder: String = MoviesLoader.DEFAULT_SORT,
-            limit: Int? = null,
-            includeCollection: Boolean = false
-        ): String {
-            val watchedClause = if (hideWatched) {
-                " AND (${com.archos.mediaprovider.video.LoaderUtils.HIDE_WATCHED_FILTER})"
-            } else {
-                ""
-            }
-            val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
-            val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
-            val collectionColumns = if (includeCollection) {
-                ", m.${VideoStore.Video.VideoColumns.SCRAPER_M_ACTORS}, c.m_coll_name, c.m_coll_description," +
-                    " c.m_coll_poster_id, c.m_coll_backdrop_id," +
-                    " c.m_coll_po_large_file, c.m_coll_po_large_url," +
-                    " c.m_coll_po_thumb_file, c.m_coll_po_thumb_url," +
-                    " c.m_coll_bd_large_file, c.m_coll_bd_large_url," +
-                    " c.m_coll_bd_thumb_file, c.m_coll_bd_thumb_url"
-            } else ""
-            val collectionJoin = if (includeCollection) {
-                "INNER JOIN movie_collection AS c ON (c.m_coll_id = m.m_coll_id)"
-            } else ""
-            return """
-                SELECT
-                    f.${android.provider.BaseColumns._ID} AS ${android.provider.BaseColumns._ID},
-                    f.${VideoStore.MediaColumns.DATA} AS ${VideoStore.MediaColumns.DATA},
-                    COALESCE(m.name_movie, f.${VideoStore.MediaColumns.TITLE}) AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_NAME},
-                    f.${VideoStore.Video.VideoColumns.BOOKMARK} AS ${VideoStore.Video.VideoColumns.BOOKMARK},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_BOOKMARK} AS ${VideoStore.Video.VideoColumns.ARCHOS_BOOKMARK},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED} AS ${VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED},
-                    COALESCE(mp.m_po_large_file, m.cover_movie, '') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_COVER_PATH},
-                    f.${VideoStore.Video.VideoColumns.DURATION} AS ${VideoStore.Video.VideoColumns.DURATION},
-                    f.${VideoStore.Video.VideoColumns.SIZE} AS ${VideoStore.Video.VideoColumns.SIZE},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN} AS ${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN},
-                    f.${VideoStore.Video.VideoColumns.CREDITS_START_MS} AS ${VideoStore.Video.VideoColumns.CREDITS_START_MS},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_LIBRARY} AS ${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_LIBRARY},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_VIDEO_STEREO} AS ${VideoStore.Video.VideoColumns.ARCHOS_VIDEO_STEREO},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_VIDEO_DEFINITION} AS ${VideoStore.Video.VideoColumns.ARCHOS_VIDEO_DEFINITION},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_HIDDEN_BY_USER} AS ${VideoStore.Video.VideoColumns.ARCHOS_HIDDEN_BY_USER},
-                    f.${VideoStore.Video.VideoColumns.SUBTITLE_COUNT_EXTERNAL} AS ${VideoStore.Video.VideoColumns.SUBTITLE_COUNT_EXTERNAL},
-                    m.m_online_id AS ${VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE} AS ${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE},
-                    m._id AS ${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID},
-                    m.m_coll_id AS ${VideoStore.Video.VideoColumns.SCRAPER_C_ID},
-                    m.name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_TITLE},
-                    m.name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_NAME},
-                    m.sort_name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_SORT_NAME},
-                    m.sort_name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_SORT_NAME},
-                    m.year_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_YEAR},
-                    m.release_date_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_RELEASE_DATE},
-                    m.rating_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_RATING},
-                    mb.m_bd_large_url AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL},
-                    mb.m_bd_large_file AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE},
-                    COALESCE(m.year_movie, '') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_DATE},
-                    COALESCE(m.rating_movie, '-1') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_RATING},
-                    COALESCE(m.m_content_rating, '') AS ${VideoStore.Video.VideoColumns.SCRAPER_CONTENT_RATING},
-                    COALESCE(m.plot_movie, '') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_PLOT},
-                    m.${VideoStore.Video.VideoColumns.NOVA_PINNED} AS ${VideoStore.Video.VideoColumns.NOVA_PINNED},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_BEST_AUDIOTRACK_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_BEST_AUDIOTRACK_FORMAT},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_VIDEO_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_VIDEO_FORMAT},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_AUDIO_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_AUDIO_FORMAT},
-                    f.${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_VIDEO_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_GUESSED_VIDEO_FORMAT},
-                    f.${android.provider.MediaStore.Video.VideoColumns.HEIGHT} AS ${android.provider.MediaStore.Video.VideoColumns.HEIGHT},
-                    f.${android.provider.MediaStore.Video.VideoColumns.WIDTH} AS ${android.provider.MediaStore.Video.VideoColumns.WIDTH},
-                    f.${VideoStore.MediaColumns.DATE_ADDED} AS ${VideoStore.MediaColumns.DATE_ADDED}$collectionColumns
-                FROM movie AS m
-                CROSS JOIN files AS f ON (f._id = m.video_id)
-                $collectionJoin
-                LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id)
-                LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)
-                WHERE f.volume_hidden = 0
-                  AND f.media_type = 3
-                  AND f.${VideoStore.Video.VideoColumns.ARCHOS_HIDDEN_BY_USER} = 0
-                  AND (f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))$watchedClause$extraClause
-                ORDER BY $sortOrder$limitClause
-            """.trimIndent()
-        }
-
-        internal fun buildAllMoviesSpec(
-            hideWatched: Boolean,
-            sortOrder: String = MoviesLoader.DEFAULT_SORT
-        ): VideoQuerySpec {
-            val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
-            val movieFilter = "${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IS NOT NULL"
-            val selection = if (base.isEmpty()) movieFilter else "$base AND $movieFilter"
-            return VideoQuerySpec(
-                projection = VideoQuerySpec.BADGE_PROJECTION,
-                selection = selection,
-                sortOrder = sortOrder
-            )
-        }
-
-        internal fun buildMoviesByIdsSpec(
-            movieIdsCsv: String,
-            hideWatched: Boolean,
-            sortOrder: String = MoviesLoader.DEFAULT_SORT
-        ): VideoQuerySpec {
-            val base = VideoQuerySpec.baseSelection(hideWatched = hideWatched, hideUserHidden = true)
-            val idsFilter = "${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IN ($movieIdsCsv)"
-            val selection = if (base.isEmpty()) idsFilter else "$base AND $idsFilter"
-            return VideoQuerySpec(
-                projection = VideoQuerySpec.BADGE_PROJECTION,
-                selection = selection,
-                sortOrder = sortOrder
-            )
-        }
-
-        internal const val INITIAL_LIBRARY_BATCH_LIMIT = 48
-
-        internal fun withLimit(spec: VideoQuerySpec, limit: Int): VideoQuerySpec {
-            if (limit <= 0) return spec
-            val baseSort = spec.sortOrder?.trim().orEmpty()
-            val limitedSort = when {
-                baseSort.isEmpty() -> "LIMIT $limit"
-                baseSort.contains("LIMIT", ignoreCase = true) -> baseSort
-                else -> "$baseSort LIMIT $limit"
-            }
-            return spec.copy(sortOrder = limitedSort)
-        }
     }
 }

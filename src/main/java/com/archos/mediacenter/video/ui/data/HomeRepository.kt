@@ -21,17 +21,21 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.preference.PreferenceManager
-import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.player.PrivateMode
+import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeRowState
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.RowLoadStatus
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.VideoStore
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -44,9 +48,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class HomePrefSnapshot(
     val showWatchingUpNextPref: Boolean,
@@ -347,21 +348,9 @@ class HomeRepository(context: Context) {
     private fun queryNonScrapedCount(spec: VideoQuerySpec): Int {
         val cameraArg = spec.selectionArgs?.firstOrNull()
         if (cameraArg != null) {
-            val hideWatchedClause = if (prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)) {
-                " AND (${com.archos.mediaprovider.video.LoaderUtils.HIDE_WATCHED_FILTER})"
-            } else {
-                ""
-            }
-            val rawSql = """
-                SELECT COUNT(*)
-                FROM files f
-                WHERE f.volume_hidden = 0
-                  AND f.media_type = 3
-                  AND f.${VideoStore.Video.VideoColumns.ARCHOS_HIDDEN_BY_USER} = 0
-                  AND (f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))
-                  AND (f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} IS NULL OR f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} <= 0)
-                  AND f.${VideoStore.MediaColumns.DATA} NOT LIKE ?$hideWatchedClause
-            """.trimIndent()
+            val rawSql = VideoQuerySpec.nonScrapedCountSql(
+                hideWatched = prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)
+            )
             val rawCursor = runCatching {
                 appContext.contentResolver.query(
                     VideoStore.RAW_QUERY,

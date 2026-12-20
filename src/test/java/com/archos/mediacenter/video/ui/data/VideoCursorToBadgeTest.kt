@@ -16,11 +16,14 @@ package com.archos.mediacenter.video.ui.data
 import android.database.MatrixCursor
 import android.provider.BaseColumns
 import android.provider.MediaStore
-import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.loader.VideoLoader
+import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
+import com.archos.mediacenter.video.ui.data.query.MovieQueries
+import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediaprovider.video.VideoStore.Video.VideoColumns
 import com.archos.mediascraper.BaseTags
@@ -52,10 +55,10 @@ class VideoCursorToBadgeTest {
             VideoQuerySpec.lastPlayed(hideWatched = false, smartRecentlyRows = false),
             VideoQuerySpec.watchingUpNext(hideWatched = false),
             VideoQuerySpec.videoById(42L),
-            MoviesRepository.buildAllMoviesSpec(hideWatched = false),
-            MoviesRepository.buildMoviesByIdsSpec("1,2", hideWatched = false),
-            TvShowsAndAnimesRepository.buildEpisodesByIdsSpec("3,4", hideWatched = false),
-            TvShowsAndAnimesRepository.buildAnimeMoviesSpec("(m_genres LIKE '%Animation%')", hideWatched = false)
+            MovieQueries.buildAllMoviesSpec(hideWatched = false),
+            MovieQueries.buildMoviesByIdsSpec("1,2", hideWatched = false),
+            EpisodeQueries.buildEpisodesByIdsSpec("3,4", hideWatched = false),
+            MovieQueries.buildAnimeMoviesSpec("(m_genres LIKE '%Animation%')", hideWatched = false)
         )
         for (spec in specs) {
             val cols = spec.projection.toSet()

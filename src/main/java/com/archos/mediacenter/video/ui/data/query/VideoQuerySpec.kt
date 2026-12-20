@@ -11,7 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-package com.archos.mediacenter.video.ui.data
+package com.archos.mediacenter.video.ui.data.query
 
 import android.net.Uri
 import android.os.Environment
@@ -43,6 +43,26 @@ data class VideoQuerySpec(
     }
 
     companion object {
+        internal fun sanitizeCsvIds(csv: String): String =
+            csv.split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it.all(Char::isDigit) }
+                .distinct()
+                .joinToString(",")
+
+        internal const val INITIAL_LIBRARY_BATCH_LIMIT = 48
+
+        internal fun withLimit(spec: VideoQuerySpec, limit: Int): VideoQuerySpec {
+            if (limit <= 0) return spec
+            val baseSort = spec.sortOrder?.trim().orEmpty()
+            val limitedSort = when {
+                baseSort.isEmpty() -> "LIMIT $limit"
+                baseSort.contains("LIMIT", ignoreCase = true) -> baseSort
+                else -> "$baseSort LIMIT $limit"
+            }
+            return spec.copy(sortOrder = limitedSort)
+        }
+
         private val COUNT_PROJECTION = arrayOf("count(*)")
 
         /**
@@ -64,7 +84,7 @@ data class VideoQuerySpec(
         private val SMART_GROUP_BY =
             "COALESCE(${VideoStore.Video.VideoColumns.SCRAPER_M_IMDB_ID}, ${VideoStore.Video.VideoColumns.SCRAPER_S_IMDB_ID})"
 
-        private const val ACTIVE_FILE_FILTER =
+        internal const val ACTIVE_FILE_FILTER =
             "f.volume_hidden = 0 AND f.media_type = 3 AND f.Archos_hiddenByUser = 0 AND " +
                 "(f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))"
 
@@ -202,6 +222,21 @@ data class VideoQuerySpec(
                 selection = appendSelection(base, WATCHING_UP_NEXT_SELECTION),
                 sortOrder = WATCHING_UP_NEXT_SORT
             )
+        }
+
+        internal fun nonScrapedCountSql(hideWatched: Boolean): String {
+            val hideWatchedClause = if (hideWatched) {
+                " AND (${LoaderUtils.HIDE_WATCHED_FILTER})"
+            } else {
+                ""
+            }
+            return """
+                SELECT COUNT(*)
+                FROM files f
+                WHERE $ACTIVE_FILE_FILTER
+                  AND (f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} IS NULL OR f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} <= 0)
+                  AND f.${VideoStore.MediaColumns.DATA} NOT LIKE ?$hideWatchedClause
+            """.trimIndent()
         }
 
         fun nonScrapedCount(

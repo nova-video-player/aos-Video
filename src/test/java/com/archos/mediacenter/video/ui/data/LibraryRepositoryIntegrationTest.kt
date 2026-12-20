@@ -17,6 +17,7 @@ import android.app.Application
 import android.database.sqlite.SQLiteDatabase
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
+import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
@@ -122,7 +123,7 @@ class LibraryRepositoryIntegrationTest {
     fun watchedCopiesCountOnceInBothSeriesQueriesAndDetails() = runBlocking {
         val grid = TvShowsAndAnimesRepository(app)
         val details = TvShowDetailsRepository(app)
-        val spec = TvShowsAndAnimesRepository.buildAllTvShowsSpec(hideWatched = false)
+        val spec = TvShowQueries.buildAllTvShowsSpec(hideWatched = false)
         suspend fun checkProgress() {
             val item = grid.loadAllTvShows().single()
             assertFalse(item.isWatched)
