@@ -33,12 +33,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class VideoDetailsViewModel(
+class VideoDetailsViewModel internal constructor(
     application: Application,
-    private val savedStateHandle: SavedStateHandle
+    private val savedStateHandle: SavedStateHandle,
+    private val repository: VideoDetailsRepository
 ) : AndroidViewModel(application) {
 
-    private val repository = VideoDetailsRepository(application)
+    constructor(application: Application, savedStateHandle: SavedStateHandle) :
+        this(application, savedStateHandle, VideoDetailsRepository(application))
+
     private val _uiState = MutableStateFlow(VideoDetailsUiState())
     val uiState: StateFlow<VideoDetailsUiState> = _uiState.asStateFlow()
 
@@ -98,6 +101,7 @@ class VideoDetailsViewModel(
     }
 
     fun loadNextEpisode() {
+        if (playbackVideo == null) return
         val nextId = _uiState.value.nextEpisode?.videoId ?: return
         frozenVersionOrderIds = emptyList()
         loadInternal(videoId = nextId, keepVersionOrder = false, forceReprobe = false)
@@ -126,39 +130,24 @@ class VideoDetailsViewModel(
         loadInternal(videoId = videoId, keepVersionOrder = true, forceReprobe = false)
     }
 
-    fun toggleWatched() {
-        val video = playbackVideo ?: return
-        viewModelScope.launch {
-            repository.toggleWatched(video)
-            _dataRevision.value += 1
-            loadInternal(videoId = video.id, keepVersionOrder = true, forceReprobe = false)
-        }
+    fun toggleWatched() = mutate({ repository.toggleWatched(it) }) { refresh() }
+
+    fun unscrap() = mutate({ repository.unscrap(it) }) {
+        loadInternal(videoId = currentVideoId, keepVersionOrder = false, forceReprobe = false)
     }
 
-    fun unscrap() {
-        val video = playbackVideo ?: return
-        viewModelScope.launch {
-            repository.unscrap(video)
-            _dataRevision.value += 1
-            loadInternal(videoId = video.id, keepVersionOrder = false, forceReprobe = false)
-        }
-    }
+    fun indexVideo() = mutate({ repository.indexVideo(it) }) { refresh() }
 
-    fun indexVideo() {
-        val video = playbackVideo ?: return
-        viewModelScope.launch {
-            repository.indexVideo(video)
-            _dataRevision.value += 1
-            loadInternal(videoId = video.id, keepVersionOrder = true, forceReprobe = false)
-        }
-    }
+    fun unindexVideo(onComplete: () -> Unit) = mutate({ repository.unindexVideo(it) }, onComplete)
 
-    fun unindexVideo(onComplete: () -> Unit) {
+    // The library still changed if the user moved on. Only the original selection can reload or exit.
+    private fun mutate(operation: suspend (Video) -> Unit, onCurrent: () -> Unit) {
         val video = playbackVideo ?: return
+        val generation = requestGeneration.get()
         viewModelScope.launch {
-            repository.unindexVideo(video)
+            operation(video)
             _dataRevision.value += 1
-            onComplete()
+            if (requestGeneration.get() == generation) onCurrent()
         }
     }
 
@@ -234,8 +223,10 @@ class VideoDetailsViewModel(
             return
         }
         if (playerVideoUri != null && playbackVideo?.fileUri != null && playerVideoUri != playbackVideo?.fileUri) {
+            val generation = requestGeneration.get()
             viewModelScope.launch {
                 val resolvedId = repository.findVideoIdByUri(playerVideoUri)
+                if (generation != requestGeneration.get()) return@launch
                 if (resolvedId != null && resolvedId >= 0L && resolvedId != currentId) {
                     frozenVersionOrderIds = emptyList()
                     _dataRevision.value += 1
@@ -262,8 +253,14 @@ class VideoDetailsViewModel(
         currentVideoId = videoId
         savedStateHandle[KEY_ACTIVE_VIDEO_ID] = videoId
 
-        if (isNewVideo && !keepVersionOrder) {
+        // Keep the source row mounted for D-pad focus, but detach its old file immediately.
+        if (isNewVideo) {
             playbackVideo = null
+            awaitingPlaybackReturn = false
+            rawPostersById = emptyMap()
+            rawBackdropsById = emptyMap()
+        }
+        if (isNewVideo && !keepVersionOrder) {
             if (seed != null && seed.videoId == videoId) {
                 _uiState.value = VideoDetailsUiState(
                     isLoading = false,

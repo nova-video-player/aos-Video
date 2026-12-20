@@ -75,11 +75,11 @@ class CollectionDetailsViewModel(application: Application) : AndroidViewModel(ap
     fun toggleCollectionWatched(onUpdated: () -> Unit) {
         val id = currentCollectionId
         if (id <= 0L || _uiState.value.movies.isEmpty() || watchJob?.isActive == true) return
-        val targetWatched = !_uiState.value.isWatched
+        val selection = _uiState.value
         watchJob = viewModelScope.launch {
-            repository.setWatchedForCollection(_uiState.value, watched = targetWatched)
+            repository.setWatchedForCollection(selection, watched = !selection.isWatched)
             onUpdated()
-            loadInternal(id)
+            if (id == currentCollectionId) loadInternal(id)
         }
     }
 

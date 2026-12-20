@@ -94,7 +94,7 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             repository.setWatchedForSeason(showId, season.seasonNumber, watched = !season.isWatched)
             _dataRevision.value += 1
-            loadInternal(showId = showId, preferredSeason = season.seasonNumber)
+            if (showId == currentShowId) refresh()
         }
     }
 
@@ -105,7 +105,7 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             repository.setWatchedForShow(showId, watched = targetWatched)
             _dataRevision.value += 1
-            loadInternal(showId = showId, preferredSeason = _uiState.value.selectedSeasonNumber)
+            if (showId == currentShowId) refresh()
         }
     }
 

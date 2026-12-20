@@ -67,14 +67,16 @@ internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navContr
     val handleUnindex: () -> Unit = {
         detailsViewModel.unindexVideo {
             homeViewModel.refresh()
-            navController.popBackStack()
+            if (navController.currentBackStackEntry === entry) navController.popBackStack()
         }
     }
     val handleDelete: () -> Unit = {
         detailsViewModel.currentPlaybackVideo()?.let { video ->
             startDeleteVideo(video) {
                 homeViewModel.refresh()
-                navController.popBackStack()
+                if (navController.currentBackStackEntry === entry &&
+                    detailsViewModel.currentPlaybackVideo()?.id == video.id
+                ) navController.popBackStack()
             }
         }
     }
