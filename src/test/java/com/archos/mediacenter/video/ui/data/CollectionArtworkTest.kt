@@ -45,10 +45,12 @@ class CollectionArtworkTest {
             largeFile = "/cache/original.jpg"
             largeUrl = "https://image.tmdb.org/t/p/original/original.jpg"
         }
-        val alternative = poster("second.jpg")
+        current.id = 42
+        val alternative = poster("second.jpg").apply { id = 51 }
         val choices = CollectionDetailsRepository.artworkChoices(current, listOf(poster("original.jpg"), alternative))
         assertEquals(listOf(current, alternative), choices)
         val options = CollectionDetailsRepository.artworkOptions(choices, current)
+        assertEquals(listOf(42L, 51L), options.map { it.id })
         assertTrue(options.first().isSelected)
         assertEquals(File("/cache/original.jpg"), options.first().fullModel)
         assertEquals(alternative.thumbUrl, options.last().previewModel)
@@ -82,19 +84,33 @@ class CollectionArtworkTest {
             val backdrop = File(context.cacheDir, "backdrop.jpg").apply { writeText("backdrop") }
             val first = ScraperImage.fromExistingCover(poster.path, ScraperImage.Type.COLLECTION_POSTER)
             val second = ScraperImage.fromExistingCover(backdrop.path, ScraperImage.Type.COLLECTION_BACKDROP)
+            assertTrue(first.save(context, 10) > 0)
+            assertTrue(second.save(context, 10) > 0)
+            assertEquals(null, repository.applyArtwork(20, first))
             assertEquals(poster, repository.applyArtwork(10, first))
             assertEquals(backdrop, repository.applyArtwork(10, second))
             db.rawQuery(
-                "SELECT m_coll_name, m_coll_po_large_file, m_coll_bd_large_file " +
+                "SELECT m_coll_name, m_coll_po_large_file, m_coll_bd_large_file, m_coll_poster_id, m_coll_backdrop_id " +
                     "FROM movie_collection ORDER BY m_coll_id", null
             ).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("A", cursor.getString(0))
                 assertEquals(poster.path, cursor.getString(1))
                 assertEquals(backdrop.path, cursor.getString(2))
+                assertEquals(first.id, cursor.getLong(3))
+                assertEquals(second.id, cursor.getLong(4))
                 assertTrue(cursor.moveToNext())
                 assertEquals("B", cursor.getString(0))
                 assertTrue(cursor.isNull(1) && cursor.isNull(2))
+            }
+            val shared = ScraperImage.fromExistingCover(poster.path, ScraperImage.Type.COLLECTION_POSTER)
+            assertTrue(shared.save(context, 20) > 0)
+            assertTrue(shared.id != first.id)
+            assertEquals(poster, repository.applyArtwork(20, shared))
+            db.rawQuery("SELECT COUNT(DISTINCT m_coll_poster_id) FROM movie_collection " +
+                "WHERE m_coll_po_large_file=?", arrayOf(poster.path)).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(2, cursor.getInt(0))
             }
         } finally {
             holder.close()

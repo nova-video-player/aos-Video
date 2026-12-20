@@ -194,6 +194,9 @@ class CollectionDetailsRepository(context: Context) {
                 description = if (descCol >= 0) c.getString(descCol).orEmpty() else ""
                 poster = ScraperImage.fromCursor(c, ScraperImage.Type.COLLECTION_POSTER)
                 backdrop = ScraperImage.fromCursor(c, ScraperImage.Type.COLLECTION_BACKDROP)
+                // The joined cursor's _id belongs to the video, not the selected image.
+                poster.id = c.getLong(c.getColumnIndexOrThrow(MovieCollections.POSTER_ID))
+                backdrop.id = c.getLong(c.getColumnIndexOrThrow(MovieCollections.BACKDROP_ID))
                 // A cache cleanup can leave stale paths. Prefer the URL in that case.
                 if (poster.largeFileF?.isFile != true) poster.largeFile = null
                 if (backdrop.largeFileF?.isFile != true) backdrop.largeFile = null
@@ -315,19 +318,14 @@ class CollectionDetailsRepository(context: Context) {
 
     internal suspend fun applyArtwork(collectionId: Long, image: ScraperImage): File? =
         withContext(Dispatchers.IO) {
+            if (image.remoteId != collectionId || image.id <= 0) return@withContext null
             val originalLarge = image.largeFile
             val originalThumb = image.thumbFile
             try {
                 image.generateFileNames(appContext)
                 if (!image.download(appContext)) return@withContext null
                 val file = image.largeFileF?.takeIf { it.isFile } ?: return@withContext null
-                // A collection stores the selected artwork directly, without a poster/backdrop ID.
-                val values = image.toContentValues(collectionId).apply { remove(MovieCollections.ID) }
-                val updated = appContext.contentResolver.update(
-                    MovieCollections.URI.BASE, values, "${MovieCollections.ID} = ?",
-                    arrayOf(collectionId.toString())
-                )
-                file.takeIf { updated == 1 }
+                file.takeIf { image.setAsDefault(appContext) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -401,11 +399,11 @@ class CollectionDetailsRepository(context: Context) {
         internal fun artworkOptions(
             choices: List<ScraperImage>,
             current: ScraperImage?
-        ): List<ArtworkOption> = choices.mapIndexed { index, image ->
+        ): List<ArtworkOption> = choices.map { image ->
             val selected = artworkKey(image) == artworkKey(current)
             val full = image.largeFileF ?: image.largeUrl
             ArtworkOption(
-                id = index.toLong(),
+                id = image.id,
                 previewModel = image.largeFileF ?: image.thumbUrl ?: full,
                 fullModel = full,
                 isSelected = selected

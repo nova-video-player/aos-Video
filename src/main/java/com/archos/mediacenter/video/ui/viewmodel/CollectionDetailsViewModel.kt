@@ -87,7 +87,7 @@ class CollectionDetailsViewModel(application: Application) : AndroidViewModel(ap
         val choices = artwork ?: return
         val id = currentCollectionId
         val images = if (isBackdrop) choices.backdrops else choices.posters
-        val image = images.getOrNull(artworkId.toInt()) ?: return
+        val image = images.firstOrNull { it.id == artworkId } ?: return
         if (artworkSave?.isActive == true) return
         artworkSave = viewModelScope.launch {
             val file = repository.applyArtwork(id, image)
