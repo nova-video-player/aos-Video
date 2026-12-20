@@ -399,27 +399,14 @@ fun TvShowDetailsScreen(
                     }
                 }
 
-                if (uiState.posters.isNotEmpty()) {
-                    item(key = "show_posters") {
-                        TvDetailsArtworkRow(
-                            title = stringResource(R.string.leanback_posters_header),
-                            options = uiState.posters,
-                            isBackdrop = false,
-                            onSelect = onSelectPoster
-                        )
-                    }
-                }
-
-                if (uiState.backdrops.isNotEmpty()) {
-                    item(key = "show_backdrops") {
-                        TvDetailsArtworkRow(
-                            title = stringResource(R.string.leanback_tvshow_backdrops_header),
-                            options = uiState.backdrops,
-                            isBackdrop = true,
-                            onSelect = onSelectBackdrop
-                        )
-                    }
-                }
+                groupArtwork(
+                    prefix = "show",
+                    posters = uiState.posters,
+                    backdrops = uiState.backdrops,
+                    backdropTitle = R.string.leanback_tvshow_backdrops_header,
+                    onSelectPoster = onSelectPoster,
+                    onSelectBackdrop = onSelectBackdrop
+                )
 
                 // Section 8: Web Links
                 if (uiState.webLinks.isNotEmpty()) {

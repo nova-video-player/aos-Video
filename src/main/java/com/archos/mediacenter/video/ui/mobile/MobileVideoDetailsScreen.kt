@@ -69,11 +69,11 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.common.buildStyledCastText
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.VideoDetailsUiState
 import com.archos.mediacenter.video.ui.model.VideoKind
 import com.archos.mediacenter.video.ui.theme.NovaTheme
-import com.archos.mediacenter.video.ui.tv.buildStyledCastText
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

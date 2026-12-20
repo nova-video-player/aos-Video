@@ -47,7 +47,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,10 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.archos.mediacenter.video.R
-import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.TvShowDetailsUiState
 import com.archos.mediacenter.video.ui.theme.NovaTheme
-import com.archos.mediacenter.video.ui.tv.buildStyledCastText
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -465,61 +462,6 @@ fun MobileTvShowDetailsScreen(
             }
 
             item { Spacer(modifier = Modifier.height(16.dp)) }
-        }
-    }
-}
-
-@Composable
-internal fun MobileDetailsCast(actors: String) {
-    val colors = NovaTheme.colors
-    val castLabel = stringResource(R.string.scrap_cast).trimEnd(':', ' ')
-    val styledCast = remember(castLabel, actors, colors) {
-        buildStyledCastText(
-            prefix = "$castLabel: ",
-            actors = actors,
-            actorColor = colors.onBackground,
-            roleColor = colors.textMuted
-        )
-    }
-    Text(text = styledCast, style = MaterialTheme.typography.bodySmall)
-}
-
-@Composable
-internal fun MobileDetailsArtworkRow(
-    title: String,
-    options: List<ArtworkOption>,
-    isBackdrop: Boolean,
-    onSelect: (Long) -> Unit
-) {
-    val colors = NovaTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.onBackground
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(options, key = { it.id }) { option ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(
-                        width = if (option.isSelected) 2.dp else 1.dp,
-                        color = if (option.isSelected) colors.primary else colors.textMuted.copy(alpha = 0.25f)
-                    ),
-                    modifier = Modifier
-                        .width(if (isBackdrop) 180.dp else 96.dp)
-                        .aspectRatio(if (isBackdrop) 16f / 9f else 2f / 3f)
-                        .clickable { onSelect(option.id) }
-                ) {
-                    AsyncImage(
-                        model = option.previewModel,
-                        contentDescription = title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
         }
     }
 }

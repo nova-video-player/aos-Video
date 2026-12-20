@@ -68,7 +68,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +88,7 @@ import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.size.Scale
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.common.buildStyledCastText
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.model.PlaybackMode
@@ -1252,53 +1252,6 @@ internal fun TvArtworkOptionCard(
             }
         }
     }
-}
-
-internal fun buildStyledCastText(
-    prefix: String,
-    actors: String,
-    actorColor: Color,
-    roleColor: Color
-): AnnotatedString = buildAnnotatedString {
-    if (prefix.isNotEmpty()) {
-        withStyle(SpanStyle(color = roleColor, fontWeight = FontWeight.Medium)) {
-            append(prefix)
-        }
-    }
-    var depth = 0
-    var segmentStart = 0
-    fun flushSegment(endExclusive: Int, isRole: Boolean) {
-        if (endExclusive <= segmentStart) return
-        val style = if (isRole) {
-            SpanStyle(color = roleColor, fontWeight = FontWeight.Normal)
-        } else {
-            SpanStyle(color = actorColor, fontWeight = FontWeight.Medium)
-        }
-        withStyle(style) {
-            append(actors.substring(segmentStart, endExclusive))
-        }
-    }
-    for (i in actors.indices) {
-        when (actors[i]) {
-            '(' -> {
-                if (depth == 0) {
-                    flushSegment(i, isRole = false)
-                    segmentStart = i
-                }
-                depth++
-            }
-            ')' -> {
-                if (depth > 0) {
-                    depth--
-                    if (depth == 0) {
-                        flushSegment(i + 1, isRole = true)
-                        segmentStart = i + 1
-                    }
-                }
-            }
-        }
-    }
-    flushSegment(actors.length, isRole = depth > 0)
 }
 
 @Composable

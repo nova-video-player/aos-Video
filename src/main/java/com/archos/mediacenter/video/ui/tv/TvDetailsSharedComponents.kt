@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +63,7 @@ import coil3.request.allowRgb565
 import coil3.request.crossfade
 import coil3.size.Scale
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.common.buildStyledCastText
 import com.archos.mediacenter.video.ui.model.ArtworkOption
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
@@ -347,6 +349,37 @@ internal fun TvDetailsArtworkRow(
                     previewIndex = -1
                 },
                 onDismiss = { previewIndex = -1 }
+            )
+        }
+    }
+}
+
+/** Keep stable, feature-specific row keys so focus survives an artwork change. */
+internal fun LazyListScope.groupArtwork(
+    prefix: String,
+    posters: List<ArtworkOption>,
+    backdrops: List<ArtworkOption>,
+    backdropTitle: Int,
+    onSelectPoster: (Long) -> Unit,
+    onSelectBackdrop: (Long) -> Unit
+) {
+    if (posters.isNotEmpty()) {
+        item(key = "${prefix}_posters") {
+            TvDetailsArtworkRow(
+                title = stringResource(R.string.leanback_posters_header),
+                options = posters,
+                isBackdrop = false,
+                onSelect = onSelectPoster
+            )
+        }
+    }
+    if (backdrops.isNotEmpty()) {
+        item(key = "${prefix}_backdrops") {
+            TvDetailsArtworkRow(
+                title = stringResource(backdropTitle),
+                options = backdrops,
+                isBackdrop = true,
+                onSelect = onSelectBackdrop
             )
         }
     }

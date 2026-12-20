@@ -37,13 +37,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -75,8 +75,8 @@ import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.CollectionDetailsUiState
 import com.archos.mediacenter.video.ui.model.CollectionMovieItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
-import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -333,27 +333,14 @@ fun TvCollectionDetailsScreen(
                     }
                 }
 
-                if (uiState.posters.isNotEmpty()) {
-                    item(key = "collection_posters") {
-                        TvDetailsArtworkRow(
-                            title = stringResource(R.string.leanback_posters_header),
-                            options = uiState.posters,
-                            isBackdrop = false,
-                            onSelect = { onSelectArtwork(it, false) }
-                        )
-                    }
-                }
-
-                if (uiState.backdrops.isNotEmpty()) {
-                    item(key = "collection_backdrops") {
-                        TvDetailsArtworkRow(
-                            title = stringResource(R.string.leanback_backdrops_header),
-                            options = uiState.backdrops,
-                            isBackdrop = true,
-                            onSelect = { onSelectArtwork(it, true) }
-                        )
-                    }
-                }
+                groupArtwork(
+                    prefix = "collection",
+                    posters = uiState.posters,
+                    backdrops = uiState.backdrops,
+                    backdropTitle = R.string.leanback_backdrops_header,
+                    onSelectPoster = { onSelectArtwork(it, false) },
+                    onSelectBackdrop = { onSelectArtwork(it, true) }
+                )
             }
         }
     }
