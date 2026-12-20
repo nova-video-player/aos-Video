@@ -21,6 +21,7 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.player.PlayerActivity
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.data.mapper.VideoDetailsFormatter
 import com.archos.mediacenter.video.ui.data.mapper.formatCollectionSubtitle
 import com.archos.mediacenter.video.ui.data.mapper.parseCollectionCursor
@@ -69,7 +70,7 @@ class CollectionDetailsRepository(context: Context) {
         val cursor = appContext.contentResolver.queryRaw(sql)
             ?: error("No cursor for collections")
 
-        parseCollectionCursor(cursor, ::movieCountLabel)
+        LauncherPerfTracer.trace("Nova.bind.collections") { parseCollectionCursor(cursor, ::movieCountLabel) }
     }
 
     suspend fun loadCollectionDetails(collectionId: Long): CollectionDetailsResult =

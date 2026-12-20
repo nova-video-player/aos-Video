@@ -42,6 +42,19 @@ object LauncherPerfTracer {
         }
     }
 
+    /** Measures time from composing a selection, including any wait for D-pad input. */
+    fun firstPosterFocusTimer(): () -> Unit {
+        if (!BuildConfig.DEBUG) return {}
+        val start = SystemClock.elapsedRealtime()
+        var pending = true
+        return {
+            if (pending) {
+                pending = false
+                Log.d(TAG, "firstPosterFocus: ${SystemClock.elapsedRealtime() - start}ms")
+            }
+        }
+    }
+
     inline fun <T> trace(sectionName: String, block: () -> T): T {
         if (BuildConfig.DEBUG) {
             Trace.beginSection(sectionName)

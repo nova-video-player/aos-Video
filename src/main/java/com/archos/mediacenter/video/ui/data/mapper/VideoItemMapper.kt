@@ -17,6 +17,7 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.data.VideoQualityProfile
 import com.archos.mediacenter.video.ui.data.VideoVersionResolver
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
@@ -29,29 +30,33 @@ import kotlinx.coroutines.ensureActive
 internal suspend fun parseVideosCursor(cursor: android.database.Cursor): Pair<List<HomeVideoItem>, Int> {
     val rawRows = ArrayList<Pair<Video, Any?>>()
     var rawRowCount = 0
-    cursor.use { c ->
-        if (!c.moveToFirst()) return emptyList<HomeVideoItem>() to 0
-        val mapper = VideoCursorMapper()
-        mapper.bindColumns(c)
-        val backdropFileCol =
-            c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
-        val backdropUrlCol =
-            c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
-        do {
-            currentCoroutineContext().ensureActive()
-            rawRowCount++
-            val obj = runCatching { mapper.bind(c) }.getOrNull()
-            if (obj is Video) {
-                val backdropModel = resolveImageModel(
-                    filePath = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null,
-                    urlOrUri = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
-                )
-                rawRows.add(obj to backdropModel)
-            }
-        } while (c.moveToNext())
+    LauncherPerfTracer.trace("Nova.bind.videos") {
+        cursor.use { c ->
+            if (!c.moveToFirst()) return emptyList<HomeVideoItem>() to 0
+            val mapper = VideoCursorMapper()
+            mapper.bindColumns(c)
+            val backdropFileCol =
+                c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
+            val backdropUrlCol =
+                c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
+            do {
+                currentCoroutineContext().ensureActive()
+                rawRowCount++
+                val obj = runCatching { mapper.bind(c) }.getOrNull()
+                if (obj is Video) {
+                    val backdropModel = resolveImageModel(
+                        filePath = if (backdropFileCol >= 0) c.getString(backdropFileCol) else null,
+                        urlOrUri = if (backdropUrlCol >= 0) c.getString(backdropUrlCol) else null
+                    )
+                    rawRows.add(obj to backdropModel)
+                }
+            } while (c.moveToNext())
+        }
     }
     currentCoroutineContext().ensureActive()
-    val selected = VideoVersionResolver.resolve(rawRows, videoOf = { it.first })
+    val selected = LauncherPerfTracer.trace("Nova.select.versions") {
+        VideoVersionResolver.resolve(rawRows, videoOf = { it.first })
+    }
     val items = selected.map { candidate ->
         currentCoroutineContext().ensureActive()
         mapVideoToItem(

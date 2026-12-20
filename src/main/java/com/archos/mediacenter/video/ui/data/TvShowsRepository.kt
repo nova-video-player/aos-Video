@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.data
 import android.content.Context
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.data.mapper.parseTvShowCursor
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
@@ -116,11 +117,11 @@ class TvShowsRepository(context: Context) {
 
     private suspend fun queryTvShowsRaw(rawSql: String): List<HomeVideoItem>? {
         val cursor = queryOrNull { appContext.contentResolver.queryRaw(rawSql) } ?: return null
-        return parseTvShowCursor(cursor)
+        return LauncherPerfTracer.trace("Nova.bind.shows") { parseTvShowCursor(cursor) }
     }
 
     private suspend fun queryTvShows(spec: VideoQuerySpec): List<HomeVideoItem> {
         val cursor = appContext.contentResolver.querySpec(spec) ?: error("No cursor for TV shows")
-        return parseTvShowCursor(cursor)
+        return LauncherPerfTracer.trace("Nova.bind.shows") { parseTvShowCursor(cursor) }
     }
 }

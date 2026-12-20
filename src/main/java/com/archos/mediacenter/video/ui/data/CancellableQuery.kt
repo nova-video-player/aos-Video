@@ -18,13 +18,14 @@ import android.database.Cursor
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
 import android.util.Log
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediaprovider.video.VideoStore
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resumeWithException
 
 /**
  * Runs on the repository's IO dispatcher. Install the listener before entering the
@@ -49,11 +50,17 @@ internal suspend fun cancellableCursor(read: (CancellationSignal) -> Cursor?): C
     }
 
 internal suspend fun ContentResolver.queryRaw(sql: String, args: Array<String>? = null): Cursor? =
-    cancellableCursor { signal -> query(VideoStore.RAW_QUERY, null, sql, args, null, signal) }
+    cancellableCursor { signal ->
+        LauncherPerfTracer.trace("Nova.query.raw") {
+            query(VideoStore.RAW_QUERY, null, sql, args, null, signal)
+        }
+    }
 
 internal suspend fun ContentResolver.querySpec(spec: VideoQuerySpec): Cursor? =
     cancellableCursor { signal ->
-        query(spec.buildUri(), spec.projection, spec.selection, spec.selectionArgs, spec.sortOrder, signal)
+        LauncherPerfTracer.trace("Nova.query.view") {
+            query(spec.buildUri(), spec.projection, spec.selection, spec.selectionArgs, spec.sortOrder, signal)
+        }
     }
 
 // Only optional reads may recover from provider failures. A cancelled read must

@@ -64,6 +64,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
@@ -106,6 +107,9 @@ fun <T> TvLibraryPane(
     val gridTargetFocusRequester = remember { FocusRequester() }
     var restoredGridFocus by remember(title) { mutableStateOf(false) }
     val focusedItemIdState = remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
+    val markPosterFocus = remember(controller, activeTab, selectedBucketId) {
+        LauncherPerfTracer.firstPosterFocusTimer()
+    }
     val itemsById = remember(items) {
         HashMap<Long, HomeVideoItem>(items.size).apply {
             items.forEach { put(it.id, it) }
@@ -328,6 +332,7 @@ fun <T> TvLibraryPane(
                                 entryFocusRequester
                             } else null,
                             onFocus = {
+                                markPosterFocus()
                                 focusedItemIdState.value = item.id
                                 onSaveGridFocus(item.id, index, true)
                             },
