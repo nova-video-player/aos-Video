@@ -17,12 +17,14 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.ui.data.HomeRepository
+import com.archos.mediacenter.video.ui.data.LibraryChangeObserver
 import com.archos.mediacenter.video.ui.data.MoviesRepository
 import com.archos.mediacenter.video.ui.data.TvShowsRepository
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
@@ -36,6 +38,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val tvShows = showPane(viewModelScope, series)
     val animes = animePane(viewModelScope, films, series)
 
+    // The first event starts Home. Later subscriptions also invalidate data missed while stopped.
+    private var started = false
+    private val changes = LibraryChangeObserver(application).changes(refreshTriggers).onEach {
+        if (started) {
+            movies.invalidate()
+            tvShows.invalidate()
+            animes.invalidate()
+        }
+        started = true
+    }
+
     // Preserved across NavHost Home -> Details -> Back transitions and config changes
     var savedTvSectionName: String? = null
     var savedTvFocusedInContent: Boolean = false
@@ -43,7 +56,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val savedTvIndexBySection = LinkedHashMap<String, Int>()
 
     val uiState: StateFlow<HomeUiState> = repository
-        .observeHomeState(refreshTriggers)
+        .observeHomeState(changes)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
@@ -51,9 +64,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     fun refresh() {
-        movies.invalidate()
-        tvShows.invalidate()
-        animes.invalidate()
         refreshTriggers.tryEmit(Unit)
     }
 }

@@ -22,12 +22,18 @@ import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
+import com.archos.mediacenter.video.ui.viewmodel.moviePane
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.VideoDb
 import com.archos.mediaprovider.video.VideoProvider
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -144,6 +150,43 @@ class LibraryRepositoryIntegrationTest {
         }
         assertEquals(listOf(1), previews)
         assertEquals(2, load.await().size)
+    }
+
+    @Test
+    fun notificationRefreshesAnOpenAlphabeticalBucketAndCoalescesBursts() = runBlocking {
+        val pane = moviePane(this, MoviesRepository(app))
+        pane.selectTab(MovieViewTab.BY_ALPHA)
+        withTimeout(5000) { pane.uiState.first { !it.isLoadingItems } }
+        assertEquals(2, pane.uiState.value.items.size)
+        val events = Channel<Unit>(Channel.UNLIMITED)
+        val observer = launch {
+            var initial = true
+            LibraryChangeObserver(app).changes(emptyFlow()).collect {
+                if (!initial) pane.invalidate()
+                initial = false
+                events.send(Unit)
+            }
+        }
+        try {
+            withTimeout(5000) { events.receive() }
+            db.execSQL("INSERT INTO files(_id,remote_id,_data,media_type) VALUES(16,16,'/Dredd.mkv',3)")
+            db.execSQL("""
+                INSERT INTO movie(_id,video_id,name_movie,sort_name_movie,year_movie,m_online_id)
+                VALUES(44,16,'Dredd','Dredd',2012,503)
+            """)
+            repeat(3) { app.contentResolver.notifyChange(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, null) }
+            shadowOf(Looper.getMainLooper()).idle()
+            withTimeout(5000) {
+                events.receive()
+                pane.uiState.first { !it.isLoadingItems }
+            }
+            assertEquals(3, pane.uiState.value.items.size)
+            assertEquals(3, pane.uiState.value.selectedBucket?.count)
+            assertTrue(events.tryReceive().isFailure)
+        } finally {
+            observer.cancelAndJoin()
+            events.close()
+        }
     }
 
     @Test

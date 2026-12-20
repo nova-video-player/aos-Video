@@ -15,12 +15,8 @@ package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.database.ContentObserver
 import android.database.Cursor
-import android.os.Handler
-import android.os.Looper
 import androidx.preference.PreferenceManager
-import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeRowState
@@ -29,14 +25,9 @@ import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.RowLoadStatus
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.video.VideoStore
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -205,43 +196,9 @@ class HomeRepository(context: Context) {
     private val prefs: SharedPreferences = PreferenceManager.getDefaultSharedPreferences(appContext)
 
     @Suppress("OPT_IN_USAGE")
-    fun observeHomeState(refreshTriggers: Flow<Unit>): Flow<HomeUiState> {
-        val changeEvents = callbackFlow {
-            trySend(Unit)
-            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-                override fun onChange(selfChange: Boolean) {
-                    trySend(Unit)
-                }
-            }
-            val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                if (key == PREF_SHOW_LAST_ADDED ||
-                    key == PREF_SHOW_LAST_PLAYED ||
-                    key == PREF_SHOW_WATCHING_UP_NEXT ||
-                    key == PREF_SEPARATE_ANIME ||
-                    key == VideoPreferencesCommon.KEY_HIDE_WATCHED ||
-                    key == PREF_SMART_RECENTLY_ROWS
-                ) {
-                    trySend(Unit)
-                }
-            }
-            appContext.contentResolver.registerContentObserver(
-                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
-                true,
-                observer
-            )
-            prefs.registerOnSharedPreferenceChangeListener(prefListener)
-
-            awaitClose {
-                appContext.contentResolver.unregisterContentObserver(observer)
-                prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
-            }
-        }
-
-        val isInitialEmission = AtomicBoolean(true)
+    fun observeHomeState(changes: Flow<Unit>): Flow<HomeUiState> {
         var lastPublishedState = HomeUiState()
-        return kotlinx.coroutines.flow.merge(changeEvents, refreshTriggers)
-            .conflate()
-            .debounce { if (isInitialEmission.getAndSet(false)) 0L else 250L }
+        return changes
             .flatMapLatest {
                 streamHomeState(lastPublishedState)
             }
@@ -341,11 +298,5 @@ class HomeRepository(context: Context) {
         // Matches Classic MainFragment.FEATURE_WATCHING_UP_NEXT: keep disabled until the
         // query is validated on large watched libraries while preserving stored preferences.
         const val FEATURE_WATCHING_UP_NEXT = false
-
-        private const val PREF_SHOW_LAST_ADDED = "show_last_added_row"
-        private const val PREF_SHOW_LAST_PLAYED = "show_last_played_row"
-        private const val PREF_SHOW_WATCHING_UP_NEXT = "show_watching_up_next_row"
-        private const val PREF_SEPARATE_ANIME = "separate_anime_movie_show"
-        private const val PREF_SMART_RECENTLY_ROWS = "smart_recently_rows"
     }
 }
