@@ -606,6 +606,18 @@ class TvShowsAndAnimesRepository(context: Context) {
                 "THEN ${VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID} " +
                 "ELSE ${VideoStore.Video.VideoColumns._ID} END"
 
+        // Keep season zero (specials) and count a completed episode once across all visible copies.
+        private fun episodeKey(season: String, episode: String) = "(($season << 32) | $episode)"
+        private val viewKey = episodeKey(
+            VideoStore.Video.VideoColumns.SCRAPER_E_SEASON, VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE
+        )
+        private val rawKey = episodeKey("e.season_episode", "e.number_episode")
+
+        private fun watchedCount(prefix: String, key: String) =
+            "COUNT(DISTINCT CASE WHEN $prefix${VideoStore.Video.VideoColumns.BOOKMARK} = " +
+                "${PlayerActivity.LAST_POSITION_END} OR $prefix${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN} = 1 " +
+                "THEN $key END)"
+
         private val TVSHOW_PROJECTION = arrayOf(
             VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID + " AS " + BaseColumns._ID,
             VideoStore.Video.VideoColumns.SCRAPER_TITLE,
@@ -617,8 +629,8 @@ class TvShowsAndAnimesRepository(context: Context) {
             VideoStore.Video.VideoColumns.SCRAPER_S_RATING,
             "max(${VideoStore.Video.VideoColumns.DATE_ADDED}) AS ${AllTvshowsLoader.SORT_COUMN_LAST_ADDED}",
             "COUNT(DISTINCT ${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON}) AS ${AllTvshowsLoader.COLUMN_SEASON_COUNT}",
-            "COUNT(DISTINCT ${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON} || ',' || ${VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE}) AS ${AllTvshowsLoader.COLUMN_EPISODE_COUNT}",
-            "COUNT(CASE ${VideoStore.Video.VideoColumns.BOOKMARK} WHEN ${PlayerActivity.LAST_POSITION_END} THEN 1 ELSE NULL END) AS ${AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT}"
+            "COUNT(DISTINCT $viewKey) AS ${AllTvshowsLoader.COLUMN_EPISODE_COUNT}",
+            "${watchedCount("", viewKey)} AS ${AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT}"
         )
 
         /**
@@ -713,8 +725,8 @@ class TvShowsAndAnimesRepository(context: Context) {
                     SELECT
                         e.show_episode AS show_id,
                         COUNT(DISTINCT e.season_episode) AS season_count,
-                        COUNT(DISTINCT e.season_episode * 10000 + e.number_episode) AS episode_count,
-                        COUNT(CASE f.${VideoStore.Video.VideoColumns.BOOKMARK} WHEN ${PlayerActivity.LAST_POSITION_END} THEN 1 ELSE NULL END) AS episode_watched_count,
+                        COUNT(DISTINCT $rawKey) AS episode_count,
+                        ${watchedCount("f.", rawKey)} AS episode_watched_count,
                         MAX(f.${VideoStore.MediaColumns.DATE_ADDED}) AS max_date_added
                     FROM episode AS e
                     CROSS JOIN files AS f ON (f._id = e.video_id)

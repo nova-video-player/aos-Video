@@ -330,9 +330,17 @@ class TvShowDetailsRepository(context: Context) {
     }
 
     private fun mapEpisodes(rawVideos: List<Video>): List<Pair<EpisodeRowItem, Video>> {
+        // The query is scoped to one show. Different scraper IDs for copies of the same
+        // season/episode must not split the count, even if a different file wins on quality.
+        fun episodeKey(video: Video): String = if (video is Episode) {
+            "${video.seasonNumber},${video.episodeNumber}"
+        } else {
+            "file_${video.id}"
+        }
+        val completed = rawVideos.asSequence().filter { it.isWatched || it.resumeMs == PlayerActivity.LAST_POSITION_END }.mapTo(HashSet(), ::episodeKey)
         val selected = VideoBadgeFormatter.selectBestCandidates(
             candidates = rawVideos,
-            keySelector = { VideoBadgeFormatter.posterGroupKey(it) },
+            keySelector = ::episodeKey,
             profileSelector = { VideoBadgeFormatter.profileOf(it) }
         )
 
@@ -354,7 +362,7 @@ class TvShowDetailsRepository(context: Context) {
                 0f
             }
             val durationLabel = if (durationMs > 0) VideoDetailsRepository.formatDuration(durationMs) else ""
-            val isWatched = video.isWatched || resumeMs == PlayerActivity.LAST_POSITION_END
+            val isWatched = episodeKey(video) in completed
 
             val pictureUri = (video as? Episode)?.pictureUri
             val previewModel = resolveUriModel(pictureUri) ?: resolveUriModel(video.posterUri)
@@ -368,7 +376,7 @@ class TvShowDetailsRepository(context: Context) {
                 plot = video.descriptionBody.orEmpty(),
                 durationLabel = durationLabel,
                 posterModel = previewModel,
-                progressFraction = progress,
+                progressFraction = if (isWatched) 0f else progress,
                 isWatched = isWatched,
                 resolutionBadge = candidate.profile.resolutionBadge,
                 technicalBadges = candidate.profile.toTechnicalBadges(candidate.versionCount)

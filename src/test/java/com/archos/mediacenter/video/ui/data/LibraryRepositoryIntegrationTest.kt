@@ -25,6 +25,8 @@ import com.archos.mediaprovider.video.VideoProvider
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,5 +90,56 @@ class LibraryRepositoryIntegrationTest {
             assertEquals(all.map { it.id }, direct.map { it.id })
             assertEquals(direct, filterItemsByScraperIdsCsv(all, bucket.movieIdsCsv))
         }
+    }
+
+    @Test
+    fun watchedFilterIsAppliedBeforeCountingVisibleFiles() = runBlocking {
+        PreferenceManager.getDefaultSharedPreferences(app).edit()
+            .putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, true).apply()
+        db.execSQL("UPDATE files SET bookmark=-2 WHERE _id IN (13,15)")
+        val movies = MoviesRepository(app)
+        assertEquals(1, movies.loadBuckets(MovieViewTab.BY_YEAR).single().count)
+        assertEquals(2021, movies.loadAllMovies().single().year)
+        val grid = TvShowsAndAnimesRepository(app)
+        assertEquals(0f, grid.loadAllTvShows().single().progressFraction, 0f)
+        db.execSQL("UPDATE files SET bookmark=-2 WHERE _id=12")
+        assertTrue(grid.loadAllTvShows().isEmpty())
+    }
+
+    @Test
+    fun aHiddenCompletedCopyDoesNotMarkTheVisibleSpecialWatched() = runBlocking {
+        db.execSQL("UPDATE episode SET season_episode=0 WHERE _id IN (20,21)")
+        db.execSQL("UPDATE files SET bookmark=0 WHERE _id=10")
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=11")
+        val item = TvShowsAndAnimesRepository(app).loadAllTvShows().single()
+        assertEquals(0f, item.progressFraction, 0f)
+        val state = TvShowDetailsRepository(app).loadShowBase(3L, null).uiState
+        assertEquals(2, state.episodeCount)
+        assertEquals(0, state.watchedCount)
+    }
+
+    @Test
+    fun watchedCopiesCountOnceInBothSeriesQueriesAndDetails() = runBlocking {
+        val grid = TvShowsAndAnimesRepository(app)
+        val details = TvShowDetailsRepository(app)
+        val spec = TvShowsAndAnimesRepository.buildAllTvShowsSpec(hideWatched = false)
+        suspend fun checkProgress() {
+            val item = grid.loadAllTvShows().single()
+            assertFalse(item.isWatched)
+            assertEquals(0.5f, item.progressFraction, 0f)
+            app.contentResolver.query(spec.buildUri(), spec.projection, spec.selection,
+                spec.selectionArgs, spec.sortOrder)!!.use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(cursor.getColumnIndexOrThrow("episode_watched_count")))
+            }
+            val state = details.loadShowBase(3L, null).uiState
+            assertEquals(2, state.episodeCount)
+            assertEquals(1, state.watchedCount)
+            assertFalse(state.isWatched)
+        }
+        checkProgress()
+        db.execSQL("UPDATE files SET bookmark=0 WHERE _id IN (10,11)")
+        db.execSQL("UPDATE files SET ${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN}=1 WHERE _id=11")
+        checkProgress()
     }
 }
