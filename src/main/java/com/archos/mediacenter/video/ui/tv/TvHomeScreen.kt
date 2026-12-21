@@ -242,6 +242,10 @@ fun TvHomeScreen(
         else -> TvHomeSection.MOVIES
     }
     val currentSection = activeSection ?: defaultSection
+    // LazyColumn can compose several rows at once. Only the selected row warms the cache.
+    rowListStates[currentSection]?.let { row ->
+        PreloadHomeRow(listState, row, itemsForSection(currentSection))
+    }
 
     val sectionIndexMap = buildMap {
         if (watchingRowIndex >= 0) put(TvHomeSection.WATCHING, watchingRowIndex)

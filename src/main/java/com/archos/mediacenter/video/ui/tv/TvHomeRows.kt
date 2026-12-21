@@ -30,10 +30,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -42,6 +44,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import coil3.imageLoader
 import com.archos.mediacenter.video.ui.common.CategoryTile
 import com.archos.mediacenter.video.ui.common.CategoryTileArtwork
 import com.archos.mediacenter.video.ui.common.HomeDestination
@@ -56,6 +60,29 @@ import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+
+/** Observe both axes outside composition. A new scroll cancels even an in-flight batch. */
+@Composable
+internal fun PreloadHomeRow(column: LazyListState, row: LazyListState, items: List<HomeVideoItem>) {
+    val context = LocalContext.current
+    LaunchedEffect(context, column, row, items) {
+        snapshotFlow {
+            if (column.isScrollInProgress || row.isScrollInProgress) return@snapshotFlow null
+            val layout = row.layoutInfo
+            val visible = layout.visibleItemsInfo
+            if (layout.totalItemsCount != items.size || visible.isEmpty()) return@snapshotFlow null
+            visible.first().index..visible.last().index
+        }.collectLatest { visible ->
+            if (visible == null) return@collectLatest
+            delay(PRELOAD_IDLE_MS)
+            val budget = context.imageLoader.memoryCache?.maxSize ?: 0L
+            val positions = homePosterPositions(visible, items.size, budget, forward = !row.lastScrolledBackward)
+            preloadPosters(context, items, positions)
+        }
+    }
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -199,12 +226,9 @@ private fun TvPosterCard(
         ) {
             PosterArtwork(
                 item = item,
+                clipCorners = true,
                 modifier = Modifier
-                    .sharedPosterElement(
-                        key = item.posterKey,
-                        onlyWhenActive = true,
-                        forceActive = isFocused
-                    )
+                    .sharedPosterElement(item.posterKey, onlyWhenActive = true)
                     .fillMaxSize()
             )
         }

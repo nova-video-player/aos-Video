@@ -44,11 +44,10 @@ private val PosterBoundsTransform = BoundsTransform { _, _ ->
 @Composable
 fun Modifier.sharedPosterElement(
     key: String?,
-    onlyWhenActive: Boolean = false,
-    forceActive: Boolean = false
+    onlyWhenActive: Boolean = false
 ): Modifier {
     if (key.isNullOrBlank()) return this
-    if (onlyWhenActive && !forceActive && LocalActiveSharedPosterKey.current != key) return this
+    if (onlyWhenActive && LocalActiveSharedPosterKey.current != key) return this
     val sharedScope = LocalSharedTransitionScope.current ?: return this
     val animScope = LocalAnimatedVisibilityScope.current ?: return this
     return with(sharedScope) {

@@ -82,9 +82,16 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 | File grouping, aggregate watched state, automatic playback and source order | `data/VideoVersionResolver` |
 | Playback choices, management ordering and labels | `model/VideoActions` and `common/VideoActionLabels` |
 | Home focus, rail, hero and rows | `tv/TvHomeScreen` owns focus and scrolling. `TvNavigationRail`, `TvHomeHero` and `TvHomeRows` render its sections. `TvLibraryPane` owns the library grid. |
+| TV poster loading | `tv/TvPosterPreload` shares the cache budget and Coil workers between Home rows and library grids. |
 | Shared TV details components | `tv/TvDetailsSharedComponents`, `TvDetailsCards` and `TvArtworkChooser` |
 | Touch layouts and shared mobile cast and artwork | `mobile/` and `MobileDetailsSharedComponents` |
 | Cross-platform artwork, cast text and transitions | `common/` |
+
+## TV poster caching
+
+Home uses Compose `LazyRow` and the library uses `RecyclerView` for poster grids. Both clip the card and request the same 240 × 360 image through `posterRequest`. This lets Coil reuse a decoded poster when the same artwork appears in both places.
+
+After 180 ms of idle time, preload off-screen posters in the direction of travel first, then in reverse. Use at most two workers, disable network access for these requests and cancel the batch when scrolling resumes. Only the selected Home row preloads. Its entire row can be warmed if the estimated size fits in half of Coil’s current memory cache limit. Otherwise split that budget between the two sides of the viewport. Library grids use the same budget with a limit of two to six rows per side, reduced further on small caches.
 
 ## Loading a library
 

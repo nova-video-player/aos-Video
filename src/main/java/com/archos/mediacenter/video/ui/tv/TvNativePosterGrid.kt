@@ -46,21 +46,16 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.imageLoader
-import coil3.request.CachePolicy
-import com.archos.mediacenter.video.ui.common.ESTIMATED_POSTER_BYTES
 import com.archos.mediacenter.video.ui.common.LocalActiveSharedPosterKey
 import com.archos.mediacenter.video.ui.common.LocalAnimatedVisibilityScope
 import com.archos.mediacenter.video.ui.common.PosterArtwork
-import com.archos.mediacenter.video.ui.common.posterRequest
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.theme.NovaThemeColors
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** Only the scrolling surface is native. The pane still owns focus bookmarks, hero and navigation. */
@@ -200,35 +195,6 @@ private fun RecyclerView.focusPoster(index: Int) {
     doOnLayout { findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
 }
 
-private const val MIB = 1024L * 1024
-private const val PRELOAD_IDLE_MS = 180L
-private const val PRELOAD_WORKERS = 2
-
-/** Rows on each side. Use Coil's live limit so normal LRU occupancy never stops preloading. */
-internal fun posterPreloadRows(cacheBytes: Long): Int {
-    if (cacheBytes <= 0) return 0
-    val rows = when {
-        cacheBytes <= 24 * MIB -> 2
-        cacheBytes < 48 * MIB -> 3
-        cacheBytes <= 96 * MIB -> 4
-        else -> 6
-    }
-    // On very small caches leave at least half the estimated budget for visible art and backdrops.
-    val rowBytes = LIBRARY_GRID_COLUMNS * ESTIMATED_POSTER_BYTES
-    return minOf(rows.toLong(), cacheBytes / 2 / (2 * rowBytes)).toInt()
-}
-
-/** Skip partly visible rows. Warm nearest rows in the travel direction, then the reverse path. */
-internal fun posterPreloadPositions(visible: IntRange, count: Int, rows: Int, down: Boolean): List<Int> {
-    if (rows <= 0 || visible.isEmpty() || visible.first < 0 || visible.last >= count) return emptyList()
-    val first = visible.first / LIBRARY_GRID_COLUMNS * LIBRARY_GRID_COLUMNS
-    val next = (visible.last / LIBRARY_GRID_COLUMNS + 1) * LIBRARY_GRID_COLUMNS
-    val limit = rows * LIBRARY_GRID_COLUMNS
-    val above = first - 1 downTo maxOf(first - limit, 0)
-    val below = next until minOf(next + limit, count)
-    return if (down) below + above else above + below
-}
-
 internal class PosterGridAdapter(
     private val colors: NovaThemeColors,
     private val scope: CoroutineScope,
@@ -279,20 +245,8 @@ internal class PosterGridAdapter(
                 last = maxOf(last, index)
             }
             val items = currentList
-            val models = posterPreloadPositions(first..last, items.size, rows, scrollingDown)
-                .mapNotNull { items[it].posterModel }.distinct()
-            // Limit speculative decoding to two images at a time, nearest row first.
-            repeat(minOf(PRELOAD_WORKERS, models.size)) { worker ->
-                launch(Dispatchers.IO) {
-                    for (i in worker until models.size step PRELOAD_WORKERS) {
-                        ensureActive()
-                        val request = posterRequest(context, models[i], clipCorners = true)
-                            .networkCachePolicy(CachePolicy.DISABLED)
-                            .build()
-                        loader.execute(request)
-                    }
-                }
-            }
+            val positions = posterPreloadPositions(first..last, items.size, rows, scrollingDown)
+            preloadPosters(context, items, positions)
         }
     }
 
