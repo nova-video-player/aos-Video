@@ -59,11 +59,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
@@ -76,7 +73,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.archos.mediacenter.video.R
-import com.archos.mediacenter.video.ui.common.buildStyledCastText
 import com.archos.mediacenter.video.ui.common.label
 import com.archos.mediacenter.video.ui.common.playbackLabel
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
@@ -726,57 +722,12 @@ fun TvVideoDetailsScreen(
                 }
             }
 
-            // Section 4: Full Synopsis & Cast / Crew
-            if (uiState.plot.isNotBlank() || uiState.director.isNotBlank() || uiState.actors.isNotBlank()) {
-                item(key = "cast_and_plot") {
-                    TvDetailsGlassCard(
-                        title = stringResource(R.string.scrap_cast),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 44.dp)
-                    ) {
-                        if (uiState.plot.isNotBlank()) {
-                            Text(
-                                text = uiState.plot,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurface
-                            )
-                        }
-                        if (uiState.director.isNotBlank()) {
-                            val directorLabel = stringResource(R.string.scrap_director).trimEnd(':', ' ')
-                            val directorText = remember(directorLabel, uiState.director, colors) {
-                                buildAnnotatedString {
-                                    withStyle(SpanStyle(color = colors.textMuted, fontWeight = FontWeight.Medium)) {
-                                        append("$directorLabel: ")
-                                    }
-                                    withStyle(SpanStyle(color = colors.onBackground, fontWeight = FontWeight.Medium)) {
-                                        append(uiState.director)
-                                    }
-                                }
-                            }
-                            Text(
-                                text = directorText,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        if (uiState.actors.isNotBlank()) {
-                            val castLabel = stringResource(R.string.scrap_cast).trimEnd(':', ' ')
-                            val styledCast = remember(castLabel, uiState.actors, colors) {
-                                buildStyledCastText(
-                                    prefix = "$castLabel: ",
-                                    actors = uiState.actors,
-                                    actorColor = colors.onBackground,
-                                    roleColor = colors.textMuted
-                                )
-                            }
-                            Text(
-                                text = styledCast,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            }
+            detailsSummary(
+                id = uiState.videoId,
+                plot = uiState.plot,
+                actors = uiState.actors,
+                director = uiState.director
+            )
 
             // Section 5: Trailers
             if (uiState.trailers.isNotEmpty()) {

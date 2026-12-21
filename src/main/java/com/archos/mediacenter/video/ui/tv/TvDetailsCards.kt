@@ -94,47 +94,27 @@ internal fun TvTrailerCard(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun TvDetailsGlassCard(
-    title: String,
+    maxContentHeight: Dp,
     modifier: Modifier = Modifier,
-    maxContentHeight: Dp? = null,
+    title: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = NovaTheme.colors
-    val scrollState = if (maxContentHeight != null) rememberScrollState() else null
+    val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val scrollStepPx = with(LocalDensity.current) { 72.dp.toPx().toInt() }
-    val scrollKeyModifier = if (scrollState != null) {
-        Modifier.onPreviewKeyEvent { keyEvent ->
-            if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
-                scrollState.maxValue > 0
-            ) {
-                when (keyEvent.nativeKeyEvent.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (scrollState.value < scrollState.maxValue) {
-                            coroutineScope.launch {
-                                scrollState.animateScrollTo(
-                                    (scrollState.value + scrollStepPx).coerceAtMost(scrollState.maxValue)
-                                )
-                            }
-                            return@onPreviewKeyEvent true
-                        }
-                    }
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (scrollState.value > 0) {
-                            coroutineScope.launch {
-                                scrollState.animateScrollTo(
-                                    (scrollState.value - scrollStepPx).coerceAtLeast(0)
-                                )
-                            }
-                            return@onPreviewKeyEvent true
-                        }
-                    }
-                }
-            }
-            false
+    val scrollKeyModifier = Modifier.onPreviewKeyEvent { event ->
+        if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+        // At either boundary let the parent move focus to the adjacent section.
+        val delta = when (event.nativeKeyEvent.keyCode) {
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (scrollState.canScrollForward) scrollStepPx else return@onPreviewKeyEvent false
+            KeyEvent.KEYCODE_DPAD_UP -> if (scrollState.canScrollBackward) -scrollStepPx else return@onPreviewKeyEvent false
+            else -> return@onPreviewKeyEvent false
         }
-    } else {
-        Modifier
+        coroutineScope.launch {
+            scrollState.animateScrollTo((scrollState.value + delta).coerceIn(0, scrollState.maxValue))
+        }
+        true
     }
 
     Surface(
@@ -159,37 +139,35 @@ internal fun TvDetailsGlassCard(
                 .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onBackground
-            )
-            if (maxContentHeight != null && scrollState != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = maxContentHeight)
-                        .verticalScroll(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    content = content
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onBackground
                 )
-                val hint = when {
-                    scrollState.canScrollBackward && scrollState.canScrollForward -> "▲ ▼"
-                    scrollState.canScrollBackward -> "▲"
-                    scrollState.canScrollForward -> "▼"
-                    else -> ""
-                }
-                if (hint.isNotEmpty()) {
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
-                        modifier = Modifier.align(Alignment.End)
-                    )
-                }
-            } else {
-                content()
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxContentHeight)
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                content = content
+            )
+            val hint = when {
+                scrollState.canScrollBackward && scrollState.canScrollForward -> "▲ ▼"
+                scrollState.canScrollBackward -> "▲"
+                scrollState.canScrollForward -> "▼"
+                else -> ""
+            }
+            if (hint.isNotEmpty()) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted,
+                    modifier = Modifier.align(Alignment.End)
+                )
             }
         }
     }

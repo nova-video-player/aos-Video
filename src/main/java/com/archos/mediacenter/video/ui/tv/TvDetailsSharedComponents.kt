@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -35,8 +36,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -248,20 +252,55 @@ private fun TvDetailsCastText(actors: String, maxLines: Int = Int.MAX_VALUE) {
     )
 }
 
-@Composable
-internal fun TvDetailsCastCard(actors: String, studios: String = "") {
-    TvDetailsGlassCard(
-        title = stringResource(R.string.scrap_cast),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp),
-        maxContentHeight = 240.dp
-    ) {
-        if (actors.isNotBlank()) TvDetailsCastText(actors)
-        if (studios.isNotBlank()) {
-            Text(
-                text = studios,
-                style = MaterialTheme.typography.bodySmall,
-                color = NovaTheme.colors.textMuted
-            )
+// Heroes truncate long descriptions. Keep the full text accessible even without credits.
+internal fun LazyListScope.detailsSummary(
+    id: Long,
+    plot: String,
+    actors: String,
+    director: String = "",
+    studios: String = ""
+) {
+    if (plot.isBlank() && actors.isBlank() && director.isBlank() && studios.isBlank()) return
+
+    // A next episode can replace the current one in place. Give it its own scroll position.
+    item(key = "details_summary_$id") {
+        val colors = NovaTheme.colors
+        TvDetailsGlassCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp),
+            maxContentHeight = 320.dp
+        ) {
+            if (plot.isNotBlank()) {
+                Text(
+                    text = plot,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurface
+                )
+            }
+            if (director.isNotBlank()) {
+                val directorLabel = stringResource(R.string.scrap_director).trimEnd(':', ' ')
+                val directorText = remember(directorLabel, director, colors) {
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = colors.textMuted, fontWeight = FontWeight.Medium)) {
+                            append("$directorLabel: ")
+                        }
+                        withStyle(SpanStyle(color = colors.onBackground, fontWeight = FontWeight.Medium)) {
+                            append(director)
+                        }
+                    }
+                }
+                Text(
+                    text = directorText,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (actors.isNotBlank()) TvDetailsCastText(actors)
+            if (studios.isNotBlank()) {
+                Text(
+                    text = studios,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted
+                )
+            }
         }
     }
 }

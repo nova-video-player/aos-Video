@@ -327,11 +327,11 @@ fun TvCollectionDetailsScreen(
                     }
                 }
 
-                if (uiState.actors.isNotBlank()) {
-                    item(key = "collection_cast") {
-                        TvDetailsCastCard(uiState.actors)
-                    }
-                }
+                detailsSummary(
+                    id = uiState.collectionId,
+                    plot = uiState.plot,
+                    actors = uiState.actors
+                )
 
                 groupArtwork(
                     prefix = "collection",

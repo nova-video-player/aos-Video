@@ -364,12 +364,12 @@ fun TvShowDetailsScreen(
                     }
                 }
 
-                // Section 4: Cast & Studios
-                if (uiState.actors.isNotBlank() || uiState.studios.isNotBlank()) {
-                    item(key = "show_cast") {
-                        TvDetailsCastCard(uiState.actors, uiState.studios)
-                    }
-                }
+                detailsSummary(
+                    id = uiState.showId,
+                    plot = uiState.plot,
+                    actors = uiState.actors,
+                    studios = uiState.studios
+                )
 
                 // Section 5: Trailers
                 if (uiState.trailers.isNotEmpty()) {
