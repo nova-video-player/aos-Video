@@ -137,8 +137,8 @@ fun TvCollectionDetailsScreen(
         CompositionLocalProvider(LocalBringIntoViewSpec provides detailsBringIntoViewSpec) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 26.dp),
+                modifier = Modifier.fillMaxSize().padding(top = TvStatusRowInset),
+                contentPadding = PaddingValues(bottom = 26.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 // Section 1: Collection Hero

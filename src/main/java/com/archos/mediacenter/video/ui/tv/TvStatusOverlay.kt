@@ -25,14 +25,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.leanback.overlay.Clock
@@ -65,6 +68,18 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
+// Keep scrolling details below the status row while the backdrop fills the screen.
+internal val TvStatusRowInset = 44.dp
+
+/** One overlay above the TV navigation host, including during shared poster transitions. */
+@Composable
+internal fun TvStatusLayout(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        content()
+        TvStatusOverlay(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 20.dp))
+    }
+}
+
 private data class ScanProgressState(
     val isActive: Boolean = false,
     val badge: String = "",
@@ -78,7 +93,7 @@ private data class ScanProgressState(
  * (matching legacy ScannerAndScraperProgress).
  */
 @Composable
-fun TvStatusOverlay(modifier: Modifier = Modifier) {
+private fun TvStatusOverlay(modifier: Modifier) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val colors = NovaTheme.colors
@@ -93,66 +108,46 @@ fun TvStatusOverlay(modifier: Modifier = Modifier) {
     var clockText by remember { mutableStateOf(formatCurrentClock(context)) }
     var scanState by remember { mutableStateOf(ScanProgressState()) }
 
-    DisposableEffect(context) {
-        clockText = formatCurrentClock(context)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                clockText = formatCurrentClock(context)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, context) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            clockText = formatCurrentClock(context)
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    clockText = formatCurrentClock(context)
+                }
             }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_TIME_TICK)
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-        }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose {
-            runCatching { context.unregisterReceiver(receiver) }
-        }
-    }
-
-    LaunchedEffect(activity) {
-        while (true) {
-            val nextState = readScanProgressState(
-                badgeDomainLocal = badgeDomainLocal,
-                badgeDomainNetwork = badgeDomainNetwork,
-                badgeOpScan = badgeOpScan,
-                badgeOpDelete = badgeOpDelete,
-                badgeOpIdentify = badgeOpIdentify,
-                badgeOpExport = badgeOpExport
-            )
-            scanState = nextState
-            if (activity != null) {
-                ActiveOperationMonitor.updateKeepScreenOn(activity)
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_TICK)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
             }
-            delay(1000L)
-        }
-    }
-
-    DisposableEffect(activity) {
-        onDispose {
-            if (activity != null) {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            try {
+                while (true) {
+                    scanState = readScanProgressState(
+                        badgeDomainLocal = badgeDomainLocal,
+                        badgeDomainNetwork = badgeDomainNetwork,
+                        badgeOpScan = badgeOpScan,
+                        badgeOpDelete = badgeOpDelete,
+                        badgeOpIdentify = badgeOpIdentify,
+                        badgeOpExport = badgeOpExport
+                    )
+                    ActiveOperationMonitor.updateKeepScreenOn(activity)
+                    delay(1000L)
+                }
+            } finally {
+                context.unregisterReceiver(receiver)
                 ActiveOperationMonitor.clearKeepScreenOn(activity)
             }
         }
     }
 
-    Column(
+    Row(
         modifier = modifier,
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = clockText,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = colors.onSurface,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(colors.background.copy(alpha = 0.55f))
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-        )
-
         AnimatedVisibility(
             visible = scanState.isActive,
             enter = fadeIn(),
@@ -191,6 +186,16 @@ fun TvStatusOverlay(modifier: Modifier = Modifier) {
                 }
             }
         }
+        Text(
+            text = clockText,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.onSurface,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.background.copy(alpha = 0.55f))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        )
     }
 }
 

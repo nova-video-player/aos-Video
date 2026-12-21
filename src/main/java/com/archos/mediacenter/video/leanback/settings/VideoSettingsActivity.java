@@ -23,6 +23,7 @@ import androidx.leanback.preference.LeanbackSettingsFragmentCompat;
 
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.leanback.LeanbackActivity;
+import com.archos.mediacenter.video.leanback.overlay.Overlay;
 import com.archos.mediacenter.video.utils.ThemeManager;
 
 public class VideoSettingsActivity extends LeanbackActivity {
@@ -36,6 +37,7 @@ public class VideoSettingsActivity extends LeanbackActivity {
         }
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_video_settings);
+        Overlay.attachToActivity(this);
         if (Build.VERSION.SDK_INT >= 34) {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_from_right, 0);
         } else {

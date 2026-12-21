@@ -19,6 +19,9 @@ import androidx.leanback.app.BrowseSupportFragment;
 import androidx.leanback.app.DetailsSupportFragment;
 import androidx.leanback.app.GuidedStepSupportFragment;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentActivity;
+import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.LifecycleOwner;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -50,12 +53,38 @@ public class Overlay {
      * @param fragment
      */
     public Overlay(Fragment fragment) {
+        this(fragment.requireActivity(), findOverlayParent(fragment));
+    }
+
+    /** For standalone TV screens whose fragments do not already own an overlay. */
+    public static void attachToActivity(FragmentActivity activity) {
+        Overlay overlay = new Overlay(activity, activity.findViewById(android.R.id.content));
+        activity.getLifecycle().addObserver(new DefaultLifecycleObserver() {
+            @Override
+            public void onResume(LifecycleOwner owner) {
+                overlay.show();
+                overlay.resume();
+            }
+
+            @Override
+            public void onPause(LifecycleOwner owner) {
+                overlay.pause();
+                overlay.hide();
+            }
+
+            @Override
+            public void onDestroy(LifecycleOwner owner) {
+                overlay.destroy();
+            }
+        });
+    }
+
+    private static ViewGroup findOverlayParent(Fragment fragment) {
         if (log.isDebugEnabled()) log.debug("Overlay: creation");
         if (!fragment.isAdded()) {
             throw new IllegalStateException("Overlay must be created once the fragment is added!");
         }
 
-        mContext = fragment.getActivity();
         ViewGroup fragmentView = (ViewGroup)fragment.getView();
         if (fragmentView==null) {
             throw new IllegalStateException("Overlay must be created once the fragment has its view created!");
@@ -79,14 +108,19 @@ public class Overlay {
             throw new IllegalStateException("parentView not found! Maybe IDs in the leanback library have been changed?");
         }
 
-        LayoutInflater.from(mContext).inflate(R.layout.leanback_overlay, parentView);
-        mOverlayRoot = parentView.findViewById(R.id.overlay_root);
+        return parentView;
+    }
+
+    private Overlay(Context context, ViewGroup parentView) {
+        mContext = context;
+        mOverlayRoot = LayoutInflater.from(mContext).inflate(R.layout.leanback_overlay, parentView, false);
+        parentView.addView(mOverlayRoot);
         mScanProgress = new ScannerAndScraperProgress(mContext, mOverlayRoot);
         mClock = new Clock(mContext, mOverlayRoot);
     }
 
     /**
-     * MUST be called in the fragment onResume method
+     * MUST be called in the fragment onDestroyView method
      */
     public void destroy() {
         if (log.isDebugEnabled()) log.debug("destroy");
@@ -95,7 +129,7 @@ public class Overlay {
     }
 
     /**
-     * MUST be called in the fragment onDestroyView method
+     * MUST be called in the fragment onResume method
      */
     public void resume() {
         if (log.isDebugEnabled()) log.debug("resume");

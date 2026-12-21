@@ -82,7 +82,6 @@ public class ScannerAndScraperProgress {
         mBadgeOpIdentify = context.getString(R.string.badge_op_identify);
         mBadgeOpExport = context.getString(R.string.badge_op_export);
         if (log.isDebugEnabled()) log.debug("ScannerAndScraperProgress: creation");
-        mRepeatHandler.post(mRepeatRunnable);
     }
 
     public void destroy() {

@@ -68,6 +68,7 @@ import com.archos.mediacenter.video.ui.navigation.NovaNavHost
 import com.archos.mediacenter.video.ui.navigation.NovaNavigation
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
+import com.archos.mediacenter.video.ui.tv.TvStatusLayout
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener
 import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter
@@ -175,7 +176,9 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         )
         setContent {
             if (isTvMode) {
-                NovaTvTheme { navigation.NovaNavHost() }
+                NovaTvTheme {
+                    TvStatusLayout { navigation.NovaNavHost() }
+                }
             } else {
                 NovaMobileTheme { navigation.NovaNavHost() }
             }

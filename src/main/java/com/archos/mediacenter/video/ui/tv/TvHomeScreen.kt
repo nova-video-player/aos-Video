@@ -695,12 +695,5 @@ fun TvHomeScreen(
                 .height(46.dp)
                 .graphicsLayer { alpha = logoAlphaState.value }
         )
-
-        // Layer 5: Top-right clock & scanning/scraping spinwheel
-        TvStatusOverlay(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 12.dp, end = 20.dp)
-        )
     }
 }

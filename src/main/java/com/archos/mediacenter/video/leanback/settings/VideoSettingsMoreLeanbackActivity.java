@@ -18,6 +18,7 @@ import android.os.Bundle;
 
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.leanback.LeanbackActivity;
+import com.archos.mediacenter.video.leanback.overlay.Overlay;
 import com.archos.mediacenter.video.utils.ThemeManager;
 
 public class VideoSettingsMoreLeanbackActivity extends LeanbackActivity {
@@ -30,5 +31,6 @@ public class VideoSettingsMoreLeanbackActivity extends LeanbackActivity {
         }
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_video_settings_more_leanback);
+        Overlay.attachToActivity(this);
     }
 }

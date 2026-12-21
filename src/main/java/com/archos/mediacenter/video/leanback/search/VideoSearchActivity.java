@@ -25,6 +25,7 @@ import android.view.KeyEvent;
 
 import com.archos.filecorelibrary.FileUtils;
 import com.archos.mediacenter.video.R;
+import com.archos.mediacenter.video.leanback.overlay.Overlay;
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
 import com.archos.mediacenter.video.leanback.details.VideoDetailsActivity;
@@ -78,6 +79,7 @@ public class VideoSearchActivity extends FragmentActivity {
         }
 
         setContentView(R.layout.androidtv_search_activity);
+        Overlay.attachToActivity(this);
 
         Bundle args = new Bundle();
         args.putInt(EXTRA_SEARCH_MODE, getIntent().getIntExtra(EXTRA_SEARCH_MODE, SEARCH_MODE_ALL));

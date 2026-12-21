@@ -21,6 +21,7 @@ import androidx.fragment.app.FragmentActivity;
 import android.view.KeyEvent;
 
 import com.archos.mediacenter.video.R;
+import com.archos.mediacenter.video.leanback.overlay.Overlay;
 
 public class ManualShowScrappingActivity extends FragmentActivity {
 
@@ -31,6 +32,7 @@ public class ManualShowScrappingActivity extends FragmentActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.leanback_manual_show_scrapping_activity);
+        Overlay.attachToActivity(this);
     }
 
     /**
