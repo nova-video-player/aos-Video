@@ -177,6 +177,8 @@ android {
         println("defaultConfig versionName : " + versionName)
         println("defaultConfig versionCode : " + versionCode)
         if (keystorePropertiesFile.exists()) signingConfig = signingConfigs.release
+        // Opt-in comparison of native poster cells inside the modern TV launcher.
+        buildConfigField "boolean", "TV_NATIVE_MOVIE_GRID", (project.findProperty("tvNativeMovieGrid") == "true").toString()
         if (project.hasProperty("sponsor")) {
             buildConfigField "boolean", "ENABLE_SPONSOR", "true"
         } else {

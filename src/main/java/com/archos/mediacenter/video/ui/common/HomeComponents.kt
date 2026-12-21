@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.common
 
+import android.content.Context
 import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -60,6 +61,16 @@ private const val POSTER_DECODE_WIDTH_PX = 240
 private const val POSTER_DECODE_HEIGHT_PX = 360
 private const val POSTER_CORNER_RADIUS_PX = 12f
 private val POSTER_ROUNDED_TRANSFORMATION = RoundedCornersTransformation(POSTER_CORNER_RADIUS_PX)
+
+/** Share cache keys and decode size across Compose and recycled TV posters. */
+internal fun posterRequest(context: Context, model: Any, clipCorners: Boolean): ImageRequest.Builder =
+    ImageRequest.Builder(context)
+        .data(model)
+        .size(POSTER_DECODE_WIDTH_PX, POSTER_DECODE_HEIGHT_PX)
+        .scale(Scale.FILL)
+        // A clipped grid card already rounds the image. Skip the extra bitmap copy.
+        .apply { if (!clipCorners) transformations(POSTER_ROUNDED_TRANSFORMATION) }
+        .crossfade(false)
 
 enum class HomeDestination {
     ALL_MOVIES,
@@ -215,16 +226,7 @@ fun PosterArtwork(
     val context = LocalContext.current
     val colors = NovaTheme.colors
     val imageRequest = remember(context, item.posterModel, clipCorners) {
-        item.posterModel?.let { model ->
-            ImageRequest.Builder(context)
-                .data(model)
-                .size(POSTER_DECODE_WIDTH_PX, POSTER_DECODE_HEIGHT_PX)
-                .scale(Scale.FILL)
-                // A clipped grid card already rounds the image. Skip the extra bitmap copy.
-                .apply { if (!clipCorners) transformations(POSTER_ROUNDED_TRANSFORMATION) }
-                .crossfade(false)
-                .build()
-        }
+        item.posterModel?.let { posterRequest(context, it, clipCorners).build() }
     }
 
     var loadState by remember(imageRequest) {

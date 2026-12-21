@@ -13,6 +13,8 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.tv
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +55,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +67,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.archos.mediacenter.video.BuildConfig
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.PosterArtwork
@@ -71,6 +75,7 @@ import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieBadgeInput
+import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.viewmodel.LIBRARY_FOCUS_DEBOUNCE_MS
 import com.archos.mediacenter.video.ui.viewmodel.LibraryPaneController
@@ -78,7 +83,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 
-private const val LIBRARY_GRID_COLUMNS = 6
+internal const val LIBRARY_GRID_COLUMNS = 6
 private const val HERO_SETTLE_MS = 180L
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -96,6 +101,8 @@ fun <T> TvLibraryPane(
 ) {
     val state by controller.uiState.collectAsStateWithLifecycle()
     val activeTab = state.activeTab
+    val nativeMovies = BuildConfig.TV_NATIVE_MOVIE_GRID && activeTab == MovieViewTab.ALL &&
+        nativeMovieGridAvailable()
     val buckets = state.buckets
     val selectedBucketId = state.selectedBucketId
     val items = state.items
@@ -111,17 +118,18 @@ fun <T> TvLibraryPane(
 
     val colors = NovaTheme.colors
     val gridState = rememberLazyListState()
+    val nativeScrolling = remember(activeTab, items.isEmpty()) { mutableStateOf(false) }
     val gridTargetFocusRequester = remember { FocusRequester() }
     var focusedRowKey by remember(title, activeTab, selectedBucketId) { mutableStateOf<String?>(null) }
     val focusedItemIdState = remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
     // Keep the focus outline, click target and Back bookmark live. Only the hero waits.
     // A new focus cancels both the timer and any wait for the grid to finish scrolling.
     val heroItemId = remember(focusedItemIdState) { mutableStateOf(savedItemId) }
-    LaunchedEffect(focusedItemIdState, gridState) {
+    LaunchedEffect(focusedItemIdState, gridState, nativeScrolling) {
         snapshotFlow { focusedItemIdState.value }.collectLatest { id ->
             if (id != heroItemId.value) {
                 delay(HERO_SETTLE_MS)
-                snapshotFlow { gridState.isScrollInProgress }.first { !it }
+                snapshotFlow { if (nativeMovies) nativeScrolling.value else gridState.isScrollInProgress }.first { !it }
                 heroItemId.value = id
             }
         }
@@ -131,6 +139,16 @@ fun <T> TvLibraryPane(
     val readyBadges = remember(controller) { mutableStateOf<ReadyBadges?>(null) }
     val markPosterFocus = remember(controller, activeTab, selectedBucketId) {
         LauncherPerfTracer.firstPosterFocusTimer()
+    }
+    val focusPoster: (Int, HomeVideoItem) -> Unit = { index, item ->
+        markPosterFocus()
+        focusedItemIdState.value = item.id
+        onSaveGridFocus(item.id, index, true)
+    }
+    val openPoster: (Int, HomeVideoItem) -> Unit = { index, item ->
+        focusedItemIdState.value = item.id
+        onSaveGridFocus(item.id, index, true)
+        onItemClick(item.withReadyBadges(readyBadges.value))
     }
     val itemsById = remember(items) {
         HashMap<Long, HomeVideoItem>(items.size).apply {
@@ -147,22 +165,15 @@ fun <T> TvLibraryPane(
     }
 
     val targetItemIndex = remember(items, savedItemId, savedItemIndex) {
-        if (items.isEmpty()) {
-            0
-        } else {
-            val byId = savedItemId?.let { id ->
-                items.indexOfFirst { it.id == id }
-            }?.takeIf { it >= 0 }
-            byId ?: savedItemIndex.coerceIn(0, items.lastIndex)
-        }
+        libraryGridTarget(items, savedItemId, savedItemIndex)
     }
 
     val defaultHeroItem = remember(items, targetItemIndex) {
         items.getOrNull(targetItemIndex) ?: items.firstOrNull()
     }
 
-    LaunchedEffect(isLoadingItems, items, title) {
-        if (isLoadingItems || items.isEmpty() || !savedFocusInGrid) return@LaunchedEffect
+    LaunchedEffect(isLoadingItems, items, title, nativeMovies) {
+        if (nativeMovies || isLoadingItems || items.isEmpty() || !savedFocusInGrid) return@LaunchedEffect
         val row = targetItemIndex / LIBRARY_GRID_COLUMNS
         // A rescan can move a poster to a different lazy item. Leave live focus
         // alone when the same row survives, including when a preview grows.
@@ -336,6 +347,16 @@ fun <T> TvLibraryPane(
                     )
                 }
             }
+            nativeMovies -> TvNativeMovieGrid(
+                items = items,
+                restoreIndex = targetItemIndex.takeIf { savedFocusInGrid && !isRailExpanded && !isLoadingItems },
+                tabs = entryFocusRequester.takeUnless { state.hasError },
+                rail = leftRailFocusRequester,
+                onScroll = { nativeScrolling.value = it },
+                onFocus = focusPoster,
+                onClick = openPoster,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
             else -> {
                 LazyColumn(
                     state = gridState,
@@ -366,15 +387,9 @@ fun <T> TvLibraryPane(
                                 } else null,
                                 onFocus = {
                                     focusedRowKey = items[row * LIBRARY_GRID_COLUMNS].posterKey
-                                    markPosterFocus()
-                                    focusedItemIdState.value = item.id
-                                    onSaveGridFocus(item.id, index, true)
+                                    focusPoster(index, item)
                                 },
-                                onClick = {
-                                    focusedItemIdState.value = item.id
-                                    onSaveGridFocus(item.id, index, true)
-                                    onItemClick(item.withReadyBadges(readyBadges.value))
-                                }
+                                onClick = { openPoster(index, item) }
                             )
                         }
                     }
@@ -564,4 +579,26 @@ private fun TvLibraryHeroSlot(
         }
     }
     TvHeroHeader(item = activeHero?.withReadyBadges(readyBadges.value), compact = true)
+}
+
+// AndroidView did not expose individual cells in the TV accessibility tree during testing.
+// Keep Compose semantics for screen readers. Decide once on entry to avoid switching under focus.
+@Composable
+private fun nativeMovieGridAvailable(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val manager = context.getSystemService(AccessibilityManager::class.java)
+        manager != null && !manager.isTouchExplorationEnabled &&
+            manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN).isEmpty()
+    }
+}
+
+/** Preserve a file across a re-sort. If it disappeared, use the closest remaining slot. */
+internal fun libraryGridTarget(items: List<HomeVideoItem>, id: Long?, fallback: Int): Int {
+    if (items.isEmpty()) return 0
+    if (id != null && items.getOrNull(fallback)?.id != id) {
+        val index = items.indexOfFirst { it.id == id }
+        if (index >= 0) return index
+    }
+    return fallback.coerceIn(0, items.lastIndex)
 }
