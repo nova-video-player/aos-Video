@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.tv
 import android.content.Context
 import android.graphics.Rect
 import android.view.KeyEvent
+import android.view.SoundEffectConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
@@ -150,11 +151,11 @@ internal fun TvNativePosterGrid(
     }
 }
 
-// Finish one row before the next held-key repeat.
+// Repeats can arrive before this animation finishes.
 private const val ROW_SCROLL_MS = 90
 private val rowEasing = DecelerateInterpolator()
 
-private class PosterRecyclerView(
+internal class PosterRecyclerView(
     context: Context,
     private val boundary: (Int, Int) -> Boolean
 ) : RecyclerView(context) {
@@ -165,11 +166,39 @@ private class PosterRecyclerView(
 
     override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
         if (event == null) return false
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            val index = focusedChild?.let(::getChildAdapterPosition) ?: NO_POSITION
+        val child = focusedChild
+        if (event.action == KeyEvent.ACTION_DOWN && child != null) {
+            val index = getChildAdapterPosition(child)
+            val up = event.keyCode == KeyEvent.KEYCODE_DPAD_UP
+            if (up || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (index == NO_POSITION) return true
+                if (up && index < LIBRARY_GRID_COLUMNS) {
+                    // Enter the tab or filter only on a fresh press from the first row.
+                    if (event.repeatCount == 0) boundary(index, event.keyCode)
+                } else {
+                    moveOneRow(child, index, up)
+                }
+                return true
+            }
             if (index != NO_POSITION && boundary(index, event.keyCode)) return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun moveOneRow(child: View, index: Int, up: Boolean) {
+        val last = (adapter?.itemCount ?: return) - 1
+        if (!up && index / LIBRARY_GRID_COLUMNS == last / LIBRARY_GRID_COLUMNS) return
+        val target = if (up) index - LIBRARY_GRID_COLUMNS else minOf(index + LIBRARY_GRID_COLUMNS, last)
+        val direction = if (up) View.FOCUS_UP else View.FOCUS_DOWN
+        // Compose only sees attached children. Let GridLayoutManager lay out the next
+        // row before Compose can redirect Up to a tab while scrolling is in flight.
+        val next = findViewHolderForAdapterPosition(target)?.itemView ?: run {
+            focusSearch(child, direction)
+            findViewHolderForAdapterPosition(target)?.itemView
+        }
+        if (next?.requestFocus(direction) == true) {
+            playSoundEffect(if (up) SoundEffectConstants.NAVIGATION_UP else SoundEffectConstants.NAVIGATION_DOWN)
+        }
     }
 }
 

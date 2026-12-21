@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.tv
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.KeyEvent
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
@@ -34,6 +35,44 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33], application = Application::class)
 class NativePosterGridTest {
     private val movie = HomeVideoItem(1L, "Film", "2020", "", 2020, 0f, null, null, 0.4f, false, "HD")
+
+    @Test
+    fun heldVerticalKeysStayInTheGridUntilAFreshUpFromTheFirstRow() {
+        val scope = MainScope()
+        val exits = mutableListOf<Int>()
+        val grid = PosterRecyclerView(RuntimeEnvironment.getApplication()) { index, key ->
+            assertEquals(KeyEvent.KEYCODE_DPAD_UP, key)
+            exits.add(index)
+        }
+        try {
+            val adapter = PosterGridAdapter(NovaColorPalettes.novaBlack(), scope, { _, _ -> }) { _, _, _ -> }
+            grid.adapter = adapter
+            adapter.show(grid, List(53) { movie.copy(id = it + 1L) }, 52)
+            grid.measure(
+                View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY)
+            )
+            grid.layout(0, 0, 1440, 480)
+
+            // Dispatch repeats without waiting for the row animation to finish.
+            fun press(key: Int, repeat: Int, expected: Int) {
+                assertTrue(grid.dispatchKeyEvent(KeyEvent(0, repeat * 50L, KeyEvent.ACTION_DOWN, key, repeat)))
+                assertEquals(expected, grid.getChildAdapterPosition(requireNotNull(grid.focusedChild)))
+            }
+            repeat(10) { press(KeyEvent.KEYCODE_DPAD_UP, it, (52 - 6 * (it + 1)).coerceAtLeast(4)) }
+            assertTrue(exits.isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_UP, 0, 4)
+            assertEquals(listOf(4), exits)
+
+            // Column six has no match in the five-poster final row.
+            assertTrue(requireNotNull(grid.findViewHolderForAdapterPosition(5)).itemView.requestFocus())
+            repeat(10) { press(KeyEvent.KEYCODE_DPAD_DOWN, it, (5 + 6 * (it + 1)).coerceAtMost(52)) }
+            assertEquals(listOf(4), exits)
+        } finally {
+            grid.adapter = null
+            scope.cancel()
+        }
+    }
 
     @Test
     fun recyclerRestoresTheExactColumnAndOpensTheBookmarkedItem() {
