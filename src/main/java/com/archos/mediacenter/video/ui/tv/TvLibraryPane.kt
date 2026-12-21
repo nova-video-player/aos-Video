@@ -224,6 +224,7 @@ fun <T> TvLibraryPane(
 
         Spacer(modifier = Modifier.height(6.dp))
 
+        val bucketFocusRequester = remember { FocusRequester() }
         // Keep the active tab mounted when Back restores the grid before the rail receives focus.
         val tabsState = rememberLazyListState(
             initialFirstVisibleItemIndex = tabs.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
@@ -246,6 +247,10 @@ fun <T> TvLibraryPane(
                 var chipModifier: Modifier = Modifier
                 if (isSelected) {
                     chipModifier = chipModifier.focusRequester(entryFocusRequester)
+                    // Enter the filter whose posters are shown, even if another chip is closer.
+                    if (buckets.isNotEmpty()) {
+                        chipModifier = chipModifier.focusProperties { down = bucketFocusRequester }
+                    }
                 }
                 if (index == 0 && leftRailFocusRequester != null) {
                     chipModifier = chipModifier.focusProperties { left = leftRailFocusRequester }
@@ -267,16 +272,17 @@ fun <T> TvLibraryPane(
             }
         }
 
-        val bucketFocusRequester = remember { FocusRequester() }
         val retryFocusRequester = remember { FocusRequester() }
 
         // Dimension 2b: Secondary sub-filter chips when a grouped tab has buckets
         if (buckets.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
-            // Mount the selected bucket on return from Details, even far along the row.
-            val bucketState = rememberLazyListState(
-                initialFirstVisibleItemIndex = buckets.indexOfFirst { it.id == selectedBucketId }.coerceAtLeast(0)
-            )
+            // Cached tabs can switch without removing this row. Start each at its own selection.
+            val bucketState = key(activeTab) {
+                rememberLazyListState(
+                    initialFirstVisibleItemIndex = buckets.indexOfFirst { it.id == selectedBucketId }.coerceAtLeast(0)
+                )
+            }
             LazyRow(
                 state = bucketState,
                 contentPadding = PaddingValues(horizontal = 28.dp),
@@ -288,13 +294,8 @@ fun <T> TvLibraryPane(
                     key = { _, bucket -> "${activeTab}_${bucket.id}" }
                 ) { index, bucket ->
                     val isSelected = (selectedBucketId ?: buckets.firstOrNull()?.id) == bucket.id
-                    var bucketModifier: Modifier = Modifier
-                    if (nativeGrid) {
-                        // Return through the selected filter to its own tab, even if the
-                        // two chips have very different horizontal positions.
-                        bucketModifier = bucketModifier.focusProperties { up = entryFocusRequester }
-                        if (isSelected) bucketModifier = bucketModifier.focusRequester(bucketFocusRequester)
-                    }
+                    var bucketModifier: Modifier = Modifier.focusProperties { up = entryFocusRequester }
+                    if (isSelected) bucketModifier = bucketModifier.focusRequester(bucketFocusRequester)
                     if (index == 0 && leftRailFocusRequester != null) {
                         bucketModifier = bucketModifier.focusProperties { left = leftRailFocusRequester }
                     }
