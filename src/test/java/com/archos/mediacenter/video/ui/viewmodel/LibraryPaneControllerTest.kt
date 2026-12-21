@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.viewmodel
 
+import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryBucket
 import com.archos.mediacenter.video.ui.model.MovieViewTab
@@ -24,12 +25,95 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryPaneControllerTest {
     private val year = LibraryBucket(1984, "1984", "41", 1)
     private val film = HomeVideoItem(13, "Dune", "", "", 1984, 0f, null, null, 0f, false, null, scraperId = 41)
+
+    @Test
+    fun moviePreviewsAreBrowsableButOnlyTheCompleteGridSetsTheCount() = runBlocking {
+        val movies = List(1724) { film.copy(id = it + 1L) }
+        val nextBatch = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var loads = 0
+        val pane = LibraryPaneController(
+            this, MovieViewTab.ALL,
+            content = { LibraryContent.MOVIES },
+            isDirect = { true },
+            loadAll = { _, preview ->
+                loads++
+                checkNotNull(preview)(movies.take(19))
+                nextBatch.await()
+                preview(movies.take(110))
+                finish.await()
+                movies
+            },
+            loadBuckets = { error("Direct grid") },
+            loadBucket = { _, _ -> error("Direct grid") }
+        )
+        pane.ensureLoaded()
+        yield()
+        assertEquals(19, pane.uiState.value.items.size)
+        assertTrue(pane.uiState.value.isLoadingItems)
+        assertNull(pane.uiState.value.confirmedItemCount)
+        pane.ensureLoaded()
+        nextBatch.complete(Unit)
+        yield()
+        assertEquals(110, pane.uiState.value.items.size)
+        assertTrue(pane.uiState.value.isLoadingItems)
+        assertNull(pane.uiState.value.confirmedItemCount)
+        finish.complete(Unit)
+        yield()
+        assertEquals(1, loads)
+        assertFalse(pane.uiState.value.isLoadingItems)
+        assertEquals(1724, pane.uiState.value.confirmedItemCount)
+    }
+
+    @Test
+    fun animeTabsKeepSeparateCountsDuringReloadAfterInvalidation() = runBlocking {
+        val movies = listOf(film, film.copy(id = 14), film.copy(id = 15))
+        val finish = CompletableDeferred<Unit>()
+        var refreshing = false
+        val pane = LibraryPaneController(
+            this, AnimeViewTab.ALL_MOVIES,
+            content = { if (it == AnimeViewTab.ALL_SHOWS) LibraryContent.SHOWS else LibraryContent.MOVIES },
+            isDirect = { true },
+            loadAll = { tab, preview ->
+                when {
+                    tab == AnimeViewTab.ALL_SHOWS -> listOf(film.copy(isTvShow = true))
+                    !refreshing -> movies
+                    else -> {
+                        checkNotNull(preview)(movies.take(1))
+                        finish.await()
+                        movies.take(2)
+                    }
+                }
+            },
+            loadBuckets = { error("Direct grid") },
+            loadBucket = { _, _ -> error("Direct grid") }
+        )
+        pane.ensureLoaded()
+        yield()
+        assertEquals(3, pane.uiState.value.confirmedItemCount)
+        pane.selectTab(AnimeViewTab.ALL_SHOWS)
+        assertNull(pane.uiState.value.confirmedItemCount)
+        yield()
+        assertEquals(1, pane.uiState.value.confirmedItemCount)
+        refreshing = true
+        pane.invalidate()
+        yield()
+        pane.selectTab(AnimeViewTab.ALL_MOVIES)
+        assertEquals(3, pane.uiState.value.confirmedItemCount)
+        yield()
+        assertEquals(1, pane.uiState.value.items.size)
+        assertEquals(3, pane.uiState.value.confirmedItemCount)
+        finish.complete(Unit)
+        yield()
+        assertEquals(2, pane.uiState.value.confirmedItemCount)
+    }
 
     @Test
     fun onlyRequestAPreviewWhenThereIsNoGridToKeep() = runBlocking {
@@ -80,14 +164,17 @@ class LibraryPaneControllerTest {
         assertFalse(pane.uiState.value.hasError)
         pane.savedFocusedItemId = film.id
         pane.invalidate()
+        assertEquals(1, pane.uiState.value.confirmedItemCount)
         yield()
         assertTrue(pane.uiState.value.hasError)
+        assertEquals(1, pane.uiState.value.confirmedItemCount)
         assertEquals(listOf(film), pane.uiState.value.items)
         assertEquals(film.id, pane.savedFocusedItemId)
         pane.retry()
         yield()
         assertFalse(pane.uiState.value.hasError)
         assertTrue(pane.uiState.value.items.isEmpty())
+        assertEquals(0, pane.uiState.value.confirmedItemCount)
     }
 
     @Test
@@ -189,7 +276,9 @@ class LibraryPaneControllerTest {
         yield()
         assertEquals(null, pane.savedFocusedItemId)
         assertEquals(listOf(saga), pane.uiState.value.items)
+        assertEquals(1, pane.uiState.value.confirmedItemCount)
         pane.selectTab(MovieViewTab.ALL)
+        assertNull(pane.uiState.value.confirmedItemCount)
         yield()
         assertEquals(2, attempts)
         assertEquals(2, pane.uiState.value.items.size)
@@ -210,9 +299,11 @@ class LibraryPaneControllerTest {
         repeat(2) {
             pane.selectTab(TvShowViewTab.ALL)
             yield()
+            assertEquals(1, pane.uiState.value.confirmedItemCount)
             pane.selectTab(TvShowViewTab.EPISODES_BY_DATE)
             yield()
             assertEquals(listOf(episode), pane.uiState.value.items)
+            assertNull(pane.uiState.value.confirmedItemCount)
         }
         assertEquals(1, queries)
     }

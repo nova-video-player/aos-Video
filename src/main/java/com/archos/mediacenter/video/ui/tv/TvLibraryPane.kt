@@ -237,10 +237,11 @@ fun <T> TvLibraryPane(
             itemsIndexed(items = tabs, key = { _, pair -> pair.first.toString() }) { index, (tab, labelRes) ->
                 val isSelected = activeTab == tab
                 val baseLabel = stringResource(labelRes)
-                val tabLabel = if (isSelected && buckets.isEmpty() && !isLoadingItems && !state.hasError) {
-                    "$baseLabel (${items.size})"
-                } else {
-                    baseLabel
+                val tabLabel = when {
+                    !isSelected || !controller.isDirect(tab) -> baseLabel
+                    state.confirmedItemCount != null -> "$baseLabel (${state.confirmedItemCount})"
+                    isLoadingItems -> "$baseLabel (…)"
+                    else -> baseLabel
                 }
                 var chipModifier: Modifier = Modifier
                 if (isSelected) {

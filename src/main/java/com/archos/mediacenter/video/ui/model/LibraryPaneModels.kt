@@ -49,7 +49,10 @@ data class LibraryPaneUiState<T>(
     val selectedBucketId: Long? = null,
     val items: List<HomeVideoItem> = emptyList(),
     val isLoadingBuckets: Boolean = false,
+    /** Stays true while a preview or the previous grid is visible during a load. */
     val isLoadingItems: Boolean = true,
+    /** Last complete total for this direct tab. Null until its first successful load. */
+    val confirmedItemCount: Int? = null,
     val hasError: Boolean = false
 ) {
     val selectedBucket: LibraryBucket?

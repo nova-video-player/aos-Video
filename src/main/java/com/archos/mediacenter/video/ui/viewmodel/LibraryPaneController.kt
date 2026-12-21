@@ -52,7 +52,7 @@ class LibraryPaneController<T> internal constructor(
     private val scope: CoroutineScope,
     initialTab: T,
     private val content: (T) -> LibraryContent,
-    private val isDirect: (T) -> Boolean,
+    internal val isDirect: (T) -> Boolean,
     private val loadAll: suspend (T, ((List<HomeVideoItem>) -> Unit)?) -> List<HomeVideoItem>,
     private val loadBuckets: suspend (T) -> List<LibraryBucket>,
     private val loadBucket: suspend (T, String) -> List<HomeVideoItem>
@@ -60,6 +60,8 @@ class LibraryPaneController<T> internal constructor(
     private val state = MutableStateFlow(LibraryPaneUiState(activeTab = initialTab))
     val uiState = state.asStateFlow()
     private val grids = mutableMapOf<LibraryContent, List<HomeVideoItem>>()
+    // Keep only the last total across invalidation. It never satisfies a grid request.
+    private val confirmedCounts = mutableMapOf<T, Int>()
     private val buckets = mutableMapOf<T, List<LibraryBucket>>()
     private val episodes = mutableMapOf<Long, List<HomeVideoItem>>()
     private var request: Job? = null
@@ -132,6 +134,7 @@ class LibraryPaneController<T> internal constructor(
         state.value = LibraryPaneUiState(
             activeTab = tab,
             items = if (changed) emptyList() else previous.items,
+            confirmedItemCount = confirmedCounts[tab],
             buckets = buckets[tab] ?: if (changed) emptyList() else previous.buckets,
             selectedBucketId = preferredId,
             isLoadingBuckets = !direct && tab !in buckets
@@ -148,7 +151,7 @@ class LibraryPaneController<T> internal constructor(
                     // grid stays mounted, including focus beyond the first page.
                     val preview: ((List<HomeVideoItem>) -> Unit)? = if (state.value.items.isEmpty()) {
                         { first ->
-                            if (isActive) state.value = state.value.copy(items = first, isLoadingItems = false)
+                            if (isActive) state.value = state.value.copy(items = first)
                         }
                     } else null
                     grids[type] ?: loadAll(tab, preview).also {
@@ -178,7 +181,10 @@ class LibraryPaneController<T> internal constructor(
                     }
                 }
                 ensureActive()
-                state.value = state.value.copy(items = items, isLoadingItems = false)
+                if (direct) confirmedCounts[tab] = items.size
+                state.value = state.value.copy(
+                    items = items, isLoadingItems = false, confirmedItemCount = confirmedCounts[tab]
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
