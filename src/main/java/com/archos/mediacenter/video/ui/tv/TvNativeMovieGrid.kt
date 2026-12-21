@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,13 +44,22 @@ import androidx.leanback.widget.VerticalGridView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import coil3.imageLoader
+import coil3.request.CachePolicy
 import com.archos.mediacenter.video.ui.common.LocalActiveSharedPosterKey
 import com.archos.mediacenter.video.ui.common.LocalAnimatedVisibilityScope
 import com.archos.mediacenter.video.ui.common.PosterArtwork
+import com.archos.mediacenter.video.ui.common.posterRequest
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.theme.NovaThemeColors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 /** Only the scrolling surface is native. The pane still owns focus bookmarks, hero and navigation. */
 @Composable
@@ -82,8 +92,9 @@ internal fun TvNativeMovieGrid(
 
     Box(modifier.semantics { isTraversalGroup = true }) {
         key(colors) {
+            val scope = rememberCoroutineScope()
             val adapter = remember {
-                MovieGridAdapter(colors, { index, item -> currentFocus(index, item) }) { index, item, rect ->
+                MovieGridAdapter(colors, scope, { index, item -> currentFocus(index, item) }) { index, item, rect ->
                     clickedBounds = rect
                     currentClick(index, item)
                 }
@@ -104,7 +115,12 @@ internal fun TvNativeMovieGrid(
                         setItemViewCacheSize(LIBRARY_GRID_COLUMNS)
                         this.adapter = adapter
                         addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                                if (dy != 0) adapter.onVerticalScroll(recyclerView, dy)
+                            }
+
                             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                                adapter.updatePreload(recyclerView)
                                 currentScroll(newState != RecyclerView.SCROLL_STATE_IDLE)
                             }
                         })
@@ -150,14 +166,35 @@ private object MovieScrollBehavior : BaseGridView.SmoothScrollByBehavior {
     override fun configSmoothScrollByInterpolator(dx: Int, dy: Int) = easing
 }
 
+private const val PRELOAD_ROWS = 4
+private const val PRELOAD_IDLE_MS = 180L
+private const val PRELOAD_WORKERS = 2
+
+/** Skip the entire visible edge row, including when only part of it is on screen. */
+internal fun moviePreloadPositions(edge: Int, count: Int, down: Boolean): IntProgression {
+    if (edge !in 0 until count) return IntRange.EMPTY
+    val rowStart = edge / LIBRARY_GRID_COLUMNS * LIBRARY_GRID_COLUMNS
+    val limit = PRELOAD_ROWS * LIBRARY_GRID_COLUMNS
+    return if (down) {
+        val start = rowStart + LIBRARY_GRID_COLUMNS
+        start until minOf(start + limit, count)
+    } else {
+        rowStart - 1 downTo maxOf(rowStart - limit, 0)
+    }
+}
+
 private class MovieGridAdapter(
     private val colors: NovaThemeColors,
+    private val scope: CoroutineScope,
     private val onFocus: (Int, HomeVideoItem) -> Unit,
     private val onClick: (Int, HomeVideoItem, Rect) -> Unit
 ) : ListAdapter<HomeVideoItem, MovieGridAdapter.Holder>(MovieDiff) {
     private var submitted: List<HomeVideoItem>? = null
     private var flyingId: Long? = null
-    private var receivedFocus = false
+    private var focusedRow: Int? = null
+    private val receivedFocus get() = focusedRow != null
+    private var scrollingDown = true
+    private var preload: Job? = null
 
     init {
         setHasStableIds(true)
@@ -165,14 +202,66 @@ private class MovieGridAdapter(
 
     override fun getItemId(position: Int) = getItem(position).id
 
+    fun onVerticalScroll(grid: RecyclerView, dy: Int) {
+        // Leanback can finish a D-pad scroll with a small alignment correction in
+        // the opposite direction. Trust focused rows while the grid owns focus.
+        if (!grid.hasFocus()) scrollingDown = dy > 0
+        // Immediate jumps can move the viewport without changing the scroll state.
+        if (grid.scrollState == RecyclerView.SCROLL_STATE_IDLE) updatePreload(grid)
+    }
+
+    fun updatePreload(grid: RecyclerView) {
+        preload?.cancel()
+        if (grid.scrollState != RecyclerView.SCROLL_STATE_IDLE) return
+        preload = scope.launch {
+            // Ignore the short idle gaps between D-pad repeats. Warm only Coil's shared
+            // cache, without laying out extra cards or competing with visible requests.
+            delay(PRELOAD_IDLE_MS)
+            if (!grid.isShown || grid.adapter !== this@MovieGridAdapter) return@launch
+            val down = scrollingDown
+            var edge = if (down) RecyclerView.NO_POSITION else itemCount
+            for (i in 0 until grid.childCount) {
+                val child = grid.getChildAt(i)
+                if (child.bottom <= 0 || child.top >= grid.height) continue
+                val index = grid.getChildAdapterPosition(child)
+                if (index == RecyclerView.NO_POSITION) continue
+                edge = if (down) maxOf(edge, index) else minOf(edge, index)
+            }
+            val items = currentList
+            val models = moviePreloadPositions(edge, items.size, down)
+                .mapNotNull { items[it].posterModel }.distinct()
+            val context = grid.context
+            val loader = context.imageLoader
+            // Limit speculative decoding to two images at a time, nearest row first.
+            repeat(minOf(PRELOAD_WORKERS, models.size)) { worker ->
+                launch(Dispatchers.IO) {
+                    for (i in worker until models.size step PRELOAD_WORKERS) {
+                        ensureActive()
+                        val request = posterRequest(context, models[i], clipCorners = true)
+                            .networkCachePolicy(CachePolicy.DISABLED)
+                            .build()
+                        loader.execute(request)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        preload?.cancel()
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
     fun show(grid: VerticalGridView, items: List<HomeVideoItem>, restoreIndex: Int?) {
         // A bookmark outside the preview must wait for the full list, even if its contents
         // are identical to the preview. Never pull focus back after the user left the grid.
         if (submitted === items && (restoreIndex == null || receivedFocus)) return
         submitted = items
+        preload?.cancel()
         // ListAdapter discards stale diffs when a preview is overtaken by the full result.
         submitList(items) {
             if (grid.adapter !== this) return@submitList
+            updatePreload(grid)
             if (!receivedFocus && restoreIndex != null) {
                 grid.selectedPosition = restoreIndex
                 grid.doOnLayout { it.requestFocus() }
@@ -202,11 +291,16 @@ private class MovieGridAdapter(
         card.setOnFocusChangeListener { _, focused ->
             val index = holder.bindingAdapterPosition
             if (focused && index != RecyclerView.NO_POSITION) {
-                receivedFocus = true
+                val row = index / LIBRARY_GRID_COLUMNS
+                focusedRow?.let { previous ->
+                    if (row != previous) scrollingDown = row > previous
+                }
+                focusedRow = row
                 onFocus(index, getItem(index))
             }
         }
         card.setOnClickListener {
+            preload?.cancel()
             val index = holder.bindingAdapterPosition
             if (index != RecyclerView.NO_POSITION) onClick(index, getItem(index), card.posterBounds())
         }

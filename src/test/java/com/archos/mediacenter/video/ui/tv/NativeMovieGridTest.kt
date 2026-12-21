@@ -32,6 +32,23 @@ class NativeMovieGridTest {
     private val movie = HomeVideoItem(1L, "Film", "2020", "", 2020, 0f, null, null, 0.4f, false, "HD")
 
     @Test
+    fun idlePreloadStartsBeyondTheVisibleRowAndFollowsTravelDirection() {
+        assertEquals((12..35).toList(), moviePreloadPositions(10, 100, down = true).toList())
+        assertEquals((41 downTo 18).toList(), moviePreloadPositions(43, 100, down = false).toList())
+    }
+
+    @Test
+    fun idlePreloadRespectsPreviewAndPartialRowBounds() {
+        assertEquals((12..17).toList(), moviePreloadPositions(11, 18, down = true).toList())
+        assertEquals((48..52).toList(), moviePreloadPositions(47, 53, down = true).toList())
+        assertEquals((5 downTo 0).toList(), moviePreloadPositions(6, 53, down = false).toList())
+        assertTrue(moviePreloadPositions(52, 53, down = true).isEmpty())
+        assertTrue(moviePreloadPositions(0, 53, down = false).isEmpty())
+        assertTrue(moviePreloadPositions(-1, 53, down = true).isEmpty())
+        assertTrue(moviePreloadPositions(53, 53, down = false).isEmpty())
+    }
+
+    @Test
     fun focusFollowsTheFileThroughInsertionsAndResorting() {
         val movies = List(53) { movie.copy(id = it + 1L) }
         assertEquals(8, libraryGridTarget(movies.take(18), 9, 8))
