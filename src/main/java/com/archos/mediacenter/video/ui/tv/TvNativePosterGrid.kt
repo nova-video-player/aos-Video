@@ -47,6 +47,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.imageLoader
 import coil3.request.CachePolicy
+import com.archos.mediacenter.video.ui.common.ESTIMATED_POSTER_BYTES
 import com.archos.mediacenter.video.ui.common.LocalActiveSharedPosterKey
 import com.archos.mediacenter.video.ui.common.LocalAnimatedVisibilityScope
 import com.archos.mediacenter.video.ui.common.PosterArtwork
@@ -199,21 +200,33 @@ private fun RecyclerView.focusPoster(index: Int) {
     doOnLayout { findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
 }
 
-private const val PRELOAD_ROWS = 4
+private const val MIB = 1024L * 1024
 private const val PRELOAD_IDLE_MS = 180L
 private const val PRELOAD_WORKERS = 2
 
-/** Skip the entire visible edge row, including when only part of it is on screen. */
-internal fun posterPreloadPositions(edge: Int, count: Int, down: Boolean): IntProgression {
-    if (edge !in 0 until count) return IntRange.EMPTY
-    val rowStart = edge / LIBRARY_GRID_COLUMNS * LIBRARY_GRID_COLUMNS
-    val limit = PRELOAD_ROWS * LIBRARY_GRID_COLUMNS
-    return if (down) {
-        val start = rowStart + LIBRARY_GRID_COLUMNS
-        start until minOf(start + limit, count)
-    } else {
-        rowStart - 1 downTo maxOf(rowStart - limit, 0)
+/** Rows on each side. Use Coil's live limit so normal LRU occupancy never stops preloading. */
+internal fun posterPreloadRows(cacheBytes: Long): Int {
+    if (cacheBytes <= 0) return 0
+    val rows = when {
+        cacheBytes <= 24 * MIB -> 2
+        cacheBytes < 48 * MIB -> 3
+        cacheBytes <= 96 * MIB -> 4
+        else -> 6
     }
+    // On very small caches leave at least half the estimated budget for visible art and backdrops.
+    val rowBytes = LIBRARY_GRID_COLUMNS * ESTIMATED_POSTER_BYTES
+    return minOf(rows.toLong(), cacheBytes / 2 / (2 * rowBytes)).toInt()
+}
+
+/** Skip partly visible rows. Warm nearest rows in the travel direction, then the reverse path. */
+internal fun posterPreloadPositions(visible: IntRange, count: Int, rows: Int, down: Boolean): List<Int> {
+    if (rows <= 0 || visible.isEmpty() || visible.first < 0 || visible.last >= count) return emptyList()
+    val first = visible.first / LIBRARY_GRID_COLUMNS * LIBRARY_GRID_COLUMNS
+    val next = (visible.last / LIBRARY_GRID_COLUMNS + 1) * LIBRARY_GRID_COLUMNS
+    val limit = rows * LIBRARY_GRID_COLUMNS
+    val above = first - 1 downTo maxOf(first - limit, 0)
+    val below = next until minOf(next + limit, count)
+    return if (down) below + above else above + below
 }
 
 internal class PosterGridAdapter(
@@ -251,20 +264,23 @@ internal class PosterGridAdapter(
             // cache, without laying out extra cards or competing with visible requests.
             delay(PRELOAD_IDLE_MS)
             if (!grid.isShown || grid.adapter !== this@PosterGridAdapter) return@launch
-            val down = scrollingDown
-            var edge = if (down) RecyclerView.NO_POSITION else itemCount
+            val context = grid.context
+            val loader = context.imageLoader
+            val rows = posterPreloadRows(loader.memoryCache?.maxSize ?: 0L)
+            if (rows == 0) return@launch
+            var first = itemCount
+            var last = RecyclerView.NO_POSITION
             for (i in 0 until grid.childCount) {
                 val child = grid.getChildAt(i)
                 if (child.bottom <= 0 || child.top >= grid.height) continue
                 val index = grid.getChildAdapterPosition(child)
                 if (index == RecyclerView.NO_POSITION) continue
-                edge = if (down) maxOf(edge, index) else minOf(edge, index)
+                first = minOf(first, index)
+                last = maxOf(last, index)
             }
             val items = currentList
-            val models = posterPreloadPositions(edge, items.size, down)
+            val models = posterPreloadPositions(first..last, items.size, rows, scrollingDown)
                 .mapNotNull { items[it].posterModel }.distinct()
-            val context = grid.context
-            val loader = context.imageLoader
             // Limit speculative decoding to two images at a time, nearest row first.
             repeat(minOf(PRELOAD_WORKERS, models.size)) { worker ->
                 launch(Dispatchers.IO) {

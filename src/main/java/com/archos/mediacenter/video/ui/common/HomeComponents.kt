@@ -59,6 +59,8 @@ import com.archos.mediacenter.video.ui.theme.NovaTheme
 private const val POSTER_LOG_TAG = "PosterArtwork"
 private const val POSTER_DECODE_WIDTH_PX = 240
 private const val POSTER_DECODE_HEIGHT_PX = 360
+// Estimate at four bytes per pixel. Coil accounts for the actual decoded size.
+internal const val ESTIMATED_POSTER_BYTES = POSTER_DECODE_WIDTH_PX * POSTER_DECODE_HEIGHT_PX * 4L
 private const val POSTER_CORNER_RADIUS_PX = 12f
 private val POSTER_ROUNDED_TRANSFORMATION = RoundedCornersTransformation(POSTER_CORNER_RADIUS_PX)
 

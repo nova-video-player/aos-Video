@@ -72,20 +72,50 @@ class NativePosterGridTest {
     }
 
     @Test
-    fun idlePreloadStartsBeyondTheVisibleRowAndFollowsTravelDirection() {
-        assertEquals((12..35).toList(), posterPreloadPositions(10, 100, down = true).toList())
-        assertEquals((41 downTo 18).toList(), posterPreloadPositions(43, 100, down = false).toList())
+    fun preloadDepthTracksTheCurrentCoilLimit() {
+        val mib = 1024L * 1024
+        assertEquals(2, posterPreloadRows(16 * mib))
+        assertEquals(2, posterPreloadRows(24 * mib))
+        assertEquals(3, posterPreloadRows(24 * mib + 1))
+        assertEquals(3, posterPreloadRows(48 * mib - 1))
+        assertEquals(4, posterPreloadRows(48 * mib))
+        assertEquals(4, posterPreloadRows(53_687_091L)) // Chromecast HD
+        assertEquals(4, posterPreloadRows(96 * mib))
+        assertEquals(6, posterPreloadRows(96 * mib + 1))
+        assertEquals(6, posterPreloadRows(512 * mib))
     }
 
     @Test
-    fun idlePreloadRespectsPreviewAndPartialRowBounds() {
-        assertEquals((12..17).toList(), posterPreloadPositions(11, 18, down = true).toList())
-        assertEquals((48..52).toList(), posterPreloadPositions(47, 53, down = true).toList())
-        assertEquals((5 downTo 0).toList(), posterPreloadPositions(6, 53, down = false).toList())
-        assertTrue(posterPreloadPositions(52, 53, down = true).isEmpty())
-        assertTrue(posterPreloadPositions(0, 53, down = false).isEmpty())
-        assertTrue(posterPreloadPositions(-1, 53, down = true).isEmpty())
-        assertTrue(posterPreloadPositions(53, 53, down = false).isEmpty())
+    fun tinyOrDisabledCachesLimitSpeculativeDecoding() {
+        val mib = 1024L * 1024
+        assertEquals(0, posterPreloadRows(0))
+        assertEquals(0, posterPreloadRows(4 * mib))
+        assertEquals(1, posterPreloadRows(8 * mib))
+        assertTrue(posterPreloadPositions(12..23, 100, rows = 0, down = true).isEmpty())
+    }
+
+    @Test
+    fun centeredWindowSkipsPartlyVisibleRowsAndPrioritizesTravelDirection() {
+        val above = 41 downTo 18
+        val below = 54..77
+        assertEquals(below + above, posterPreloadPositions(43..51, 100, rows = 4, down = true))
+        assertEquals(above + below, posterPreloadPositions(43..51, 100, rows = 4, down = false))
+        for (rows in listOf(1, 2, 3, 4, 6)) {
+            val positions = posterPreloadPositions(43..51, 100, rows, down = true)
+            assertEquals(2 * rows * LIBRARY_GRID_COLUMNS, positions.distinct().size)
+            assertTrue(positions.none { it in 42..53 })
+        }
+    }
+
+    @Test
+    fun idlePreloadClipsEachSideToThePreviewAndPartialLastRow() {
+        assertEquals((12..17).toList(), posterPreloadPositions(0..11, 18, rows = 4, down = false))
+        assertEquals((48..52) + (35 downTo 24), posterPreloadPositions(36..47, 53, rows = 2, down = true))
+        assertEquals((41 downTo 30).toList(), posterPreloadPositions(42..52, 53, rows = 2, down = true))
+        assertTrue(posterPreloadPositions(0..5, 6, rows = 4, down = false).isEmpty())
+        assertTrue(posterPreloadPositions(53..-1, 53, rows = 4, down = true).isEmpty())
+        assertTrue(posterPreloadPositions(-1..5, 53, rows = 4, down = true).isEmpty())
+        assertTrue(posterPreloadPositions(48..53, 53, rows = 4, down = false).isEmpty())
     }
 
     @Test
