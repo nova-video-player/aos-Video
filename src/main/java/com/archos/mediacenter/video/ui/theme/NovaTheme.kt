@@ -47,7 +47,7 @@ enum class NovaThemePreset(val key: String) {
 
     companion object {
         fun fromKey(key: String?): NovaThemePreset =
-            entries.firstOrNull { it.key == key } ?: FOLLOW_APP
+            entries.firstOrNull { it.key == key } ?: BLACK
     }
 }
 
@@ -76,7 +76,7 @@ data class NovaThemeColors(
 object NovaColorPalettes {
 
     fun resolve(context: Context, prefs: SharedPreferences): NovaThemeColors {
-        val selected = NovaThemePreset.fromKey(prefs.getString(PREF_MODERN_UI_THEME, NovaThemePreset.FOLLOW_APP.key))
+        val selected = NovaThemePreset.fromKey(prefs.getString(PREF_MODERN_UI_THEME, null))
         return when (selected) {
             NovaThemePreset.FOLLOW_APP -> fromThemeManager(context)
             NovaThemePreset.BLUE -> novaBlue(context)

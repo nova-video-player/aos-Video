@@ -22,7 +22,7 @@ The design follows three principles.
 | TV show | A show owns seasons and episodes. Preserve the selected season, show episode progress and open the chosen file in video details. |
 | Saga | A collection owns an ordered list of films. Aggregate cast from the member films, count each actor once per film, and rank recurring actors first. Open a movie in video details. The saga has its own artwork selection. |
 
-**Visual consistency.** Use `NovaTvTheme` or `NovaMobileTheme` and read semantic colors from `NovaTheme.colors`. The modern preset can follow the app theme or override it. Use the focus border, surface, scrim, secondary text and badge colors from the palette. Keep labels in Android string resources. Check long translated titles, missing posters, bright backdrops and the contrast of focused and unfocused controls.
+**Visual consistency.** Use `NovaTvTheme` or `NovaMobileTheme` and read semantic colors from `NovaTheme.colors`. TV and mobile default to Black. A saved modern palette takes precedence, including the option to follow the app theme. Use the focus border, surface, scrim, secondary text and badge colors from the palette. Keep labels in Android string resources. Check long translated titles, missing posters, bright backdrops and the contrast of focused and unfocused controls.
 
 - Use `PosterArtwork` for the shared poster treatment, fallback, badges and progress. Keep the focus outline visible as the card scales.
 - Use `TvDetailsPlotAndCast` for the show and saga hero. It gives the cast up to four lines beneath the plot. Keep the full cast available farther down the screen.

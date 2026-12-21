@@ -329,7 +329,7 @@
             android:title="@string/pref_use_modern_ui_title"
             app:iconSpaceReserved="false"/>
         <ListPreference
-            android:defaultValue="follow"
+            android:defaultValue="black"
             android:dialogTitle="@string/pref_modern_ui_theme_title"
             android:entries="@array/modern_ui_theme_entries"
             android:entryValues="@array/modern_ui_theme_entryvalues"
