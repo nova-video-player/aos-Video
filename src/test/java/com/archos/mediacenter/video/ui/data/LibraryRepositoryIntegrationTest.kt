@@ -38,6 +38,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -118,6 +119,33 @@ class LibraryRepositoryIntegrationTest {
         }
     }
 
+    // Preview callbacks run on Main, which Robolectric pauses while the test awaits IO.
+    private suspend fun <T> Deferred<T>.awaitWithPreviews(): T = withTimeout(15000) {
+        while (!isCompleted) {
+            shadowOf(Looper.getMainLooper()).idle()
+            delay(10)
+        }
+        await()
+    }
+
+    @Test
+    fun allMoviesRespectsAnimationSeparationBeforeLimitingThePreview() = runBlocking {
+        db.execSQL("UPDATE movie SET m_genre_ids=',16,', name_movie='Animated' WHERE _id IN (41,43)")
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        val movies = MoviesRepository(app)
+        prefs.edit().putBoolean(VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW, true).apply()
+        val previews = mutableListOf<Int>()
+        val grid = async {
+            movies.loadAllMovies(initialLimit = 1) { previews.add(it.single().year) }
+        }.awaitWithPreviews()
+        assertEquals(listOf(2021), previews)
+        assertEquals(2021, grid.single().year)
+        assertEquals(1984, movies.loadAllMovies(animeOnly = true).single().year)
+
+        prefs.edit().putBoolean(VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW, false).apply()
+        assertEquals(setOf(1984, 2021), movies.loadAllMovies().map { it.year }.toSet())
+    }
+
     @Test
     fun animeMoviesAndSeriesShareTheSameFiltersAndDirectSagaGrid() = runBlocking {
         db.execSQL("INSERT INTO movie_collection(m_coll_id,m_coll_name) VALUES(8091,'Dune saga')")
@@ -180,17 +208,11 @@ class LibraryRepositoryIntegrationTest {
     fun fullPageOfCopiesStillLoadsBeyondTheFirstPage() = runBlocking {
         db.execSQL("UPDATE movie SET name_movie='Z', sort_name_movie='Z' WHERE _id=42")
         val previews = mutableListOf<Int>()
-        val load = async {
+        val grid = async {
             MoviesRepository(app).loadAllMovies(initialLimit = 2) { previews.add(it.size) }
-        }
-        withTimeout(5000) {
-            while (!load.isCompleted) {
-                shadowOf(Looper.getMainLooper()).idle()
-                delay(10)
-            }
-        }
+        }.awaitWithPreviews()
         assertEquals(listOf(1), previews)
-        assertEquals(2, load.await().size)
+        assertEquals(2, grid.size)
     }
 
     @Test
@@ -453,14 +475,9 @@ class LibraryRepositoryIntegrationTest {
         db.execSQL("UPDATE movie SET m_online_id=1170 WHERE _id=391")
         db.execSQL("UPDATE files SET bookmark=12345 WHERE _id=391")
         val previews = mutableListOf<Int>()
-        val load = async { MoviesRepository(app).loadAllMovies { previews.add(it.size) } }
-        withTimeout(15000) {
-            while (!load.isCompleted) {
-                shadowOf(Looper.getMainLooper()).idle()
-                delay(10)
-            }
-        }
-        val grid = load.await()
+        val grid = async {
+            MoviesRepository(app).loadAllMovies { previews.add(it.size) }
+        }.awaitWithPreviews()
         assertEquals(listOf(47, 143), previews)
         val sql = MovieQueries.buildMoviesRawSql(null, hideWatched = false)
         val reference = checkNotNull(app.contentResolver.queryVideosRawWithRowCount(sql)).first
