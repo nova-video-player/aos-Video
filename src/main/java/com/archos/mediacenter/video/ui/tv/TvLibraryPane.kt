@@ -67,7 +67,6 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import com.archos.mediacenter.video.BuildConfig
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.PosterArtwork
@@ -75,7 +74,6 @@ import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieBadgeInput
-import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.viewmodel.LIBRARY_FOCUS_DEBOUNCE_MS
 import com.archos.mediacenter.video.ui.viewmodel.LibraryPaneController
@@ -101,8 +99,7 @@ fun <T> TvLibraryPane(
 ) {
     val state by controller.uiState.collectAsStateWithLifecycle()
     val activeTab = state.activeTab
-    val nativeMovies = BuildConfig.TV_NATIVE_MOVIE_GRID && activeTab == MovieViewTab.ALL &&
-        nativeMovieGridAvailable()
+    val nativeGrid = nativePosterGridAvailable()
     val buckets = state.buckets
     val selectedBucketId = state.selectedBucketId
     val items = state.items
@@ -118,7 +115,7 @@ fun <T> TvLibraryPane(
 
     val colors = NovaTheme.colors
     val gridState = rememberLazyListState()
-    val nativeScrolling = remember(activeTab, items.isEmpty()) { mutableStateOf(false) }
+    val nativeScrolling = remember(activeTab, selectedBucketId, items.isEmpty()) { mutableStateOf(false) }
     val gridTargetFocusRequester = remember { FocusRequester() }
     var focusedRowKey by remember(title, activeTab, selectedBucketId) { mutableStateOf<String?>(null) }
     val focusedItemIdState = remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
@@ -129,7 +126,7 @@ fun <T> TvLibraryPane(
         snapshotFlow { focusedItemIdState.value }.collectLatest { id ->
             if (id != heroItemId.value) {
                 delay(HERO_SETTLE_MS)
-                snapshotFlow { if (nativeMovies) nativeScrolling.value else gridState.isScrollInProgress }.first { !it }
+                snapshotFlow { if (nativeGrid) nativeScrolling.value else gridState.isScrollInProgress }.first { !it }
                 heroItemId.value = id
             }
         }
@@ -172,8 +169,8 @@ fun <T> TvLibraryPane(
         items.getOrNull(targetItemIndex) ?: items.firstOrNull()
     }
 
-    LaunchedEffect(isLoadingItems, items, title, nativeMovies) {
-        if (nativeMovies || isLoadingItems || items.isEmpty() || !savedFocusInGrid) return@LaunchedEffect
+    LaunchedEffect(isLoadingItems, items, title, nativeGrid) {
+        if (nativeGrid || isLoadingItems || items.isEmpty() || !savedFocusInGrid) return@LaunchedEffect
         val row = targetItemIndex / LIBRARY_GRID_COLUMNS
         // A rescan can move a poster to a different lazy item. Leave live focus
         // alone when the same row survives, including when a preview grows.
@@ -269,10 +266,18 @@ fun <T> TvLibraryPane(
             }
         }
 
+        val bucketFocusRequester = remember { FocusRequester() }
+        val retryFocusRequester = remember { FocusRequester() }
+
         // Dimension 2b: Secondary sub-filter chips when a grouped tab has buckets
         if (buckets.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
+            // Mount the selected bucket on return from Details, even far along the row.
+            val bucketState = rememberLazyListState(
+                initialFirstVisibleItemIndex = buckets.indexOfFirst { it.id == selectedBucketId }.coerceAtLeast(0)
+            )
             LazyRow(
+                state = bucketState,
                 contentPadding = PaddingValues(horizontal = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -283,6 +288,12 @@ fun <T> TvLibraryPane(
                 ) { index, bucket ->
                     val isSelected = (selectedBucketId ?: buckets.firstOrNull()?.id) == bucket.id
                     var bucketModifier: Modifier = Modifier
+                    if (nativeGrid) {
+                        // Return through the selected filter to its own tab, even if the
+                        // two chips have very different horizontal positions.
+                        bucketModifier = bucketModifier.focusProperties { up = entryFocusRequester }
+                        if (isSelected) bucketModifier = bucketModifier.focusRequester(bucketFocusRequester)
+                    }
                     if (index == 0 && leftRailFocusRequester != null) {
                         bucketModifier = bucketModifier.focusProperties { left = leftRailFocusRequester }
                     }
@@ -311,7 +322,7 @@ fun <T> TvLibraryPane(
             TvLibraryChip(
                 label = stringResource(R.string.error) + " · " + stringResource(R.string.refresh),
                 isSelected = false,
-                modifier = Modifier.padding(horizontal = 28.dp),
+                modifier = Modifier.padding(horizontal = 28.dp).focusRequester(retryFocusRequester),
                 onClick = {
                     controller.retry()
                     // The button disappears immediately, so give focus back to the active tab.
@@ -347,16 +358,24 @@ fun <T> TvLibraryPane(
                     )
                 }
             }
-            nativeMovies -> TvNativeMovieGrid(
-                items = items,
-                restoreIndex = targetItemIndex.takeIf { savedFocusInGrid && !isRailExpanded && !isLoadingItems },
-                tabs = entryFocusRequester.takeUnless { state.hasError },
-                rail = leftRailFocusRequester,
-                onScroll = { nativeScrolling.value = it },
-                onFocus = focusPoster,
-                onClick = openPoster,
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
+            // File, show and collection IDs belong to separate namespaces. Give each
+            // selection its own adapter, focus history and pending preload requests.
+            nativeGrid -> key(activeTab, selectedBucketId) {
+                TvNativePosterGrid(
+                    items = items,
+                    restoreIndex = targetItemIndex.takeIf { savedFocusInGrid && !isRailExpanded && !isLoadingItems },
+                    above = when {
+                        state.hasError -> retryFocusRequester
+                        buckets.isNotEmpty() -> bucketFocusRequester
+                        else -> entryFocusRequester
+                    },
+                    rail = leftRailFocusRequester,
+                    onScroll = { nativeScrolling.value = it },
+                    onFocus = focusPoster,
+                    onClick = openPoster,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+            }
             else -> {
                 LazyColumn(
                     state = gridState,
@@ -584,7 +603,7 @@ private fun TvLibraryHeroSlot(
 // AndroidView did not expose individual cells in the TV accessibility tree during testing.
 // Keep Compose semantics for screen readers. Decide once on entry to avoid switching under focus.
 @Composable
-private fun nativeMovieGridAvailable(): Boolean {
+private fun nativePosterGridAvailable(): Boolean {
     val context = LocalContext.current
     return remember(context) {
         val manager = context.getSystemService(AccessibilityManager::class.java)

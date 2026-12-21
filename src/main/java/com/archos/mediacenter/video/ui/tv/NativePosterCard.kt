@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 
 /** A single recyclable focus target. Geometry and text measurement stay out of the scroll draw loop. */
 @SuppressLint("ViewConstructor") // Created only by the grid adapter with the active Nova palette.
-internal class NativeMovieCard(context: Context, private val colors: NovaThemeColors, cellWidth: Int) : View(context) {
+internal class NativePosterCard(context: Context, private val colors: NovaThemeColors, cellWidth: Int) : View(context) {
     private val dp = resources.displayMetrics.density
     private val gutter = 7 * dp
     private val topInset = 6 * dp
