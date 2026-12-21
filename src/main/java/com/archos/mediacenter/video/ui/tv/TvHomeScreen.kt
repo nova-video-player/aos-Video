@@ -141,16 +141,8 @@ fun TvHomeScreen(
         else -> emptyList()
     }
 
-    fun resolveTargetIndex(section: TvHomeSection, items: List<HomeVideoItem>): Int {
-        if (items.isEmpty()) return 0
-        val savedId = lastFocusedIdBySection[section]
-        if (savedId != null) {
-            val idx = items.indexOfFirst { it.id == savedId }
-            if (idx >= 0) return idx
-        }
-        val savedIndex = lastFocusedIndexBySection[section] ?: 0
-        return savedIndex.coerceIn(0, items.lastIndex)
-    }
+    fun resolveTargetIndex(section: TvHomeSection, items: List<HomeVideoItem>): Int =
+        libraryGridTarget(items, lastFocusedIdBySection[section], lastFocusedIndexBySection[section] ?: 0)
 
     val itemsById = remember(uiState.watchingUpNext, uiState.lastAdded, uiState.lastPlayed) {
         HashMap<Long, HomeVideoItem>(
@@ -244,7 +236,23 @@ fun TvHomeScreen(
     val currentSection = activeSection ?: defaultSection
     // LazyColumn can compose several rows at once. Only the selected row warms the cache.
     rowListStates[currentSection]?.let { row ->
-        PreloadHomeRow(listState, row, itemsForSection(currentSection))
+        val items = itemsForSection(currentSection)
+        PreloadHomeRow(listState, row, items)
+
+        // A scrape can evict the focused file from a capped row. Capture its bookmark
+        // before LazyRow disposes the card and Android moves focus to the rail.
+        val previousId = lastFocusedIdBySection[currentSection]
+        val wasInRow = initialFocusApplied && !isRailFocused
+        LaunchedEffect(row, items) {
+            if (!wasInRow || previousId == null || items.isEmpty()) return@LaunchedEffect
+            val index = resolveTargetIndex(currentSection, items)
+            if (items[index].id == previousId) return@LaunchedEffect
+            if (row.layoutInfo.visibleItemsInfo.none { it.index == index }) row.scrollToItem(index)
+            withFrameNanos { }
+            if (activeSection == currentSection && lastFocusedIdBySection[currentSection] == previousId) {
+                runCatching { rowFocusRequesters.getValue(currentSection).requestFocus() }
+            }
+        }
     }
 
     val sectionIndexMap = buildMap {

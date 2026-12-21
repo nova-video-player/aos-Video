@@ -38,15 +38,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -96,6 +104,8 @@ internal fun TvVideoRow(
     onFocus: (Int, HomeVideoItem) -> Unit,
     onClick: (HomeVideoItem) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             text = title,
@@ -113,6 +123,24 @@ internal fun TvVideoRow(
             itemsIndexed(items = items, key = { _, item -> item.id }) { index, item ->
                 TvPosterCard(
                     item = item,
+                    modifier = Modifier.onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.repeatCount == 0) {
+                            return@onPreviewKeyEvent false
+                        }
+                        val forward = when (event.key) {
+                            Key.DirectionRight -> isLtr
+                            Key.DirectionLeft -> !isLtr
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        // Spatial focus search can stall when repeats outrun scrolling.
+                        // Follow list order and consume repeats at both ends of this row.
+                        val target = if (forward) index + 1 else index - 1
+                        val direction = if (forward) FocusDirection.Next else FocusDirection.Previous
+                        if (target in items.indices && focusManager.moveFocus(direction)) {
+                            rowListState.keepPosterVisible(target, forward)
+                        }
+                        true
+                    },
                     rowFocusRequester = if (index == targetFocusIndex) rowFocusRequester else null,
                     leftFocusRequester = if (index == 0) leftFocusRequester else null,
                     onFocus = { onFocus(index, item) },
@@ -120,6 +148,18 @@ internal fun TvVideoRow(
                 )
             }
         }
+    }
+}
+
+/** Let normal scrolling continue until a repeat would take focus past the visible cards. */
+private fun LazyListState.keepPosterVisible(target: Int, forward: Boolean) {
+    val layout = layoutInfo
+    val card = layout.visibleItemsInfo.firstOrNull { it.index == target }
+    val width = card?.size ?: layout.visibleItemsInfo.firstOrNull()?.size ?: return
+    // LazyRow offsets start after the leading padding, in list order even in RTL.
+    val end = (layout.viewportEndOffset - layout.afterContentPadding - width).coerceAtLeast(0)
+    if (card == null || card.offset !in 0..end) {
+        requestScrollToItem(target, scrollOffset = if (forward) -end else 0)
     }
 }
 
@@ -188,6 +228,7 @@ internal fun TvCategoryRow(
 @Composable
 private fun TvPosterCard(
     item: HomeVideoItem,
+    modifier: Modifier,
     rowFocusRequester: FocusRequester?,
     leftFocusRequester: FocusRequester?,
     onFocus: () -> Unit,
@@ -195,14 +236,14 @@ private fun TvPosterCard(
 ) {
     val colors = NovaTheme.colors
     var isFocused by remember { mutableStateOf(false) }
-    var cardModifier: Modifier = Modifier
+    var cardModifier = modifier
         .fillMaxWidth()
         .aspectRatio(2f / 3f)
     if (rowFocusRequester != null) {
         cardModifier = cardModifier.focusRequester(rowFocusRequester)
     }
     if (leftFocusRequester != null) {
-        cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
+        cardModifier = cardModifier.focusProperties { start = leftFocusRequester }
     }
     if (isFocused) {
         cardModifier = cardModifier
