@@ -130,8 +130,7 @@ import com.archos.mediacenter.video.player.tvmenu.SubtitleDelayTVPicker;
 import com.archos.mediacenter.video.player.tvmenu.TVCardDialog;
 import com.archos.mediacenter.video.player.tvmenu.TVCardView;
 import com.archos.mediacenter.video.player.tvmenu.TVMenu;
-import com.archos.mediacenter.video.utils.AudioTracks;
-import com.archos.mediacenter.video.utils.HlsPlaylist;
+import com.archos.mediacenter.video.utils.StreamChoices;
 import java.util.Collections;
 import java.util.List;
 import com.archos.mediacenter.video.player.tvmenu.TVMenuAdapter;
@@ -477,8 +476,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private TVMenu mPlayModeTVMenu;
     private TVCardView mStreamQualityTVCardView;
     private TVMenu mStreamQualityTVMenu;
-    private List<HlsPlaylist.Variant> mStreamQualityTVItems; // what the menu lists
-    private HlsPlaylist.Variant mStreamQualityTVChoice;
+    private List<StreamChoices.Quality> mStreamQualityTVItems; // what the menu lists
+    private StreamChoices.Quality mStreamQualityTVChoice;
     private TVMenuItem mPlayModeAutoSkipMenuItem;
     private TVMenuItem mPlayModeAutoSkipAlwaysMenuItem;
     private TVMenuItem mIntroSummaryMenuItem;
@@ -2507,21 +2506,21 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         }
     }
 
-    private List<HlsPlaylist.Variant> streamQualities() {
+    private List<StreamChoices.Quality> streamQualities() {
         return PlayerService.sPlayerService != null
                 ? PlayerService.sPlayerService.getStreamQualities() : Collections.emptyList();
     }
 
     /** @return the entries of the quality menus, the automatic one first */
-    private CharSequence[] streamQualityNames(List<HlsPlaylist.Variant> qualities) {
+    private CharSequence[] streamQualityNames(List<StreamChoices.Quality> qualities) {
         List<CharSequence> names = new ArrayList<>();
         names.add(getString(R.string.stream_quality_auto));
-        names.addAll(HlsPlaylist.labels(qualities));
+        names.addAll(StreamChoices.labels(qualities));
         return names.toArray(new CharSequence[0]);
     }
 
     private void showStreamQualityDialog() {
-        final List<HlsPlaylist.Variant> qualities = streamQualities();
+        final List<StreamChoices.Quality> qualities = streamQualities();
         if (qualities.isEmpty()) return;
         int checked = qualities.indexOf(PlayerService.sPlayerService.getStreamQuality()) + 1;
         new AlertDialog.Builder(this)
@@ -2538,7 +2537,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
      * The engine plays one audio language of a stream offering several (HLS renditions, DASH
      * languages). The audio menu then lists the languages of the manifest instead.
      */
-    private List<AudioTracks.Track> audioAlternatives() {
+    private List<StreamChoices.Audio> audioAlternatives() {
         PlayerService service = PlayerService.sPlayerService;
         if (service == null || mPlayer == null || mPlayer.getVideoMetadata() == null
                 || mPlayer.getVideoMetadata().getAudioTrackNb() != 1) {
@@ -2549,10 +2548,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
     /** Lists the audio languages of the manifest in the audio menu, in place of the one the engine plays. */
     private void showAudioAlternatives() {
-        List<AudioTracks.Track> alternatives = audioAlternatives();
+        List<StreamChoices.Audio> alternatives = audioAlternatives();
         if (alternatives.isEmpty() || mAudioInfoController == null) return;
         mAudioInfoController.clear();
-        for (AudioTracks.Track track : alternatives) {
+        for (StreamChoices.Audio track : alternatives) {
             mAudioInfoController.addTrack(track.label, "", false);
         }
         mAudioInfoController.setTrack(PlayerService.sPlayerService.getAudioAlternative());
@@ -2570,7 +2569,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     }
 
     /** Opens the stream again, at the same position, with another quality. */
-    private void switchStreamQuality(HlsPlaylist.Variant quality) {
+    private void switchStreamQuality(StreamChoices.Quality quality) {
         PlayerService service = PlayerService.sPlayerService;
         if (service == null || !service.selectStreamQuality(quality)) return;
         stop();
@@ -2587,7 +2586,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         if (mPlayerController == null) return;
         TVMenuAdapter tma = mPlayerController.getTVMenuAdapter();
         if (tma == null || !tma.isCreated()) return;
-        final List<HlsPlaylist.Variant> qualities = streamQualities();
+        final List<StreamChoices.Quality> qualities = streamQualities();
         if (qualities.isEmpty()) {
             if (mStreamQualityTVCardView != null) {
                 tma.setCardViewVisibility(View.GONE, mStreamQualityTVCardView);
@@ -2603,7 +2602,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             mStreamQualityTVItems = null;
         }
         tma.setCardViewVisibility(View.VISIBLE, mStreamQualityTVCardView);
-        HlsPlaylist.Variant choice = PlayerService.sPlayerService.getStreamQuality();
+        StreamChoices.Quality choice = PlayerService.sPlayerService.getStreamQuality();
         if (qualities.equals(mStreamQualityTVItems)
                 && Objects.equals(choice, mStreamQualityTVChoice)) {
             return;
@@ -2613,7 +2612,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         mStreamQualityTVMenu.clean();
         CharSequence[] names = streamQualityNames(qualities);
         for (int i = 0; i < names.length; i++) {
-            final HlsPlaylist.Variant quality = i == 0 ? null : qualities.get(i - 1);
+            final StreamChoices.Quality quality = i == 0 ? null : qualities.get(i - 1);
             mStreamQualityTVMenu.createAndAddTVMenuItem(names[i].toString(), true,
                     Objects.equals(quality, choice))
                     .setOnClickListener(v -> v.postDelayed(() -> {
@@ -4357,7 +4356,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     }
 
     public void switchAudioTrack() {
-        List<AudioTracks.Track> alternatives = audioAlternatives();
+        List<StreamChoices.Audio> alternatives = audioAlternatives();
         if (!alternatives.isEmpty()) {
             PlayerService service = PlayerService.sPlayerService;
             mPlayerController.updateToast(getResources().getText(R.string.player_audio_track_toast) + " "

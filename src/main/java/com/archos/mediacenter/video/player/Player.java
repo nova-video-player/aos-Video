@@ -57,6 +57,7 @@ import com.archos.filecorelibrary.NetworkInitialization;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.utils.CodecDiscovery;
+import com.archos.mediacenter.video.utils.StreamChoices;
 import com.archos.mediacenter.video.utils.SubtitleFontsFolderSync;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
@@ -69,6 +70,7 @@ import com.archos.mediaprovider.ArchosMediaCommon;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.Set;
@@ -1699,6 +1701,18 @@ public class Player implements IPlayerControl,
             mVideoMetadata.setData(data);
             updateFilmSpeed();
 
+            if (mPlayerListener != null
+                    && (data.has(StreamChoices.KEY_NB_QUALITY) || data.has(StreamChoices.KEY_NB_AUDIO))) {
+                // the engine lists these while it reads the manifest of an adaptive stream
+                StreamChoices.Metadata values = new StreamChoices.Metadata() {
+                    @Override public boolean has(int key) { return data.has(key); }
+                    @Override public int getInt(int key) { return data.getInt(key); }
+                    @Override public String getString(int key) { return data.getString(key); }
+                };
+                mPlayerListener.onStreamChoicesUpdated(StreamChoices.qualities(values),
+                        StreamChoices.audio(values));
+            }
+
             if (mPlayerListener != null) {
                 if (data.has(IMediaPlayer.METADATA_KEY_NB_VIDEO_TRACK))
                     mPlayerListener.onVideoMetadataUpdated(mVideoMetadata);
@@ -1979,6 +1993,9 @@ public class Player implements IPlayerControl,
         void onAudioMetadataUpdated(VideoMetadata vMetadata, int currentAudio);
         void onSubtitleMetadataUpdated(VideoMetadata vMetadata, int currentSubtitle);
         void onBufferingUpdate(int percent);
+        /** The qualities and audio languages an adaptive stream offers; null when not reported. */
+        default void onStreamChoicesUpdated(List<StreamChoices.Quality> qualities,
+                                            List<StreamChoices.Audio> audio) {}
         default void onAudioSpeedApplied(float speed) {}
         default void onAudioDelayLimitChanged() {}
         default void onAudioTrackSelectionCompleted(int track, boolean success) {}
