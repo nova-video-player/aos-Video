@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -176,11 +177,8 @@ internal fun TvHeroHeader(
     compact: Boolean = false
 ) {
     val colors = NovaTheme.colors
-    val heroHeight = if (item?.backdropModel != null || !item?.plot.isNullOrBlank()) {
-        if (compact) 174.dp else 210.dp
-    } else {
-        if (compact) 96.dp else 110.dp
-    }
+    // Keep the rows below the logo at the same height as focus moves between videos.
+    val heroHeight = if (compact) 174.dp else 210.dp
 
     Box(
         modifier = Modifier
@@ -210,55 +208,55 @@ internal fun TvHeroHeader(
                 val heroBadges = item.technicalBadges.ifEmpty {
                     listOfNotNull(item.resolutionBadge)
                 }
-                if (item.subtitle.isNotBlank() || heroBadges.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (item.subtitle.isNotBlank()) {
-                            Text(
-                                text = item.subtitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                        }
-                        heroBadges.forEachIndexed { badgeIndex, badge ->
-                            val isPrimaryBadge = badgeIndex == 0 && badge == item.resolutionBadge
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(
-                                        if (isPrimaryBadge) {
-                                            colors.primary
-                                        } else {
-                                            colors.surfaceVariant.copy(alpha = 0.88f)
-                                        }
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = badge,
-                                    color = if (isPrimaryBadge) colors.onPrimary else colors.onSurface,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isPrimaryBadge) FontWeight.Bold else FontWeight.SemiBold,
-                                    maxLines = 1
+                // Keep one metadata line even for files with only badges or a title.
+                Row(
+                    modifier = Modifier.heightIn(min = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (item.subtitle.isNotBlank()) {
+                        Text(
+                            text = item.subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                    heroBadges.forEachIndexed { badgeIndex, badge ->
+                        val isPrimaryBadge = badgeIndex == 0 && badge == item.resolutionBadge
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    if (isPrimaryBadge) {
+                                        colors.primary
+                                    } else {
+                                        colors.surfaceVariant.copy(alpha = 0.88f)
+                                    }
                                 )
-                            }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = badge,
+                                color = if (isPrimaryBadge) colors.onPrimary else colors.onSurface,
+                                fontSize = 11.sp,
+                                fontWeight = if (isPrimaryBadge) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
-                if (item.plot.isNotBlank()) {
-                    Text(
-                        text = item.plot,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMuted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                // Reserve the synopsis space even for an unscraped file.
+                Text(
+                    text = item.plot,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             } else {
                 Text(
                     text = stringResource(R.string.nova),

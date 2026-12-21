@@ -161,6 +161,10 @@ fun TvHomeScreen(
             uiState.lastPlayed.forEach { put(it.id, it) }
         }
     }
+    // Only fall back when the focused item is missing. Its artwork may legitimately be null.
+    fun activeHero(): HomeVideoItem? =
+        focusedItemIdState.value?.let { itemsById[it] } ?: uiState.firstAvailableItem
+
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val railFocusRequesters = remember {
@@ -534,10 +538,8 @@ fun TvHomeScreen(
                         exit = fadeOut(),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        val activeBackdrop = focusedItemIdState.value?.let { id -> itemsById[id]?.backdropModel }
-                            ?: uiState.firstAvailableItem?.backdropModel
                         TvHeroBackdropLayer(
-                            backdropModel = activeBackdrop,
+                            backdropModel = activeHero()?.backdropModel,
                             isRailExpanded = isRailFocused,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -551,9 +553,7 @@ fun TvHomeScreen(
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) {
-                        val activeHero = focusedItemIdState.value?.let { id -> itemsById[id] }
-                            ?: uiState.firstAvailableItem
-                        TvHeroHeader(item = activeHero)
+                        TvHeroHeader(item = activeHero())
                     }
 
             CompositionLocalProvider(LocalBringIntoViewSpec provides topRowBringIntoViewSpec) {
