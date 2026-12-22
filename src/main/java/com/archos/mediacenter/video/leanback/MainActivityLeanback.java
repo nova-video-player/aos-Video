@@ -39,6 +39,7 @@ import android.view.ViewConfiguration;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.DensityTweak;
 import com.archos.mediacenter.video.EntryActivity;
+import com.archos.mediacenter.video.ui.ModernMainActivity;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.UiChoiceDialog;
 import com.archos.mediacenter.video.browser.BootupRecommandationService;
@@ -94,12 +95,15 @@ public class MainActivityLeanback extends LeanbackActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        mPermissionChecker.onRequestPermissionsResult(requestCode, permissions, grantResults, this);
+        if (mPermissionChecker != null) {
+            mPermissionChecker.onRequestPermissionsResult(requestCode, permissions, grantResults, this);
+        }
     }
     @Override
     public void onResumeFragments(){
         if (log.isDebugEnabled()) log.debug("onResumeFragments");
         super.onResumeFragments();
+        if (isFinishing()) return;
         CustomApplication.loadLocale(getResources());
 
         new DensityTweak(this)
@@ -119,7 +123,10 @@ public class MainActivityLeanback extends LeanbackActivity {
         
         ((CustomApplication) getApplication()).loadLocale();
 
-        super.onCreate(savedInstanceState);
+        // The TV launcher targets this component even for Modern. Restoring Classic
+        // fragments or inflating androidtv_root_activity would start their loaders.
+        boolean modern = UiChoiceDialog.applicationUsesModernUi(this);
+        super.onCreate(modern ? null : savedInstanceState);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             private long mBackStartedAt;
@@ -184,6 +191,13 @@ public class MainActivityLeanback extends LeanbackActivity {
         LoaderUtils.mMustHideWatchedVideo = prefs.getBoolean("hide_watched", false);
         LoaderUtils.mSmartRecentlyRows = prefs.getBoolean("smart_recently_rows", false);
 
+        AutoScrapeService.registerObserver(this);
+        if (modern) {
+            launchModernUi();
+            scheduleRecommendations();
+            return;
+        }
+
         UnavailablePosterBroadcastReceiver.registerReceiver(this);
         mPermissionChecker = new PermissionChecker(hasManageExternalStoragePermission(getApplicationContext()));
         new DensityTweak(this)
@@ -191,7 +205,6 @@ public class MainActivityLeanback extends LeanbackActivity {
                 .showDensityChoiceIfNeeded();
 
         setContentView(R.layout.androidtv_root_activity);
-        AutoScrapeService.registerObserver(this);
 
         // Register theme change listener to update window immediately when theme changes
         mThemeChangeListener = (sharedPreferences, key) -> {
@@ -203,7 +216,11 @@ public class MainActivityLeanback extends LeanbackActivity {
         PreferenceManager.getDefaultSharedPreferences(this)
                 .registerOnSharedPreferenceChangeListener(mThemeChangeListener);
 
-        // Defer heavy database operations until after window is visible
+        scheduleRecommendations();
+        CustomApplication.showChangelogDialog(CustomApplication.getChangelog(this.getApplicationContext()), this);
+    }
+
+    private void scheduleRecommendations() {
         Handler handler = new Handler(Looper.getMainLooper());
         handler.post(() -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -215,19 +232,22 @@ public class MainActivityLeanback extends LeanbackActivity {
                 sendBroadcast(intent);
             }
         });
-
-        CustomApplication.showChangelogDialog(CustomApplication.getChangelog(this.getApplicationContext()), this);
     }
 
+    private void launchModernUi() {
+        Intent intent = new Intent(this, ModernMainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (getIntent().getData() != null) intent.setData(getIntent().getData());
+        if (getIntent().getExtras() != null) intent.putExtras(getIntent().getExtras());
+        startActivity(intent);
+        finish();
+    }
 
     @Override
     public void onResume() {
         super.onResume();
-        if (UiChoiceDialog.applicationUsesModernUi(this)) {
-            Intent i = new Intent(this, EntryActivity.class);
-            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(i);
-            finish();
+        if (!isFinishing() && UiChoiceDialog.applicationUsesModernUi(this)) {
+            launchModernUi();
         }
     }
 
@@ -238,8 +258,8 @@ public class MainActivityLeanback extends LeanbackActivity {
         if (mThemeChangeListener != null) {
             PreferenceManager.getDefaultSharedPreferences(this)
                     .unregisterOnSharedPreferenceChangeListener(mThemeChangeListener);
+            UnavailablePosterBroadcastReceiver.unregisterReceiver(this);
         }
-        UnavailablePosterBroadcastReceiver.unregisterReceiver(this);
         super.onDestroy();
     }
 

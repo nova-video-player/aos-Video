@@ -159,7 +159,8 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             FileUtils.hasManageExternalStoragePermission(applicationContext)
         )
         if (isTvMode) {
-            DensityTweak(this).applyUserDensity()
+            DensityTweak(this).applyUserDensity().showDensityChoiceIfNeeded()
+            CustomApplication.showChangelogDialog(CustomApplication.getChangelog(applicationContext), this)
         }
 
         navigation = NovaNavigation(
