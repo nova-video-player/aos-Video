@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.viewmodel
 
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryBucket
 import com.archos.mediacenter.video.ui.model.LibraryPaneUiState
@@ -147,6 +148,8 @@ class LibraryPaneController<T> internal constructor(
             // A blocking provider can finish after cancellation. Check before every publication,
             // including the provisional callback, caches and failures of superseded requests.
             try {
+                val timing = if (LauncherPerfTracer.detailed) LauncherPerfTracer.GridLoad() else null
+                val cached = direct && type in grids
                 val items = if (direct) {
                     // A non-null callback triggers another SQL query. On refresh the existing
                     // grid stays mounted, including focus beyond the first page.
@@ -186,6 +189,7 @@ class LibraryPaneController<T> internal constructor(
                 state.value = state.value.copy(
                     items = items, isLoadingItems = false, confirmedItemCount = confirmedCounts[tab]
                 )
+                timing?.published(type.name, items.size, cached)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

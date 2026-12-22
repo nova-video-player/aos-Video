@@ -73,20 +73,22 @@ internal suspend fun parseVideosCursor(
             videoOf = { it.video }
         )
     }
-    return selected.mapIndexed { index, candidate ->
-        context.ensureActive()
-        val video = candidate.payload.video
-        val defer = movieGrid && video is Movie && candidate.versionCount == 1 &&
-            index >= VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT
-        mapVideoToItem(
-            video = video,
-            backdropModel = candidate.payload.backdrop,
-            profile = if (defer) null else candidate.profile,
-            watched = candidate.isWatched,
-            versionCount = candidate.versionCount,
-            deferredMovieHero = movieGrid && video is Movie,
-            ratings = ratings
-        )
+    return LauncherPerfTracer.trace("Nova.build.items") {
+        selected.mapIndexed { index, candidate ->
+            context.ensureActive()
+            val video = candidate.payload.video
+            val defer = movieGrid && video is Movie && candidate.versionCount == 1 &&
+                index >= VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT
+            mapVideoToItem(
+                video = video,
+                backdropModel = candidate.payload.backdrop,
+                profile = if (defer) null else candidate.profile,
+                watched = candidate.isWatched,
+                versionCount = candidate.versionCount,
+                deferredMovieHero = movieGrid && video is Movie,
+                ratings = ratings
+            )
+        }
     } to rawCount
 }
 

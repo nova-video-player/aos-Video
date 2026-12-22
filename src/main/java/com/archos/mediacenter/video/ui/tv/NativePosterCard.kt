@@ -35,6 +35,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil3.asDrawable
 import coil3.imageLoader
 import coil3.request.Disposable
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.posterRequest
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaThemeColors
@@ -65,6 +66,7 @@ internal class NativePosterCard(context: Context, private val colors: NovaThemeC
     private var request: Disposable? = null
     private var fallback: StaticLayout? = null
     private var boundItem: HomeVideoItem? = null
+    var firstArtwork: LauncherPerfTracer.FirstArtwork? = null
     var hidePoster = false
         set(value) {
             if (field == value) return
@@ -142,6 +144,7 @@ internal class NativePosterCard(context: Context, private val colors: NovaThemeC
     }
 
     fun recycle() {
+        firstArtwork = null
         boundItem = null
         request?.dispose()
         request = null
@@ -173,7 +176,11 @@ internal class NativePosterCard(context: Context, private val colors: NovaThemeC
         canvas.save()
         canvas.clipPath(corners)
         if (image == null) canvas.drawColor(colors.surfaceVariant.toArgb())
-        image?.draw(canvas)
+        image?.let {
+            it.draw(canvas)
+            firstArtwork?.drawn()
+            firstArtwork = null
+        }
         fallback?.let {
             canvas.withTranslation((posterWidth - it.width) / 2, (posterHeight - it.height) / 2) {
                 it.draw(this)

@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.common
 
+import android.os.Debug
 import android.os.SystemClock
 import android.os.Trace
 import android.util.Log
@@ -30,7 +31,14 @@ object LauncherPerfTracer {
     @Volatile
     private var launchStartMs: Long = 0L
 
+    // Set log.tag.NovaPerf to DEBUG before launch. Keep release builds silent by
+    // default and never log titles, URIs or individual media identifiers.
+    @Volatile
+    internal var detailed = false
+        private set
+
     fun markActivityCreate() {
+        detailed = Log.isLoggable(TAG, Log.DEBUG)
         launchStartMs = SystemClock.elapsedRealtime()
         loggedFirstContent.set(false)
     }
@@ -44,7 +52,7 @@ object LauncherPerfTracer {
 
     /** Measures time from composing a selection, including any wait for D-pad input. */
     fun firstPosterFocusTimer(): () -> Unit {
-        if (!BuildConfig.DEBUG) return {}
+        if (!BuildConfig.DEBUG && !detailed) return {}
         val start = SystemClock.elapsedRealtime()
         var pending = true
         return {
@@ -55,16 +63,44 @@ object LauncherPerfTracer {
         }
     }
 
-    inline fun <T> trace(sectionName: String, block: () -> T): T {
-        if (BuildConfig.DEBUG) {
-            Trace.beginSection(sectionName)
+    /** Process-wide ART deltas include concurrent image decoding and background work. */
+    internal class GridLoad {
+        private val start = SystemClock.elapsedRealtime()
+        private val allocated = counter("art.gc.bytes-allocated")
+        private val collections = counter("art.gc.gc-count")
+
+        private fun counter(name: String) = Debug.getRuntimeStat(name)?.toLongOrNull() ?: 0L
+
+        fun published(content: String, count: Int, cached: Boolean) {
+            val elapsed = SystemClock.elapsedRealtime() - start
+            val bytes = counter("art.gc.bytes-allocated") - allocated
+            val gc = counter("art.gc.gc-count") - collections
+            Log.i(TAG, "gridPublished $content ${elapsed}ms items=$count cached=$cached allocatedBytes=$bytes gc=$gc")
         }
+    }
+
+    /** Shared by cards in one submission, so recycled or superseded grids cannot win. */
+    internal class FirstArtwork {
+        private val start = SystemClock.elapsedRealtime()
+        private var pending = true
+
+        fun drawn() {
+            if (!pending) return
+            pending = false
+            Log.i(TAG, "gridFirstArtwork ${SystemClock.elapsedRealtime() - start}ms after submission")
+        }
+    }
+
+    internal inline fun <T> trace(sectionName: String, block: () -> T): T {
+        val log = detailed
+        if (!BuildConfig.DEBUG && !log) return block()
+        val start = if (log) SystemClock.elapsedRealtime() else 0L
+        Trace.beginSection(sectionName)
         return try {
             block()
         } finally {
-            if (BuildConfig.DEBUG) {
-                Trace.endSection()
-            }
+            Trace.endSection()
+            if (log) Log.i(TAG, "$sectionName ${SystemClock.elapsedRealtime() - start}ms")
         }
     }
 }

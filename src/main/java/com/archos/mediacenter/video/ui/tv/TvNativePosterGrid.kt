@@ -47,6 +47,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.imageLoader
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.LocalActiveSharedPosterKey
 import com.archos.mediacenter.video.ui.common.LocalAnimatedVisibilityScope
 import com.archos.mediacenter.video.ui.common.PosterArtwork
@@ -230,6 +231,7 @@ internal class PosterGridAdapter(
     private val onFocus: (Int, HomeVideoItem) -> Unit,
     private val onClick: (Int, HomeVideoItem, Rect) -> Unit
 ) : ListAdapter<HomeVideoItem, PosterGridAdapter.Holder>(PosterDiff) {
+    private var firstArtwork: LauncherPerfTracer.FirstArtwork? = null
     private var submitted: List<HomeVideoItem>? = null
     private var flyingId: Long? = null
     private var focusedRow: Int? = null
@@ -288,6 +290,9 @@ internal class PosterGridAdapter(
         // A bookmark outside the preview must wait for the full list, even if its contents
         // are identical to the preview. Never pull focus back after the user left the grid.
         if (submitted === items && (restoreIndex == null || receivedFocus)) return
+        if (LauncherPerfTracer.detailed && submitted !== items) {
+            firstArtwork = if (items.isEmpty()) null else LauncherPerfTracer.FirstArtwork()
+        }
         submitted = items
         preload?.cancel()
         // ListAdapter discards stale diffs when a preview is overtaken by the full result.
@@ -342,6 +347,7 @@ internal class PosterGridAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = getItem(position)
         holder.card.hidePoster = item.id == flyingId
+        holder.card.firstArtwork = firstArtwork
         holder.card.bind(item)
     }
 
