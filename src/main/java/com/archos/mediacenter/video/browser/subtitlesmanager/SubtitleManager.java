@@ -34,6 +34,7 @@ import com.archos.filecorelibrary.OperationEngineListener;
 import com.archos.mediacenter.filecoreextension.UriUtils;
 import com.archos.mediacenter.filecoreextension.upnp2.RawListerFactoryWithUpnp;
 import com.archos.mediacenter.utils.ISO639codes;
+import com.archos.mediacenter.video.utils.SubtitleLink;
 import com.archos.mediacenter.utils.MediaUtils;
 import com.archos.filecorelibrary.FileUtils;
 import com.archos.mediacenter.video.utils.VideoMetadata;
@@ -54,6 +55,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
@@ -72,6 +74,7 @@ public class SubtitleManager {
     private static final Logger log = LoggerFactory.getLogger(SubtitleManager.class);
 
     private static final int MAX_SUB_SIZE = 61644800; //not more than 50mo (subs can be really large)
+    private static final int SIDECAR_TIMEOUT_MS = 5000;
     private CopyCutEngine engine;
 
     public void abort() {
@@ -263,6 +266,13 @@ public class SubtitleManager {
         }
     }
 
+    private static boolean isStreamPlaylist(Uri uri) {
+        String name = uri.getLastPathSegment();
+        if (name == null) return false;
+        name = name.toLowerCase(Locale.ROOT);
+        return name.endsWith(".m3u8") || name.endsWith(".m3u") || name.endsWith(".mpd");
+    }
+
     public void preFetchHTTPSubtitlesAndPrepareUpnpSubs(final Uri upnpNiceUri, final Uri fileUri){
         if (log.isDebugEnabled()) log.debug("preFetchHTTPSubtitlesAndPrepareUpnpSubs on {}, {}", upnpNiceUri, fileUri);
         Thread mainThread = new Thread() {
@@ -313,17 +323,23 @@ public class SubtitleManager {
                 //force find subs in http
                 if ("http".equalsIgnoreCase(fileUri.getScheme())) {
                     //check http
-                    HttpURLConnection.setFollowRedirects(false);
                     InputStream in = null;
                     FileOutputStream fos = null;
                     int l;
                     byte[] buffer;
-                    for (String ext : VideoUtils.getSubtitleExtensions()) {
+                    // playlists carry their own subtitles, and each name tried costs a request
+                    // before the video starts
+                    List<String> extensions = isStreamPlaylist(fileUri)
+                            ? Collections.emptyList() : VideoUtils.getSubtitleExtensions();
+                    for (String ext : extensions) {
                         String url = FileUtils.getParentUrl(fileUri).toString() + FileUtils.getFileNameWithoutExtension(fileUri) + "." + ext;
                         String name = FileUtils.getFileNameWithoutExtension(fileUri) + "." + ext;
                         HttpURLConnection con = null;
                         try {
                             con = (HttpURLConnection) new URL(url).openConnection();
+                            con.setInstanceFollowRedirects(false);
+                            con.setConnectTimeout(SIDECAR_TIMEOUT_MS);
+                            con.setReadTimeout(SIDECAR_TIMEOUT_MS);
                             if (con.getResponseCode() == HttpURLConnection.HTTP_OK) {
                                 int total = 0;
                                 /*     Do not download more than MAX_SUB_SIZE
@@ -832,6 +848,17 @@ public class SubtitleManager {
     public static String getSubLanguageFromSubPathAndVideoPath(Context context, String subPath, String videoPath) {
         String subFilenameWithoutExtension = stripExtensionFromName(getName(subPath));
         String videoFilenameWithoutExtension = stripExtensionFromName(getName(videoPath));
+        // subtitles downloaded from a link are named after the link, not after the video
+        if (subFilenameWithoutExtension.startsWith(SubtitleLink.PREFIX)) {
+            int dot = subFilenameWithoutExtension.indexOf('.');
+            videoFilenameWithoutExtension = dot < 0 ? subFilenameWithoutExtension
+                    : subFilenameWithoutExtension.substring(0, dot);
+            String number = dot < 0 ? "" : subFilenameWithoutExtension.substring(dot + 1);
+            String extension = MimeUtils.getExtension(getName(subPath));
+            if (extension != null && number.matches("\\d+")) {
+                return extension.toUpperCase(Locale.US) + " " + number;
+            }
+        }
         if (subFilenameWithoutExtension.equals(videoFilenameWithoutExtension)) {
             String extension = MimeUtils.getExtension(getName(subPath));
             String formatName = extension != null ? extension.toUpperCase(Locale.US) : "SRT";
