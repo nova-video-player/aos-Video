@@ -15,7 +15,6 @@ package com.archos.mediacenter.video.utils;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -49,10 +48,8 @@ import androidx.preference.PreferenceManager;
 import androidx.preference.PreferenceScreen;
 
 import com.archos.environment.ArchosFeatures;
-import com.archos.environment.ArchosUtils;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
-import com.archos.mediacenter.video.BuildConfig;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.UiChoiceDialog;
@@ -612,13 +609,12 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         resetPassthroughPref(mSharedPreferences);
         migrateDolbyVisionPreference(mSharedPreferences);
 
-        mVersionPreference = findPreference("preferences_version");
+        mVersionPreference = findPreference(AboutPreferences.VERSION_ROW);
         if (mVersionPreference != null) {
-            mVersionPreference.setTitle(mSharedPreferences.getString("nova_version", "@string/APP_INFO"));
-            mVersionPreference.setSummary(R.string.version_open_store_summary);
+            mVersionPreference.setTitle(AboutPreferences.version(getContext(), mSharedPreferences));
             mVersionPreference.setSelectable(true);
             mVersionPreference.setOnPreferenceClickListener(preference -> {
-                openStoreListing();
+                AboutPreferences.openStore(getContext());
                 return true;
             });
         }
@@ -1161,10 +1157,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private void setupAboutPreferences() {
         mEnableSponsor = (CheckBoxPreference) findPreference(KEY_ENABLE_SPONSOR);
         if (mEnableSponsor != null) {
-            boolean showSponsor = isAdvancedEnabled()
-                    && ArchosUtils.isInstalledfromPlayStore(getContext())
-                    && BuildConfig.ENABLE_SPONSOR;
-            mEnableSponsor.setVisible(showSponsor);
+            mEnableSponsor.setVisible(AboutPreferences.sponsorship(getContext()).canEnable(isAdvancedEnabled()));
         }
 
         Preference osPref = findPreference(KEY_VIDEO_OS);
@@ -1431,26 +1424,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         } else if (KEY_AUDIO_CATEGORY.equals(mRootKey) && (AudioSettings.MODE.equals(key)
                 || KEY_AUDIO_DECODER_CHOICE.equals(key) || AudioSettings.SPATIAL.equals(key))) {
             updateAudioControls(AudioSettings.current());
-        }
-    }
-
-    /*
-        tapping the version row opens the store listing for this app.
-     */
-
-    private void openStoreListing() {
-        Context context = getContext();
-        if (context == null) return;
-        boolean googlePlay = MiscUtils.isGooglePlayServicesAvailable(context);
-        try {
-            context.startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse((googlePlay ? "market://details?id=" : "amzn://apps/android?p=") + context.getPackageName())));
-        } catch (ActivityNotFoundException e1) {
-            try {
-                context.startActivity(new Intent(Intent.ACTION_VIEW,
-                        Uri.parse((googlePlay ? "http://play.google.com/store/apps/details?id=" : "http://www.amazon.com/gp/mas/dl/android?p=") + context.getPackageName())));
-            } catch (ActivityNotFoundException e2) {
-            }
         }
     }
 

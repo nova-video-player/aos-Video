@@ -40,16 +40,14 @@ import android.widget.BaseAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
 
-import com.archos.environment.ArchosUtils;
 import com.archos.filecorelibrary.ExtStorageManager;
 import com.archos.filecorelibrary.ExtStorageReceiver;
-import com.archos.mediacenter.video.BuildConfig;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.info.VideoInfoActivity;
 import com.archos.mediacenter.video.player.PrivateMode;
+import com.archos.mediacenter.video.utils.AboutPreferences;
 import com.archos.mediacenter.video.utils.ThemeManager;
-import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 import com.archos.mediacenter.video.utils.WebUtils;
 import com.archos.environment.NetworkState;
 import com.archos.mediaprovider.video.NetworkAutoRefresh;
@@ -101,7 +99,6 @@ abstract public class BrowserCategory extends ListFragment {
     private NetworkState networkState = null;
     private PropertyChangeListener propertyChangeListener = null;
     private boolean mNetworkStateListenerAdded = false;
-    private boolean mEnableSponsor = false;
     private SharedPreferences.OnSharedPreferenceChangeListener mThemeChangeListener;
 
     /**
@@ -604,8 +601,7 @@ abstract public class BrowserCategory extends ListFragment {
         itemData.text = R.string.help_faq;
         mCategoryList.add(itemData);
         // Google Play is allergic to piggies... no donation button
-        if (BuildConfig.ENABLE_SPONSOR) mEnableSponsor = mPreferences.getBoolean(VideoPreferencesCommon.KEY_ENABLE_SPONSOR, VideoPreferencesCommon.ENABLE_SPONSOR_DEFAULT);
-        if (((! ArchosUtils.isInstalledfromPlayStore(getActivity().getApplicationContext())) || mEnableSponsor) && BuildConfig.ENABLE_SPONSOR) {
+        if (AboutPreferences.showSponsorLink(requireContext(), mPreferences)) {
             itemData = new ItemData();
             itemData.icon = R.drawable.piggy_bank;
             itemData.text = R.string.sponsor;

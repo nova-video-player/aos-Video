@@ -4,6 +4,7 @@
 
     <Preference
         android:title="@string/APP_INFO"
+        android:summary="@string/version_open_store_summary"
         android:selectable="false"
         android:key="preferences_version"
         app:iconSpaceReserved="false"/>
