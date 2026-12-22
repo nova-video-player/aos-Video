@@ -82,6 +82,7 @@ import com.archos.mediacenter.video.ui.data.options
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.utils.MetadataPreferences.Action
 import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
+import com.archos.mediacenter.video.utils.TraktPreferences.Action as TraktAction
 
 private enum class Pane { SECTIONS, ITEMS, CHOICES, DOWNLOADS }
 
@@ -98,6 +99,8 @@ internal fun TvSettingsScreen(
     runMetadata: (Action) -> Unit,
     runNetwork: (NetworkAction) -> Unit,
     onOpenNetwork: () -> Unit,
+    onOpenTrakt: (Boolean) -> Unit,
+    runTrakt: (TraktAction) -> Unit,
     openClassic: (String?) -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -118,8 +121,22 @@ internal fun TvSettingsScreen(
         }
     }
     val rows = remember(section, state) { section.rows(state) }
-    var pending by remember { mutableStateOf<String?>(null) }
-    rows.find { it.id == pending }?.let { spec ->
+    // Only entering the right pane starts work. The auth activity is singleTask, so rely on
+    // observed sign-in changes rather than its result code. Token rotation is not a new login.
+    val inTrakt = section == SettingsSection.TRAKT && pane == Pane.ITEMS
+    var linking by rememberSaveable(inTrakt) { mutableStateOf(false) }
+    if (inTrakt) {
+        var synced by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(state.trakt.signedIn) {
+            if (state.trakt.signedIn && !synced) onOpenTrakt(linking)
+            synced = state.trakt.signedIn
+            if (synced) linking = false
+        }
+    }
+    // Account changes invalidate Trakt confirmations only.
+    val account = state.trakt.takeIf { inTrakt }
+    var pending by remember(account?.signedIn, account?.link) { mutableStateOf<String?>(null) }
+    rows.find { it.id == pending && it.id !in state.disabledKeys }?.let { spec ->
         TvConfirmSetting(
             title = stringResource(spec.title),
             summary = spec.summary.takeIf { it != 0 }?.let { stringResource(it) },
@@ -129,6 +146,7 @@ internal fun TvSettingsScreen(
                 when (spec) {
                     is SettingsRow.Metadata -> runMetadata(spec.action)
                     is SettingsRow.Network -> runNetwork(spec.action)
+                    is SettingsRow.Trakt -> runTrakt(spec.action)
                     else -> Unit
                 }
             }
@@ -237,6 +255,10 @@ internal fun TvSettingsScreen(
                     else -> section.title(definitions)
                 }
                 SettingsTitle(stringResource(title))
+                if (section == SettingsSection.TRAKT && !state.trakt.canSignIn) {
+                    Text(state.trakt.summary, color = colors.onSurface, fontSize = 15.sp, lineHeight = 19.sp,
+                        modifier = Modifier.padding(start = 5.dp, bottom = 10.dp))
+                }
                 if (pane == Pane.DOWNLOADS) {
                     TvDownloadLanguages(definitions.languages(context), state.downloads, rtl) {
                         setDownloads(it)
@@ -309,6 +331,12 @@ internal fun TvSettingsScreen(
                                                     if (row.action == NetworkAction.RESCAN) pending = row.id
                                                     else runNetwork(row.action)
                                                 }
+                                                is SettingsRow.Trakt -> {
+                                                    if (row.action == TraktAction.SIGN_IN) {
+                                                        linking = !state.trakt.signedIn
+                                                        runTrakt(row.action)
+                                                    } else pending = row.id
+                                                }
                                                 is SettingsRow.Downloads -> pane = Pane.DOWNLOADS
                                                 is SettingsRow.Account -> openAccount()
                                                 is SettingsRow.FontsFolder -> chooseFontsFolder()
@@ -339,6 +367,10 @@ internal fun TvSettingsScreen(
 @Composable
 private fun SettingsRow.summaryText(state: SettingsState): String? {
     if (this is SettingsRow.Account) return state.accountSummary
+    if (this is SettingsRow.Trakt && action == TraktAction.SIGN_IN) return state.trakt.summary
+    if (id == SettingsToggle.TRAKT_RESUME.key && state.trakt.signedIn && id in state.disabledKeys) {
+        return stringResource(R.string.tv_settings_trakt_requires_live)
+    }
     if (id in state.disabledKeys) {
         val passthrough = SettingsToggle.FORCE_PASSTHROUGH.key !in state.disabledKeys
         val reason = when (id) {

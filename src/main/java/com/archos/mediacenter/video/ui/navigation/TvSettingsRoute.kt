@@ -40,6 +40,7 @@ import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAc
 import com.archos.mediacenter.video.utils.OpenSubtitlesCredentialsDialog
 import com.archos.mediacenter.video.utils.SubtitlePreferences
 import com.archos.mediacenter.video.utils.TorrentBlocklist
+import com.archos.mediacenter.video.utils.TraktPreferences
 
 /** Keep activity results and credential entry outside the reusable preference model. */
 @Composable
@@ -80,6 +81,8 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: (String?) ->
         leaveAdvanced = model::leaveAdvanced,
         setDownloads = model::setDownloads,
         runMetadata = { it.perform(activity) },
+        onOpenTrakt = model::openTrakt,
+        runTrakt = { action -> TraktPreferences.perform(activity, action, state.trakt) },
         onOpenNetwork = model::refreshBlocklist,
         runNetwork = { action ->
             when (action) {

@@ -19,6 +19,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosFeatures
+import com.archos.mediacenter.utils.trakt.Trakt
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
@@ -31,6 +32,7 @@ import com.archos.mediacenter.video.utils.OpenSubtitlesApiHelper
 import com.archos.mediacenter.video.utils.PlaybackPreferences
 import com.archos.mediacenter.video.utils.SubtitlePreferences
 import com.archos.mediacenter.video.utils.TorrentBlocklist
+import com.archos.mediacenter.video.utils.TraktPreferences
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import com.archos.mediascraper.AutoScrapeService
 import java.util.Locale
@@ -80,7 +82,9 @@ internal enum class SettingsToggle(val key: String) {
     DISABLE_UDP(Classic.KEY_SMB_DISABLE_UDP_DISCOVERY),
     DISABLE_MDNS(Classic.KEY_SMB_DISABLE_MDNS_DISCOVERY),
     SSHJ("pref_sshj"),
-    ALL_FILES(Classic.KEY_DISPLAY_ALL_FILE)
+    ALL_FILES(Classic.KEY_DISPLAY_ALL_FILE),
+    TRAKT_LIVE(Classic.KEY_TRAKT_LIVE_SCROBBLING),
+    TRAKT_RESUME(Classic.KEY_TRAKT_SYNC_PROGRESS)
 }
 
 internal const val DOWNLOAD_LANGUAGES = "languages_list"
@@ -104,6 +108,7 @@ internal data class SettingsState(
     val accountSummary: String,
     val fonts: SubtitleFonts,
     val torrent: TorrentSettings,
+    val trakt: TraktPreferences.State,
     val audio: AudioSettings,
     val isTv: Boolean,
     val advanced: Boolean,
@@ -136,8 +141,22 @@ internal class SettingsRepository(
         val catalog = fonts.value
         if (!catalog.available) disabled.add(Classic.KEY_SUBTITLE_FONTS_FOLDER_URI)
         if (catalog.choices.isNotEmpty()) disabled.remove(Classic.KEY_SUBTITLE_DEFAULT_FONT)
+        val trakt = TraktPreferences.state(app.resources, prefs)
+        if (!trakt.canSignIn) disabled.add(Classic.KEY_TRAKT_SIGNIN)
+        if (!trakt.signedIn) {
+            disabled.add(Classic.KEY_TRAKT_LIVE_SCROBBLING)
+            disabled.add(Classic.KEY_TRAKT_SYNC_PROGRESS)
+            disabled.add(TraktPreferences.Action.PUSH.key)
+            disabled.add(TraktPreferences.Action.PULL.key)
+            disabled.add(Classic.KEY_TRAKT_WIPE)
+        }
         return SettingsState(
-            enabled = SettingsToggle.entries.filterTo(mutableSetOf()) { definitions.checked(it.key, prefs) },
+            trakt = trakt,
+            enabled = SettingsToggle.entries.filterTo(mutableSetOf()) {
+                // For existing links the service treats a missing resume preference as off.
+                if (it == SettingsToggle.TRAKT_RESUME) Trakt.getSyncPlaybackPreference(prefs)
+                else definitions.checked(it.key, prefs)
+            },
             values = SettingsChoice.entries.associateWith(::readValue),
             downloads = prefs.getStringSet(DOWNLOAD_LANGUAGES, null)?.toSet().orEmpty()
                 .ifEmpty { setOf(Locale.getDefault().language) },
@@ -173,7 +192,8 @@ internal class SettingsRepository(
 
     private val preferenceChanges = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { source, key ->
-            if (source === account || key == null || key in definitions || key == Classic.KEY_ADVANCED_VIDEO_ENABLED) {
+            if (source === account || key == null || key in definitions || TraktPreferences.observes(key) ||
+                key == Classic.KEY_ADVANCED_VIDEO_ENABLED) {
                 trySend(Unit)
             }
         }
@@ -215,9 +235,23 @@ internal class SettingsRepository(
         prefs.edit { putStringSet(DOWNLOAD_LANGUAGES, values.toSet()) }
     }
 
+    fun openTrakt(newLogin: Boolean) {
+        if (!Trakt.isTraktV2Enabled(app, prefs)) return
+        // Classic initializes this XML default before a first sign-in. Never change an existing link.
+        val resume = Classic.KEY_TRAKT_SYNC_PROGRESS
+        if (newLogin && !prefs.contains(resume) && definitions.isEnabled(resume, prefs)) {
+            prefs.edit { putBoolean(resume, definitions[resume].defaultChecked) }
+        }
+        TraktPreferences.sync(app)
+    }
+
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) {
         if (toggle.key in snapshot().disabledKeys) return
         when (toggle) {
+            SettingsToggle.TRAKT_LIVE -> prefs.edit {
+                putBoolean(toggle.key, enabled)
+                if (!enabled) putBoolean(Classic.KEY_TRAKT_SYNC_PROGRESS, false)
+            }
             SettingsToggle.PREFER_VPN, SettingsToggle.SMB2, SettingsToggle.SMB_RESOLVER,
             SettingsToggle.DISABLE_TCP, SettingsToggle.DISABLE_UDP, SettingsToggle.DISABLE_MDNS ->
                 NetworkPreferences.setSwitch(prefs, toggle.key, enabled)

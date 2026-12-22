@@ -25,6 +25,7 @@ import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.utils.NetworkPreferences
 import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
+import com.archos.mediacenter.video.utils.TraktPreferences.Action as TraktAction
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 
 /** TV owns presentation and grouping. Single-screen sections inherit the Classic title. */
@@ -70,6 +71,8 @@ internal sealed class SettingsRow(
         SettingsRow(spec.key, spec.title, spec.summary)
     class Network(val action: NetworkAction, spec: SettingDefinition, @StringRes group: Int) :
         SettingsRow(spec.key, spec.title, spec.summary, group)
+    class Trakt(val action: TraktAction, spec: SettingDefinition) :
+        SettingsRow(spec.key, spec.title, spec.summary)
     class Downloads(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class Account(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class FontsFolder(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
@@ -184,7 +187,16 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             link(Classic.KEY_STORAGE_CATEGORY)
             link(Classic.KEY_TORRENT_CATEGORY)
         }
-        SettingsSection.TRAKT -> link(root, R.string.tv_settings_trakt_hint)
+        SettingsSection.TRAKT -> {
+            fun action(item: TraktAction) = add(SettingsRow.Trakt(item, definitions[item.key]))
+            if (state.trakt.canSignIn) action(TraktAction.SIGN_IN)
+            toggle(SettingsToggle.TRAKT_LIVE)
+            toggle(SettingsToggle.TRAKT_RESUME)
+            action(TraktAction.PUSH)
+            action(TraktAction.PULL)
+            action(TraktAction.SIGN_OUT)
+            link(root, R.string.tv_settings_trakt_hint)
+        }
         SettingsSection.ABOUT -> {
             link(root, R.string.tv_settings_about_hint)
             link(null, R.string.tv_settings_classic_hint)

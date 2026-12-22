@@ -57,7 +57,7 @@ class SettingsRepositoryTest {
         assertEquals(setOf(SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
             SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT,
             SettingsToggle.DYNAMIC_DELAY, SettingsToggle.SUBTITLE_MARGINS, SettingsToggle.AUTO_SCRAPE,
-            SettingsToggle.NETWORK_BOOKMARKS, SettingsToggle.SMB2), state.enabled)
+            SettingsToggle.NETWORK_BOOKMARKS, SettingsToggle.SMB2, SettingsToggle.TRAKT_LIVE), state.enabled)
         assertEquals(before, prefs.all)
     }
 

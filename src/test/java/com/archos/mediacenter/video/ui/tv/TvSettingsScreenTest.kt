@@ -59,6 +59,7 @@ class TvSettingsScreenTest {
     )
     private val changes = mutableListOf<SettingsToggle>()
     private val palettes = mutableListOf<NovaThemePreset>()
+    private val traktEntries = mutableListOf<Boolean>()
     private val roots = mutableListOf<String?>()
 
     @Test
@@ -129,6 +130,15 @@ class TvSettingsScreenTest {
         repeat(SettingsSection.NETWORK.rows(state).size) { press(DOWN) }
         press(OK)
         assertEquals(listOf(Classic.KEY_VIDEO_CATEGORY, Classic.KEY_TORRENT_CATEGORY), roots)
+        press(LEFT)
+        state = state.copy(trakt = state.trakt.copy(signedIn = true, canSignIn = false))
+        press(DOWN)
+        assertTrue(traktEntries.isEmpty())
+        press(RIGHT)
+        assertEquals(listOf(false), traktEntries)
+        state = state.copy(trakt = state.trakt.copy(summary = "Updated"))
+        settle()
+        assertEquals(listOf(false), traktEntries)
         assertTrue(changes.isEmpty())
         assertTrue(palettes.isEmpty())
     }
@@ -238,7 +248,8 @@ class TvSettingsScreenTest {
                         state = state.copy(values = state.values + (choice to value))
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
                         openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = {},
-                        runNetwork = {}, onOpenNetwork = {}, openClassic = { roots.add(it) })
+                        runNetwork = {}, onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
+                        openClassic = { roots.add(it) })
                 }
             }
             controller.windowFocusChanged(true)
