@@ -564,12 +564,14 @@
         <CheckBoxPreference
             android:defaultValue="false"
             android:key="pref_smbj"
+            android:disableDependentsState="true"
             android:title="@string/share_folders_smbj"
             android:summary="@string/share_folders_smbj_summary"
             app:iconSpaceReserved="false"/>
         <CheckBoxPreference
             android:defaultValue="true"
             android:key="pref_smbv2"
+            android:dependency="pref_smbj"
             android:title="@string/share_folders_smbv2"
             android:summary="@string/share_folders_smbv2_summary"
             app:iconSpaceReserved="false"/>

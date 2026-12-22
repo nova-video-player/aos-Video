@@ -115,6 +115,13 @@ public class VideoPreferencesSubScreenTest {
                     Preference shareFolders = subFragment.findPreference(VideoPreferencesCommon.KEY_SHARED_FOLDERS);
                     assertNotNull(shareFolders);
                     assertFalse(shareFolders instanceof PreferenceScreen);
+                    CheckBoxPreference smbj = subFragment.findPreference(VideoPreferencesCommon.KEY_SMBJ);
+                    CheckBoxPreference smb2 = subFragment.findPreference(VideoPreferencesCommon.KEY_SMB2);
+                    smbj.setChecked(true);
+                    assertFalse(smb2.isEnabled());
+                    smbj.setChecked(false);
+                    assertTrue(smb2.isEnabled());
+                    assertTrue(smb2.isChecked());
                 } else if (VideoPreferencesCommon.KEY_ABOUT_CATEGORY.equals(key)) {
                     Preference licences = subFragment.findPreference(VideoPreferencesCommon.KEY_LICENCES);
                     assertNotNull(licences);

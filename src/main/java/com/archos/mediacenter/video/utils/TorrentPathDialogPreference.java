@@ -19,7 +19,6 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Environment;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.preference.Preference;
@@ -27,8 +26,6 @@ import androidx.preference.PreferenceViewHolder;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.view.View;
-
-import com.archos.mediacenter.video.R;
 
 import java.io.File;
 
@@ -67,9 +64,7 @@ public class TorrentPathDialogPreference extends Preference {
     @Override
     public void onClick() {
         if (getOnPreferenceClickListener() == null) {
-            Intent i = new Intent(getContext(), FolderPicker.class);
-            i.putExtra(FolderPicker.EXTRA_CURRENT_SELECTION, getDefaultDirectory(getSharedPreferences()).getPath());
-            i.putExtra(FolderPicker.EXTRA_DIALOG_TITLE, getContext().getString(R.string.torrent_path));
+            Intent i = NetworkPreferences.folderIntent(getContext());
             if (mFolderPickerLauncher != null) {
                 mFolderPickerLauncher.launch(i);
             } else {
@@ -88,15 +83,10 @@ public class TorrentPathDialogPreference extends Preference {
     }
 
     public static File getDefaultDirectory(SharedPreferences pref) {
-        // Check if there is one specified in the preferences
-        String defaultDirectoryPath = pref.getString(VideoPreferencesCommon.KEY_TORRENT_PATH, null);
-        if (defaultDirectoryPath != null) {
-            return new File(defaultDirectoryPath);
-        } else {
-            return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-        }
+        return NetworkPreferences.downloadDirectory(pref);
     }
 
+    @Override
     public CharSequence getSummary() {
         return getDefaultDirectory(getSharedPreferences()).getAbsolutePath();
     }
