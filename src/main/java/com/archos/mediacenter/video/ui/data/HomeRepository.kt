@@ -25,6 +25,7 @@ import com.archos.mediacenter.video.ui.model.RowLoadStatus
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -105,90 +106,42 @@ internal fun streamHomeRows(
         send(next)
     }
 
-    if (showWatchingUpNext) {
-        launch {
-            val result = loadRow { loadWatchingUpNext() }
-            publish { state ->
-                result.fold(
-                    onSuccess = { items ->
-                        state.copy(
-                            watchingUpNextState = HomeRowState(
-                                items = items,
-                                status = if (items.isEmpty()) RowLoadStatus.EMPTY else RowLoadStatus.CONTENT
-                            )
-                        )
-                    },
-                    onFailure = {
-                        state.copy(
-                            watchingUpNextState = state.watchingUpNextState.copy(status = RowLoadStatus.ERROR)
-                        )
-                    }
-                )
-            }
+    suspend fun videoRow(previous: HomeRowState, load: suspend () -> List<HomeVideoItem>): HomeRowState =
+        loadRow(load).fold(
+            onSuccess = { items ->
+                HomeRowState(items, if (items.isEmpty()) RowLoadStatus.EMPTY else RowLoadStatus.CONTENT)
+            },
+            onFailure = { previous.copy(status = RowLoadStatus.ERROR) }
+        )
+
+    // Publish each poster row independently. The Files badge can wait until all
+    // enabled rows have released their SQLite connections.
+    coroutineScope {
+        if (showWatchingUpNext) launch {
+            val row = videoRow(previousState.watchingUpNextState, loadWatchingUpNext)
+            publish { it.copy(watchingUpNextState = row) }
+        }
+        if (prefs.showLastAdded) launch {
+            val row = videoRow(previousState.lastAddedState, loadLastAdded)
+            publish { it.copy(lastAddedState = row) }
+        }
+        if (prefs.showLastPlayed) launch {
+            val row = videoRow(previousState.lastPlayedState, loadLastPlayed)
+            publish { it.copy(lastPlayedState = row) }
         }
     }
 
-    if (prefs.showLastAdded) {
-        launch {
-            val result = loadRow { loadLastAdded() }
-            publish { state ->
-                result.fold(
-                    onSuccess = { items ->
-                        state.copy(
-                            lastAddedState = HomeRowState(
-                                items = items,
-                                status = if (items.isEmpty()) RowLoadStatus.EMPTY else RowLoadStatus.CONTENT
-                            )
-                        )
-                    },
-                    onFailure = {
-                        state.copy(
-                            lastAddedState = state.lastAddedState.copy(status = RowLoadStatus.ERROR)
-                        )
-                    }
+    val result = loadRow(loadNonScrapedCount)
+    publish { state ->
+        result.fold(
+            onSuccess = { count ->
+                state.copy(
+                    nonScrapedCount = count,
+                    nonScrapedStatus = if (count > 0) RowLoadStatus.CONTENT else RowLoadStatus.EMPTY
                 )
-            }
-        }
-    }
-
-    if (prefs.showLastPlayed) {
-        launch {
-            val result = loadRow { loadLastPlayed() }
-            publish { state ->
-                result.fold(
-                    onSuccess = { items ->
-                        state.copy(
-                            lastPlayedState = HomeRowState(
-                                items = items,
-                                status = if (items.isEmpty()) RowLoadStatus.EMPTY else RowLoadStatus.CONTENT
-                            )
-                        )
-                    },
-                    onFailure = {
-                        state.copy(
-                            lastPlayedState = state.lastPlayedState.copy(status = RowLoadStatus.ERROR)
-                        )
-                    }
-                )
-            }
-        }
-    }
-
-    launch {
-        val result = loadRow { loadNonScrapedCount() }
-        publish { state ->
-            result.fold(
-                onSuccess = { count ->
-                    state.copy(
-                        nonScrapedCount = count,
-                        nonScrapedStatus = if (count > 0) RowLoadStatus.CONTENT else RowLoadStatus.EMPTY
-                    )
-                },
-                onFailure = {
-                    state.copy(nonScrapedStatus = RowLoadStatus.ERROR)
-                }
-            )
-        }
+            },
+            onFailure = { state.copy(nonScrapedStatus = RowLoadStatus.ERROR) }
+        )
     }
 }
 

@@ -20,6 +20,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,6 +78,28 @@ class HomeRepositoryTest {
             assertTrue(finalState.watchingUpNext.isEmpty())
             assertEquals(1, finalState.lastAdded.size)
         }
+    }
+
+    @Test
+    fun filesCountWaitsForBothRowsWhileTheFirstRowIsAlreadyVisible() = runBlocking {
+        val releaseAdded = CompletableDeferred<Unit>()
+        val playedVisible = CompletableDeferred<Unit>()
+        var countStarted = false
+        val collector = launch {
+            streamHomeRows(
+                previousState = HomeUiState(),
+                prefs = HomePrefSnapshot(false, true, true, true, true, false),
+                loadWatchingUpNext = { emptyList() },
+                loadLastAdded = { releaseAdded.await(); emptyList() },
+                loadLastPlayed = { listOf(fakeItem(1, "Played")) },
+                loadNonScrapedCount = { countStarted = true; 1 }
+            ).collect { if (it.lastPlayed.isNotEmpty()) playedVisible.complete(Unit) }
+        }
+        withTimeout(5_000) { playedVisible.await() }
+        assertFalse(countStarted)
+        releaseAdded.complete(Unit)
+        collector.join()
+        assertTrue(countStarted)
     }
 
     @Test
