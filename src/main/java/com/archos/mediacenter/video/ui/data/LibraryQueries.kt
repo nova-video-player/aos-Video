@@ -27,6 +27,27 @@ import kotlinx.coroutines.withContext
 internal suspend fun ContentResolver.queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> =
     queryVideosWithRowCount(spec).first
 
+internal suspend fun ContentResolver.queryLastAdded(hideWatched: Boolean, smartRows: Boolean): List<HomeVideoItem> {
+    if (smartRows) {
+        // A season import can fill the window with one show. Check before mapping
+        // cards or collapsing versions. Some providers defer SQLite errors (including
+        // a missing or unusable partial index) until the first cursor window is read.
+        val recent = queryOrNull {
+            val cursor = queryRaw(VideoQuerySpec.recentSmartAddedSql(hideWatched)) ?: return@queryOrNull null
+            var complete = false
+            try {
+                complete = cursor.count == VideoQuerySpec.LAST_ADDED_LIMIT
+                cursor.takeIf { complete }
+            } finally {
+                if (!complete) cursor.close()
+            }
+        }
+        if (recent != null) return parseVideosCursor(recent).first
+    }
+    return queryVideosRawWithRowCount(VideoQuerySpec.lastAddedRawSql(hideWatched, smartRows))?.first
+        ?: queryVideos(VideoQuerySpec.lastAdded(hideWatched, smartRows))
+}
+
 internal suspend fun ContentResolver.queryVideosRawWithRowCount(rawSql: String): Pair<List<HomeVideoItem>, Int>? {
     val cursor = queryOrNull { queryRaw(rawSql) } ?: return null
     return parseVideosCursor(cursor)

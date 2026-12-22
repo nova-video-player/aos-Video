@@ -447,6 +447,7 @@ class LibraryRepositoryIntegrationTest {
                 val sql = VideoQuerySpec.lastAddedRawSql(hide, smart)
                 val result = checkNotNull(resolver.queryVideosRawWithRowCount(sql))
                 assertEquals("smart=$smart hide=$hide", reference.map { it.id }, result.first.map { it.id })
+                assertEquals(reference.map { it.id }, resolver.queryLastAdded(hide, smart).map { it.id })
                 if (expectedCount != null) assertEquals(expectedCount, result.second)
             }
         }
@@ -461,6 +462,47 @@ class LibraryRepositoryIntegrationTest {
             db.execSQL("INSERT INTO movie(_id,video_id,name_movie,m_imdb_id) VALUES($id,$id,'F$id','tt$id')")
         }
         compare(50)
+    }
+
+    @Test
+    fun smartAddedIncludesCutoffTiesAndFallsBackForSparseGroupsOrMissingIndex() = runBlocking {
+        val resolver = app.contentResolver
+        db.beginTransaction()
+        try {
+            // 2,047 newer episodes of one show. Every movie ties for the next place,
+            // including the two copies of tt1. Limiting files would lose the movies.
+            db.execSQL("UPDATE show SET s_imdb_id='tt3' WHERE _id=3")
+            db.execSQL("UPDATE files SET date_added=100")
+            for (id in 100..160) {
+                db.execSQL("INSERT INTO files(_id,remote_id,_data,media_type,date_added) " +
+                    "VALUES($id,$id,'/$id.mkv',3,100)")
+                db.execSQL("INSERT INTO movie(_id,video_id,name_movie,m_imdb_id) VALUES($id,$id,'F$id','tt$id')")
+            }
+            db.execSQL("INSERT INTO files(_id,remote_id,_data,media_type,date_added) " +
+                "SELECT a._id*1000+b._id,a._id*1000+b._id,'/ep'||a._id||'-'||b._id,3,200 " +
+                "FROM files a CROSS JOIN files b LIMIT 2047")
+            db.execSQL("INSERT INTO episode(_id,video_id,show_episode,name_episode,season_episode,number_episode) " +
+                "SELECT _id,_id,3,'Episode',1,_id FROM files WHERE date_added=200")
+            db.execSQL("UPDATE files SET Archos_traktSeen=1 WHERE _id=100")
+            suspend fun compare(expectedRecent: Int?) {
+                for (hide in listOf(false, true)) {
+                    val expected = resolver.queryVideos(VideoQuerySpec.lastAdded(hide, true)).map { it.id }
+                    if (expectedRecent != null) {
+                        val recent = checkNotNull(resolver.queryVideosRawWithRowCount(VideoQuerySpec.recentSmartAddedSql(hide)))
+                        assertEquals(expectedRecent, recent.second)
+                        if (expectedRecent == 50) assertEquals(expected, recent.first.map { it.id })
+                    }
+                    assertEquals(expected, resolver.queryLastAdded(hide, true).map { it.id })
+                }
+            }
+            compare(50)
+            db.execSQL("UPDATE files SET date_added=200 WHERE _id=12")
+            compare(1)
+            db.execSQL("DROP INDEX idx_video_date_added")
+            compare(null)
+        } finally {
+            db.endTransaction()
+        }
     }
 
     @Test

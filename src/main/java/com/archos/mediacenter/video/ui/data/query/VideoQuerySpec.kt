@@ -164,6 +164,32 @@ data class VideoQuerySpec(
                 "date(${VideoStore.Video.VideoColumns.SCRAPER_E_AIRED}/1000, 'unixepoch')) DESC"
 
         private val SMART_ADDED_TIES = "$RELEASE_ORDER, $SMART_GROUP_BY"
+        internal const val LAST_ADDED_LIMIT = 50
+        private const val RECENT_FILE_WINDOW = 2048
+
+        /**
+         * Find the newest IMDb groups without joining artwork for every file. The window
+         * sets a date floor, not a row limit: keep every tie, even across a bulk import.
+         * Once 50 groups qualify, no older file can change a winner or its MAX date.
+         * A missing cutoff (small library) or too few groups requires the full query.
+         */
+        internal fun recentSmartAddedSql(hideWatched: Boolean): String {
+            // Repeat the partial-index predicate in both scans for older SQLite planners.
+            val files = "files f INDEXED BY idx_video_date_added"
+            val eligible = "f.date_added IS NOT NULL AND ${activeFiles(hideWatched)} AND f.Archos_lastTimePlayed=0"
+            val cutoff = "SELECT f.date_added FROM $files WHERE $eligible " +
+                "ORDER BY f.date_added DESC LIMIT 1 OFFSET ${RECENT_FILE_WINDOW - 1}"
+            val picks = "SELECT f._id FROM $files " +
+                "LEFT JOIN movie m ON m.video_id=f._id " +
+                "LEFT JOIN episode e ON e.video_id=f._id " +
+                "LEFT JOIN show s ON s._id=e.show_episode " +
+                "WHERE $eligible AND f.date_added >= ($cutoff) " +
+                "GROUP BY $SMART_GROUP_BY HAVING $SMART_GROUP_BY IS NOT NULL " +
+                "ORDER BY MAX(f.date_added) DESC, " +
+                "COALESCE(m.release_date_movie, date(e.aired_episode/1000, 'unixepoch')) DESC, " +
+                "$SMART_GROUP_BY LIMIT $LAST_ADDED_LIMIT"
+            return lastAddedCardsSql(picks, SMART_ADDED_TIES)
+        }
 
         // Limit narrow rows first. IN allows SQLite to look up the 50 winners by file ID
         // without materializing the full video view. Reapply the order after the lookup.
@@ -177,9 +203,13 @@ data class VideoQuerySpec(
                 "SELECT _id FROM video WHERE ${spec.selection} GROUP BY ${spec.groupBy} " +
                     "HAVING ${spec.having} ORDER BY ${spec.sortOrder}"
             } else {
-                "SELECT f._id FROM files f WHERE ${activeFiles(hideWatched)} ORDER BY $DATE_ADDED DESC, $order LIMIT 50"
+                "SELECT f._id FROM files f WHERE ${activeFiles(hideWatched)} ORDER BY $DATE_ADDED DESC, $order LIMIT $LAST_ADDED_LIMIT"
             }
-            return "SELECT ${spec.projection.joinToString(", ")} FROM video WHERE _id IN ($picks) " +
+            return lastAddedCardsSql(picks, order)
+        }
+
+        private fun lastAddedCardsSql(picks: String, order: String): String {
+            return "SELECT ${BADGE_PROJECTION.joinToString(", ")} FROM video WHERE _id IN ($picks) " +
                 "ORDER BY $DATE_ADDED DESC, $order"
         }
 
@@ -195,9 +225,9 @@ data class VideoQuerySpec(
                 base
             }
             val sortOrder = if (smartRecentlyRows) {
-                "MAX($DATE_ADDED) DESC, $SMART_ADDED_TIES LIMIT 50"
+                "MAX($DATE_ADDED) DESC, $SMART_ADDED_TIES LIMIT $LAST_ADDED_LIMIT"
             } else {
-                "$DATE_ADDED DESC LIMIT 50"
+                "$DATE_ADDED DESC LIMIT $LAST_ADDED_LIMIT"
             }
             return VideoQuerySpec(
                 projection = BADGE_PROJECTION,
