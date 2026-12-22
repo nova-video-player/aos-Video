@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsRepository
+import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
@@ -114,7 +115,11 @@ class TvSettingsScreenTest {
     fun verticalMovementStaysInThePaneAndClassicOnlyOpensOnSelect() = onScreen {
         repeat(2) { press(DOWN) }
         press(RIGHT)
+        press(OK)
         press(DOWN)
+        press(OK)
+        assertEquals("1", state.values[SettingsChoice.REFRESH])
+        repeat(SettingsSection.VIDEO.rows(state).size) { press(DOWN) }
         assertTrue(roots.isEmpty())
         press(OK)
         assertEquals(listOf(Classic.KEY_VIDEO_CATEGORY), roots)
@@ -161,8 +166,10 @@ class TvSettingsScreenTest {
         }
         fun switches(watchNext: Boolean) = SettingsSection.HOME.rows(state.copy(supportsWatchNext = watchNext))
             .filterIsInstance<SettingsRow.Toggle>().map { it.setting }
-        assertEquals(SettingsToggle.entries - SettingsToggle.WATCH_NEXT, switches(false))
-        assertEquals(SettingsToggle.entries, switches(true))
+        val home = listOf(SettingsToggle.SMART_RECENTS, SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
+            SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.HIDE_WATCHED, SettingsToggle.IGNORE_ARTICLES)
+        assertEquals(home, switches(false))
+        assertEquals(home + SettingsToggle.WATCH_NEXT, switches(true))
 
         val links = SettingsSection.entries.flatMap { it.rows(state) }.filterIsInstance<SettingsRow.Link>()
         assertEquals(screens, links.mapNotNull { it.root }.toSet())
@@ -181,10 +188,10 @@ class TvSettingsScreenTest {
                     TvSettingsScreen(state, setEnabled = { setting, enabled ->
                         changes.add(setting)
                         state = state.copy(enabled = if (enabled) state.enabled + setting else state.enabled - setting)
-                    }, selectPalette = {
-                        palettes.add(it)
-                        state = state.copy(palette = it)
-                    }, openClassic = { roots.add(it) })
+                    }, select = { choice, value ->
+                        if (choice == SettingsChoice.PALETTE) palettes.add(NovaThemePreset.fromKey(value))
+                        state = state.copy(values = state.values + (choice to value))
+                    }, leaveAdvanced = {}, openClassic = { roots.add(it) })
                 }
             }
             controller.windowFocusChanged(true)

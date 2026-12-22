@@ -46,7 +46,7 @@ class SettingsRepositoryTest {
     fun openingSettingsReadsDefaultsWithoutWritingThem() {
         val before = prefs.all.toMap()
         val state = SettingsRepository(app).snapshot()
-        assertEquals(NovaThemePreset.BLACK, state.palette)
+        assertEquals(NovaThemePreset.BLACK.key, state.values[SettingsChoice.PALETTE])
         assertEquals(setOf(SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
             SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT), state.enabled)
         assertEquals(before, prefs.all)
@@ -60,15 +60,15 @@ class SettingsRepositoryTest {
         assertTrue("subtitle_default_font" in state.disabledKeys)
         assertTrue(SettingsToggle.entries.none { it.key in state.disabledKeys })
         assertEquals(R.string.pref_modern_ui_theme_title, state.definitions[PREF_MODERN_UI_THEME].title)
-        assertEquals(R.array.modern_ui_theme_entries, state.definitions.palette.labels)
-        assertEquals(NovaThemePreset.entries, state.definitions.palette.choices)
+        assertEquals(R.array.modern_ui_theme_entries, state.definitions[PREF_MODERN_UI_THEME].labels)
+        assertEquals(NovaThemePreset.entries.map { it.key }, state.options(app, SettingsChoice.PALETTE).map { it.value })
     }
 
     @Test
     fun invalidSavedPaletteFallsBackWithoutRewritingIt() {
         prefs.edit().putString(PREF_MODERN_UI_THEME, "retired").apply()
         val state = SettingsRepository(app).snapshot()
-        assertEquals(state.definitions.palette.default, state.palette)
+        assertEquals(state.definitions[PREF_MODERN_UI_THEME].defaultValue, state.values[SettingsChoice.PALETTE])
         assertEquals("retired", prefs.getString(PREF_MODERN_UI_THEME, null))
     }
 
@@ -82,7 +82,7 @@ class SettingsRepositoryTest {
             assertTrue(prefs.getBoolean("hide_watched", false))
             repo.setEnabled(SettingsToggle.SEPARATE_ANIMATIONS, false)
             assertFalse(prefs.getBoolean("separate_anime_movie_show", true))
-            repo.selectPalette(NovaThemePreset.EMERALD)
+            repo.select(SettingsChoice.PALETTE, NovaThemePreset.EMERALD.key)
             assertEquals("emerald", prefs.getString("modern_ui_theme", null))
         } finally {
             LoaderUtils.mMustHideWatchedVideo = old
@@ -99,7 +99,46 @@ class SettingsRepositoryTest {
             prefs.edit().putString(PREF_MODERN_UI_THEME, "purple").apply()
             job.join()
         }
-        assertEquals(listOf(NovaThemePreset.BLACK, NovaThemePreset.PURPLE), states.map { it.palette })
+        assertEquals(listOf("black", "purple"), states.map { it.values[SettingsChoice.PALETTE] })
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun refreshChoicesRespectPlatformAndFilmAudioRequirements() {
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val repo = SettingsRepository(app)
+        val key = SettingsChoice.REFRESH.key
+        assertEquals(listOf("0", "1", "3"), repo.snapshot().options(app, SettingsChoice.REFRESH).map { it.value })
+        repo.select(SettingsChoice.REFRESH, "2")
+        assertFalse(prefs.contains(key))
+        prefs.edit().putString("audio_decoder_choice", "2").apply()
+        repo.select(SettingsChoice.REFRESH, "3")
+        assertFalse(prefs.contains(key))
+        prefs.edit().putString("audio_decoder_choice", "1").apply()
+        repo.select(SettingsChoice.REFRESH, "3")
+        assertEquals("3", prefs.getString(key, null))
+        assertFalse(prefs.contains("refresh_rate_mode_3"))
+    }
+
+    @Test
+    fun videoSharesLegacyDolbyAndAdvancedPreferences() {
+        prefs.edit().putBoolean("disable_dolby_vision", true).apply()
+        val repo = SettingsRepository(app)
+        assertEquals("off", repo.snapshot().values[SettingsChoice.DOLBY_VISION])
+        assertFalse(prefs.contains("dolby_vision_mode"))
+        repo.select(SettingsChoice.DOLBY_VISION, "force")
+        assertEquals("force", prefs.getString("dolby_vision_mode", null))
+        repeat(8) { repo.setEnabled(SettingsToggle.SOFTWARE, it % 2 == 0) }
+        assertTrue(repo.snapshot().advanced)
+        assertFalse(prefs.contains("force_software_decoding"))
+        repo.select(SettingsChoice.BUFFER, "-1")
+        assertFalse(prefs.contains("stream_buffer_size"))
+        repo.select(SettingsChoice.BUFFER, "32")
+        assertEquals("32", prefs.getString("stream_buffer_size", null))
+        repo.select(SettingsChoice.VIDEO_DECODER, "1")
+        repo.leaveAdvanced()
+        assertFalse(repo.snapshot().advanced)
+        assertFalse(prefs.contains("dec_choice"))
     }
 
     @Test

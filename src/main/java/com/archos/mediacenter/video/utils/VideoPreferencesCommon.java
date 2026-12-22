@@ -265,8 +265,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
     private SharedPreferences mSharedPreferences = null;
     private String mRootKey = null;
-    private int mAdvancedPrefsClickCount = 0;
-    private long mAdvancedPrefsClickLastTime = 0;
+    private final PlaybackPreferences.AdvancedClicks mAdvancedClicks = new PlaybackPreferences.AdvancedClicks();
     private int mEmailMediaDBPrefsClickCount = 0;
     private long mEmailMediaDBPrefsClickLastTime = 0;
     private int mMoreLeanbackPrefsClickCount = 0;
@@ -936,11 +935,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mAdvancedQuitPreference = findPreference(KEY_ADVANCED_VIDEO_QUIT);
         if (mAdvancedQuitPreference != null) {
             mAdvancedQuitPreference.setOnPreferenceClickListener(preference -> {
-                Editor editor = mSharedPreferences.edit();
-                editor.putBoolean(KEY_ADVANCED_VIDEO_ENABLED, false);
-                editor.remove(KEY_DEC_CHOICE);
-                editor.remove(KEY_AUDIO_INTERFACE_CHOICE);
-                editor.apply();
+                PlaybackPreferences.leaveAdvanced(mSharedPreferences);
                 mAdvancedQuitPreference.setVisible(false);
                 return true;
             });
@@ -950,10 +945,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     }
 
     private void setupRefreshRatePreferences() {
-        bindRefreshRateOption("0", true);
-        bindRefreshRateOption("1", true);
-        bindRefreshRateOption("2", Build.VERSION.SDK_INT >= 31);
-        bindRefreshRateOption(REFRESH_RATE_FILM_50HZ, ArchosFeatures.isAndroidTV(getActivity()));
+        boolean tv = ArchosFeatures.isAndroidTV(getActivity());
+        for (String mode : PlaybackPreferences.REFRESH_MODES) {
+            bindRefreshRateOption(mode, PlaybackPreferences.showRefreshMode(mode, tv));
+        }
         updateRefreshRateOptions();
     }
 
@@ -975,7 +970,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             option.setChecked(selectedKey.equals(option.getKey()));
         }
         Preference film = screen.findPreference("refresh_rate_mode_" + REFRESH_RATE_FILM_50HZ);
-        boolean available = supportsPcmSpeed(mSharedPreferences) || canAdaptAc3Film(mSharedPreferences);
+        boolean available = PlaybackPreferences.allowFilmMode(mSharedPreferences);
         film.setEnabled(available);
         film.setSummary(available ? null : getString(R.string.film_50hz_requires_audio_speed));
     }
@@ -1000,18 +995,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
         if (mForceSwDecPreferences != null) {
             mForceSwDecPreferences.setOnPreferenceClickListener(preference -> {
-                long currentTime = System.currentTimeMillis();
-                if (currentTime - mAdvancedPrefsClickLastTime > 1000)
-                    mAdvancedPrefsClickCount = 1;
-
-                mAdvancedPrefsClickCount++;
-
-                mAdvancedPrefsClickLastTime = currentTime;
-
-                if (mAdvancedPrefsClickCount > 8) {
-                    Editor editor = mSharedPreferences.edit();
-                    editor.putBoolean(KEY_ADVANCED_VIDEO_ENABLED, true);
-                    editor.apply();
+                if (mAdvancedClicks.onClick(mSharedPreferences)) {
                     updateVideoAdvancedPreferences();
                     if (getActivity() != null) {
                         Toast.makeText(getActivity(), R.string.preferences_video_advanced, Toast.LENGTH_SHORT).show();
@@ -1781,7 +1765,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         return cpStringID;
     }
 
-    private static String getDolbyVisionModeValue(boolean isDisabled) {
+    public static String getDolbyVisionModeValue(boolean isDisabled) {
         return isDisabled ? "off" : "auto";
     }
 

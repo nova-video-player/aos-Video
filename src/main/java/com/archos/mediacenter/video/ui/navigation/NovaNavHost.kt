@@ -101,7 +101,7 @@ internal fun NovaNavigation.NovaNavHost() {
                     composable(ROUTE_SETTINGS) { entry ->
                         val model: SettingsViewModel = viewModel(entry)
                         val state by model.state.collectAsStateWithLifecycle()
-                        TvSettingsScreen(state, model::setEnabled, model::selectPalette, openPreferences)
+                        TvSettingsScreen(state, model::setEnabled, model::select, model::leaveAdvanced, openPreferences)
                     }
                 }
                 composable(ROUTE_HOME) {

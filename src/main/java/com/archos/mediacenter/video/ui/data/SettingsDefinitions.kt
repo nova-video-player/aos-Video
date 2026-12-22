@@ -20,8 +20,6 @@ import androidx.annotation.StringRes
 import androidx.core.content.res.use
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.R.styleable as Attr
-import com.archos.mediacenter.video.ui.theme.NovaThemePreset
-import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
 import org.xmlpull.v1.XmlPullParser
 
 internal data class SettingDefinition(
@@ -31,13 +29,10 @@ internal data class SettingDefinition(
     val enabled: Boolean,
     val dependency: String?,
     val disableDependentsState: Boolean,
-    val defaultChecked: Boolean
-)
-
-internal data class PaletteDefinition(
+    val defaultChecked: Boolean,
+    val defaultValue: String?,
     @ArrayRes val labels: Int,
-    val choices: List<NovaThemePreset>,
-    val default: NovaThemePreset
+    @ArrayRes val values: Int
 )
 
 /**
@@ -47,15 +42,12 @@ internal data class PaletteDefinition(
  */
 internal class SettingsDefinitions(resources: Resources) {
     private val byKey = mutableMapOf<String, SettingDefinition>()
-    val palette: PaletteDefinition
 
     init {
-        var theme: PaletteDefinition? = null
         resources.getXml(R.xml.preferences_video).use { xml ->
             while (xml.next() != XmlPullParser.END_DOCUMENT) {
                 if (xml.eventType != XmlPullParser.START_TAG) continue
                 val checkbox = xml.name == "CheckBoxPreference"
-                if (!checkbox && xml.name != "PreferenceScreen" && xml.name != "ListPreference") continue
                 resources.obtainAttributes(xml, Attr.NovaSetting).use read@{ attributes ->
                     val key = attributes.getString(Attr.NovaSetting_android_key) ?: return@read
                     byKey[key] = SettingDefinition(
@@ -65,20 +57,14 @@ internal class SettingsDefinitions(resources: Resources) {
                         enabled = attributes.getBoolean(Attr.NovaSetting_android_enabled, true),
                         dependency = attributes.getString(Attr.NovaSetting_android_dependency),
                         disableDependentsState = attributes.getBoolean(Attr.NovaSetting_android_disableDependentsState, false),
-                        defaultChecked = checkbox && attributes.getBoolean(Attr.NovaSetting_android_defaultValue, false)
+                        defaultChecked = checkbox && attributes.getBoolean(Attr.NovaSetting_android_defaultValue, false),
+                        defaultValue = if (checkbox) null else attributes.getString(Attr.NovaSetting_android_defaultValue),
+                        labels = attributes.getResourceId(Attr.NovaSetting_android_entries, 0),
+                        values = attributes.getResourceId(Attr.NovaSetting_android_entryValues, 0)
                     )
-                    if (key == PREF_MODERN_UI_THEME) {
-                        val values = attributes.getResourceId(Attr.NovaSetting_android_entryValues, 0)
-                        theme = PaletteDefinition(
-                            labels = attributes.getResourceId(Attr.NovaSetting_android_entries, 0),
-                            choices = resources.getStringArray(values).map(NovaThemePreset::fromKey),
-                            default = NovaThemePreset.fromKey(attributes.getString(Attr.NovaSetting_android_defaultValue))
-                        )
-                    }
                 }
             }
         }
-        palette = requireNotNull(theme)
     }
 
     operator fun get(key: String) = byKey.getValue(key)

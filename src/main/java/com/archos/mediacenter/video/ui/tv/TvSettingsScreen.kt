@@ -62,7 +62,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -74,16 +75,17 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.theme.NovaTheme
-import com.archos.mediacenter.video.ui.theme.NovaThemePreset
-import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
+import com.archos.mediacenter.video.ui.data.SettingsChoice
+import com.archos.mediacenter.video.ui.data.options
 
-private enum class Pane { SECTIONS, ITEMS, PALETTE }
+private enum class Pane { SECTIONS, ITEMS, CHOICES }
 
 @Composable
 internal fun TvSettingsScreen(
     state: SettingsState,
     setEnabled: (SettingsToggle, Boolean) -> Unit,
-    selectPalette: (NovaThemePreset) -> Unit,
+    select: (SettingsChoice, String) -> Unit,
+    leaveAdvanced: () -> Unit,
     openClassic: (String?) -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -93,36 +95,50 @@ internal fun TvSettingsScreen(
     var bookmarks by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     val scrollStates = rememberSaveableStateHolder()
     val definitions = state.definitions
-    val rows = remember(section, definitions, state.supportsWatchNext) { section.rows(state) }
-    val target = rows.find { it.id == bookmarks[section.name] && it.id !in state.disabledKeys }
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val rows = remember(section, state) { section.rows(state) }
+    var editor by rememberSaveable { mutableStateOf<SettingsChoice?>(null) }
+    val choice = editor
+    val picking = pane == Pane.CHOICES && choice != null
+    // The advanced gesture replaces the focused software switch with a decoder list.
+    val bookmark = when (val saved = bookmarks[section.name]) {
+        SettingsToggle.SOFTWARE.key -> if (state.advanced) SettingsChoice.VIDEO_DECODER.key else saved
+        SettingsChoice.VIDEO_DECODER.key -> if (!state.advanced) SettingsToggle.SOFTWARE.key else saved
+        else -> saved
+    }
+    val target = rows.find { it.id == bookmark && it.id !in state.disabledKeys }
         ?: rows.firstOrNull { it.id !in state.disabledKeys }
     val sectionFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
-    val choiceFocus = remember { FocusRequester() }
-    val labels = stringArrayResource(definitions.palette.labels)
-    val palettes = definitions.palette.choices
-    val current = palettes.indexOf(state.palette)
-
     fun back() {
-        pane = if (pane == Pane.PALETTE) Pane.ITEMS else Pane.SECTIONS
+        editor = null
+        pane = if (pane == Pane.CHOICES) Pane.ITEMS else Pane.SECTIONS
+    }
+    if (choice != null && choice.numeric && state.advanced) {
+        TvNumberSetting(stringResource(definitions[choice.key].title), state.values.getValue(choice),
+            onDismiss = { editor = null }, onSave = {
+                select(choice, it)
+                editor = null
+            })
     }
     BackHandler(enabled = pane != Pane.SECTIONS) { back() }
 
     // Each pane is short enough to compose in full. Explicit entry avoids geometric
     // focus search landing on the row closest to the section instead of its bookmark.
-    LaunchedEffect(pane, state.disabledKeys) {
+    LaunchedEffect(pane, state.disabledKeys, state.advanced) {
         if (pane != Pane.SECTIONS && target == null) {
             pane = Pane.SECTIONS
             return@LaunchedEffect
         }
-        if (pane == Pane.PALETTE && PREF_MODERN_UI_THEME in state.disabledKeys) {
+        if (pane == Pane.CHOICES && (choice == null || choice.key in state.disabledKeys)) {
             pane = Pane.ITEMS
             return@LaunchedEffect
         }
         when (pane) {
             Pane.SECTIONS -> sectionFocus
             Pane.ITEMS -> rowFocus
-            Pane.PALETTE -> choiceFocus
+            Pane.CHOICES -> return@LaunchedEffect
         }.requestFocus()
     }
 
@@ -176,27 +192,20 @@ internal fun TvSettingsScreen(
             }
             Spacer(Modifier.fillMaxHeight().width(1.dp).background(colors.surfaceVariant))
             Column(Modifier.weight(1f).padding(start = 24.dp)) {
-                val picking = pane == Pane.PALETTE
-                val title = if (picking) definitions[PREF_MODERN_UI_THEME].title else section.title(definitions)
+                val title = if (picking) definitions[choice.key].title else section.title(definitions)
                 SettingsTitle(stringResource(title))
-                scrollStates.SaveableStateProvider(if (picking) "palette" else section.name) {
-                    Column(
-                        Modifier.fillMaxWidth().settingsPane(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (picking) {
-                            palettes.forEachIndexed { index, palette ->
-                                SettingsButton(
-                                    title = labels[index],
-                                    radio = index == current,
-                                    requester = choiceFocus.takeIf { index == current },
-                                    onClick = {
-                                        selectPalette(palette)
-                                        back()
-                                    }
-                                )
-                            }
-                        } else {
+                if (picking) {
+                    val options = remember(state, choice, context, configuration) { state.options(context, choice) }
+                    TvSettingsPicker(options, state.values.getValue(choice)) {
+                        select(choice, it)
+                        back()
+                    }
+                } else {
+                    scrollStates.SaveableStateProvider(section.name) {
+                        Column(
+                            Modifier.fillMaxWidth().settingsPane(),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
                             rows.forEach { row ->
                                 key(row.id) {
                                     if (row.group != 0) {
@@ -207,11 +216,18 @@ internal fun TvSettingsScreen(
                                         )
                                     }
                                     val toggle = (row as? SettingsRow.Toggle)?.setting
+                                    val value = (row as? SettingsRow.Choice)?.let {
+                                        remember(context, configuration, state, it.choice) {
+                                            val selected = state.values.getValue(it.choice)
+                                            if (it.choice.numeric) selected else state.options(context, it.choice)
+                                                .find { option -> option.value == selected }?.label
+                                        } ?: stringResource(R.string.status_unavailable)
+                                    }
                                     SettingsButton(
                                         title = stringResource(row.title),
                                         summary = if (row.summary != 0) stringResource(row.summary) else null,
                                         checked = toggle?.let { it in state.enabled },
-                                        value = if (row is SettingsRow.Palette) labels[current] else null,
+                                        value = value,
                                         enabled = row.id !in state.disabledKeys,
                                         requester = rowFocus.takeIf { row.id == target?.id },
                                         onFocus = {
@@ -222,7 +238,11 @@ internal fun TvSettingsScreen(
                                         onClick = {
                                             when (row) {
                                                 is SettingsRow.Toggle -> setEnabled(row.setting, row.setting !in state.enabled)
-                                                is SettingsRow.Palette -> pane = Pane.PALETTE
+                                                is SettingsRow.Choice -> {
+                                                    editor = row.choice
+                                                    if (!row.choice.numeric) pane = Pane.CHOICES
+                                                }
+                                                is SettingsRow.LeaveAdvanced -> leaveAdvanced()
                                                 is SettingsRow.Link -> openClassic(row.root)
                                             }
                                         }
@@ -240,14 +260,16 @@ internal fun TvSettingsScreen(
             Hint("OK", stringResource(if (pane == Pane.ITEMS && target is SettingsRow.Toggle)
                 R.string.tv_settings_toggle else R.string.tv_settings_select))
             if (pane == Pane.ITEMS) Hint(if (rtl) "→" else "←", stringResource(R.string.tv_settings_sections))
-            Hint("↩", stringResource(if (pane == Pane.PALETTE) android.R.string.cancel else R.string.tv_settings_back))
+            Hint("↩", stringResource(if (pane == Pane.CHOICES) android.R.string.cancel else R.string.tv_settings_back))
         }
     }
 }
 
 // Vertical focus search must stay in the current pane, even when the other one is taller.
 @Composable
-private fun Modifier.settingsPane() = verticalScroll(rememberScrollState())
+private fun Modifier.settingsPane() = verticalScroll(rememberScrollState()).settingsFocusGroup()
+
+internal fun Modifier.settingsFocusGroup() = this
     .focusProperties {
         onExit = {
             if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
@@ -278,7 +300,7 @@ private fun Hint(key: String, description: String) {
 
 /** One focusable, accessible target per row. The switch and radio are indicators only. */
 @Composable
-private fun SettingsButton(
+internal fun SettingsButton(
     title: String,
     requester: FocusRequester?,
     summary: String? = null,
@@ -303,7 +325,7 @@ private fun SettingsButton(
     }
     val interaction = when {
         checked != null -> Modifier.toggleable(checked, enabled = enabled, role = Role.Switch) { onClick() }
-        radio != null -> Modifier.selectable(radio, role = Role.RadioButton, onClick = onClick)
+        radio != null -> Modifier.selectable(radio, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         isSection -> Modifier.selectable(selected, role = Role.Tab, onClick = onClick)
         else -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     }
@@ -339,6 +361,9 @@ private fun SettingsButton(
             Text(title, fontSize = 16.sp, lineHeight = 20.sp,
                 fontWeight = if (isSection && !selected) FontWeight.Normal else FontWeight.Medium,
                 color = if (isSection && !selected && !focused) colors.textSecondary else colors.onBackground)
+            if (value != null) {
+                Text(value, color = colors.onSurface, fontSize = 14.sp, lineHeight = 18.sp)
+            }
             if (summary != null) {
                 Text(summary, color = colors.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)
             }
@@ -352,8 +377,8 @@ private fun SettingsButton(
             ) {
                 Box(Modifier.size(14.dp).background(if (checked) colors.onPrimary else colors.onSurface, CircleShape))
             }
-        } else if (radio == true || value != null) {
-            Text(value ?: stringResource(R.string.tv_settings_current), color = colors.textSecondary, fontSize = 14.sp)
+        } else if (radio == true) {
+            Text(stringResource(R.string.tv_settings_current), color = colors.textSecondary, fontSize = 14.sp)
         }
         if (checked == null && radio == null && !isSection) {
             Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "‹" else "›",

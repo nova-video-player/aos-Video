@@ -18,7 +18,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.ui.data.SettingsRepository
 import com.archos.mediacenter.video.ui.data.SettingsToggle
-import com.archos.mediacenter.video.ui.theme.NovaThemePreset
+import com.archos.mediacenter.video.ui.data.SettingsChoice
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 
@@ -27,5 +27,6 @@ internal class SettingsViewModel(application: Application) : AndroidViewModel(ap
     val state = repository.changes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), repository.snapshot())
 
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) = repository.setEnabled(toggle, enabled)
-    fun selectPalette(palette: NovaThemePreset) = repository.selectPalette(palette)
+    fun select(choice: SettingsChoice, value: String) = repository.select(choice, value)
+    fun leaveAdvanced() = repository.leaveAdvanced()
 }

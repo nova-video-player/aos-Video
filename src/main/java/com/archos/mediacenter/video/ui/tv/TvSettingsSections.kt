@@ -20,7 +20,7 @@ import com.archos.mediacenter.video.ui.data.SettingDefinition
 import com.archos.mediacenter.video.ui.data.SettingsDefinitions
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
-import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
+import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 
 /** TV owns presentation and grouping. Single-screen sections inherit the Classic title. */
@@ -61,13 +61,17 @@ internal sealed class SettingsRow(
         val root = spec?.key
     }
 
-    class Palette(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
+    class Choice(val choice: SettingsChoice, spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
+    class LeaveAdvanced(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
 }
 
 internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = buildList {
     val definitions = state.definitions
     fun toggle(setting: SettingsToggle, @StringRes group: Int = 0) {
         add(SettingsRow.Toggle(setting, definitions[setting.key], group))
+    }
+    fun choice(choice: SettingsChoice) {
+        add(SettingsRow.Choice(choice, definitions[choice.key]))
     }
     fun link(key: String?, @StringRes hint: Int = 0) {
         val group = if (lastOrNull() is SettingsRow.Link) 0 else R.string.tv_settings_classic_group
@@ -86,11 +90,26 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             link(Classic.KEY_LEANBACK_UI_CATEGORY, R.string.tv_settings_tv_hint)
         }
         SettingsSection.APPEARANCE -> {
-            add(SettingsRow.Palette(definitions[PREF_MODERN_UI_THEME]))
+            choice(SettingsChoice.PALETTE)
             link(Classic.KEY_USER_INTERFACE_CATEGORY, R.string.tv_settings_interface_hint)
             link(null, R.string.tv_settings_classic_hint)
         }
-        SettingsSection.VIDEO -> link(root, R.string.tv_settings_video_hint)
+        SettingsSection.VIDEO -> {
+            choice(SettingsChoice.REFRESH)
+            choice(SettingsChoice.DOLBY_VISION)
+            toggle(SettingsToggle.PROJECTOR)
+            if (state.isTv) toggle(SettingsToggle.AUTO_3D)
+            if (state.advanced) {
+                choice(SettingsChoice.VIDEO_DECODER)
+                choice(SettingsChoice.BUFFER)
+                choice(SettingsChoice.IFRAME)
+            } else {
+                toggle(SettingsToggle.SOFTWARE)
+            }
+            toggle(SettingsToggle.THIRD_PARTY)
+            if (state.advanced) add(SettingsRow.LeaveAdvanced(definitions[Classic.KEY_ADVANCED_VIDEO_QUIT]))
+            link(root, R.string.tv_settings_video_hint)
+        }
         SettingsSection.AUDIO -> link(root, R.string.tv_settings_audio_hint)
         SettingsSection.SUBTITLES -> link(root, R.string.tv_settings_subtitles_hint)
         SettingsSection.METADATA -> link(root, R.string.tv_settings_metadata_hint)

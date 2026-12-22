@@ -17,10 +17,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
+import com.archos.environment.ArchosFeatures
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
-import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
 import com.archos.mediacenter.video.utils.LibraryPreferences
+import com.archos.mediacenter.video.utils.PlaybackPreferences
+import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
@@ -33,12 +35,19 @@ internal enum class SettingsToggle(val key: String) {
     SEPARATE_ANIMATIONS(PREF_SEPARATE_ANIME),
     HIDE_WATCHED(LibraryPreferences.KEY_HIDE_WATCHED),
     IGNORE_ARTICLES(LibraryPreferences.KEY_SORT_IGNORE_ARTICLES),
-    WATCH_NEXT(WatchNextManager.KEY_ENABLE_WATCH_NEXT)
+    WATCH_NEXT(WatchNextManager.KEY_ENABLE_WATCH_NEXT),
+    PROJECTOR("player_projector_mode_key"),
+    AUTO_3D(Classic.KEY_ACTIVATE_3D_SWITCH),
+    SOFTWARE(Classic.KEY_FORCE_SW),
+    THIRD_PARTY("allow_3rd_party_player")
 }
 
 internal data class SettingsState(
     val enabled: Set<SettingsToggle>,
-    val palette: NovaThemePreset,
+    val values: Map<SettingsChoice, String>,
+    val isTv: Boolean,
+    val advanced: Boolean,
+    val filmAvailable: Boolean,
     val supportsWatchNext: Boolean,
     val definitions: SettingsDefinitions,
     val disabledKeys: Set<String>
@@ -50,21 +59,36 @@ internal class SettingsRepository(context: Context) {
     private val app = context.applicationContext
     private val prefs = PreferenceManager.getDefaultSharedPreferences(app)
     private val definitions = SettingsDefinitions(app.resources)
+    private val advancedClicks = PlaybackPreferences.AdvancedClicks()
+    private val isTv = ArchosFeatures.isAndroidTV(app)
     private val supportsWatchNext = WatchNextManager.isSupported(app)
 
     fun snapshot() = SettingsState(
         enabled = SettingsToggle.entries.filterTo(mutableSetOf()) { definitions.checked(it.key, prefs) },
-        palette = prefs.getString(PREF_MODERN_UI_THEME, null)?.let { key ->
-            definitions.palette.choices.find { it.key == key }
-        } ?: definitions.palette.default,
+        values = SettingsChoice.entries.associateWith(::readValue),
+        isTv = isTv,
+        advanced = prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false),
+        filmAvailable = PlaybackPreferences.allowFilmMode(prefs),
         supportsWatchNext = supportsWatchNext,
         definitions = definitions,
         disabledKeys = definitions.disabledKeys(prefs)
     )
 
+    private fun readValue(choice: SettingsChoice): String {
+        val key = choice.key
+        val fallback = definitions[key].defaultValue ?: "0"
+        val stored = prefs.getString(key, null)
+        return when (choice) {
+            SettingsChoice.DOLBY_VISION -> stored ?: Classic.getDolbyVisionModeValue(
+                prefs.getBoolean(Classic.KEY_DISABLE_DOLBY_VISION, false))
+            SettingsChoice.PALETTE -> stored?.takeIf { value -> NovaThemePreset.entries.any { it.key == value } } ?: fallback
+            else -> stored ?: fallback
+        }
+    }
+
     val changes = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key in definitions) {
+            if (key == null || key in definitions || key == Classic.KEY_ADVANCED_VIDEO_ENABLED) {
                 trySend(snapshot())
             }
         }
@@ -79,13 +103,25 @@ internal class SettingsRepository(context: Context) {
             SettingsToggle.WATCH_NEXT -> {
                 if (supportsWatchNext) WatchNextManager.setEnabled(app, enabled)
             }
+            SettingsToggle.SOFTWARE -> {
+                if (!prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false) && !advancedClicks.onClick(prefs)) {
+                    prefs.edit { putBoolean(toggle.key, enabled) }
+                }
+            }
             SettingsToggle.HIDE_WATCHED -> LibraryPreferences.setHideWatched(prefs, enabled)
             else -> prefs.edit { putBoolean(toggle.key, enabled) }
         }
     }
 
-    fun selectPalette(palette: NovaThemePreset) {
-        if (!definitions.isEnabled(PREF_MODERN_UI_THEME, prefs) || palette !in definitions.palette.choices) return
-        prefs.edit { putString(PREF_MODERN_UI_THEME, palette.key) }
+    fun select(choice: SettingsChoice, value: String) {
+        val state = snapshot()
+        if (choice.key in state.disabledKeys) return
+        if (choice == SettingsChoice.VIDEO_DECODER && !state.advanced) return
+        if (choice.numeric) {
+            if (!state.advanced || value.toIntOrNull() == null || value.any { !it.isDigit() }) return
+        } else if (state.options(app, choice).none { it.value == value && it.disabledReason == null }) return
+        prefs.edit { putString(choice.key, value) }
     }
+
+    fun leaveAdvanced() = PlaybackPreferences.leaveAdvanced(prefs)
 }
