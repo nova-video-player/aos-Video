@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
+import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -45,7 +46,9 @@ internal class LibraryChangeObserver(private val appContext: Context) {
         val changeEvents = callbackFlow {
             val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean) {
-                    trySend(Unit)
+                    // Drop intermediate writes before they cancel Home queries and invalidate
+                    // the panes. Initial loads, preferences and explicit refreshes stay live.
+                    if (!LoaderUtils.isCategoryRowsDeferralActive()) trySend(Unit)
                 }
             }
             val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -65,6 +68,9 @@ internal class LibraryChangeObserver(private val appContext: Context) {
                 true,
                 observer
             )
+            // MediaLib signals the end of a scan, initial import or bulk scrape on the
+            // parent URI. Observe that exact URI without subscribing to unrelated tables.
+            appContext.contentResolver.registerContentObserver(VideoStore.ALL_CONTENT_URI, false, observer)
             prefs.registerOnSharedPreferenceChangeListener(prefListener)
             trySend(Unit)
 

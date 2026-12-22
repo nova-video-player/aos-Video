@@ -32,6 +32,7 @@ import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
 import com.archos.mediacenter.video.ui.viewmodel.moviePane
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.VideoDb
+import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoProvider
 import com.archos.mediaprovider.video.VideoStore
 import java.util.concurrent.CountDownLatch
@@ -46,6 +47,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -249,6 +251,65 @@ class LibraryRepositoryIntegrationTest {
         } finally {
             observer.cancelAndJoin()
             events.close()
+        }
+    }
+
+    @Test
+    fun scanAndBulkScrapeDeferOnlyProviderChangesUntilOneFinalRefresh() = runBlocking {
+        val manual = Channel<Unit>(Channel.UNLIMITED)
+        val events = Channel<Unit>(Channel.UNLIMITED)
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        fun notifyWrites() {
+            repeat(3) { app.contentResolver.notifyChange(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, null) }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        suspend fun expectQuiet() {
+            delay(400) // Longer than the normal provider debounce.
+            assertTrue(events.tryReceive().isFailure)
+        }
+        suspend fun expectRefresh() = withTimeout(5000) { events.receive() }
+
+        LoaderUtils.beginNetworkScan()
+        val observer = launch {
+            LibraryChangeObserver(app).changes(manual.receiveAsFlow()).collect { events.send(Unit) }
+        }
+        try {
+            try {
+                expectRefresh() // Home can open during a scan.
+                notifyWrites()
+                expectQuiet()
+                LoaderUtils.setPostScanScrapePending(true)
+            } finally {
+                LoaderUtils.endNetworkScan(app)
+            }
+            notifyWrites()
+            expectQuiet()
+            LoaderUtils.setBulkScrapeInProgress(true)
+            LoaderUtils.clearPostScanScrapePending(app)
+            notifyWrites()
+            expectQuiet()
+
+            manual.send(Unit)
+            expectRefresh()
+            prefs.edit().putBoolean(PREF_SHOW_LAST_PLAYED, false).apply()
+            shadowOf(Looper.getMainLooper()).idle()
+            expectRefresh()
+            notifyWrites()
+            expectQuiet()
+
+            LoaderUtils.setBulkScrapeInProgress(false)
+            LoaderUtils.clearPostScanScrapePending(app)
+            shadowOf(Looper.getMainLooper()).idle()
+            expectRefresh()
+            expectQuiet()
+
+            notifyWrites()
+            expectRefresh()
+        } finally {
+            observer.cancelAndJoin()
+            LoaderUtils.setBulkScrapeInProgress(false)
+            LoaderUtils.setPostScanScrapePending(false)
+            prefs.edit().remove(PREF_SHOW_LAST_PLAYED).apply()
         }
     }
 
