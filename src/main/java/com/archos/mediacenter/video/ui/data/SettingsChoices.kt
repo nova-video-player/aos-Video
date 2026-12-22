@@ -46,7 +46,8 @@ internal enum class SettingsChoice(val key: String) {
 internal data class SettingOption(
     val value: String,
     val label: String,
-    val disabledReason: String? = null
+    val disabledReason: String? = null,
+    val summary: String? = null
 )
 
 /** Both the picker and the write path use the same device-filtered choices. */

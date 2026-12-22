@@ -36,6 +36,7 @@ import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
+import com.archos.mediacenter.video.utils.AboutPreferences.Sponsorship
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -60,6 +61,7 @@ class TvSettingsScreenTest {
     private val changes = mutableListOf<SettingsToggle>()
     private val palettes = mutableListOf<NovaThemePreset>()
     private val traktEntries = mutableListOf<Boolean>()
+    private val aboutActions = mutableListOf<String>()
     private val roots = mutableListOf<String?>()
 
     @Test
@@ -139,8 +141,28 @@ class TvSettingsScreenTest {
         state = state.copy(trakt = state.trakt.copy(summary = "Updated"))
         settle()
         assertEquals(listOf(false), traktEntries)
+        press(LEFT)
+        press(DOWN)
+        checkAboutNavigation()
         assertTrue(changes.isEmpty())
         assertTrue(palettes.isEmpty())
+    }
+
+    private fun ComponentActivity.checkAboutNavigation() {
+        state = state.copy(sponsorship = Sponsorship.UNAVAILABLE)
+        press(RIGHT)
+        assertTrue(aboutActions.isEmpty())
+        press(OK)
+        assertEquals(listOf("store"), aboutActions)
+        press(DOWN) // Skip the three non-interactive provider credits.
+        press(OK)
+        press(DOWN)
+        press(OK)
+        assertEquals(listOf("store", state.definitions.licenses[1].value), aboutActions)
+        press(LEFT)
+        press(DOWN)
+        press(OK)
+        assertEquals(Classic.KEY_ABOUT_CATEGORY, roots.last())
     }
 
     @Test
@@ -205,7 +227,8 @@ class TvSettingsScreenTest {
                 matched.add(key)
             }
         }
-        assertEquals(rows.keys - "classic", matched)
+        // The sponsor shortcut comes from the launcher and has no XML preference of its own.
+        assertEquals(rows.keys - "classic" - SettingsRow.Sponsor.id, matched)
     }
 
     @Test
@@ -249,6 +272,7 @@ class TvSettingsScreenTest {
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
                         openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = {},
                         runNetwork = {}, onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
+                        openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) },
                         openClassic = { roots.add(it) })
                 }
             }

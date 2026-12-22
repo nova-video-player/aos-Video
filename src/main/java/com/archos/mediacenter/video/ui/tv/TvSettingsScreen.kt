@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,7 +85,7 @@ import com.archos.mediacenter.video.utils.MetadataPreferences.Action
 import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
 import com.archos.mediacenter.video.utils.TraktPreferences.Action as TraktAction
 
-private enum class Pane { SECTIONS, ITEMS, CHOICES, DOWNLOADS }
+private enum class Pane { SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES }
 
 @Composable
 internal fun TvSettingsScreen(
@@ -101,6 +102,8 @@ internal fun TvSettingsScreen(
     onOpenNetwork: () -> Unit,
     onOpenTrakt: (Boolean) -> Unit,
     runTrakt: (TraktAction) -> Unit,
+    openStore: () -> Unit,
+    openLink: (String) -> Unit,
     openClassic: (String?) -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -153,6 +156,7 @@ internal fun TvSettingsScreen(
         )
     }
     val context = LocalContext.current
+    val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     var editor by rememberSaveable { mutableStateOf<SettingsChoice?>(null) }
     val choice = editor
@@ -163,8 +167,8 @@ internal fun TvSettingsScreen(
         SettingsChoice.VIDEO_DECODER.key -> if (!state.advanced) SettingsToggle.SOFTWARE.key else saved
         else -> saved
     }
-    val target = rows.find { it.id == bookmark && it.id !in state.disabledKeys }
-        ?: rows.firstOrNull { it.id !in state.disabledKeys }
+    fun focusable(row: SettingsRow) = row !is SettingsRow.Credit && row.id !in state.disabledKeys
+    val target = rows.find { it.id == bookmark && focusable(it) } ?: rows.firstOrNull(::focusable)
     val sectionFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
     fun back() {
@@ -194,7 +198,7 @@ internal fun TvSettingsScreen(
         when (pane) {
             Pane.SECTIONS -> sectionFocus
             Pane.ITEMS -> rowFocus
-            Pane.CHOICES, Pane.DOWNLOADS -> return@LaunchedEffect
+            Pane.CHOICES, Pane.DOWNLOADS, Pane.LICENSES -> return@LaunchedEffect
         }.requestFocus()
     }
 
@@ -250,6 +254,7 @@ internal fun TvSettingsScreen(
             Spacer(Modifier.fillMaxHeight().width(1.dp).background(colors.surfaceVariant))
             Column(Modifier.weight(1f).padding(start = 24.dp)) {
                 val title = when {
+                    pane == Pane.LICENSES -> R.string.preferences_video_licenses
                     picking -> definitions[choice.key].title
                     pane == Pane.DOWNLOADS -> definitions[DOWNLOAD_LANGUAGES].title
                     else -> section.title(definitions)
@@ -259,7 +264,9 @@ internal fun TvSettingsScreen(
                     Text(state.trakt.summary, color = colors.onSurface, fontSize = 15.sp, lineHeight = 19.sp,
                         modifier = Modifier.padding(start = 5.dp, bottom = 10.dp))
                 }
-                if (pane == Pane.DOWNLOADS) {
+                if (pane == Pane.LICENSES) {
+                    TvSettingsPicker(definitions.licenses, onSelect = openLink)
+                } else if (pane == Pane.DOWNLOADS) {
                     TvDownloadLanguages(definitions.languages(context), state.downloads, rtl) {
                         setDownloads(it)
                         back()
@@ -277,7 +284,9 @@ internal fun TvSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             rows.forEach { row ->
-                                key(row.id) {
+                                if (row is SettingsRow.Credit) {
+                                    key(row.id) { ProviderCredit(row) }
+                                } else key(row.id) {
                                     if (row.group != 0) {
                                         Text(
                                             stringResource(row.group), color = colors.textSecondary,
@@ -304,7 +313,7 @@ internal fun TvSettingsScreen(
                                         else -> null
                                     }
                                     SettingsButton(
-                                        title = stringResource(row.title),
+                                        title = if (row is SettingsRow.Version) state.version else stringResource(row.title),
                                         summary = row.summaryText(state),
                                         checked = toggle?.let { it in state.enabled },
                                         value = value,
@@ -337,6 +346,10 @@ internal fun TvSettingsScreen(
                                                         runTrakt(row.action)
                                                     } else pending = row.id
                                                 }
+                                                is SettingsRow.Version -> openStore()
+                                                is SettingsRow.Licenses -> pane = Pane.LICENSES
+                                                SettingsRow.Sponsor -> openLink(resources.getString(R.string.sponsor_url))
+                                                is SettingsRow.Credit -> Unit
                                                 is SettingsRow.Downloads -> pane = Pane.DOWNLOADS
                                                 is SettingsRow.Account -> openAccount()
                                                 is SettingsRow.FontsFolder -> chooseFontsFolder()
@@ -406,6 +419,20 @@ internal fun Modifier.settingsFocusGroup() = this
         }
     }
     .focusGroup()
+
+// The providers are acknowledgements. Classic deliberately keeps their sites closed on TV.
+@Composable
+private fun ProviderCredit(row: SettingsRow.Credit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(stringResource(row.title), modifier = Modifier.weight(1f), color = NovaTheme.colors.onSurface,
+            fontSize = 15.sp, lineHeight = 19.sp)
+        Image(painterResource(row.logo), contentDescription = row.provider, modifier = Modifier.size(134.dp, 32.dp))
+    }
+}
 
 @Composable
 private fun SettingsTitle(title: String) {

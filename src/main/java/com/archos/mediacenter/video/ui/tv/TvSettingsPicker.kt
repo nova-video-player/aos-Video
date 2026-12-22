@@ -54,9 +54,9 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingOption
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
-/** Enter on the saved option, or the first available alternative if the output changed. */
+/** A saved choice gets a radio indicator. A list of links opens on the first enabled entry. */
 @Composable
-internal fun TvSettingsPicker(options: List<SettingOption>, selected: String, onSelect: (String) -> Unit) {
+internal fun TvSettingsPicker(options: List<SettingOption>, selected: String? = null, onSelect: (String) -> Unit) {
     val index = options.indexOfFirst { it.value == selected && it.disabledReason == null }
         .takeIf { it >= 0 } ?: options.indexOfFirst { it.disabledReason == null }
     val focus = remember { FocusRequester() }
@@ -68,7 +68,8 @@ internal fun TvSettingsPicker(options: List<SettingOption>, selected: String, on
     ) {
         itemsIndexed(options, key = { _, option -> option.value }) { i, option ->
             SettingsButton(
-                title = option.label, radio = option.value == selected, summary = option.disabledReason,
+                title = option.label, radio = selected?.let { option.value == it },
+                summary = option.disabledReason ?: option.summary,
                 enabled = option.disabledReason == null, requester = focus.takeIf { i == index },
                 onClick = { onSelect(option.value) }
             )

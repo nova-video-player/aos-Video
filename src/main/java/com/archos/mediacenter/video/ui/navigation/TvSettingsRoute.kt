@@ -33,6 +33,7 @@ import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.tv.TvSettingsScreen
 import com.archos.mediacenter.video.ui.tv.TvTextSetting
 import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
+import com.archos.mediacenter.video.utils.AboutPreferences
 import com.archos.mediacenter.video.utils.FontsFolderSafPreference
 import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.utils.NetworkPreferences
@@ -41,6 +42,7 @@ import com.archos.mediacenter.video.utils.OpenSubtitlesCredentialsDialog
 import com.archos.mediacenter.video.utils.SubtitlePreferences
 import com.archos.mediacenter.video.utils.TorrentBlocklist
 import com.archos.mediacenter.video.utils.TraktPreferences
+import com.archos.mediacenter.video.utils.WebUtils
 
 /** Keep activity results and credential entry outside the reusable preference model. */
 @Composable
@@ -81,6 +83,8 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: (String?) ->
         leaveAdvanced = model::leaveAdvanced,
         setDownloads = model::setDownloads,
         runMetadata = { it.perform(activity) },
+        openStore = { AboutPreferences.openStore(activity) },
+        openLink = { WebUtils.openWebLink(activity, it) },
         onOpenTrakt = model::openTrakt,
         runTrakt = { action -> TraktPreferences.perform(activity, action, state.trakt) },
         onOpenNetwork = model::refreshBlocklist,

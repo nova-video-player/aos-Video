@@ -22,6 +22,7 @@ import com.archos.mediacenter.video.ui.data.SettingsDefinitions
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.data.SettingsChoice
+import com.archos.mediacenter.video.utils.AboutPreferences
 import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.utils.NetworkPreferences
 import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
@@ -73,6 +74,11 @@ internal sealed class SettingsRow(
         SettingsRow(spec.key, spec.title, spec.summary, group)
     class Trakt(val action: TraktAction, spec: SettingDefinition) :
         SettingsRow(spec.key, spec.title, spec.summary)
+    class Version(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
+    class Credit(spec: SettingDefinition, @DrawableRes val logo: Int, val provider: String) :
+        SettingsRow(spec.key, spec.title)
+    class Licenses(spec: SettingDefinition) : SettingsRow(spec.key, spec.title)
+    object Sponsor : SettingsRow("sponsor", R.string.sponsor)
     class Downloads(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class Account(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class FontsFolder(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
@@ -198,6 +204,13 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             link(root, R.string.tv_settings_trakt_hint)
         }
         SettingsSection.ABOUT -> {
+            add(SettingsRow.Version(definitions[AboutPreferences.VERSION_ROW]))
+            if (state.sponsorship.canEnable(state.advanced)) toggle(SettingsToggle.SPONSOR)
+            if (state.sponsorship.showLink(SettingsToggle.SPONSOR in state.enabled)) add(SettingsRow.Sponsor)
+            add(SettingsRow.Credit(definitions[Classic.KEY_VIDEO_OS], R.drawable.os_banner, "OpenSubtitles"))
+            add(SettingsRow.Credit(definitions[Classic.KEY_TMDB], R.drawable.tmdb_banner, "TMDB"))
+            add(SettingsRow.Credit(definitions[Classic.KEY_TRAKT], R.drawable.trakt_banner, "Trakt"))
+            add(SettingsRow.Licenses(definitions[Classic.KEY_LICENCES]))
             link(root, R.string.tv_settings_about_hint)
             link(null, R.string.tv_settings_classic_hint)
         }

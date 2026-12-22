@@ -23,6 +23,7 @@ import com.archos.mediacenter.utils.trakt.Trakt
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
+import com.archos.mediacenter.video.utils.AboutPreferences
 import com.archos.mediacenter.video.utils.AudioSettings
 import com.archos.mediacenter.video.utils.FontsFolderSafPreference
 import com.archos.mediacenter.video.utils.LibraryPreferences
@@ -84,7 +85,8 @@ internal enum class SettingsToggle(val key: String) {
     SSHJ("pref_sshj"),
     ALL_FILES(Classic.KEY_DISPLAY_ALL_FILE),
     TRAKT_LIVE(Classic.KEY_TRAKT_LIVE_SCROBBLING),
-    TRAKT_RESUME(Classic.KEY_TRAKT_SYNC_PROGRESS)
+    TRAKT_RESUME(Classic.KEY_TRAKT_SYNC_PROGRESS),
+    SPONSOR(Classic.KEY_ENABLE_SPONSOR)
 }
 
 internal const val DOWNLOAD_LANGUAGES = "languages_list"
@@ -108,6 +110,8 @@ internal data class SettingsState(
     val accountSummary: String,
     val fonts: SubtitleFonts,
     val torrent: TorrentSettings,
+    val version: String,
+    val sponsorship: AboutPreferences.Sponsorship,
     val trakt: TraktPreferences.State,
     val audio: AudioSettings,
     val isTv: Boolean,
@@ -131,6 +135,7 @@ internal class SettingsRepository(
     private val blocklistLoaded = MutableStateFlow(false)
     private val definitions = SettingsDefinitions(app.resources)
     private val advancedClicks = PlaybackPreferences.AdvancedClicks()
+    private val sponsorship = AboutPreferences.sponsorship(app)
     private val isTv = ArchosFeatures.isAndroidTV(app)
     private val supportsWatchNext = WatchNextManager.isSupported(app)
 
@@ -141,6 +146,8 @@ internal class SettingsRepository(
         val catalog = fonts.value
         if (!catalog.available) disabled.add(Classic.KEY_SUBTITLE_FONTS_FOLDER_URI)
         if (catalog.choices.isNotEmpty()) disabled.remove(Classic.KEY_SUBTITLE_DEFAULT_FONT)
+        val advanced = prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false)
+        if (!sponsorship.canEnable(advanced)) disabled.add(Classic.KEY_ENABLE_SPONSOR)
         val trakt = TraktPreferences.state(app.resources, prefs)
         if (!trakt.canSignIn) disabled.add(Classic.KEY_TRAKT_SIGNIN)
         if (!trakt.signedIn) {
@@ -151,6 +158,8 @@ internal class SettingsRepository(
             disabled.add(Classic.KEY_TRAKT_WIPE)
         }
         return SettingsState(
+            version = AboutPreferences.version(app, prefs),
+            sponsorship = sponsorship,
             trakt = trakt,
             enabled = SettingsToggle.entries.filterTo(mutableSetOf()) {
                 // For existing links the service treats a missing resume preference as off.
@@ -166,7 +175,7 @@ internal class SettingsRepository(
                 TorrentBlocklist.url(prefs), blocklistLoaded.value),
             audio = audio,
             isTv = isTv,
-            advanced = prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false),
+            advanced = advanced,
             filmAvailable = PlaybackPreferences.allowFilmMode(prefs),
             supportsWatchNext = supportsWatchNext,
             definitions = definitions,
@@ -193,7 +202,7 @@ internal class SettingsRepository(
     private val preferenceChanges = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { source, key ->
             if (source === account || key == null || key in definitions || TraktPreferences.observes(key) ||
-                key == Classic.KEY_ADVANCED_VIDEO_ENABLED) {
+                key == AboutPreferences.VERSION || key == Classic.KEY_ADVANCED_VIDEO_ENABLED) {
                 trySend(Unit)
             }
         }

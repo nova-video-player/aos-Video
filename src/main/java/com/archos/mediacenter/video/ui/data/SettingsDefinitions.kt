@@ -70,6 +70,33 @@ internal class SettingsDefinitions(private val resources: Resources) {
         }
     }
 
+    // Unlike ordinary settings, the license entries have no keys. Their nested VIEW URLs
+    // identify the rows. Parse the shared list only when the user enters Licenses.
+    val licenses: List<SettingOption> by lazy {
+        val android = "http://schemas.android.com/apk/res/android"
+        buildList {
+            resources.getXml(R.xml.preferences_licences).use { xml ->
+                var title: String? = null
+                var summary: String? = null
+                while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                    if (xml.eventType != XmlPullParser.START_TAG) continue
+                    when (xml.name) {
+                        "Preference" -> resources.obtainAttributes(xml, Attr.NovaSetting).use {
+                            title = it.getString(Attr.NovaSetting_android_title)
+                            summary = it.getString(Attr.NovaSetting_android_summary)
+                        }
+                        "intent" -> {
+                            val url = xml.getAttributeValue(android, "data") ?: continue
+                            if (url.startsWith("https://") || url.startsWith("http://")) {
+                                add(SettingOption(url, title ?: continue, summary = summary))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // TMDb and OpenSubtitles use different code lists. Cache each only when its rows are displayed.
     private val languageLists = mutableMapOf<String, List<SettingOption>>()
     private var languagesLocale: Locale? = null
