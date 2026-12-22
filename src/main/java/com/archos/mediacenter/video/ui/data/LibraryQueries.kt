@@ -96,10 +96,10 @@ internal suspend fun ContentResolver.queryVideosWithRowCount(spec: VideoQuerySpe
     return parseVideosCursor(cursor)
 }
 
-internal suspend fun ContentResolver.queryBuckets(sql: String, isRatingTab: Boolean): List<LibraryBucket> =
-    checkNotNull(queryRaw(sql)) {
-        "No cursor for library buckets"
-    }.readBuckets(isRatingTab)
+internal suspend fun ContentResolver.queryBuckets(
+    isRatingTab: Boolean,
+    sql: (indexed: Boolean) -> String?
+): List<LibraryBucket> = queryGrid(sql)?.readBuckets(isRatingTab).orEmpty()
 
 internal suspend fun publishPreview(items: List<HomeVideoItem>, publish: (List<HomeVideoItem>) -> Unit) {
     withContext(Dispatchers.Main.immediate) { publish(items) }

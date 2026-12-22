@@ -84,6 +84,11 @@ data class VideoQuerySpec(
         private val SMART_GROUP_BY =
             "COALESCE(${VideoStore.Video.VideoColumns.SCRAPER_M_IMDB_ID}, ${VideoStore.Video.VideoColumns.SCRAPER_S_IMDB_ID})"
 
+        // For counts and visibility probes. Movie cards also need technical data
+        // from the file record, so leave that lookup to the planner.
+        internal fun gridFiles(indexed: Boolean) =
+            if (indexed) "files AS f INDEXED BY idx_files_grid" else "files AS f"
+
         internal const val ACTIVE_FILE_FILTER =
             "f.volume_hidden = 0 AND f.media_type = 3 AND f.Archos_hiddenByUser = 0 AND " +
                 "(f.Archos_smbserver = 0 OR f.Archos_smbserver IN (SELECT _id FROM smb_server WHERE active = 1))"

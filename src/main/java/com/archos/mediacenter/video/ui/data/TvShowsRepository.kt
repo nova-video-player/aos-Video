@@ -50,11 +50,11 @@ class TvShowsRepository(context: Context) {
         val filter = if (animeOnly) GenreUtils.getAnimeSelection(appContext, true, true) else null
         // Date order depends on MAX(date_added), which the preview deliberately skips.
         val preview = if (onInitialBatch != null && !sort.contains("date_added", ignoreCase = true)) {
-            queryTvShowsRaw(TvShowQueries.buildTvShowsFastRawSql(filter, hide, sort))
+            queryTvShowsRaw { TvShowQueries.buildTvShowsFastRawSql(filter, hide, sort, indexed = it) }
                 ?.takeIf { it.isNotEmpty() }?.also { publishPreview(it, onInitialBatch) }
         } else null
 
-        queryTvShowsRaw(TvShowQueries.buildTvShowsRawSql(filter, hide, sort))
+        queryTvShowsRaw { TvShowQueries.buildTvShowsRawSql(filter, hide, sort, indexed = it) }
             ?.let { return@withContext it }
         val spec = if (filter == null) TvShowQueries.buildAllTvShowsSpec(hide, sort)
             else TvShowQueries.buildAnimeShowsSpec(filter, hide, sort)
@@ -72,12 +72,10 @@ class TvShowsRepository(context: Context) {
         } else {
             "s_name"
         }
-        val sql = BucketQueries.buildTvShowBucketsRawSql(
-            tab = tab,
-            hideWatched = hideWatched(),
-            alphaColumn = alphaCol
-        ) ?: return@withContext emptyList()
-        appContext.contentResolver.queryBuckets(sql, isRatingTab = tab == TvShowViewTab.BY_RATING)
+        val hide = hideWatched()
+        appContext.contentResolver.queryBuckets(isRatingTab = tab == TvShowViewTab.BY_RATING) { indexed ->
+            BucketQueries.buildTvShowBucketsRawSql(tab, hide, alphaCol, indexed)
+        }
     }
 
     suspend fun loadTvShowsForBucket(showIdsCsv: String): List<HomeVideoItem> = withContext(Dispatchers.IO) {
@@ -89,13 +87,15 @@ class TvShowsRepository(context: Context) {
             TvshowSortOrderEntries.DEFAULT_SORT
         )
         val hide = hideWatched()
-        val rawSql = TvShowQueries.buildTvShowsRawSql(
-            extraWhere = null,
-            showIdsCsv = sanitized,
-            hideWatched = hide,
-            sortOrder = sortOrder
-        )
-        queryTvShowsRaw(rawSql) ?: queryTvShows(
+        queryTvShowsRaw { indexed ->
+            TvShowQueries.buildTvShowsRawSql(
+                extraWhere = null,
+                showIdsCsv = sanitized,
+                hideWatched = hide,
+                sortOrder = sortOrder,
+                indexed = indexed
+            )
+        } ?: queryTvShows(
             TvShowQueries.buildTvShowsByIdsSpec(
                 showIdsCsv = sanitized,
                 hideWatched = hide,
@@ -115,8 +115,8 @@ class TvShowsRepository(context: Context) {
 
     // --- Cursor execution ---
 
-    private suspend fun queryTvShowsRaw(rawSql: String): List<HomeVideoItem>? {
-        val cursor = queryOrNull { appContext.contentResolver.queryRaw(rawSql) } ?: return null
+    private suspend fun queryTvShowsRaw(sql: (Boolean) -> String): List<HomeVideoItem>? {
+        val cursor = queryOrNull { appContext.contentResolver.queryGrid(sql) } ?: return null
         return LauncherPerfTracer.trace("Nova.bind.shows") { parseTvShowCursor(cursor) }
     }
 

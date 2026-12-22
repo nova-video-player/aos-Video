@@ -103,23 +103,18 @@ class MoviesRepository(context: Context) {
         } else {
             "m_name"
         }
-        val sql = BucketQueries.buildBucketsRawSql(
-            tab = tab,
-            hideWatched = hideWatched(),
-            alphaColumn = alphaCol
-        ) ?: return@withContext emptyList()
-
-        appContext.contentResolver.queryBuckets(sql, isRatingTab = tab == MovieViewTab.BY_RATING)
+        val hide = hideWatched()
+        appContext.contentResolver.queryBuckets(isRatingTab = tab == MovieViewTab.BY_RATING) { indexed ->
+            BucketQueries.buildBucketsRawSql(tab, hide, alphaCol, indexed = indexed)
+        }
     }
 
     suspend fun loadAnimeBuckets(tab: AnimeViewTab): List<LibraryBucket> = withContext(Dispatchers.IO) {
         val animeSelection = animeFilter()
-        val sql = BucketQueries.buildAnimeBucketsRawSql(
-            tab = tab,
-            animeSelection = animeSelection,
-            hideWatched = hideWatched()
-        ) ?: return@withContext emptyList()
-        appContext.contentResolver.queryBuckets(sql, isRatingTab = false)
+        val hide = hideWatched()
+        appContext.contentResolver.queryBuckets(isRatingTab = false) { indexed ->
+            BucketQueries.buildAnimeBucketsRawSql(tab, animeSelection, hide, indexed)
+        }
     }
 
     suspend fun loadMoviesForBucket(

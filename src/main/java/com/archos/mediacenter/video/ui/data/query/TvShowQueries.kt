@@ -47,12 +47,16 @@ internal object TvShowQueries {
         "${watchedCount("", viewKey)} AS ${AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT}"
     )
 
+    internal fun episodeFiles(indexed: Boolean): String {
+        val episodes = if (indexed) " INDEXED BY idx_episode_grid" else ""
+        return "FROM episode AS e$episodes CROSS JOIN ${VideoQuerySpec.gridFiles(indexed)} ON (f._id = e.video_id)"
+    }
+
     /** Probe only as far as the first eligible episode per show in previews and buckets. */
-    internal fun hasVisibleEpisode(hideWatched: Boolean): String = """
+    internal fun hasVisibleEpisode(hideWatched: Boolean, indexed: Boolean): String = """
         EXISTS (
             SELECT 1
-            FROM episode AS e
-            CROSS JOIN files AS f ON (f._id = e.video_id)
+            ${episodeFiles(indexed)}
             WHERE e.show_episode = s._id AND ${VideoQuerySpec.activeFiles(hideWatched)}
         )
     """.trimIndent()
@@ -60,7 +64,8 @@ internal object TvShowQueries {
     internal fun buildTvShowsFastRawSql(
         extraWhere: String?,
         hideWatched: Boolean,
-        sortOrder: String = TvshowSortOrderEntries.DEFAULT_SORT
+        sortOrder: String = TvshowSortOrderEntries.DEFAULT_SORT,
+        indexed: Boolean = true
     ): String {
         val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
         return """
@@ -83,7 +88,7 @@ internal object TvShowQueries {
             FROM show AS s
             LEFT JOIN show_posters AS sp ON (s.s_poster_id = sp._id)
             LEFT JOIN show_backdrops AS sb ON (s.s_backdrop_id = sb._id)
-            WHERE ${hasVisibleEpisode(hideWatched)}$extraClause
+            WHERE ${hasVisibleEpisode(hideWatched, indexed)}$extraClause
             ORDER BY $sortOrder
         """.trimIndent()
     }
@@ -98,7 +103,8 @@ internal object TvShowQueries {
         hideWatched: Boolean,
         sortOrder: String = TvshowSortOrderEntries.DEFAULT_SORT,
         limit: Int? = null,
-        showIdsCsv: String? = null
+        showIdsCsv: String? = null,
+        indexed: Boolean = true
     ): String {
         // Filtering the outer show rows leaves SQLite materializing counts for every series.
         // Match the leading column of the episode index before GROUP BY. Keep genre names
@@ -137,8 +143,7 @@ internal object TvShowQueries {
                     COUNT(DISTINCT $rawKey) AS episode_count,
                     ${watchedCount("f.", rawKey)} AS episode_watched_count,
                     MAX(f.${VideoStore.MediaColumns.DATE_ADDED}) AS max_date_added
-                FROM episode AS e
-                CROSS JOIN files AS f ON (f._id = e.video_id)
+                ${episodeFiles(indexed)}
                 WHERE ${VideoQuerySpec.activeFiles(hideWatched)}$episodeFilter
                 GROUP BY e.show_episode
             ) AS agg

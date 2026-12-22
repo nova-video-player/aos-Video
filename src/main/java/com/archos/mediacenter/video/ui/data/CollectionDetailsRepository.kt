@@ -63,12 +63,9 @@ class CollectionDetailsRepository(context: Context) {
         extraMovieWhere: String?,
         hideWatched: Boolean
     ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
-        val sql = CollectionQueries.buildCollectionsRawSql(
-            extraMovieWhere = extraMovieWhere,
-            hideWatched = hideWatched
-        )
-        val cursor = appContext.contentResolver.queryRaw(sql)
-            ?: error("No cursor for collections")
+        val cursor = appContext.contentResolver.queryGrid { indexed ->
+            CollectionQueries.buildCollectionsRawSql(extraMovieWhere, hideWatched, indexed)
+        } ?: error("No cursor for collections")
 
         LauncherPerfTracer.trace("Nova.bind.collections") { parseCollectionCursor(cursor, ::movieCountLabel) }
     }

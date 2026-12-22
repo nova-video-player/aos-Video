@@ -20,6 +20,8 @@ import android.os.Looper
 import android.os.OperationCanceledException
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
+import com.archos.mediacenter.video.ui.data.query.BucketQueries
+import com.archos.mediacenter.video.ui.data.query.CollectionQueries
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.data.query.HomeCardQueries
 import com.archos.mediacenter.video.ui.data.query.MovieQueries
@@ -101,6 +103,40 @@ class LibraryRepositoryIntegrationTest {
             (42,14,'Dune','Dune',2021,502,'tt2'),
             (43,15,'Dune','Dune',1984,501,'tt1')
         """)
+    }
+
+    @Test
+    fun libraryGridsUseCompactIndexesAndMatchOriginalRows() {
+        db.execSQL("INSERT INTO movie_collection(m_coll_id,m_coll_name) VALUES(8091,'Dune saga')")
+        db.execSQL("UPDATE movie SET m_coll_id=8091 WHERE _id IN (41,42,43)")
+        db.execSQL("INSERT INTO movie_posters(_id,movie_id,m_po_large_file) VALUES(900,41,'cover.jpg')")
+        db.execSQL("INSERT INTO movie_backdrops(_id,movie_id,m_bd_large_file) VALUES(901,41,'wide.jpg')")
+        db.execSQL("UPDATE movie SET m_poster_id=900,m_backdrop_id=901 WHERE _id IN (41,43)")
+        db.execSQL("UPDATE movie SET cover_movie='cover.jpg',backdrop_movie='wide.jpg' WHERE _id=41")
+        fun rows(sql: String) = db.rawQuery(sql, null).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(List(cursor.columnCount) { cursor.getString(it) })
+            }
+        }
+        fun checkGrid(vararg indexes: String, build: (Boolean) -> String) {
+            val sql = build(true)
+            val plan = rows("EXPLAIN QUERY PLAN $sql").joinToString()
+            for (index in indexes) assertTrue(plan, plan.contains(index))
+            val expected = rows(build(false))
+            assertTrue(expected.isNotEmpty())
+            assertEquals(expected, rows(sql))
+        }
+        db.execSQL("UPDATE episode SET aired_episode=1609754400000 WHERE _id=22")
+        checkGrid("idx_episode_grid", "idx_files_grid") {
+            checkNotNull(BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.EPISODES_BY_DATE, false, indexed = it))
+        }
+        checkGrid("idx_movie_grid", "idx_files_grid") {
+            checkNotNull(BucketQueries.buildBucketsRawSql(MovieViewTab.BY_YEAR, false, indexed = it))
+        }
+        checkGrid("idx_movie_grid") { MovieQueries.buildMoviesRawSql(null, false, gridOnly = true, indexed = it) }
+        checkGrid("idx_movie_saga_grid", "idx_files_grid") { CollectionQueries.buildCollectionsRawSql(null, false, it) }
+        checkGrid("idx_episode_grid", "idx_files_grid") { TvShowQueries.buildTvShowsRawSql(null, false, indexed = it) }
+        checkGrid("idx_episode_grid", "idx_files_grid") { TvShowQueries.buildTvShowsFastRawSql(null, true, indexed = it) }
     }
 
     @Test

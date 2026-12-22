@@ -27,13 +27,15 @@ internal object BucketQueries {
         tab: MovieViewTab,
         hideWatched: Boolean,
         alphaColumn: String = "m_name",
-        animeSelection: String? = null
+        animeSelection: String? = null,
+        indexed: Boolean = true
     ): String? {
         val column = if (alphaColumn == VideoStore.Video.VideoColumns.SCRAPER_M_SORT_NAME) {
             "m.sort_name_movie"
         } else "m.name_movie"
         val anime = if (animeSelection.isNullOrBlank()) "" else " AND ($animeSelection)"
-        val source = "FROM movie AS m CROSS JOIN files AS f ON (f._id = m.video_id)"
+        val source = "FROM ${MovieQueries.gridMovies(indexed)} " +
+            "CROSS JOIN ${VideoQuerySpec.gridFiles(indexed)} ON (f._id = m.video_id)"
         val eligible = VideoQuerySpec.activeFiles(hideWatched) + anime
         val rows = "group_concat(m._id) AS list, count(DISTINCT $MOVIE_KEY) AS number"
         return when (tab) {
@@ -65,13 +67,14 @@ internal object BucketQueries {
     internal fun buildTvShowBucketsRawSql(
         tab: TvShowViewTab,
         hideWatched: Boolean,
-        alphaColumn: String = "s_name"
+        alphaColumn: String = "s_name",
+        indexed: Boolean = true
     ): String? {
         val column = if (alphaColumn == VideoStore.Video.VideoColumns.SCRAPER_S_SORT_NAME) {
             "s.sort_name_show"
         } else "s.name_show"
         // One row per eligible show (also one per genre by the belongs_show primary key).
-        val eligible = TvShowQueries.hasVisibleEpisode(hideWatched)
+        val eligible = TvShowQueries.hasVisibleEpisode(hideWatched, indexed)
         val rows = "group_concat(s._id) AS list, count(*) AS number"
         return when (tab) {
             TvShowViewTab.BY_GENRE -> """
@@ -89,7 +92,7 @@ internal object BucketQueries {
                 GROUP BY 1 ORDER BY 1 DESC
             """.trimIndent()
             TvShowViewTab.BY_ALPHA -> initials(column, rows, "FROM show AS s", eligible)
-            TvShowViewTab.EPISODES_BY_DATE -> weeklyEpisodes(hideWatched)
+            TvShowViewTab.EPISODES_BY_DATE -> weeklyEpisodes(hideWatched, indexed)
             TvShowViewTab.ALL -> null
         }
     }
@@ -104,15 +107,14 @@ internal object BucketQueries {
 
     // Group by local Monday. Only format the display range once per week. Keep the latest
     // broadcast as the stable bucket ID and all local episode IDs, including alternate files.
-    private fun weeklyEpisodes(hideWatched: Boolean): String = """
+    private fun weeklyEpisodes(hideWatched: Boolean, indexed: Boolean): String = """
         SELECT
             MAX(e.aired_episode) AS _id,
             strftime('%Y %m/%d', MAX(e.aired_episode) / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1')
                 || strftime('-%m/%d', MAX(e.aired_episode) / 1000, 'unixepoch', 'localtime', 'weekday 0') AS name,
             group_concat(e._id) AS list,
             count(*) AS number
-        FROM episode AS e
-        CROSS JOIN files AS f ON (f._id = e.video_id)
+        ${TvShowQueries.episodeFiles(indexed)}
         WHERE e.aired_episode > 0 AND ${VideoQuerySpec.activeFiles(hideWatched)}
         GROUP BY date(e.aired_episode / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1')
         ORDER BY MAX(e.aired_episode) DESC
@@ -121,13 +123,14 @@ internal object BucketQueries {
     internal fun buildAnimeBucketsRawSql(
         tab: AnimeViewTab,
         animeSelection: String,
-        hideWatched: Boolean
+        hideWatched: Boolean,
+        indexed: Boolean = true
     ): String? {
         val movieTab = when (tab) {
             AnimeViewTab.BY_GENRE -> MovieViewTab.BY_GENRE
             AnimeViewTab.BY_YEAR -> MovieViewTab.BY_YEAR
             AnimeViewTab.ALL_MOVIES, AnimeViewTab.ALL_SHOWS, AnimeViewTab.COLLECTIONS -> return null
         }
-        return buildBucketsRawSql(movieTab, hideWatched, animeSelection = animeSelection)
+        return buildBucketsRawSql(movieTab, hideWatched, animeSelection = animeSelection, indexed = indexed)
     }
 }

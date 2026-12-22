@@ -38,8 +38,15 @@ internal object CollectionQueries {
      */
     internal fun buildCollectionsRawSql(
         extraMovieWhere: String?,
-        hideWatched: Boolean
+        hideWatched: Boolean,
+        indexed: Boolean = true
     ): String {
+        val movieIndex = if (indexed) " INDEXED BY idx_movie_saga_grid" else ""
+        val poster = if (indexed) MovieQueries.GRID_POSTER else "COALESCE(mp.m_po_large_file, m.cover_movie)"
+        val backdrop = if (indexed) MovieQueries.GRID_BACKDROP else "COALESCE(mb.m_bd_large_file, m.backdrop_movie)"
+        val artworkJoins = if (indexed) "" else
+            "LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id) " +
+                "LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)"
         // Match sagas by genre, but count the same visible movies shown in details.
         val genreFilter = if (extraMovieWhere.isNullOrBlank()) "" else
             " HAVING MAX(CASE WHEN ($extraMovieWhere) THEN 1 ELSE 0 END) = 1"
@@ -69,12 +76,11 @@ internal object CollectionQueries {
                     COUNT(DISTINCT CASE WHEN $watched THEN $movieKey END) AS watched_count,
                     MIN(CASE WHEN m.year_movie > 0 THEN m.year_movie ELSE NULL END) AS min_year,
                     MAX(CASE WHEN m.year_movie > 0 THEN m.year_movie ELSE NULL END) AS max_year,
-                    MIN(COALESCE(mp.m_po_large_file, m.cover_movie)) AS fallback_poster,
-                    MIN(COALESCE(mb.m_bd_large_file, m.backdrop_movie)) AS fallback_backdrop
-                FROM movie AS m
-                CROSS JOIN files AS f ON (f._id = m.video_id)
-                LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id)
-                LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)
+                    MIN($poster) AS fallback_poster,
+                    MIN($backdrop) AS fallback_backdrop
+                FROM movie AS m$movieIndex
+                CROSS JOIN ${VideoQuerySpec.gridFiles(indexed)} ON (f._id = m.video_id)
+                $artworkJoins
                 WHERE m.m_coll_id > 0
                   AND ${VideoQuerySpec.ACTIVE_FILE_FILTER}
                 GROUP BY m.m_coll_id$genreFilter
