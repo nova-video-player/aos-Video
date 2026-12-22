@@ -56,7 +56,8 @@ class SettingsRepositoryTest {
         assertEquals(NovaThemePreset.BLACK.key, state.values[SettingsChoice.PALETTE])
         assertEquals(setOf(SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
             SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT,
-            SettingsToggle.DYNAMIC_DELAY, SettingsToggle.SUBTITLE_MARGINS, SettingsToggle.AUTO_SCRAPE), state.enabled)
+            SettingsToggle.DYNAMIC_DELAY, SettingsToggle.SUBTITLE_MARGINS, SettingsToggle.AUTO_SCRAPE,
+            SettingsToggle.NETWORK_BOOKMARKS, SettingsToggle.SMB2), state.enabled)
         assertEquals(before, prefs.all)
     }
 

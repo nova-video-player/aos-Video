@@ -60,10 +60,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -71,15 +71,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.DOWNLOAD_LANGUAGES
+import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
-import com.archos.mediacenter.video.ui.theme.NovaTheme
-import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.options
+import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.utils.MetadataPreferences.Action
+import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
 
 private enum class Pane { SECTIONS, ITEMS, CHOICES, DOWNLOADS }
 
@@ -94,6 +96,8 @@ internal fun TvSettingsScreen(
     chooseFontsFolder: () -> Unit,
     onOpenSubtitles: () -> Unit,
     runMetadata: (Action) -> Unit,
+    runNetwork: (NetworkAction) -> Unit,
+    onOpenNetwork: () -> Unit,
     openClassic: (String?) -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -107,22 +111,31 @@ internal fun TvSettingsScreen(
         if (browsingSubtitles) onOpenSubtitles()
     }
     val definitions = state.definitions
-    var pending by remember { mutableStateOf<Action?>(null) }
-    pending?.takeIf { it.visible(state.advanced) }?.let { action ->
-        val spec = definitions[action.keyRes]
+    if (section == SettingsSection.NETWORK) {
+        LifecycleResumeEffect(Unit) {
+            onOpenNetwork()
+            onPauseOrDispose { }
+        }
+    }
+    val rows = remember(section, state) { section.rows(state) }
+    var pending by remember { mutableStateOf<String?>(null) }
+    rows.find { it.id == pending }?.let { spec ->
         TvConfirmSetting(
             title = stringResource(spec.title),
             summary = spec.summary.takeIf { it != 0 }?.let { stringResource(it) },
             onDismiss = { pending = null },
             onConfirm = {
                 pending = null
-                runMetadata(action)
+                when (spec) {
+                    is SettingsRow.Metadata -> runMetadata(spec.action)
+                    is SettingsRow.Network -> runNetwork(spec.action)
+                    else -> Unit
+                }
             }
         )
     }
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val rows = remember(section, state) { section.rows(state) }
     var editor by rememberSaveable { mutableStateOf<SettingsChoice?>(null) }
     val choice = editor
     val picking = pane == Pane.CHOICES && choice != null
@@ -141,7 +154,7 @@ internal fun TvSettingsScreen(
         pane = if (pane == Pane.ITEMS) Pane.SECTIONS else Pane.ITEMS
     }
     if (choice != null && choice.numeric && state.advanced) {
-        TvNumberSetting(stringResource(definitions[choice.key].title), state.values.getValue(choice),
+        TvTextSetting(stringResource(definitions[choice.key].title), state.values.getValue(choice),
             onDismiss = { editor = null }, onSave = {
                 select(choice, it)
                 editor = null
@@ -259,6 +272,12 @@ internal fun TvSettingsScreen(
                                         } ?: stringResource(R.string.status_unavailable)
                                         is SettingsRow.Downloads -> definitions.languages(context)
                                             .filter { it.value in state.downloads }.joinToString { it.label }
+                                        is SettingsRow.Network -> when (row.action) {
+                                            NetworkAction.FOLDER -> state.torrent.path
+                                            NetworkAction.BLOCKLIST -> if (state.torrent.loaded) state.torrent.blocklistUrl
+                                                else stringResource(R.string.blocklist_not_loaded)
+                                            else -> null
+                                        }
                                         is SettingsRow.FontsFolder -> state.fonts.folder
                                         else -> null
                                     }
@@ -284,7 +303,11 @@ internal fun TvSettingsScreen(
                                                 is SettingsRow.Metadata -> {
                                                     // Import already has two confirmation steps with backup details.
                                                     if (row.action == Action.IMPORT_LIBRARY) runMetadata(row.action)
-                                                    else pending = row.action
+                                                    else pending = row.id
+                                                }
+                                                is SettingsRow.Network -> {
+                                                    if (row.action == NetworkAction.RESCAN) pending = row.id
+                                                    else runNetwork(row.action)
                                                 }
                                                 is SettingsRow.Downloads -> pane = Pane.DOWNLOADS
                                                 is SettingsRow.Account -> openAccount()
@@ -329,6 +352,7 @@ private fun SettingsRow.summaryText(state: SettingsState): String? {
                 else R.string.tv_settings_output_unavailable
             SettingsToggle.DOWNMIX_TV.key, SettingsToggle.DISABLE_DOWNMIX.key -> if (passthrough)
                 R.string.tv_settings_passthrough_active else R.string.tv_settings_spatial_active
+            SettingsToggle.SMB2.key -> R.string.tv_settings_smbj_active
             SettingsChoice.FONT.key -> R.string.tv_settings_font_required
             else -> if (this is SettingsRow.FontsFolder) R.string.subtitle_fonts_folder_summary_no_picker else 0
         }

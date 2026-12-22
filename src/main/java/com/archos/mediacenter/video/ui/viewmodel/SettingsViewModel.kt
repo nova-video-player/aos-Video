@@ -34,6 +34,10 @@ internal class SettingsViewModel(application: Application) : AndroidViewModel(ap
     fun leaveAdvanced() = repository.leaveAdvanced()
     fun setDownloads(values: Set<String>) = repository.setDownloads(values)
 
+    fun refreshBlocklist() {
+        viewModelScope.launch { repository.refreshBlocklist() }
+    }
+
     private val fontSync = Mutex()
 
     fun refreshFonts(force: Boolean = false) {

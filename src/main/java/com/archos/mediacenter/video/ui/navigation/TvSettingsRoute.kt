@@ -21,17 +21,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.tv.TvSettingsScreen
-import com.archos.mediacenter.video.utils.MetadataPreferences
+import com.archos.mediacenter.video.ui.tv.TvTextSetting
 import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
 import com.archos.mediacenter.video.utils.FontsFolderSafPreference
+import com.archos.mediacenter.video.utils.MetadataPreferences
+import com.archos.mediacenter.video.utils.NetworkPreferences
+import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
 import com.archos.mediacenter.video.utils.OpenSubtitlesCredentialsDialog
 import com.archos.mediacenter.video.utils.SubtitlePreferences
+import com.archos.mediacenter.video.utils.TorrentBlocklist
 
 /** Keep activity results and credential entry outside the reusable preference model. */
 @Composable
@@ -42,6 +50,24 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: (String?) ->
         if (result.resultCode == Activity.RESULT_OK && SubtitlePreferences.persistFolder(activity, result.data) != null) {
             model.refreshFonts(force = true)
         }
+    }
+    val torrentFolder = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && !NetworkPreferences.saveDirectory(activity, result.data)) {
+            Toast.makeText(activity, R.string.file_access_error, Toast.LENGTH_SHORT).show()
+        }
+    }
+    var editingBlocklist by rememberSaveable { mutableStateOf(false) }
+    if (editingBlocklist) {
+        TvTextSetting(
+            title = stringResource(R.string.torrent_blocklist_url),
+            initial = state.torrent.blocklistUrl,
+            url = true,
+            onDismiss = { editingBlocklist = false },
+            onSave = { url ->
+                editingBlocklist = false
+                TorrentBlocklist.refresh(activity, url) { model.refreshBlocklist() }
+            }
+        )
     }
     val debugClicks = remember { MetadataPreferences.DebugClicks() }
     TvSettingsScreen(
@@ -54,6 +80,15 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: (String?) ->
         leaveAdvanced = model::leaveAdvanced,
         setDownloads = model::setDownloads,
         runMetadata = { it.perform(activity) },
+        onOpenNetwork = model::refreshBlocklist,
+        runNetwork = { action ->
+            when (action) {
+                NetworkAction.CREDENTIALS -> activity.startActivity(NetworkPreferences.credentialsIntent(activity))
+                NetworkAction.RESCAN -> NetworkPreferences.rescan(activity)
+                NetworkAction.FOLDER -> torrentFolder.launch(NetworkPreferences.folderIntent(activity))
+                NetworkAction.BLOCKLIST -> editingBlocklist = true
+            }
+        },
         openAccount = {
             val fragments = activity.supportFragmentManager
             val tag = OpenSubtitlesCredentialsDialog::class.java.name

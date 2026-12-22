@@ -26,19 +26,21 @@ import com.archos.mediacenter.video.utils.AudioSettings
 import com.archos.mediacenter.video.utils.FontsFolderSafPreference
 import com.archos.mediacenter.video.utils.LibraryPreferences
 import com.archos.mediacenter.video.utils.MetadataPreferences
-import com.archos.mediascraper.AutoScrapeService
+import com.archos.mediacenter.video.utils.NetworkPreferences
 import com.archos.mediacenter.video.utils.OpenSubtitlesApiHelper
-import com.archos.mediacenter.video.utils.SubtitlePreferences
 import com.archos.mediacenter.video.utils.PlaybackPreferences
+import com.archos.mediacenter.video.utils.SubtitlePreferences
+import com.archos.mediacenter.video.utils.TorrentBlocklist
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
+import com.archos.mediascraper.AutoScrapeService
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.withContext
 
 /** Only controls with a modern editor belong here. Their metadata lives in preferences_video.xml. */
 internal enum class SettingsToggle(val key: String) {
@@ -66,7 +68,19 @@ internal enum class SettingsToggle(val key: String) {
     REUSE_METADATA(AutoScrapeService.KEY_SCRAPE_FROM_DB),
     ADULT_SCRAPE(Classic.KEY_ADULT_SCRAPE),
     PARSE_NFO("network_nfo_parse"),
-    EXPORT_NFO("nfo_export_auto")
+    EXPORT_NFO("nfo_export_auto"),
+    NETWORK_BOOKMARKS("network_bookmarks"),
+    REMOTE_THUMBS(Classic.KEY_CREATE_REMOTE_THUMBS),
+    PREFER_VPN(NetworkPreferences.PREFER_VPN),
+    MOBILE_VPN("vpn_mobile"),
+    SMBJ(Classic.KEY_SMBJ),
+    SMB2(Classic.KEY_SMB2),
+    SMB_RESOLVER(Classic.KEY_SMB_RESOLV),
+    DISABLE_TCP(Classic.KEY_SMB_DISABLE_TCP_DISCOVERY),
+    DISABLE_UDP(Classic.KEY_SMB_DISABLE_UDP_DISCOVERY),
+    DISABLE_MDNS(Classic.KEY_SMB_DISABLE_MDNS_DISCOVERY),
+    SSHJ("pref_sshj"),
+    ALL_FILES(Classic.KEY_DISPLAY_ALL_FILE)
 }
 
 internal const val DOWNLOAD_LANGUAGES = "languages_list"
@@ -77,12 +91,19 @@ internal data class SubtitleFonts(
     val choices: List<SettingOption> = emptyList()
 )
 
+internal data class TorrentSettings(
+    val path: String,
+    val blocklistUrl: String,
+    val loaded: Boolean
+)
+
 internal data class SettingsState(
     val enabled: Set<SettingsToggle>,
     val values: Map<SettingsChoice, String>,
     val downloads: Set<String>,
     val accountSummary: String,
     val fonts: SubtitleFonts,
+    val torrent: TorrentSettings,
     val audio: AudioSettings,
     val isTv: Boolean,
     val advanced: Boolean,
@@ -102,6 +123,7 @@ internal class SettingsRepository(
     private val prefs = PreferenceManager.getDefaultSharedPreferences(app)
     private val account = app.getSharedPreferences(OpenSubtitlesApiHelper.OS_PREFS_NAME, Context.MODE_PRIVATE)
     private val fonts = MutableStateFlow(SubtitleFonts())
+    private val blocklistLoaded = MutableStateFlow(false)
     private val definitions = SettingsDefinitions(app.resources)
     private val advancedClicks = PlaybackPreferences.AdvancedClicks()
     private val isTv = ArchosFeatures.isAndroidTV(app)
@@ -121,6 +143,8 @@ internal class SettingsRepository(
                 .ifEmpty { setOf(Locale.getDefault().language) },
             accountSummary = SubtitlePreferences.accountSummary(app.resources, account),
             fonts = catalog,
+            torrent = TorrentSettings(NetworkPreferences.downloadDirectory(prefs).absolutePath,
+                TorrentBlocklist.url(prefs), blocklistLoaded.value),
             audio = audio,
             isTv = isTv,
             advanced = prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false),
@@ -166,7 +190,11 @@ internal class SettingsRepository(
         }
     }.conflate()
 
-    val changes = preferenceChanges.combine(fonts) { _, _ -> snapshot() }
+    val changes = combine(preferenceChanges, fonts, blocklistLoaded) { _, _, _ -> snapshot() }
+
+    suspend fun refreshBlocklist() = withContext(Dispatchers.IO) {
+        blocklistLoaded.value = TorrentBlocklist.loaded(app)
+    }
 
     // Only enter the document provider after opening the Subtitles pane or picking a folder.
     suspend fun refreshFonts(force: Boolean) = withContext(Dispatchers.IO) {
@@ -190,6 +218,9 @@ internal class SettingsRepository(
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) {
         if (toggle.key in snapshot().disabledKeys) return
         when (toggle) {
+            SettingsToggle.PREFER_VPN, SettingsToggle.SMB2, SettingsToggle.SMB_RESOLVER,
+            SettingsToggle.DISABLE_TCP, SettingsToggle.DISABLE_UDP, SettingsToggle.DISABLE_MDNS ->
+                NetworkPreferences.setSwitch(prefs, toggle.key, enabled)
             SettingsToggle.AUTO_SCRAPE -> MetadataPreferences.setAutomatic(app, enabled)
             SettingsToggle.ADULT_SCRAPE -> {
                 if (MetadataPreferences.showAdult(prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false))) {

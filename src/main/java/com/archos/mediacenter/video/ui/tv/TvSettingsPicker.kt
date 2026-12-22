@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Text
+import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingOption
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
@@ -149,27 +150,35 @@ internal fun TvConfirmSetting(
 }
 
 @Composable
-internal fun TvNumberSetting(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun TvTextSetting(
+    title: String,
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    url: Boolean = false
+) {
     val colors = NovaTheme.colors
     var text by rememberSaveable { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss) {
         val keyboard = LocalSoftwareKeyboardController.current
         val confirm = remember { FocusRequester() }
+        val cancel = remember { FocusRequester() }
         fun finishInput() {
-            if (text.isNotEmpty()) {
-                keyboard?.hide()
-                confirm.requestFocus()
-            }
+            keyboard?.hide()
+            if (text.isNotBlank()) confirm.requestFocus() else cancel.requestFocus()
         }
         Column(
-            Modifier.width(360.dp).background(colors.surface, RoundedCornerShape(12.dp)).padding(20.dp),
+            Modifier.width(if (url) 540.dp else 360.dp).background(colors.surface, RoundedCornerShape(12.dp)).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(title, color = colors.onSurface, fontSize = 19.sp)
             BasicTextField(
                 value = text,
-                onValueChange = { if (it.isEmpty() || (it.all(Char::isDigit) && it.toIntOrNull() != null)) text = it },
+                onValueChange = {
+                    if (url) text = it.replace("\n", "").replace("\r", "")
+                    else if (it.isEmpty() || (it.all(Char::isDigit) && it.toIntOrNull() != null)) text = it
+                },
                 modifier = Modifier.fillMaxWidth().background(colors.background).padding(10.dp).focusRequester(focus)
                     .onPreviewKeyEvent {
                         val key = it.nativeKeyEvent
@@ -177,15 +186,20 @@ internal fun TvNumberSetting(title: String, initial: String, onDismiss: () -> Un
                         if (key.action == KeyEvent.ACTION_DOWN) finishInput()
                         true
                     },
-                singleLine = true,
+                singleLine = !url,
+                maxLines = if (url) 4 else 1,
                 textStyle = TextStyle(color = colors.onSurface, fontSize = 18.sp),
                 cursorBrush = SolidColor(colors.onSurface),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(keyboardType = if (url) KeyboardType.Uri else KeyboardType.Number, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { finishInput() })
             )
-            SettingsButton(stringResource(android.R.string.ok), confirm, enabled = text.isNotEmpty(), onClick = { onSave(text) })
-            SettingsButton(stringResource(android.R.string.cancel), null, onClick = onDismiss)
+            val save = if (url) R.string.refresh else android.R.string.ok
+            SettingsButton(stringResource(save), confirm, enabled = text.isNotBlank(), onClick = { onSave(text) })
+            SettingsButton(stringResource(android.R.string.cancel), cancel, onClick = onDismiss)
         }
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        // Refreshing a saved URL should not open the keyboard. Up enters the editor.
+        LaunchedEffect(Unit) {
+            if (url && text.isNotBlank()) confirm.requestFocus() else focus.requestFocus()
+        }
     }
 }

@@ -1033,6 +1033,7 @@
 
     <!-- Modern TV settings -->
     <string name="tv_settings_subtitles_hidden">Désactivez « Ne pas afficher les sous-titres par défaut » pour modifier ce réglage.</string>
+    <string name="tv_settings_smbj_active">Désactivez l’implémentation SMB alternative pour modifier la prise en charge de SMBv2.</string>
     <string name="tv_settings_output_unavailable">La sortie audio actuelle ne prend pas en charge cette option.</string>
     <string name="tv_settings_passthrough_required">Sélectionnez d’abord un mode de passthrough audio.</string>
     <string name="tv_settings_passthrough_active">Désactivez le passthrough audio pour modifier ce réglage.</string>

@@ -1164,6 +1164,7 @@
 
     <!-- Modern TV settings -->
     <string name="tv_settings_subtitles_hidden">Turn off Hide subtitles by default to change this setting.</string>
+    <string name="tv_settings_smbj_active">Turn off the alternate SMB implementation to change SMBv2 support.</string>
     <string name="tv_settings_output_unavailable">The current audio output does not support this option.</string>
     <string name="tv_settings_passthrough_required">Select an audio passthrough mode first.</string>
     <string name="tv_settings_passthrough_active">Turn off audio passthrough to change this setting.</string>

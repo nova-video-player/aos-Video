@@ -126,7 +126,7 @@ class TvSettingsScreenTest {
         press(LEFT)
         repeat(4) { press(DOWN) }
         press(RIGHT)
-        repeat(3) { press(DOWN) }
+        repeat(SettingsSection.NETWORK.rows(state).size) { press(DOWN) }
         press(OK)
         assertEquals(listOf(Classic.KEY_VIDEO_CATEGORY, Classic.KEY_TORRENT_CATEGORY), roots)
         assertTrue(changes.isEmpty())
@@ -237,7 +237,8 @@ class TvSettingsScreenTest {
                         if (choice == SettingsChoice.PALETTE) palettes.add(NovaThemePreset.fromKey(value))
                         state = state.copy(values = state.values + (choice to value))
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
-                        openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = {}, openClassic = { roots.add(it) })
+                        openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = {},
+                        runNetwork = {}, onOpenNetwork = {}, openClassic = { roots.add(it) })
                 }
             }
             controller.windowFocusChanged(true)

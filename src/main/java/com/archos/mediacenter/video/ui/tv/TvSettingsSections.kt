@@ -23,6 +23,8 @@ import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.utils.MetadataPreferences
+import com.archos.mediacenter.video.utils.NetworkPreferences
+import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 
 /** TV owns presentation and grouping. Single-screen sections inherit the Classic title. */
@@ -66,6 +68,8 @@ internal sealed class SettingsRow(
     class Choice(val choice: SettingsChoice, spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class Metadata(val action: MetadataPreferences.Action, spec: SettingDefinition) :
         SettingsRow(spec.key, spec.title, spec.summary)
+    class Network(val action: NetworkAction, spec: SettingDefinition, @StringRes group: Int) :
+        SettingsRow(spec.key, spec.title, spec.summary, group)
     class Downloads(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class Account(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class FontsFolder(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
@@ -79,6 +83,9 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
     }
     fun choice(choice: SettingsChoice) {
         add(SettingsRow.Choice(choice, definitions[choice.key]))
+    }
+    fun network(action: NetworkAction, category: String? = null) {
+        add(SettingsRow.Network(action, definitions[action.key], category?.let { definitions[it].title } ?: 0))
     }
     fun link(key: String?, @StringRes hint: Int = 0) {
         val group = if (lastOrNull() is SettingsRow.Link) 0 else R.string.tv_settings_classic_group
@@ -157,6 +164,22 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             link(root, R.string.tv_settings_metadata_hint)
         }
         SettingsSection.NETWORK -> {
+            network(NetworkAction.CREDENTIALS, Classic.KEY_NETSHARE_CATEGORY)
+            toggle(SettingsToggle.NETWORK_BOOKMARKS)
+            toggle(SettingsToggle.REMOTE_THUMBS)
+            toggle(SettingsToggle.PREFER_VPN)
+            toggle(SettingsToggle.MOBILE_VPN)
+            toggle(SettingsToggle.SMBJ)
+            toggle(SettingsToggle.SMB2)
+            toggle(SettingsToggle.SMB_RESOLVER)
+            for (setting in listOf(SettingsToggle.DISABLE_TCP, SettingsToggle.DISABLE_UDP, SettingsToggle.DISABLE_MDNS)) {
+                if (NetworkPreferences.visible(setting.key, state.advanced)) toggle(setting)
+            }
+            toggle(SettingsToggle.SSHJ)
+            network(NetworkAction.RESCAN, Classic.KEY_STORAGE_CATEGORY)
+            toggle(SettingsToggle.ALL_FILES)
+            network(NetworkAction.FOLDER, Classic.KEY_TORRENT_CATEGORY)
+            network(NetworkAction.BLOCKLIST)
             link(Classic.KEY_NETSHARE_CATEGORY)
             link(Classic.KEY_STORAGE_CATEGORY)
             link(Classic.KEY_TORRENT_CATEGORY)
