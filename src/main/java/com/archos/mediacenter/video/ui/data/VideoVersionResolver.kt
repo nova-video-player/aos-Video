@@ -18,14 +18,21 @@ import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.player.PlayerActivity
 
-internal data class SelectedCandidate<T>(
+/** Selection and mapping run sequentially in one repository call. Only ties
+ * and displayed badges need codec parsing. Keep the result across state updates. */
+internal class SelectedCandidate<T>(
     val payload: T,
-    private val quality: Lazy<VideoQualityProfile>,
+    private val profileSelector: (T) -> VideoQualityProfile,
     val versionCount: Int,
     val isWatched: Boolean
 ) {
-    // Comparing copies forces quality once per file. A single grid file can skip it entirely.
-    val profile: VideoQualityProfile get() = quality.value
+    private var quality: VideoQualityProfile? = null
+    val profile: VideoQualityProfile
+        get() = quality ?: profileSelector(payload).also { quality = it }
+
+    fun withState(count: Int, watched: Boolean): SelectedCandidate<T> =
+        if (count == versionCount && watched == isWatched) this
+        else SelectedCandidate(payload, profileSelector, count, watched).also { it.quality = quality }
 }
 
 internal object VideoVersionResolver {
@@ -103,36 +110,42 @@ internal object VideoVersionResolver {
     )
 
     /** The grid has the same selection policy without constructing a playback Video. */
-    internal fun <T> selectVersions(
+    internal fun <T, K> selectVersions(
         candidates: List<T>,
-        keySelector: (T) -> String,
+        keySelector: (T) -> K,
         profileSelector: (T) -> VideoQualityProfile,
         seen: (T) -> Boolean,
         resume: (T) -> Int,
-        lastPlayed: (T) -> Long
+        lastPlayed: (T) -> Long,
+        resolutionRank: ((T) -> Int)? = null
     ): List<SelectedCandidate<T>> {
-        val winners = LinkedHashMap<String, SelectedCandidate<T>>(candidates.size)
-        val resumes = mutableMapOf<String, SelectedCandidate<T>>()
+        val winners = LinkedHashMap<K, SelectedCandidate<T>>(candidates.size)
+        val resumes = mutableMapOf<K, SelectedCandidate<T>>()
         for (row in candidates) {
             val key = keySelector(row)
             val previous = winners[key]
             val position = resume(row)
             val watched = previous?.isWatched == true || seen(row) || position == PlayerActivity.LAST_POSITION_END
             val count = (previous?.versionCount ?: 0) + 1
-            val candidate = SelectedCandidate(row, lazy { profileSelector(row) }, count, watched)
-            winners[key] = if (previous == null || compareQuality(candidate.profile, previous.profile) > 0) {
-                candidate
-            } else {
-                previous.copy(versionCount = count, isWatched = watched)
+            val candidate = SelectedCandidate(row, profileSelector, count, watched)
+            // Resolution is the first quality criterion. Avoid parsing audio tracks
+            // and filename hints for a losing copy when dimensions decide the winner.
+            winners[key] = if (previous == null) candidate else {
+                val rank = resolutionRank?.let { it(row).compareTo(it(previous.payload)) } ?: 0
+                if (rank > 0 || (rank == 0 && compareQuality(candidate.profile, previous.profile) > 0)) {
+                    candidate
+                } else {
+                    previous.withState(count, watched)
+                }
             }
             if (!watched && position > 0) {
                 val last = resumes[key]?.let { lastPlayed(it.payload) }
                 if (last == null || lastPlayed(row) > last) resumes[key] = candidate
             }
         }
-        for ((key, resume) in resumes) {
+        for ((key, partial) in resumes) {
             val winner = winners.getValue(key)
-            if (!winner.isWatched) winners[key] = resume.copy(versionCount = winner.versionCount)
+            if (!winner.isWatched) winners[key] = partial.withState(winner.versionCount, false)
         }
         return ArrayList(winners.values)
     }

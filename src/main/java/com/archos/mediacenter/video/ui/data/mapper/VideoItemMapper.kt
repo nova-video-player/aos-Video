@@ -28,9 +28,7 @@ import java.util.Locale
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-private class VideoRow(val video: Video, val backdrop: Any?) {
-    val profile by lazy(LazyThreadSafetyMode.NONE) { VideoBadgeFormatter.profileOf(video) }
-}
+private class VideoRow(val video: Video, val backdrop: Any?)
 
 /** Only raw rows indicate a full page. Several files may collapse into one poster. */
 internal suspend fun parseVideosCursor(
@@ -66,7 +64,7 @@ internal suspend fun parseVideosCursor(
                 context.ensureActive()
                 VideoVersionResolver.posterGroupKey(it.video)
             },
-            profileSelector = { it.profile },
+            profileSelector = { VideoBadgeFormatter.profileOf(it.video) },
             videoOf = { it.video }
         )
     }

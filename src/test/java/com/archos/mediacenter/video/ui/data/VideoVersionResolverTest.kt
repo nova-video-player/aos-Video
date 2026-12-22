@@ -31,6 +31,38 @@ class VideoVersionResolverTest {
     }
 
     @Test
+    fun resolutionSkipsCodecParsingAndPreservesResumeAndWatchedRules() {
+        data class Copy(val id: Int, val key: Long, val rank: Int, val resume: Int, val last: Long)
+        val parsed = mutableListOf<Int>()
+        fun choose(vararg copies: Copy) = VideoVersionResolver.selectVersions(
+            candidates = copies.toList(),
+            keySelector = { it.key },
+            profileSelector = {
+                parsed.add(it.id)
+                VideoQualityProfile(null, it.rank, null, 0, null, false, it.id.toLong(), 0)
+            },
+            seen = { false },
+            resume = { it.resume },
+            lastPlayed = { it.last },
+            resolutionRank = { it.rank }
+        )
+        val uhd = Copy(1, 10, 4, 1000, 100)
+        val other = Copy(2, -10, 1, 0, 0)
+        val partial = Copy(3, 10, 2, 2000, 200)
+        val completed = Copy(4, 10, 1, -2, 300)
+        val continuing = choose(uhd, other, partial)
+        assertEquals(listOf(3, 2), continuing.map { it.payload.id })
+        val finished = choose(uhd, other, partial, completed).first()
+        assertEquals(1, finished.payload.id)
+        assertEquals(3, finished.versionCount)
+        assertEquals(true, finished.isWatched)
+        assertEquals(emptyList<Int>(), parsed)
+        val tied = choose(uhd, uhd.copy(id = 5, resume = -2), completed).first()
+        assertEquals(5L, tied.profile.fileSize)
+        assertEquals(listOf(1, 5), parsed.sorted())
+    }
+
+    @Test
     fun selectBestCandidatesPreservesFirstSeenOrderAndPicksBestVersion() {
         data class FakeRow(val id: Long, val key: String, val profile: VideoQualityProfile)
 

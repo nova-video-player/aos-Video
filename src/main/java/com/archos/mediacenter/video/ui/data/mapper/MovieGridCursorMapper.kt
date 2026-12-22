@@ -55,12 +55,15 @@ internal suspend fun parseMovieGridCursor(cursor: Cursor): List<HomeVideoItem> {
             candidates = rows,
             keySelector = {
                 context.ensureActive()
-                if (it.onlineId > 0) "mv_${it.onlineId}" else "mvid_${it.movieId}"
+                // Match BucketQueries.MOVIE_KEY. Online and local IDs occupy
+                // opposite halves of the key space, preserving first-seen order.
+                if (it.onlineId > 0) it.onlineId else -it.movieId
             },
             profileSelector = { it.profile() },
             seen = { it.seen },
             resume = { it.resume },
-            lastPlayed = { it.lastPlayed }
+            lastPlayed = { it.lastPlayed },
+            resolutionRank = { VideoBadgeFormatter.resolutionRank(it.badges.definition) }
         )
     }
     return LauncherPerfTracer.trace("Nova.build.items") {
