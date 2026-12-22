@@ -20,26 +20,28 @@ import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
-import com.archos.mediacenter.video.utils.VideoPreferencesCommon
-import com.archos.mediaprovider.video.LoaderUtils
+import com.archos.mediacenter.video.utils.LibraryPreferences
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 
-internal enum class SettingsToggle(val key: String, val default: Boolean) {
-    SMART_RECENTS(PREF_SMART_RECENTLY_ROWS, false),
-    LAST_PLAYED(PREF_SHOW_LAST_PLAYED, VideoPreferencesCommon.SHOW_LAST_PLAYED_ROW_DEFAULT),
-    LAST_ADDED(PREF_SHOW_LAST_ADDED, VideoPreferencesCommon.SHOW_LAST_ADDED_ROW_DEFAULT),
-    SEPARATE_ANIMATIONS(PREF_SEPARATE_ANIME, VideoPreferencesCommon.SEPARATE_ANIME_MOVIE_SHOW_DEFAULT),
-    HIDE_WATCHED(VideoPreferencesCommon.KEY_HIDE_WATCHED, false),
-    IGNORE_ARTICLES(VideoPreferencesCommon.KEY_SORT_IGNORE_ARTICLES, VideoPreferencesCommon.SORT_IGNORE_ARTICLES_DEFAULT),
-    WATCH_NEXT(WatchNextManager.KEY_ENABLE_WATCH_NEXT, WatchNextManager.ENABLE_WATCH_NEXT_DEFAULT)
+/** Only controls with a modern editor belong here. Their metadata lives in preferences_video.xml. */
+internal enum class SettingsToggle(val key: String) {
+    SMART_RECENTS(PREF_SMART_RECENTLY_ROWS),
+    LAST_PLAYED(PREF_SHOW_LAST_PLAYED),
+    LAST_ADDED(PREF_SHOW_LAST_ADDED),
+    SEPARATE_ANIMATIONS(PREF_SEPARATE_ANIME),
+    HIDE_WATCHED(LibraryPreferences.KEY_HIDE_WATCHED),
+    IGNORE_ARTICLES(LibraryPreferences.KEY_SORT_IGNORE_ARTICLES),
+    WATCH_NEXT(WatchNextManager.KEY_ENABLE_WATCH_NEXT)
 }
 
 internal data class SettingsState(
     val enabled: Set<SettingsToggle>,
     val palette: NovaThemePreset,
-    val supportsWatchNext: Boolean
+    val supportsWatchNext: Boolean,
+    val definitions: SettingsDefinitions,
+    val disabledKeys: Set<String>
 )
 
 /** Classic and modern settings edit the same preferences. LibraryChangeObserver and
@@ -47,17 +49,22 @@ internal data class SettingsState(
 internal class SettingsRepository(context: Context) {
     private val app = context.applicationContext
     private val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+    private val definitions = SettingsDefinitions(app.resources)
     private val supportsWatchNext = WatchNextManager.isSupported(app)
 
     fun snapshot() = SettingsState(
-        enabled = SettingsToggle.entries.filterTo(mutableSetOf()) { prefs.getBoolean(it.key, it.default) },
-        palette = NovaThemePreset.fromKey(prefs.getString(PREF_MODERN_UI_THEME, null)),
-        supportsWatchNext = supportsWatchNext
+        enabled = SettingsToggle.entries.filterTo(mutableSetOf()) { definitions.checked(it.key, prefs) },
+        palette = prefs.getString(PREF_MODERN_UI_THEME, null)?.let { key ->
+            definitions.palette.choices.find { it.key == key }
+        } ?: definitions.palette.default,
+        supportsWatchNext = supportsWatchNext,
+        definitions = definitions,
+        disabledKeys = definitions.disabledKeys(prefs)
     )
 
     val changes = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key == PREF_MODERN_UI_THEME || SettingsToggle.entries.any { it.key == key }) {
+            if (key == null || key in definitions) {
                 trySend(snapshot())
             }
         }
@@ -67,18 +74,18 @@ internal class SettingsRepository(context: Context) {
     }.conflate()
 
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) {
+        if (!definitions.isEnabled(toggle.key, prefs)) return
         when (toggle) {
             SettingsToggle.WATCH_NEXT -> {
                 if (supportsWatchNext) WatchNextManager.setEnabled(app, enabled)
-                return
             }
-            SettingsToggle.HIDE_WATCHED -> LoaderUtils.mMustHideWatchedVideo = enabled
-            else -> Unit
+            SettingsToggle.HIDE_WATCHED -> LibraryPreferences.setHideWatched(prefs, enabled)
+            else -> prefs.edit { putBoolean(toggle.key, enabled) }
         }
-        prefs.edit { putBoolean(toggle.key, enabled) }
     }
 
     fun selectPalette(palette: NovaThemePreset) {
+        if (!definitions.isEnabled(PREF_MODERN_UI_THEME, prefs) || palette !in definitions.palette.choices) return
         prefs.edit { putString(PREF_MODERN_UI_THEME, palette.key) }
     }
 }

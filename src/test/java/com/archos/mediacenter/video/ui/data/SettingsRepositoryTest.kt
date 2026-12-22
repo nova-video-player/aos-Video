@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.data
 import android.app.Application
 import android.content.pm.PackageManager
 import androidx.preference.PreferenceManager
+import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
 import com.archos.mediaprovider.video.LoaderUtils
@@ -49,6 +50,26 @@ class SettingsRepositoryTest {
         assertEquals(setOf(SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
             SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT), state.enabled)
         assertEquals(before, prefs.all)
+    }
+
+    @Test
+    fun compiledXmlResolvesKeysDefaultsAndEnabledState() {
+        val state = SettingsRepository(app).snapshot()
+        val key = app.getString(R.string.network_nfo_parse_prefkey)
+        assertEquals(app.resources.getBoolean(R.bool.network_nfo_parse_default), state.definitions[key].defaultChecked)
+        assertTrue("subtitle_default_font" in state.disabledKeys)
+        assertTrue(SettingsToggle.entries.none { it.key in state.disabledKeys })
+        assertEquals(R.string.pref_modern_ui_theme_title, state.definitions[PREF_MODERN_UI_THEME].title)
+        assertEquals(R.array.modern_ui_theme_entries, state.definitions.palette.labels)
+        assertEquals(NovaThemePreset.entries, state.definitions.palette.choices)
+    }
+
+    @Test
+    fun invalidSavedPaletteFallsBackWithoutRewritingIt() {
+        prefs.edit().putString(PREF_MODERN_UI_THEME, "retired").apply()
+        val state = SettingsRepository(app).snapshot()
+        assertEquals(state.definitions.palette.default, state.palette)
+        assertEquals("retired", prefs.getString(PREF_MODERN_UI_THEME, null))
     }
 
     @Test

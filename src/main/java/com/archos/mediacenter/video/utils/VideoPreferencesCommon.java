@@ -178,10 +178,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String KEY_ACTIVATE_3D_SWITCH = "activate_tv_switch";
     public static final String KEY_ADULT_SCRAPE = "enable_adult_scrap_key";
 
-    public static final String KEY_SEPARATE_ANIME_MOVIE_SHOW = "separate_anime_movie_show";
-    public static final String KEY_SHOW_WATCHING_UP_NEXT_ROW = "show_watching_up_next_row";
-    public static final String KEY_SHOW_LAST_ADDED_ROW = "show_last_added_row";
-    public static final String KEY_SHOW_LAST_PLAYED_ROW = "show_last_played_row";
+    public static final String KEY_SEPARATE_ANIME_MOVIE_SHOW = LibraryPreferences.KEY_SEPARATE_ANIME_MOVIE_SHOW;
+    public static final String KEY_SHOW_WATCHING_UP_NEXT_ROW = LibraryPreferences.KEY_SHOW_WATCHING_UP_NEXT_ROW;
+    public static final String KEY_SHOW_LAST_ADDED_ROW = LibraryPreferences.KEY_SHOW_LAST_ADDED_ROW;
+    public static final String KEY_SHOW_LAST_PLAYED_ROW = LibraryPreferences.KEY_SHOW_LAST_PLAYED_ROW;
     public static final String KEY_SHOW_ALL_MOVIES_ROW = "show_all_movies_row";
     public static final String KEY_MOVIE_SORT_ORDER ="preferences_movie_sort_order";
     public static final String KEY_SHOW_ALL_TV_SHOWS_ROW = "show_all_tv_shows_row";
@@ -226,8 +226,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String KEY_TRAKT_WIPE = "trakt_wipe";
     public static final String KEY_TRAKT_LIVE_SCROBBLING = "trakt_live_scrobbling";
     public static final String KEY_TRAKT_SYNC_COLLECTION = "trakt_sync_collection";
-    public static final String KEY_HIDE_WATCHED = "hide_watched";
-    public static final String KEY_SORT_IGNORE_ARTICLES = "sort_ignore_articles";
+    public static final String KEY_HIDE_WATCHED = LibraryPreferences.KEY_HIDE_WATCHED;
+    public static final String KEY_SORT_IGNORE_ARTICLES = LibraryPreferences.KEY_SORT_IGNORE_ARTICLES;
     public static final String KEY_CREATE_REMOTE_THUMBS = VideoProvider.PREFERENCE_CREATE_REMOTE_THUMBS;
     public static final String KEY_ENABLE_SPONSOR = "enable_sponsor";
     public static final String KEY_ABOUT_PREFERENCES = "preferences_about";
@@ -1203,10 +1203,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     }
 
     private void setupUserInterfacePreferences() {
-        Preference hideWatchedPref = findPreference("hide_watched");
+        Preference hideWatchedPref = findPreference(KEY_HIDE_WATCHED);
         if (hideWatchedPref != null) {
             hideWatchedPref.setOnPreferenceChangeListener((preference, newValue) -> {
-                LoaderUtils.mMustHideWatchedVideo = (boolean) newValue;
+                LibraryPreferences.setHideWatched(mSharedPreferences, (boolean) newValue);
                 getActivity().setResult(ACTIVITY_RESULT_UI_MODE_CHANGED);
                 getActivity().finish();
                 return true;

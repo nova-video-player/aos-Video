@@ -19,7 +19,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import androidx.preference.PreferenceManager
-import com.archos.mediacenter.video.utils.VideoPreferencesCommon
+import com.archos.mediacenter.video.utils.LibraryPreferences
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import kotlinx.coroutines.channels.awaitClose
@@ -31,11 +31,11 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 
-internal const val PREF_SHOW_LAST_ADDED = "show_last_added_row"
-internal const val PREF_SHOW_LAST_PLAYED = "show_last_played_row"
-internal const val PREF_SHOW_WATCHING_UP_NEXT = "show_watching_up_next_row"
-internal const val PREF_SEPARATE_ANIME = "separate_anime_movie_show"
-internal const val PREF_SMART_RECENTLY_ROWS = "smart_recently_rows"
+internal const val PREF_SHOW_LAST_ADDED = LibraryPreferences.KEY_SHOW_LAST_ADDED_ROW
+internal const val PREF_SHOW_LAST_PLAYED = LibraryPreferences.KEY_SHOW_LAST_PLAYED_ROW
+internal const val PREF_SHOW_WATCHING_UP_NEXT = LibraryPreferences.KEY_SHOW_WATCHING_UP_NEXT_ROW
+internal const val PREF_SEPARATE_ANIME = LibraryPreferences.KEY_SEPARATE_ANIME_MOVIE_SHOW
+internal const val PREF_SMART_RECENTLY_ROWS = LibraryPreferences.KEY_SMART_RECENTLY_ROWS
 
 /** One subscription covers Home and every library. Coalesce scanner bursts and manual refreshes. */
 internal class LibraryChangeObserver(private val appContext: Context) {
@@ -56,8 +56,8 @@ internal class LibraryChangeObserver(private val appContext: Context) {
                     key == PREF_SHOW_LAST_PLAYED ||
                     key == PREF_SHOW_WATCHING_UP_NEXT ||
                     key == PREF_SEPARATE_ANIME ||
-                    key == VideoPreferencesCommon.KEY_HIDE_WATCHED ||
-                    key == VideoPreferencesCommon.KEY_SORT_IGNORE_ARTICLES ||
+                    key == LibraryPreferences.KEY_HIDE_WATCHED ||
+                    key == LibraryPreferences.KEY_SORT_IGNORE_ARTICLES ||
                     key == PREF_SMART_RECENTLY_ROWS
                 ) {
                     trySend(Unit)

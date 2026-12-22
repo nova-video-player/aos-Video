@@ -30,7 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.archos.mediacenter.video.R
-import com.archos.mediacenter.video.ui.data.SettingsState
+import com.archos.mediacenter.video.ui.data.SettingsRepository
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
@@ -53,7 +53,9 @@ import org.xmlpull.v1.XmlPullParser
 @Config(sdk = [33], application = Application::class, qualifiers = "w960dp-h540dp-land")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TvSettingsScreenTest {
-    private var state by mutableStateOf(SettingsState(emptySet(), NovaThemePreset.BLACK, false))
+    private var state by mutableStateOf(
+        SettingsRepository(RuntimeEnvironment.getApplication()).snapshot().copy(enabled = emptySet(), supportsWatchNext = false)
+    )
     private val changes = mutableListOf<SettingsToggle>()
     private val palettes = mutableListOf<NovaThemePreset>()
     private val roots = mutableListOf<String?>()
