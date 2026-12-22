@@ -65,6 +65,7 @@
     <string name="external_storage" tools:ignore="UnusedResources">Externe</string>
     <string name="internal_storage">Interne</string>
     <string name="network_storage">Réseau</string>
+    <string name="tv_network_no_servers">Aucun serveur SMB ou UPnP détecté pour le moment. Vous pouvez saisir une adresse de serveur.</string>
     <string name="sd_card_storage">Carte SD</string>
     <string name="usb_host_storage">Disque externe</string>
     <string name="other_storage">Disque</string>

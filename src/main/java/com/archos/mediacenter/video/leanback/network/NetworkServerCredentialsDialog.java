@@ -79,7 +79,7 @@ public class NetworkServerCredentialsDialog extends DialogFragment {
     private EditText addressEt;
     private EditText domainEt;
 
-    private String buildCredentialUri(String scheme, String remote, int port, String path) {
+    public static String buildCredentialUri(String scheme, String remote, int port, String path) {
         String normalizedPath = path;
         if (normalizedPath == null || normalizedPath.isEmpty()) {
             normalizedPath = "/";

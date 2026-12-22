@@ -38,9 +38,11 @@ import com.archos.mediacenter.video.ui.model.CollectionPreviewSeed
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.TvShowPreviewSeed
 import com.archos.mediacenter.video.ui.model.VideoPreviewSeed
+import com.archos.mediacenter.video.ui.viewmodel.NetworkRootViewModel
 import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
 
 internal const val ROUTE_HOME = "home"
+internal const val ROUTE_NETWORK = "network"
 internal const val ROUTE_SETTINGS = "settings"
 internal const val ARG_VIDEO_ID = "videoId"
 internal const val ROUTE_DETAILS = "details/{$ARG_VIDEO_ID}"
@@ -97,6 +99,9 @@ internal fun NovaNavigation.NovaNavHost() {
                 popExitTransition = { fadeOut(animationSpec = tween(350)) }
             ) {
                 if (isTvMode) {
+                    composable(ROUTE_NETWORK) { entry ->
+                        TvNetworkRootRoute(viewModel<NetworkRootViewModel>(entry))
+                    }
                     composable(ROUTE_SETTINGS) { entry ->
                         val model: SettingsViewModel = viewModel(entry)
                         TvSettingsRoute(model, openPreferences)

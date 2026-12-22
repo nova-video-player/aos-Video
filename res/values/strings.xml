@@ -77,6 +77,7 @@
     <string name="external_storage" tools:ignore="UnusedResources">External</string>
     <string name="internal_storage">Internal</string>
     <string name="network_storage">Network</string>
+    <string name="tv_network_no_servers">No SMB or UPnP servers found yet. You can connect by entering a server address.</string>
     <string name="sd_card_storage">SD card</string>
     <string name="usb_host_storage">External drive</string>
     <string name="other_storage">Drive</string>

@@ -82,10 +82,17 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 | File grouping, aggregate watched state, automatic playback and source order | `data/VideoVersionResolver` |
 | Playback choices, management ordering and labels | `model/VideoActions` and `common/VideoActionLabels` |
 | Home focus, rail, hero and rows | `tv/TvHomeScreen` owns focus and scrolling. `TvNavigationRail`, `TvHomeHero` and `TvHomeRows` render its sections. `TvLibraryPane` owns the library grid. |
+| TV network browser | `navigation/TvNetworkRootRoute` opens existing connection, listing, shortcut and rescan flows. `tv/TvNetworkRootScreen` shares the Home card and tracks focus by entry key. |
 | TV poster loading | `tv/TvPosterPreload` shares the cache budget and Coil workers between Home rows and library grids. |
 | Shared TV details components | `tv/TvDetailsSharedComponents`, `TvDetailsCards` and `TvArtworkChooser` |
 | Touch layouts and shared mobile cast and artwork | `mobile/` and `MobileDetailsSharedComponents` |
 | Cross-platform artwork, cast text and transitions | `common/` |
+
+## TV network discovery
+
+Home → Network opens the Compose `network` route on TV. Phone and Classic keep their existing entry points. [NetworkRootViewModel](../src/main/java/com/archos/mediacenter/video/ui/viewmodel/NetworkRootViewModel.kt) keeps the last snapshot for the lifetime of the navigation entry. [NetworkRootRepository](../src/main/java/com/archos/mediacenter/video/ui/data/NetworkRootRepository.kt) reads indexed folders and saved network shortcuts from separate databases on the I/O dispatcher. Refresh both on resume because browsing or editing a shortcut can change either list.
+
+Run discovery while the route is started. Abort its SMB pass and detach both listeners on stop. Other screens share the UPnP service. Keep SMB cards keyed by address when a friendly name arrives, and wait for a full pass before removing missing servers. Keep manual connection available even when both databases are empty and discovery returns no devices.
 
 ## TV poster caching
 

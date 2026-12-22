@@ -70,6 +70,7 @@ import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.navigation.NovaNavHost
 import com.archos.mediacenter.video.ui.navigation.NovaNavigation
+import com.archos.mediacenter.video.ui.navigation.ROUTE_NETWORK
 import com.archos.mediacenter.video.ui.navigation.ROUTE_SETTINGS
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
@@ -407,8 +408,10 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                 startActivity(Intent(this, AnimesByYearActivity::class.java))
             HomeDestination.ANIME_COLLECTIONS ->
                 navController.navigate("collections/true")
-            HomeDestination.NETWORK ->
-                startActivity(Intent(this, NetworkRootActivity::class.java))
+            HomeDestination.NETWORK -> {
+                if (isTvMode) navController.navigate(ROUTE_NETWORK) { launchSingleTop = true }
+                else startActivity(Intent(this, NetworkRootActivity::class.java))
+            }
             HomeDestination.FILES ->
                 startActivity(Intent(this, LocalListingActivity::class.java))
             HomeDestination.VIDEO_LISTS ->

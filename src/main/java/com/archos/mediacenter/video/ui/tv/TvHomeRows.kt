@@ -188,40 +188,56 @@ internal fun TvCategoryRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             itemsIndexed(items = tiles, key = { _, tile -> tile.destination.name }) { index, tile ->
-                var isFocused by remember { mutableStateOf(false) }
-                var cardModifier: Modifier = Modifier
-                    .width(172.dp)
-                    .height(102.dp)
-                if (index == 0 && rowFocusRequester != null) {
-                    cardModifier = cardModifier.focusRequester(rowFocusRequester)
-                }
-                if (index == 0 && leftFocusRequester != null) {
-                    cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
-                }
-                if (isFocused) {
-                    cardModifier = cardModifier
-                        .graphicsLayer {
-                            scaleX = 1.05f
-                            scaleY = 1.05f
-                        }
-                        .border(2.dp, colors.focusBorder, RoundedCornerShape(10.dp))
-                }
-                Box(
-                    modifier = cardModifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .onFocusChanged { state ->
-                            isFocused = state.isFocused
-                            if (state.isFocused) onFocus()
-                        }
-                        .clickable { onClick(tile.destination) }
-                ) {
-                    CategoryTileArtwork(
-                        tile = tile,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                TvCategoryCard(tile, rowFocusRequester.takeIf { index == 0 },
+                    leftFocusRequester.takeIf { index == 0 }, onFocus) { onClick(tile.destination) }
             }
         }
+    }
+}
+
+/** Common card for the launcher and the network browser. */
+@Composable
+internal fun TvCategoryCard(
+    tile: CategoryTile,
+    rowFocusRequester: FocusRequester?,
+    leftFocusRequester: FocusRequester? = null,
+    onFocus: () -> Unit,
+    onClick: () -> Unit
+) {
+    val colors = NovaTheme.colors
+    var isFocused by remember { mutableStateOf(false) }
+    var cardModifier: Modifier = Modifier
+        .width(172.dp)
+        .height(102.dp)
+    if (rowFocusRequester != null) {
+        cardModifier = cardModifier.focusRequester(rowFocusRequester)
+    }
+    if (leftFocusRequester != null) {
+        cardModifier = cardModifier.focusProperties { left = leftFocusRequester }
+    }
+    if (isFocused) {
+        cardModifier = cardModifier
+            .graphicsLayer {
+                scaleX = 1.05f
+                scaleY = 1.05f
+            }
+            .border(2.dp, colors.focusBorder, RoundedCornerShape(10.dp))
+    }
+    Box(
+        modifier = cardModifier
+            .clip(RoundedCornerShape(10.dp))
+            // TV navigation must also work immediately after touch or mouse input.
+            .focusProperties { canFocus = true }
+            .onFocusChanged { state ->
+                isFocused = state.isFocused
+                if (state.isFocused) onFocus()
+            }
+            .clickable { onClick() }
+    ) {
+        CategoryTileArtwork(
+            tile = tile,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
