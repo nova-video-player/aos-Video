@@ -43,8 +43,8 @@ public class VideoSettingsFragment extends LeanbackSettingsFragmentCompat {
 
     @Override
     public void onPreferenceStartInitialScreen() {
-        mPrefsFragment = new PrefsFragment();
-        startPreferenceFragment(mPrefsFragment);
+        // Modern TV can open an unmigrated section directly. Classic callers omit the root.
+        startScreen(requireActivity().getIntent().getStringExtra(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT));
     }
 
     @Override
@@ -54,12 +54,18 @@ public class VideoSettingsFragment extends LeanbackSettingsFragmentCompat {
 
     @Override
     public boolean onPreferenceStartScreen(PreferenceFragmentCompat caller, PreferenceScreen pref) {
-        mPrefsFragment = new PrefsFragment();
-        final Bundle args = new Bundle(1);
-        args.putString(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, pref.getKey());
-        mPrefsFragment.setArguments(args);
-        startPreferenceFragment(mPrefsFragment);
+        startScreen(pref.getKey());
         return true;
+    }
+
+    private void startScreen(String rootKey) {
+        mPrefsFragment = new PrefsFragment();
+        if (rootKey != null) {
+            Bundle args = new Bundle(1);
+            args.putString(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, rootKey);
+            mPrefsFragment.setArguments(args);
+        }
+        startPreferenceFragment(mPrefsFragment);
     }
 
     @Override

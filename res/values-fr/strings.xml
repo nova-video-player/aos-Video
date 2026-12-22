@@ -1030,4 +1030,43 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Afficher la rubrique “Continuer à regarder” sur l’écran d’accueil</string>
     <string name="preferences_enable_watch_next_summary">Afficher les vidéos en cours de lecture et les épisodes suivants dans la rubrique « Continuer à regarder » de l’écran d’accueil d’Android TV ou de Google TV</string>
+
+    <!-- Modern TV settings -->
+    <string name="tv_settings_home">Accueil et médiathèque</string>
+    <string name="tv_settings_appearance">Apparence</string>
+    <string name="tv_settings_metadata">Métadonnées et analyse</string>
+    <string name="tv_settings_network">Réseau et stockage</string>
+    <string name="tv_settings_nova_home">Accueil de Nova</string>
+    <string name="tv_settings_library">Médiathèque</string>
+    <string name="tv_settings_launcher">Accueil Android TV</string>
+    <string name="tv_settings_smart_hint">Masquer les nouveautés déjà vues et éviter les doublons dans les lectures récentes.</string>
+    <string name="tv_settings_played_hint">Afficher les vidéos lues récemment.</string>
+    <string name="tv_settings_added_hint">Afficher les ajouts récents à la médiathèque.</string>
+    <string name="tv_settings_unwatched_hint">Afficher les nouveautés que vous n’avez pas encore vues.</string>
+    <string name="tv_settings_animations">Séparer les animations</string>
+    <string name="tv_settings_animations_hint">Regrouper les films et séries d’animation dans une rubrique dédiée.</string>
+    <string name="tv_settings_watch_next">Continuer à regarder sur Android TV</string>
+    <string name="tv_settings_palette">Palette de couleurs</string>
+    <string name="tv_settings_classic_group">Réglages classiques</string>
+    <string name="tv_settings_classic">Tous les réglages classiques</string>
+    <string name="tv_settings_classic_hint">Ouvrir tous les réglages, dont la langue de l’interface et les options avancées.</string>
+    <string name="tv_settings_video_hint">Fréquence d’affichage, Dolby Vision, mode projecteur et décodage</string>
+    <string name="tv_settings_audio_hint">Langues, passthrough, audio spatial et mixage</string>
+    <string name="tv_settings_subtitles_hint">Langues, téléchargements, encodage et polices</string>
+    <string name="tv_settings_metadata_hint">Recherche automatique, fichiers NFO, import et export</string>
+    <string name="tv_settings_trakt_hint">Compte, historique de lecture et synchronisation</string>
+    <string name="tv_settings_about_hint">Crédits, soutien au projet et licences</string>
+    <string name="tv_settings_tv_hint">Démarrage sur TV, ordre de tri et historique</string>
+    <string name="tv_settings_interface_hint">Thème de l’application, commandes du lecteur et mode d’interface</string>
+    <string name="tv_settings_move">Naviguer</string>
+    <string name="tv_settings_select">Choisir</string>
+    <string name="tv_settings_toggle">Activer ou désactiver</string>
+    <string name="tv_settings_sections">Rubriques</string>
+    <string name="tv_settings_back">Retour</string>
+    <string name="tv_settings_current">Actuel</string>
+    <string name="modern_theme_follow">Thème de l’application</string>
+    <string name="modern_theme_yellow">Jaune doré</string>
+    <string name="modern_theme_emerald">Émeraude</string>
+    <string name="modern_theme_crimson">Cramoisi</string>
+    <string name="modern_theme_purple">Violet</string>
 </resources>

@@ -654,6 +654,8 @@ fun TvHomeScreen(
                         leftFocusRequester = railFocusRequesters[TvHomeSection.TOOLS],
                         onFocus = {
                             activeSection = TvHomeSection.TOOLS
+                            focusStore?.savedTvSectionName = TvHomeSection.TOOLS.name
+                            focusStore?.savedTvFocusedInContent = true
                             isVideoRowFocused = false
                         },
                         onClick = onNavigate

@@ -1,0 +1,190 @@
+// Copyright 2026 Nova Video Player
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package com.archos.mediacenter.video.ui.tv
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER as OK
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN as DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT as LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT as RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP as UP
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.data.SettingsState
+import com.archos.mediacenter.video.ui.data.SettingsToggle
+import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
+import com.archos.mediacenter.video.ui.theme.NovaThemePreset
+import com.archos.mediacenter.video.ui.theme.NovaTvTheme
+import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.xmlpull.v1.XmlPullParser
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], application = Application::class, qualifiers = "w960dp-h540dp-land")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvSettingsScreenTest {
+    private var state by mutableStateOf(SettingsState(emptySet(), NovaThemePreset.BLACK, false))
+    private val changes = mutableListOf<SettingsToggle>()
+    private val palettes = mutableListOf<NovaThemePreset>()
+    private val roots = mutableListOf<String?>()
+
+    @Test
+    fun switchesAndPaletteKeepTheirFocusAndOnlyCommitOnSelect() = onScreen {
+        press(RIGHT)
+        assertTrue(changes.isEmpty())
+        press(OK, repeats = 3)
+        press(DOWN)
+        press(OK)
+        assertEquals(listOf(SettingsToggle.SMART_RECENTS, SettingsToggle.LAST_PLAYED), changes)
+
+        press(LEFT)
+        press(DOWN)
+        press(OK)
+        press(OK)
+        press(DOWN)
+        onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertTrue(palettes.isEmpty())
+        press(OK)
+        press(LEFT, repeats = 2)
+        press(OK)
+        press(DOWN)
+        press(OK)
+        assertEquals(listOf(NovaThemePreset.YELLOW), palettes)
+
+        press(LEFT)
+        press(UP)
+        press(RIGHT)
+        press(OK)
+        assertEquals(SettingsToggle.LAST_PLAYED, changes.last())
+        assertEquals(setOf(SettingsToggle.SMART_RECENTS), state.enabled)
+        assertTrue(roots.isEmpty())
+
+        // Reach a row below the fold, leave and return with the same bookmark.
+        repeat(5) { press(DOWN) }
+        press(LEFT)
+        press(RIGHT)
+        press(OK)
+        assertEquals(listOf(Classic.KEY_LEANBACK_UI_CATEGORY), roots)
+    }
+
+    @Test
+    @Config(sdk = [28], qualifiers = "fr-rFR-w960dp-h540dp-land")
+    fun verticalMovementStaysInThePaneAndClassicOnlyOpensOnSelect() = onScreen {
+        repeat(2) { press(DOWN) }
+        press(RIGHT)
+        press(DOWN)
+        assertTrue(roots.isEmpty())
+        press(OK)
+        assertEquals(listOf(Classic.KEY_VIDEO_CATEGORY), roots)
+        press(LEFT)
+        repeat(4) { press(DOWN) }
+        press(RIGHT)
+        repeat(3) { press(DOWN) }
+        press(OK)
+        assertEquals(listOf(Classic.KEY_VIDEO_CATEGORY, Classic.KEY_TORRENT_CATEGORY), roots)
+        assertTrue(changes.isEmpty())
+        assertTrue(palettes.isEmpty())
+    }
+
+    @Test
+    fun shortcutsCoverTheClassicScreensAndPaletteOptions() {
+        val resources = RuntimeEnvironment.getApplication().resources
+        val screens = mutableSetOf<String>()
+        resources.getXml(R.xml.preferences_video).use { xml ->
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType == XmlPullParser.START_TAG && xml.depth == 2 && xml.name == "PreferenceScreen") {
+                    screens.add(xml.getAttributeValue("http://schemas.android.com/apk/res/android", "key"))
+                }
+            }
+        }
+        fun switches(watchNext: Boolean) = SettingsSection.HOME.rows(state.copy(supportsWatchNext = watchNext))
+            .filterIsInstance<SettingsRow.Toggle>().map { it.setting }
+        assertEquals(SettingsToggle.entries - SettingsToggle.WATCH_NEXT, switches(false))
+        assertEquals(SettingsToggle.entries, switches(true))
+
+        val links = SettingsSection.entries.flatMap { it.rows(state) }.filterIsInstance<SettingsRow.Link>()
+        assertEquals(screens, links.mapNotNull { it.root }.toSet())
+        assertTrue(links.any { it.root == null })
+        assertEquals(NovaThemePreset.entries.map { it.key },
+            resources.getStringArray(R.array.modern_ui_theme_entryvalues).toList())
+        assertEquals(NovaThemePreset.entries.size, resources.getStringArray(R.array.modern_ui_theme_entries).size)
+    }
+
+    private fun onScreen(test: ComponentActivity.() -> Unit) {
+        Robolectric.buildActivity(ComponentActivity::class.java).use { controller ->
+            controller.get().setTheme(android.R.style.Theme_Material_NoActionBar)
+            val activity = controller.setup().get()
+            activity.setContent {
+                NovaTvTheme(NovaColorPalettes.novaBlack()) {
+                    TvSettingsScreen(state, setEnabled = { setting, enabled ->
+                        changes.add(setting)
+                        state = state.copy(enabled = if (enabled) state.enabled + setting else state.enabled - setting)
+                    }, selectPalette = {
+                        palettes.add(it)
+                        state = state.copy(palette = it)
+                    }, openClassic = { roots.add(it) })
+                }
+            }
+            controller.windowFocusChanged(true)
+            activity.settle()
+            activity.test()
+        }
+    }
+
+    private lateinit var canvas: Canvas
+
+    private fun ComponentActivity.settle() {
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(300, TimeUnit.MILLISECONDS)
+        // An empty Canvas clips the entire hierarchy, so Compose can skip placing
+        // new focus targets when the right pane changes.
+        val view = window.decorView
+        if (!::canvas.isInitialized) {
+            canvas = Canvas(Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888))
+        }
+        view.draw(canvas)
+        main.idleFor(50, TimeUnit.MILLISECONDS)
+        view.draw(canvas)
+    }
+
+    private fun ComponentActivity.press(code: Int, repeats: Int = 0) {
+        val down = KeyEvent(KeyEvent.ACTION_DOWN, code)
+        for (repeat in 0..repeats) {
+            dispatchKeyEvent(KeyEvent.changeTimeRepeat(down, SystemClock.uptimeMillis(), repeat))
+            settle()
+        }
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        settle()
+    }
+}

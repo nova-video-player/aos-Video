@@ -25,6 +25,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import com.archos.environment.NetworkState
 import com.archos.filecorelibrary.FileUtils
@@ -69,6 +70,7 @@ import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.navigation.NovaNavHost
 import com.archos.mediacenter.video.ui.navigation.NovaNavigation
+import com.archos.mediacenter.video.ui.navigation.ROUTE_SETTINGS
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvStatusLayout
@@ -198,6 +200,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             homeViewModel = homeViewModel,
             isTvMode = isTvMode,
             handleNavigation = ::handleNavigation,
+            openPreferences = ::openPreferences,
             startPlayback = ::startPlayback,
             openAddToList = ::openAddToList,
             openManualScrape = ::openManualScrape,
@@ -414,14 +417,8 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                 startActivity(Intent(this, NonScrapedVideosActivity::class.java))
             HomeDestination.SEARCH -> openSearch()
             HomeDestination.SETTINGS -> {
-                currentUiModeLeanback = PreferenceManager.getDefaultSharedPreferences(this)
-                    .getString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, "-")
-                val settingsClass = if (isTvMode) {
-                    VideoSettingsActivity::class.java
-                } else {
-                    VideoPreferencesActivity::class.java
-                }
-                preferencesLauncher.launch(Intent(this, settingsClass))
+                if (isTvMode) navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                else openPreferences(null)
             }
             HomeDestination.RESCAN ->
                 NetworkAutoRefresh.forceRescan(this)
@@ -434,6 +431,15 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             }
             HomeDestination.CLASSIC_UI -> switchToClassicUi()
         }
+    }
+
+    private fun openPreferences(rootKey: String?) {
+        currentUiModeLeanback = PreferenceManager.getDefaultSharedPreferences(this)
+            .getString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, "-")
+        val activity = if (isTvMode) VideoSettingsActivity::class.java else VideoPreferencesActivity::class.java
+        val intent = Intent(this, activity)
+        if (rootKey != null) intent.putExtra(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, rootKey)
+        preferencesLauncher.launch(intent)
     }
 
     private fun switchToClassicUi() {

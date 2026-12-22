@@ -1161,4 +1161,38 @@
     <string name="modern_theme_purple">Purple</string>
     <string name="modern_classic_ui">Classic UI</string>
     <string name="modern_classic_details">Classic Details</string>
+
+    <!-- Modern TV settings -->
+    <string name="tv_settings_home">Home &amp; library</string>
+    <string name="tv_settings_appearance">Appearance</string>
+    <string name="tv_settings_metadata">Metadata &amp; scans</string>
+    <string name="tv_settings_network">Network &amp; storage</string>
+    <string name="tv_settings_nova_home">Nova home screen</string>
+    <string name="tv_settings_library">Library</string>
+    <string name="tv_settings_launcher">Android TV home screen</string>
+    <string name="tv_settings_smart_hint">Hide watched titles from new arrivals and remove repeats from recent plays.</string>
+    <string name="tv_settings_played_hint">Show the videos you recently played.</string>
+    <string name="tv_settings_added_hint">Show recent additions to your library.</string>
+    <string name="tv_settings_unwatched_hint">Show recent additions you haven’t watched yet.</string>
+    <string name="tv_settings_animations">Separate animations</string>
+    <string name="tv_settings_animations_hint">Give animated movies and series their own section.</string>
+    <string name="tv_settings_watch_next">Continue watching on Android TV</string>
+    <string name="tv_settings_palette">Color palette</string>
+    <string name="tv_settings_classic_group">Classic settings</string>
+    <string name="tv_settings_classic">All Classic settings</string>
+    <string name="tv_settings_classic_hint">Open the complete settings menu, including interface language and advanced options.</string>
+    <string name="tv_settings_video_hint">Refresh rate, Dolby Vision, projector mode and decoding</string>
+    <string name="tv_settings_audio_hint">Languages, passthrough, spatial audio and downmix</string>
+    <string name="tv_settings_subtitles_hint">Languages, downloads, encoding and fonts</string>
+    <string name="tv_settings_metadata_hint">Automatic scraping, NFO files, import and export</string>
+    <string name="tv_settings_trakt_hint">Account, playback history and synchronization</string>
+    <string name="tv_settings_about_hint">Credits, sponsorship and licenses</string>
+    <string name="tv_settings_tv_hint">TV startup, sort order and history</string>
+    <string name="tv_settings_interface_hint">App theme, player controls and interface mode</string>
+    <string name="tv_settings_move">Move</string>
+    <string name="tv_settings_select">Select</string>
+    <string name="tv_settings_toggle">Toggle</string>
+    <string name="tv_settings_sections">Sections</string>
+    <string name="tv_settings_back">Back</string>
+    <string name="tv_settings_current">Current</string>
 </resources>

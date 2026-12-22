@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -37,8 +38,11 @@ import com.archos.mediacenter.video.ui.model.CollectionPreviewSeed
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.TvShowPreviewSeed
 import com.archos.mediacenter.video.ui.model.VideoPreviewSeed
+import com.archos.mediacenter.video.ui.tv.TvSettingsScreen
+import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
 
 internal const val ROUTE_HOME = "home"
+internal const val ROUTE_SETTINGS = "settings"
 internal const val ARG_VIDEO_ID = "videoId"
 internal const val ROUTE_DETAILS = "details/{$ARG_VIDEO_ID}"
 internal const val ARG_SHOW_ID = "showId"
@@ -93,6 +97,13 @@ internal fun NovaNavigation.NovaNavHost() {
                 popEnterTransition = { fadeIn(animationSpec = tween(350)) },
                 popExitTransition = { fadeOut(animationSpec = tween(350)) }
             ) {
+                if (isTvMode) {
+                    composable(ROUTE_SETTINGS) { entry ->
+                        val model: SettingsViewModel = viewModel(entry)
+                        val state by model.state.collectAsStateWithLifecycle()
+                        TvSettingsScreen(state, model::setEnabled, model::selectPalette, openPreferences)
+                    }
+                }
                 composable(ROUTE_HOME) {
                     CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                         HomeRoute(homeState.value, openItem, navController)
