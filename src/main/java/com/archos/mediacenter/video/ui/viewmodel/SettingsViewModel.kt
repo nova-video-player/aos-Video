@@ -1,0 +1,31 @@
+// Copyright 2026 Nova Video Player
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package com.archos.mediacenter.video.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.archos.mediacenter.video.ui.data.SettingsRepository
+import com.archos.mediacenter.video.ui.data.SettingsToggle
+import com.archos.mediacenter.video.ui.theme.NovaThemePreset
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+
+internal class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = SettingsRepository(application)
+    val state = repository.changes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), repository.snapshot())
+
+    fun setEnabled(toggle: SettingsToggle, enabled: Boolean) = repository.setEnabled(toggle, enabled)
+    fun selectPalette(palette: NovaThemePreset) = repository.selectPalette(palette)
+}

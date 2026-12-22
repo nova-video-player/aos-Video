@@ -1301,18 +1301,11 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         // Hide "Continue Watching on home screen" on non-TV devices or pre-Android O
         Preference watchNextPref = findPreference(WatchNextManager.KEY_ENABLE_WATCH_NEXT);
         if (watchNextPref != null) {
-            if (!ArchosFeatures.isAndroidTV(getActivity()) || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (!WatchNextManager.isSupported(getActivity())) {
                 watchNextPref.setVisible(false);
             } else {
                 watchNextPref.setOnPreferenceChangeListener((preference, newValue) -> {
-                    boolean enabled = (Boolean) newValue;
-                    if (enabled) {
-                        mSharedPreferences.edit().putBoolean(WatchNextManager.KEY_ENABLE_WATCH_NEXT, true).apply();
-                        WatchNextManager.refreshWatchNext(getActivity());
-                    } else {
-                        mSharedPreferences.edit().putBoolean(WatchNextManager.KEY_ENABLE_WATCH_NEXT, false).apply();
-                        WatchNextManager.clearAll(getActivity());
-                    }
+                    WatchNextManager.setEnabled(getActivity(), (boolean) newValue);
                     return true;
                 });
             }

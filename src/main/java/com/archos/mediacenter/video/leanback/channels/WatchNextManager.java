@@ -121,14 +121,24 @@ public final class WatchNextManager {
     private WatchNextManager() {
     }
 
+    public static boolean isSupported(@NonNull Context context) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ArchosFeatures.isAndroidTV(context);
+    }
+
+    /** Persist before refreshing. The worker checks the same setting to decide whether to clear. */
+    public static void setEnabled(@NonNull Context context, boolean enabled) {
+        PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
+                .edit().putBoolean(KEY_ENABLE_WATCH_NEXT, enabled).apply();
+        refreshWatchNext(context);
+    }
+
     public static boolean isEnabled(@NonNull Context context) {
         return PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext())
                 .getBoolean(KEY_ENABLE_WATCH_NEXT, ENABLE_WATCH_NEXT_DEFAULT);
     }
 
     public static void refreshWatchNext(@Nullable Context context) {
-        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O
-                || !ArchosFeatures.isAndroidTV(context)) {
+        if (context == null || !isSupported(context)) {
             return;
         }
         final Context appContext = context.getApplicationContext();
@@ -157,8 +167,7 @@ public final class WatchNextManager {
     }
 
     public static void clearAll(@Nullable Context context) {
-        if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O
-                || !ArchosFeatures.isAndroidTV(context)) {
+        if (context == null || !isSupported(context)) {
             return;
         }
         final Context appContext = context.getApplicationContext();
