@@ -98,6 +98,15 @@ class TvSettingsScreenTest {
         press(RIGHT)
         press(OK)
         assertEquals(listOf(Classic.KEY_LEANBACK_UI_CATEGORY), roots)
+
+        // A disabled first control or bookmark must never receive the next OK.
+        press(LEFT)
+        state = state.copy(disabledKeys = setOf(Classic.KEY_LEANBACK_UI_CATEGORY, SettingsToggle.SMART_RECENTS.key))
+        settle()
+        press(RIGHT)
+        press(OK)
+        assertEquals(4, changes.size)
+        assertEquals(SettingsToggle.LAST_PLAYED, changes.last())
     }
 
     @Test
@@ -117,6 +126,26 @@ class TvSettingsScreenTest {
         assertEquals(listOf(Classic.KEY_VIDEO_CATEGORY, Classic.KEY_TORRENT_CATEGORY), roots)
         assertTrue(changes.isEmpty())
         assertTrue(palettes.isEmpty())
+    }
+
+    @Test
+    fun rowsReuseTheClassicTitlesAndSummaries() {
+        val tv = state.copy(supportsWatchNext = true)
+        val rows = SettingsSection.entries.flatMap { it.rows(tv) }.associateBy { it.id }
+        val namespace = "http://schemas.android.com/apk/res/android"
+        val matched = mutableSetOf<String>()
+        RuntimeEnvironment.getApplication().resources.getXml(R.xml.preferences_video).use { xml ->
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType != XmlPullParser.START_TAG) continue
+                val key = xml.getAttributeValue(namespace, "key") ?: continue
+                val row = rows[key] ?: continue
+                assertEquals(key, xml.getAttributeResourceValue(namespace, "title", 0), row.title)
+                val summary = xml.getAttributeResourceValue(namespace, "summary", 0)
+                if (row !is SettingsRow.Link || summary != 0) assertEquals(key, summary, row.summary)
+                matched.add(key)
+            }
+        }
+        assertEquals(rows.keys - "classic", matched)
     }
 
     @Test

@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -74,6 +75,7 @@ import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
+import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
 
 private enum class Pane { SECTIONS, ITEMS, PALETTE }
 
@@ -90,13 +92,15 @@ internal fun TvSettingsScreen(
     var pane by rememberSaveable { mutableStateOf(Pane.SECTIONS) }
     var bookmarks by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     val scrollStates = rememberSaveableStateHolder()
-    val rows = remember(section, state) { section.rows(state) }
-    val target = rows.find { it.id == bookmarks[section.name] } ?: rows.first()
+    val definitions = state.definitions
+    val rows = remember(section, definitions, state.supportsWatchNext) { section.rows(state) }
+    val target = rows.find { it.id == bookmarks[section.name] && it.id !in state.disabledKeys }
+        ?: rows.firstOrNull { it.id !in state.disabledKeys }
     val sectionFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
     val choiceFocus = remember { FocusRequester() }
-    val labels = stringArrayResource(R.array.modern_ui_theme_entries)
-    val palettes = stringArrayResource(R.array.modern_ui_theme_entryvalues).map(NovaThemePreset::fromKey)
+    val labels = stringArrayResource(definitions.palette.labels)
+    val palettes = definitions.palette.choices
     val current = palettes.indexOf(state.palette)
 
     fun back() {
@@ -106,7 +110,15 @@ internal fun TvSettingsScreen(
 
     // Each pane is short enough to compose in full. Explicit entry avoids geometric
     // focus search landing on the row closest to the section instead of its bookmark.
-    LaunchedEffect(pane) {
+    LaunchedEffect(pane, state.disabledKeys) {
+        if (pane != Pane.SECTIONS && target == null) {
+            pane = Pane.SECTIONS
+            return@LaunchedEffect
+        }
+        if (pane == Pane.PALETTE && PREF_MODERN_UI_THEME in state.disabledKeys) {
+            pane = Pane.ITEMS
+            return@LaunchedEffect
+        }
         when (pane) {
             Pane.SECTIONS -> sectionFocus
             Pane.ITEMS -> rowFocus
@@ -124,7 +136,7 @@ internal fun TvSettingsScreen(
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         if (key.repeatCount == 0) {
                             val forward = (key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl
-                            if (!forward) back() else if (pane == Pane.SECTIONS) pane = Pane.ITEMS
+                            if (!forward) back() else if (pane == Pane.SECTIONS && target != null) pane = Pane.ITEMS
                         }
                         true
                     }
@@ -147,14 +159,13 @@ internal fun TvSettingsScreen(
                     SettingsSection.entries.forEach { item ->
                         val active = item == section
                         SettingsButton(
-                            title = stringResource(item.title),
+                            title = stringResource(item.title(definitions)),
                             icon = item.icon,
                             selected = active,
                             requester = sectionFocus.takeIf { active },
-                            onFocus = {
-                                section = item
-                                pane = Pane.SECTIONS
-                            },
+                            // Android TV may briefly restore focus to the rail when a picker
+                            // replaces the focused row. Only explicit navigation changes panes.
+                            onFocus = { if (pane == Pane.SECTIONS) section = item },
                             onClick = {
                                 section = item
                                 pane = Pane.ITEMS
@@ -166,7 +177,8 @@ internal fun TvSettingsScreen(
             Spacer(Modifier.fillMaxHeight().width(1.dp).background(colors.surfaceVariant))
             Column(Modifier.weight(1f).padding(start = 24.dp)) {
                 val picking = pane == Pane.PALETTE
-                SettingsTitle(stringResource(if (picking) R.string.tv_settings_palette else section.title))
+                val title = if (picking) definitions[PREF_MODERN_UI_THEME].title else section.title(definitions)
+                SettingsTitle(stringResource(title))
                 scrollStates.SaveableStateProvider(if (picking) "palette" else section.name) {
                     Column(
                         Modifier.fillMaxWidth().settingsPane(),
@@ -199,16 +211,18 @@ internal fun TvSettingsScreen(
                                         title = stringResource(row.title),
                                         summary = if (row.summary != 0) stringResource(row.summary) else null,
                                         checked = toggle?.let { it in state.enabled },
-                                        value = if (row == SettingsRow.Palette) labels[current] else null,
-                                        requester = rowFocus.takeIf { row.id == target.id },
+                                        value = if (row is SettingsRow.Palette) labels[current] else null,
+                                        enabled = row.id !in state.disabledKeys,
+                                        requester = rowFocus.takeIf { row.id == target?.id },
                                         onFocus = {
-                                            bookmarks = bookmarks + (section.name to row.id)
-                                            pane = Pane.ITEMS
+                                            if (pane == Pane.ITEMS) {
+                                                bookmarks = bookmarks + (section.name to row.id)
+                                            }
                                         },
                                         onClick = {
                                             when (row) {
                                                 is SettingsRow.Toggle -> setEnabled(row.setting, row.setting !in state.enabled)
-                                                SettingsRow.Palette -> pane = Pane.PALETTE
+                                                is SettingsRow.Palette -> pane = Pane.PALETTE
                                                 is SettingsRow.Link -> openClassic(row.root)
                                             }
                                         }
@@ -269,6 +283,7 @@ private fun SettingsButton(
     requester: FocusRequester?,
     summary: String? = null,
     icon: Int? = null,
+    enabled: Boolean = true,
     selected: Boolean = false,
     checked: Boolean? = null,
     radio: Boolean? = null,
@@ -287,17 +302,18 @@ private fun SettingsButton(
         else -> colors.surface
     }
     val interaction = when {
-        checked != null -> Modifier.toggleable(checked, role = Role.Switch) { onClick() }
+        checked != null -> Modifier.toggleable(checked, enabled = enabled, role = Role.Switch) { onClick() }
         radio != null -> Modifier.selectable(radio, role = Role.RadioButton, onClick = onClick)
         isSection -> Modifier.selectable(selected, role = Role.Tab, onClick = onClick)
-        else -> Modifier.clickable(role = Role.Button, onClick = onClick)
+        else -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     }
     Row(
         modifier = Modifier.fillMaxWidth()
             .heightIn(min = if (isSection) 39.dp else 49.dp)
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             // TV still needs a D-pad target after mouse or touch input.
-            .focusProperties { canFocus = true }
+            .focusProperties { canFocus = enabled }
+            .alpha(if (enabled) 1f else .55f)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
