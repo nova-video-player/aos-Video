@@ -18,11 +18,14 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosFeatures
+import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
+import com.archos.mediacenter.video.utils.AudioSettings
 import com.archos.mediacenter.video.utils.LibraryPreferences
 import com.archos.mediacenter.video.utils.PlaybackPreferences
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
+import java.util.Locale
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
@@ -39,12 +42,19 @@ internal enum class SettingsToggle(val key: String) {
     PROJECTOR("player_projector_mode_key"),
     AUTO_3D(Classic.KEY_ACTIVATE_3D_SWITCH),
     SOFTWARE(Classic.KEY_FORCE_SW),
-    THIRD_PARTY("allow_3rd_party_player")
+    THIRD_PARTY("allow_3rd_party_player"),
+    ORIGINAL_AUDIO(Classic.KEY_PREFER_ORIGINAL_AUDIO_TRACK),
+    DYNAMIC_DELAY(Classic.KEY_ENABLE_DYNAMIC_AUDIO_DELAY),
+    FORCE_PASSTHROUGH(Classic.KEY_FORCE_AUDIO_PASSTHROUGH),
+    SPATIAL(AudioSettings.SPATIAL),
+    DOWNMIX_TV(AudioSettings.DOWNMIX_TV),
+    DISABLE_DOWNMIX(AudioSettings.DISABLE_DOWNMIX)
 }
 
 internal data class SettingsState(
     val enabled: Set<SettingsToggle>,
     val values: Map<SettingsChoice, String>,
+    val audio: AudioSettings,
     val isTv: Boolean,
     val advanced: Boolean,
     val filmAvailable: Boolean,
@@ -55,7 +65,10 @@ internal data class SettingsState(
 
 /** Classic and modern settings edit the same preferences. LibraryChangeObserver and
  * rememberNovaColors already handle invalidation, including changes made outside this screen. */
-internal class SettingsRepository(context: Context) {
+internal class SettingsRepository(
+    context: Context,
+    private val audioOutput: () -> AudioSettings = AudioSettings::current
+) {
     private val app = context.applicationContext
     private val prefs = PreferenceManager.getDefaultSharedPreferences(app)
     private val definitions = SettingsDefinitions(app.resources)
@@ -63,22 +76,29 @@ internal class SettingsRepository(context: Context) {
     private val isTv = ArchosFeatures.isAndroidTV(app)
     private val supportsWatchNext = WatchNextManager.isSupported(app)
 
-    fun snapshot() = SettingsState(
-        enabled = SettingsToggle.entries.filterTo(mutableSetOf()) { definitions.checked(it.key, prefs) },
-        values = SettingsChoice.entries.associateWith(::readValue),
-        isTv = isTv,
-        advanced = prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false),
-        filmAvailable = PlaybackPreferences.allowFilmMode(prefs),
-        supportsWatchNext = supportsWatchNext,
-        definitions = definitions,
-        disabledKeys = definitions.disabledKeys(prefs)
-    )
+    fun snapshot(): SettingsState {
+        val audio = audioOutput()
+        val disabled = definitions.disabledKeys(prefs) + audio.disabledKeys(prefs)
+        return SettingsState(
+            enabled = SettingsToggle.entries.filterTo(mutableSetOf()) { definitions.checked(it.key, prefs) },
+            values = SettingsChoice.entries.associateWith(::readValue),
+            audio = audio,
+            isTv = isTv,
+            advanced = prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false),
+            filmAvailable = PlaybackPreferences.allowFilmMode(prefs),
+            supportsWatchNext = supportsWatchNext,
+            definitions = definitions,
+            disabledKeys = disabled
+        )
+    }
 
     private fun readValue(choice: SettingsChoice): String {
         val key = choice.key
         val fallback = definitions[key].defaultValue ?: "0"
         val stored = prefs.getString(key, null)
         return when (choice) {
+            SettingsChoice.PASSTHROUGH -> AudioSettings.savedMode(prefs)
+            SettingsChoice.AUDIO_LANGUAGE -> stored ?: Locale.getDefault().language
             SettingsChoice.DOLBY_VISION -> stored ?: Classic.getDolbyVisionModeValue(
                 prefs.getBoolean(Classic.KEY_DISABLE_DOLBY_VISION, false))
             SettingsChoice.PALETTE -> stored?.takeIf { value -> NovaThemePreset.entries.any { it.key == value } } ?: fallback
@@ -93,12 +113,18 @@ internal class SettingsRepository(context: Context) {
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        val application = app as? CustomApplication
+        val routeChanged = Runnable { trySend(snapshot()) }
+        application?.addAudioOutputListener(routeChanged)
         trySend(snapshot())
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        awaitClose {
+            application?.removeAudioOutputListener(routeChanged)
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
     }.conflate()
 
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) {
-        if (!definitions.isEnabled(toggle.key, prefs)) return
+        if (toggle.key in snapshot().disabledKeys) return
         when (toggle) {
             SettingsToggle.WATCH_NEXT -> {
                 if (supportsWatchNext) WatchNextManager.setEnabled(app, enabled)
@@ -116,11 +142,12 @@ internal class SettingsRepository(context: Context) {
     fun select(choice: SettingsChoice, value: String) {
         val state = snapshot()
         if (choice.key in state.disabledKeys) return
-        if (choice == SettingsChoice.VIDEO_DECODER && !state.advanced) return
+        if (choice.advanced && !state.advanced) return
         if (choice.numeric) {
             if (!state.advanced || value.toIntOrNull() == null || value.any { !it.isDigit() }) return
         } else if (state.options(app, choice).none { it.value == value && it.disabledReason == null }) return
         prefs.edit { putString(choice.key, value) }
+        if (choice == SettingsChoice.PASSTHROUGH) Classic.resetPassthroughPref(prefs)
     }
 
     fun leaveAdvanced() = PlaybackPreferences.leaveAdvanced(prefs)

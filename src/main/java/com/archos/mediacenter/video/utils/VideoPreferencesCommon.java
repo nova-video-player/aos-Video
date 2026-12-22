@@ -80,7 +80,6 @@ import com.archos.mediacenter.video.leanback.tvshow.TvshowsSortOrderEntry;
 import com.archos.mediacenter.video.tvshow.AnimeShowSortOrderEntries;
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries;
 import com.archos.mediacenter.video.utils.credentialsmanager.CredentialsManagerPreferenceActivity;
-import com.archos.medialib.MediaFactory;
 import com.archos.mediaprovider.video.VideoProvider;
 import com.archos.mediascraper.AllCollectionScrapeService;
 import com.archos.mediascraper.AutoScrapeService;
@@ -107,7 +106,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
     // update with: `curl --request GET --url https://api.opensubtitles.com/api/v1/infos/languages | jq -r '.data[].language_code' | sort -u | gpaste -sd "|"`
     // list exceptions via `| grep -E '.{3,}' | gpaste -sd "|"` "zh-cn|pt-pt|pt-br|zh-tw"
-    private static final String OPENSUBTITLES_LANGUAGES = "ab|af|an|ar|as|at|az|be|bg|bn|br|bs|ca|cs|cy|da|de|ea|el|en|eo|es|et|eu|ex|fa|fi|fr|ga|gd|gl|he|hi|hr|hu|hy|ia|id|ig|is|it|ja|ka|kk|km|kn|ko|ku|lb|lt|lv|ma|me|mk|ml|mn|mr|ms|my|ne|nl|no|nv|oc|or|pl|pm|pr|ps|pt-br|pt-pt|ro|ru|sd|se|si|sk|sl|so|sp|sq|sr|sv|sw|sx|sy|ta|te|th|tk|tl|tp|tr|tt|uk|ur|uz|vi|ze|zh-cn|zh-tw|zh-ca";
+
 
     // see https://developer.themoviedb.org/docs/languages
     // curl --request GET --url 'https://api.themoviedb.org/3/configuration/languages?api_key=APIKEY' | jq '.[] | .iso_639_1' | sed 's/"\([^"]*\)"/\1/g' | grep -v mo | grep -v xx | sort -u | paste -sd "|" -
@@ -654,69 +653,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         }
     }
 
-    /**
-     * Update the enabled and selectable state of dynamic audio delay preference
-     * based on passthrough settings. When passthrough is enabled, dynamic audio delay
-     * is automatically turned off as it's not compatible with passthrough mode.
-     *
-     * @param passthroughEnabled true if audio passthrough is enabled
-     * @param frameTimingEnabled true if Android frame timing is enabled (unused but kept for compatibility)
-     */
-    private void updateDynamicAudioDelayState(boolean passthroughEnabled, boolean frameTimingEnabled) {
-        if (mEnableDynamicAudioDelay == null) {
-            return;
-        }
-        if (passthroughEnabled) {
-            // Passthrough takes precedence - disable dynamic audio delay in UI
-            // but keep its state so it's restored when passthrough is disabled
-            mEnableDynamicAudioDelay.setEnabled(false);
-            mEnableDynamicAudioDelay.setSelectable(false);
-        } else {
-            // Normal state - user can control dynamic audio delay
-            mEnableDynamicAudioDelay.setEnabled(true);
-            mEnableDynamicAudioDelay.setSelectable(true);
-        }
-    }
-
-    /**
-     * Update the enabled and selectable state of the platform spatialization preference.
-     * Mirrors PlayerActivity.isSpatializationToggleAvailable(): the toggle is only
-     * meaningful when the platform supports it and audio passthrough is not forced.
-     * Selectable is kept in sync with enabled so the preference is skipped by dpad
-     * navigation (leanback) when greyed out.
-     *
-     * @param platformSupported true if the device/platform supports the Spatializer
-     * @param passthroughEnabled true if audio passthrough is currently forced
-     */
-    private void updateSpatializationPreferenceState(boolean platformSupported, boolean passthroughEnabled) {
-        if (mEnableSpatialization == null) {
-            return;
-        }
-        boolean toggleAvailable = platformSupported && !passthroughEnabled;
-        mEnableSpatialization.setEnabled(toggleAvailable);
-        mEnableSpatialization.setSelectable(toggleAvailable);
-    }
-
-    /**
-     * Update the enabled and selectable state of the downmix preferences
-     * (disable_downmix on phone/tablet, enable_downmix_androidtv on TV) based on
-     * whether something else already forces the downmix decision: audio passthrough
-     * or platform spatialization being enabled both make these preferences moot
-     * (see PlayerActivity.applyDownmixPreferenceToAvos()).
-     *
-     * @param overridden true if passthrough or spatialization already dictates the downmix behavior
-     */
-    private void updateDownmixPreferencesState(boolean overridden) {
-        if (mDisableDownmix != null) {
-            mDisableDownmix.setEnabled(!overridden);
-            mDisableDownmix.setSelectable(!overridden);
-        }
-        if (mEnableDownmixATV != null) {
-            mEnableDownmixATV.setEnabled(!overridden);
-            mEnableDownmixATV.setSelectable(!overridden);
-        }
-    }
-
     public static boolean isAudioSpeedEnabled(SharedPreferences preferences) {
         return preferences != null
                 && !AUDIO_SPEED_MODE_DISABLED.equals(preferences.getString(KEY_AUDIO_SPEED_MODE, AUDIO_SPEED_MODE_ATEMPO))
@@ -749,31 +685,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             return false;
         return canAdaptAc3Film(preferences) || (supportsPcmSpeed(preferences)
                 && AUDIO_SPEED_MODE_DISABLED.equals(preferences.getString(KEY_AUDIO_SPEED_MODE, AUDIO_SPEED_MODE_ATEMPO)));
-    }
-
-    private void updateAudioDecoderChoiceState(boolean passthroughEnabled) {
-        if (mAudioDecoderChoicePreferences == null) {
-            return;
-        }
-        mAudioDecoderChoicePreferences.setEnabled(!passthroughEnabled);
-        mAudioDecoderChoicePreferences.setSelectable(!passthroughEnabled);
-    }
-
-    /**
-     * Update the enabled and selectable state of the audio speed mode preference
-     * based on passthrough settings and software audio decoder choice. When passthrough
-     * is enabled or MediaCodec is used as the audio decoder (instead of FFmpeg), audio
-     * speed controls are disabled, greyed out and skipeable.
-     *
-     * @param passthroughEnabled true if audio passthrough is enabled
-     */
-    private void updateAudioSpeedState(boolean passthroughEnabled) {
-        boolean mediaCodecAudioDecoder = "2".equals(mSharedPreferences.getString(KEY_AUDIO_DECODER_CHOICE, "1"));
-        boolean speedAllowed = !passthroughEnabled && !mediaCodecAudioDecoder;
-        if (mAudioSpeedMode != null) {
-            mAudioSpeedMode.setEnabled(speedAllowed);
-            mAudioSpeedMode.setSelectable(speedAllowed);
-        }
     }
 
     /**
@@ -1011,7 +922,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
     private void ensureOpensubtitlesLanguageList() {
         if (OpensubtitlesLanguageListEntries.isEmpty()) {
-            buildLanguageList(OPENSUBTITLES_LANGUAGES, OpensubtitlesLanguageListEntries, OpensubtitlesLanguageListEntryValues);
+            PlaybackPreferences.buildLanguageList(getActivity(), PlaybackPreferences.OPENSUBTITLES_LANGUAGES, OpensubtitlesLanguageListEntries, OpensubtitlesLanguageListEntryValues);
         }
     }
 
@@ -1024,9 +935,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mForceAudioPassthrough = (CheckBoxPreference) findPreference(KEY_FORCE_AUDIO_PASSTHROUGH);
         mAudioSpeedMode = (ListPreference) findPreference(KEY_AUDIO_SPEED_MODE);
         mEnableDynamicAudioDelay = (CheckBoxPreference) findPreference(KEY_ENABLE_DYNAMIC_AUDIO_DELAY);
-        mEnableSpatialization = (CheckBoxPreference) findPreference("player_spatialization_enabled");
-        mDisableDownmix = (CheckBoxPreference) findPreference("disable_downmix");
-        mEnableDownmixATV = (CheckBoxPreference) findPreference("enable_downmix_androidtv");
+        mEnableSpatialization = (CheckBoxPreference) findPreference(AudioSettings.SPATIAL);
+        mDisableDownmix = (CheckBoxPreference) findPreference(AudioSettings.DISABLE_DOWNMIX);
+        mEnableDownmixATV = (CheckBoxPreference) findPreference(AudioSettings.DOWNMIX_TV);
 
         boolean isTv = ArchosFeatures.isAndroidTV(getActivity());
         if (!isTv) {
@@ -1050,20 +961,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             application.addAudioOutputListener(mAudioOutputListener);
         }
         updateAudioOutputPreferences(true);
-
-        if (mAudioDecoderChoicePreferences != null) {
-            mAudioDecoderChoicePreferences.setOnPreferenceChangeListener((preference, newValue) -> {
-                boolean passthroughEnabled = CustomApplication.isPassthroughSupported()
-                        && !"0".equals(mSharedPreferences.getString("force_audio_passthrough_multiple", "0"));
-                boolean newMediaCodecAudioDecoder = "2".equals(newValue.toString());
-                boolean speedAllowed = !passthroughEnabled && !newMediaCodecAudioDecoder;
-                if (mAudioSpeedMode != null) {
-                    mAudioSpeedMode.setEnabled(speedAllowed);
-                    mAudioSpeedMode.setSelectable(speedAllowed);
-                }
-                return true;
-            });
-        }
 
         mAudioTrackFavoriteLanguage = (ListPreference) findPreference(KEY_AUDIO_TRACK_FAV_LANG);
         if (mAudioTrackFavoriteLanguage != null) {
@@ -1176,11 +1073,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
         ListPreference lp = (ListPreference) findPreference("codepage");
         if (lp != null) {
-            int cp = MediaFactory.getCodepage();
-            int cpStringID = getCodepageStringId(cp);
             CharSequence[] entryArray = lp.getEntries();
             if (entryArray != null && entryArray.length > 0) {
-                entryArray[0] = getResources().getString(R.string.codepage_default, getResources().getString(cpStringID));
+                entryArray[0] = PlaybackPreferences.defaultCodepageLabel(getActivity());
                 lp.setEntries(entryArray);
             }
         }
@@ -1501,7 +1396,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private void setupScraperPreferences() {
         TMDbLanguageListEntries.clear();
         TMDbLanguageListEntryValues.clear();
-        buildLanguageList(TMDB_LANGUAGES, TMDbLanguageListEntries, TMDbLanguageListEntryValues);
+        PlaybackPreferences.buildLanguageList(getActivity(), TMDB_LANGUAGES, TMDbLanguageListEntries, TMDbLanguageListEntryValues);
         mTMDbScraperLanguagePreferences = (ListPreference) findPreference(KEY_SCRAPER_FAV_LANG);
         if (mTMDbScraperLanguagePreferences != null) {
             mTMDbScraperLanguagePreferences.setEntries(TMDbLanguageListEntries.toArray(new CharSequence[0]));
@@ -1758,13 +1653,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     }
 
     @SuppressLint("DiscouragedApi")
-    private int getCodepageStringId(int cp) {
-        int cpStringID = getResources().getIdentifier("codepage_extra_" + cp, "string", getActivity().getPackageName());
-        if (cpStringID == 0)
-            cpStringID = R.string.codepage_extra_1252;
-        return cpStringID;
-    }
-
     public static String getDolbyVisionModeValue(boolean isDisabled) {
         return isDisabled ? "off" : "auto";
     }
@@ -1785,39 +1673,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             }
         }
         return -1;
-    }
-
-    private void buildLanguageList(String languages, List<String> languageEntries, List<String> languageEntryValues) {
-        String[] languageCodeArray = languages.split("\\|"); // contains 2 letters language code
-
-        Locale defaultLocale = Locale.getDefault();
-        String defaultLocaleLanguage = defaultLocale.getDisplayLanguage();
-        Locale englishLocale = Locale.forLanguageTag("en");
-        String englishLocaleLanguage = englishLocale.getDisplayLanguage();
-
-        // Add default system language first
-        languageEntries.add(defaultLocaleLanguage);
-        languageEntryValues.add(defaultLocale.getLanguage());
-
-        // If default system language is not English, add English second
-        if (!defaultLocaleLanguage.equalsIgnoreCase(englishLocaleLanguage)) {
-            languageEntries.add(englishLocaleLanguage);
-            languageEntryValues.add(englishLocale.getLanguage());
-        }
-
-        // Use a TreeMap to keep the languages sorted as they are added
-        TreeMap<String, String> sortedLanguages = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-
-        for (String s : languageCodeArray) {
-            String currentLocaleLanguage = com.archos.mediacenter.video.browser.subtitlesmanager.ISO639codes.getLanguageNameFor2LetterCode(getActivity(), s);
-            if (currentLocaleLanguage.equalsIgnoreCase(defaultLocaleLanguage) || currentLocaleLanguage.equalsIgnoreCase(englishLocaleLanguage))
-                continue;
-            sortedLanguages.put(currentLocaleLanguage, s);
-        }
-
-        // Add the sorted languages to the listEntries and listEntryValues
-        languageEntries.addAll(sortedLanguages.keySet());
-        languageEntryValues.addAll(sortedLanguages.values());
     }
 
     private void buildUILanguageList(String languages, List<String> languageEntries, List<String> languageEntryValues) {
@@ -2070,82 +1925,32 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private final Runnable mAudioOutputListener = () -> updateAudioOutputPreferences(false);
 
     private void updateAudioOutputPreferences(boolean resetUnsupportedMode) {
-        final ListPreference mForceAudioPassthroughMultiple = (ListPreference) findPreference("force_audio_passthrough_multiple");
-        if (mForceAudioPassthroughMultiple == null || mForceAudioPassthrough == null) return;
-        mForceAudioPassthroughMultiple.setEntries(R.array.pref_passthrough_mode_entries);
-        mForceAudioPassthroughMultiple.setEntryValues(R.array.pref_passthrough_mode_values);
-        boolean isPassthroughSupported = CustomApplication.isPassthroughSupported();
-        boolean isIecEncapsulationCapable = CustomApplication.isIecEncapsulationCapable();
-        mForceAudioPassthrough.setEnabled(isPassthroughSupported);
-        mForceAudioPassthroughMultiple.setEnabled(isPassthroughSupported);
-        mForceAudioPassthrough.setSelectable(isPassthroughSupported);
-        mForceAudioPassthroughMultiple.setSelectable(isPassthroughSupported);
-
-        // Remove Mode 1 (IEC61937 manual wrapping) from options if not supported by device.
-        if (!isIecEncapsulationCapable
-                && mForceAudioPassthroughMultiple != null) {
-            removePassthroughModeFromOptions(mForceAudioPassthroughMultiple, "1",
-                    resetUnsupportedMode && !CustomApplication.isPassthroughProbePending());
-        }
-        if (CustomApplication.isUsingProbedPassthrough() && !CustomApplication.isPassthroughModeSupported(3)) {
-            removePassthroughModeFromOptions(mForceAudioPassthroughMultiple, "3", resetUnsupportedMode);
-        }
-
-        // Mirrors PlayerActivity.isSpatializationSupportedByPlatform(): device/platform must
-        // support the Spatializer and be able to spatialize 5.1 or 7.1 content.
-        int spatializerCapabilities = CustomApplication.getSpatializerCapabilities();
-        final boolean isSpatializationSupportedByPlatform = Build.VERSION.SDK_INT >= 32
-                && (spatializerCapabilities & CodecDiscovery.SPATIALIZER_CAP_SUPPORTED) != 0
-                && (spatializerCapabilities & CodecDiscovery.SPATIALIZER_CAP_AVAILABLE) != 0
-                && (spatializerCapabilities & (CodecDiscovery.SPATIALIZER_CAP_CAN_SPATIALIZE_5_1
-                        | CodecDiscovery.SPATIALIZER_CAP_CAN_SPATIALIZE_7_1)) != 0;
-        mEnableSpatialization.setOnPreferenceChangeListener((preference, newValue) -> {
-            updateDownmixPreferencesState(isSpatializationSupportedByPlatform && (Boolean) newValue);
-            return true;
-        });
-
-        // Get initial frame timing state
-        boolean frameTimingEnabled = mSharedPreferences.getBoolean("enable_android_frame_timing", false);
-
-        boolean spatializationOverridesDownmix = isSpatializationSupportedByPlatform
-                && mEnableSpatialization.isChecked();
-        if (isPassthroughSupported) {
-            String passthroughMode = mSharedPreferences.getString("force_audio_passthrough_multiple", "0");
-            boolean passthroughEnabled = !"0".equals(passthroughMode)
-                    && CustomApplication.isPassthroughModeSupported(Integer.parseInt(passthroughMode));
-            mForceAudioPassthrough.setEnabled(passthroughEnabled);
-            mForceAudioPassthrough.setSelectable(passthroughEnabled);
-            updateAudioSpeedState(passthroughEnabled);
-            updateAudioDecoderChoiceState(passthroughEnabled);
-            updateSpatializationPreferenceState(isSpatializationSupportedByPlatform, passthroughEnabled);
-            updateDownmixPreferencesState(passthroughEnabled || spatializationOverridesDownmix);
-            // Dynamic audio delay depends on both passthrough and frame timing
-            updateDynamicAudioDelayState(passthroughEnabled, frameTimingEnabled);
-            mForceAudioPassthroughMultiple.setOnPreferenceChangeListener((preference, newValue) -> {
-                if (!CustomApplication.isPassthroughModeSupported(Integer.parseInt(newValue.toString()))) return false;
-                boolean newPassthroughEnabled = !"0".equals(newValue.toString());
-                mForceAudioPassthrough.setEnabled(newPassthroughEnabled);
-                mForceAudioPassthrough.setSelectable(newPassthroughEnabled);
-                updateAudioSpeedState(newPassthroughEnabled);
-                updateAudioDecoderChoiceState(newPassthroughEnabled);
-                updateSpatializationPreferenceState(isSpatializationSupportedByPlatform, newPassthroughEnabled);
-                updateDownmixPreferencesState(newPassthroughEnabled
-                        || (isSpatializationSupportedByPlatform && mEnableSpatialization.isChecked()));
-                return true;
-            });
-        } else {
-            // Ensure stored value reflects the fact passthrough is unsupported so that
-            // audio-speed UI downstream does not treat it as active.
-            if (resetUnsupportedMode && !CustomApplication.isPassthroughProbePending()
-                    && !"0".equals(mSharedPreferences.getString("force_audio_passthrough_multiple", "0"))) {
-                mSharedPreferences.edit().putString("force_audio_passthrough_multiple", "0").apply();
+        ListPreference modes = (ListPreference) findPreference(AudioSettings.MODE);
+        if (modes == null) return;
+        AudioSettings output = AudioSettings.current();
+        modes.setEntries(R.array.pref_passthrough_mode_entries);
+        modes.setEntryValues(R.array.pref_passthrough_mode_values);
+        boolean reset = resetUnsupportedMode && !CustomApplication.isPassthroughProbePending();
+        if (output.passthrough) {
+            for (String mode : getResources().getStringArray(R.array.pref_passthrough_mode_values)) {
+                if (!output.supports(mode)) removePassthroughModeFromOptions(modes, mode, reset);
             }
-            updateAudioSpeedState(false);
-            updateAudioDecoderChoiceState(false);
-            updateSpatializationPreferenceState(isSpatializationSupportedByPlatform, false);
-            updateDownmixPreferencesState(spatializationOverridesDownmix);
-            // Frame timing can still affect dynamic audio delay even without passthrough
-            updateDynamicAudioDelayState(false, frameTimingEnabled);
+        } else if (reset && !"0".equals(AudioSettings.savedMode(mSharedPreferences))) {
+            modes.setValue("0");
+        }
+        modes.setOnPreferenceChangeListener((pref, value) -> AudioSettings.current().supports(value.toString()));
+        updateAudioControls(output);
+    }
+
+    private void updateAudioControls(AudioSettings output) {
+        Set<String> disabled = output.disabledKeys(mSharedPreferences);
+        for (Preference pref : new Preference[] {findPreference(AudioSettings.MODE), mForceAudioPassthrough,
+                mAudioDecoderChoicePreferences, mAudioSpeedMode, mEnableDynamicAudioDelay,
+                mEnableSpatialization, mDisableDownmix, mEnableDownmixATV}) {
+            if (pref == null) continue;
+            boolean enabled = !disabled.contains(pref.getKey());
+            pref.setEnabled(enabled);
+            pref.setSelectable(enabled);
         }
     }
 
@@ -2288,16 +2093,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                     activity.recreate();
                 }
             }
-        } else if (key.equals("force_audio_passthrough_multiple") || key.equals(KEY_FORCE_AUDIO_PASSTHROUGH)) {
-            boolean passthroughEnabled = !"0".equals(sharedPreferences.getString("force_audio_passthrough_multiple", "0"));
-            updateAudioDecoderChoiceState(passthroughEnabled);
-            updateAudioSpeedState(passthroughEnabled);
-            boolean frameTimingEnabled = sharedPreferences.getBoolean("enable_android_frame_timing", false);
-            updateDynamicAudioDelayState(passthroughEnabled, frameTimingEnabled);
-        } else if (key.equals(KEY_AUDIO_DECODER_CHOICE)) {
-            boolean passthroughEnabled = CustomApplication.isPassthroughSupported()
-                    && !"0".equals(sharedPreferences.getString("force_audio_passthrough_multiple", "0"));
-            updateAudioSpeedState(passthroughEnabled);
+        } else if (KEY_AUDIO_CATEGORY.equals(mRootKey) && (AudioSettings.MODE.equals(key)
+                || KEY_AUDIO_DECODER_CHOICE.equals(key) || AudioSettings.SPATIAL.equals(key))) {
+            updateAudioControls(AudioSettings.current());
         }
     }
 

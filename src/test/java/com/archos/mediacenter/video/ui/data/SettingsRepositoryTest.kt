@@ -19,6 +19,7 @@ import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
+import com.archos.mediacenter.video.utils.AudioSettings
 import com.archos.mediaprovider.video.LoaderUtils
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -48,7 +49,7 @@ class SettingsRepositoryTest {
         val state = SettingsRepository(app).snapshot()
         assertEquals(NovaThemePreset.BLACK.key, state.values[SettingsChoice.PALETTE])
         assertEquals(setOf(SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
-            SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT), state.enabled)
+            SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT, SettingsToggle.DYNAMIC_DELAY), state.enabled)
         assertEquals(before, prefs.all)
     }
 
@@ -58,7 +59,7 @@ class SettingsRepositoryTest {
         val key = app.getString(R.string.network_nfo_parse_prefkey)
         assertEquals(app.resources.getBoolean(R.bool.network_nfo_parse_default), state.definitions[key].defaultChecked)
         assertTrue("subtitle_default_font" in state.disabledKeys)
-        assertTrue(SettingsToggle.entries.none { it.key in state.disabledKeys })
+        assertFalse(SettingsToggle.DYNAMIC_DELAY.key in state.disabledKeys)
         assertEquals(R.string.pref_modern_ui_theme_title, state.definitions[PREF_MODERN_UI_THEME].title)
         assertEquals(R.array.modern_ui_theme_entries, state.definitions[PREF_MODERN_UI_THEME].labels)
         assertEquals(NovaThemePreset.entries.map { it.key }, state.options(app, SettingsChoice.PALETTE).map { it.value })
@@ -139,6 +140,36 @@ class SettingsRepositoryTest {
         repo.leaveAdvanced()
         assertFalse(repo.snapshot().advanced)
         assertFalse(prefs.contains("dec_choice"))
+    }
+
+    @Test
+    fun switchingAudioOutputFiltersModesAndRestoresInactiveValues() {
+        var route = AudioSettings(true, false, true, true, true)
+        val repo = SettingsRepository(app) { route }
+        val mode = SettingsChoice.PASSTHROUGH
+        assertEquals(listOf("0", "2", "3"), repo.snapshot().options(app, mode).map { it.value })
+        repo.select(mode, "1")
+        assertFalse(prefs.contains(mode.key))
+        repo.setEnabled(SettingsToggle.SPATIAL, true)
+        assertTrue(AudioSettings.DOWNMIX_TV in repo.snapshot().disabledKeys)
+        repo.select(mode, "2")
+        val encoded = repo.snapshot()
+        assertTrue(SettingsChoice.AUDIO_DECODER.key in encoded.disabledKeys)
+        assertTrue(SettingsChoice.AUDIO_SPEED.key in encoded.disabledKeys)
+        assertTrue(SettingsToggle.DYNAMIC_DELAY.key in encoded.disabledKeys)
+        assertTrue(SettingsToggle.SPATIAL.key in encoded.disabledKeys)
+        assertFalse(SettingsToggle.FORCE_PASSTHROUGH.key in encoded.disabledKeys)
+        repo.setEnabled(SettingsToggle.DYNAMIC_DELAY, false)
+        assertFalse(prefs.contains(SettingsToggle.DYNAMIC_DELAY.key))
+        route = AudioSettings(false, false, false, false, false)
+        assertTrue(mode.key in repo.snapshot().disabledKeys)
+        assertFalse(SettingsToggle.DYNAMIC_DELAY.key in repo.snapshot().disabledKeys)
+        assertEquals("2", prefs.getString(mode.key, null))
+        route = AudioSettings(true, true, true, true, true)
+        repo.select(mode, "0")
+        assertTrue(SettingsToggle.SPATIAL in repo.snapshot().enabled)
+        repo.select(SettingsChoice.AUDIO_DECODER, "2")
+        assertTrue(SettingsChoice.AUDIO_SPEED.key in repo.snapshot().disabledKeys)
     }
 
     @Test

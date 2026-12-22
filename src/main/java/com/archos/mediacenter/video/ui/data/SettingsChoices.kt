@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.data
 import android.content.Context
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
+import com.archos.mediacenter.video.utils.AudioSettings
 import com.archos.mediacenter.video.utils.PlaybackPreferences
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 
@@ -26,8 +27,15 @@ internal enum class SettingsChoice(val key: String) {
     DOLBY_VISION(Classic.KEY_DOLBY_VISION_MODE),
     VIDEO_DECODER(Classic.KEY_DEC_CHOICE),
     BUFFER(Classic.KEY_STREAM_BUFFER_SIZE),
-    IFRAME(Classic.KEY_STREAM_MAX_IFRAME_SIZE);
+    IFRAME(Classic.KEY_STREAM_MAX_IFRAME_SIZE),
+    AUDIO_LANGUAGE(Classic.KEY_AUDIO_TRACK_FAV_LANG),
+    AUDIO_SPEED(Classic.KEY_AUDIO_SPEED_MODE),
+    PASSTHROUGH(AudioSettings.MODE),
+    AUDIO_INTERFACE(Classic.KEY_AUDIO_INTERFACE_CHOICE),
+    AUDIO_DECODER(Classic.KEY_AUDIO_DECODER_CHOICE),
+    PARSER_SYNC(Classic.KEY_PARSER_SYNC_MODE);
 
+    val advanced get() = numeric || this == VIDEO_DECODER || this == AUDIO_INTERFACE || this == PARSER_SYNC
     val numeric get() = this == BUFFER || this == IFRAME
 }
 
@@ -40,6 +48,7 @@ internal data class SettingOption(
 /** Both the picker and the write path use the same device-filtered choices. */
 internal fun SettingsState.options(context: Context, choice: SettingsChoice): List<SettingOption> {
     if (choice.numeric) return emptyList()
+    if (choice == SettingsChoice.AUDIO_LANGUAGE) return definitions.languages(context)
     if (choice == SettingsChoice.REFRESH) {
         return PlaybackPreferences.REFRESH_MODES.filter { PlaybackPreferences.showRefreshMode(it, isTv) }.map { mode ->
             val title = definitions["refresh_rate_mode_$mode"].title
@@ -52,4 +61,5 @@ internal fun SettingsState.options(context: Context, choice: SettingsChoice): Li
     val labels = context.resources.getStringArray(spec.labels)
     val values = context.resources.getStringArray(spec.values)
     return values.zip(labels) { value, label -> SettingOption(value, label) }
+        .filter { choice != SettingsChoice.PASSTHROUGH || audio.supports(it.value) }
 }

@@ -110,7 +110,21 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             if (state.advanced) add(SettingsRow.LeaveAdvanced(definitions[Classic.KEY_ADVANCED_VIDEO_QUIT]))
             link(root, R.string.tv_settings_video_hint)
         }
-        SettingsSection.AUDIO -> link(root, R.string.tv_settings_audio_hint)
+        SettingsSection.AUDIO -> {
+            choice(SettingsChoice.AUDIO_LANGUAGE)
+            toggle(SettingsToggle.ORIGINAL_AUDIO)
+            choice(SettingsChoice.AUDIO_SPEED)
+            toggle(SettingsToggle.DYNAMIC_DELAY)
+            choice(SettingsChoice.PASSTHROUGH)
+            toggle(SettingsToggle.FORCE_PASSTHROUGH)
+            toggle(SettingsToggle.SPATIAL)
+            if (state.isTv) toggle(SettingsToggle.DOWNMIX_TV)
+            else if (android.os.Build.VERSION.SDK_INT >= 24) toggle(SettingsToggle.DISABLE_DOWNMIX)
+            if (state.advanced) choice(SettingsChoice.AUDIO_INTERFACE)
+            choice(SettingsChoice.AUDIO_DECODER)
+            if (state.advanced) choice(SettingsChoice.PARSER_SYNC)
+            link(root, R.string.tv_settings_audio_hint)
+        }
         SettingsSection.SUBTITLES -> link(root, R.string.tv_settings_subtitles_hint)
         SettingsSection.METADATA -> link(root, R.string.tv_settings_metadata_hint)
         SettingsSection.NETWORK -> {

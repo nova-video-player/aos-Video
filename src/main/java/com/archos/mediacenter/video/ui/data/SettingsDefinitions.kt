@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.data
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Resources
 import androidx.annotation.ArrayRes
@@ -20,6 +21,8 @@ import androidx.annotation.StringRes
 import androidx.core.content.res.use
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.R.styleable as Attr
+import com.archos.mediacenter.video.utils.PlaybackPreferences
+import java.util.Locale
 import org.xmlpull.v1.XmlPullParser
 
 internal data class SettingDefinition(
@@ -65,6 +68,23 @@ internal class SettingsDefinitions(resources: Resources) {
                 }
             }
         }
+    }
+
+    // Runtime lists replace the placeholder arrays in the XML. Resolve on first use
+    // and share them across all three language pickers for this visit.
+    private var languagesLocale: Locale? = null
+    private var languages: List<SettingOption> = emptyList()
+
+    fun languages(context: Context): List<SettingOption> {
+        val locale = Locale.getDefault()
+        if (languagesLocale != locale) {
+            val labels = mutableListOf<String>()
+            val values = mutableListOf<String>()
+            PlaybackPreferences.buildLanguageList(context, PlaybackPreferences.OPENSUBTITLES_LANGUAGES, labels, values)
+            languages = values.zip(labels) { value, label -> SettingOption(value, label) }.distinctBy { it.value }
+            languagesLocale = locale
+        }
+        return languages
     }
 
     operator fun get(key: String) = byKey.getValue(key)

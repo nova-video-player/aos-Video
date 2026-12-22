@@ -15,17 +15,64 @@ package com.archos.mediacenter.video.utils;
 
 import static com.archos.mediacenter.video.utils.VideoPreferencesCommon.*;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.SystemClock;
 
+import com.archos.mediacenter.video.R;
+import com.archos.medialib.MediaFactory;
+
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.TreeMap;
 
 /** Shared playback rules. Reading choices must never change playback or persist defaults. */
 public final class PlaybackPreferences {
     private PlaybackPreferences() {}
+
+    public static final String OPENSUBTITLES_LANGUAGES = "ab|af|an|ar|as|at|az|be|bg|bn|br|bs|ca|cs|cy|da|de|ea|el|en|eo|es|et|eu|ex|fa|fi|fr|ga|gd|gl|he|hi|hr|hu|hy|ia|id|ig|is|it|ja|ka|kk|km|kn|ko|ku|lb|lt|lv|ma|me|mk|ml|mn|mr|ms|my|ne|nl|no|nv|oc|or|pl|pm|pr|ps|pt-br|pt-pt|ro|ru|sd|se|si|sk|sl|so|sp|sq|sr|sv|sw|sx|sy|ta|te|th|tk|tl|tp|tr|tt|uk|ur|uz|vi|ze|zh-cn|zh-tw|zh-ca";
+
+    public static String defaultCodepageLabel(Context context) {
+        int cp = MediaFactory.getCodepage();
+        int id = context.getResources().getIdentifier("codepage_extra_" + cp, "string", context.getPackageName());
+        return context.getString(R.string.codepage_default, context.getString(id == 0 ? R.string.codepage_extra_1252 : id));
+    }
+
+    public static void buildLanguageList(Context context, String languages, List<String> languageEntries, List<String> languageEntryValues) {
+        String[] languageCodeArray = languages.split("\\|"); // contains 2 letters language code
+
+        Locale defaultLocale = Locale.getDefault();
+        String defaultLocaleLanguage = defaultLocale.getDisplayLanguage();
+        Locale englishLocale = Locale.forLanguageTag("en");
+        String englishLocaleLanguage = englishLocale.getDisplayLanguage();
+
+        // Add default system language first
+        languageEntries.add(defaultLocaleLanguage);
+        languageEntryValues.add(defaultLocale.getLanguage());
+
+        // If default system language is not English, add English second
+        if (!defaultLocaleLanguage.equalsIgnoreCase(englishLocaleLanguage)) {
+            languageEntries.add(englishLocaleLanguage);
+            languageEntryValues.add(englishLocale.getLanguage());
+        }
+
+        // Use a TreeMap to keep the languages sorted as they are added
+        TreeMap<String, String> sortedLanguages = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        for (String s : languageCodeArray) {
+            String currentLocaleLanguage = com.archos.mediacenter.video.browser.subtitlesmanager.ISO639codes.getLanguageNameFor2LetterCode(context, s);
+            if (currentLocaleLanguage.equalsIgnoreCase(defaultLocaleLanguage) || currentLocaleLanguage.equalsIgnoreCase(englishLocaleLanguage))
+                continue;
+            sortedLanguages.put(currentLocaleLanguage, s);
+        }
+
+        // Add the sorted languages to the listEntries and listEntryValues
+        languageEntries.addAll(sortedLanguages.keySet());
+        languageEntryValues.addAll(sortedLanguages.values());
+    }
 
     public static final List<String> REFRESH_MODES =
             Collections.unmodifiableList(Arrays.asList("0", "1", "2", REFRESH_RATE_FILM_50HZ));
