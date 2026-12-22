@@ -26,13 +26,16 @@ internal class SelectedCandidate<T>(
     val versionCount: Int,
     val isWatched: Boolean
 ) {
-    private var quality: VideoQualityProfile? = null
+    // Rendering can reuse a tie-break result without forcing a profile for every winner.
+    var cachedProfile: VideoQualityProfile? = null
+        private set
+
     val profile: VideoQualityProfile
-        get() = quality ?: profileSelector(payload).also { quality = it }
+        get() = cachedProfile ?: profileSelector(payload).also { cachedProfile = it }
 
     fun withState(count: Int, watched: Boolean): SelectedCandidate<T> =
         if (count == versionCount && watched == isWatched) this
-        else SelectedCandidate(payload, profileSelector, count, watched).also { it.quality = quality }
+        else SelectedCandidate(payload, profileSelector, count, watched).also { it.cachedProfile = cachedProfile }
 }
 
 internal object VideoVersionResolver {

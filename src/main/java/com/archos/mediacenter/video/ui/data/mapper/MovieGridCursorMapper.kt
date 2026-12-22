@@ -23,7 +23,6 @@ import com.archos.mediacenter.video.browser.loader.VideoLoader
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
 import com.archos.mediacenter.video.ui.data.VideoVersionResolver
-import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieBadgeInput
 import com.archos.mediacenter.video.utils.VideoUtils
@@ -68,10 +67,13 @@ internal suspend fun parseMovieGridCursor(cursor: Cursor): List<HomeVideoItem> {
     }
     return LauncherPerfTracer.trace("Nova.build.items") {
         val ratings = HashMap<Float, String>()
-        selected.mapIndexed { index, candidate ->
+        selected.map { candidate ->
             context.ensureActive()
             val row = candidate.payload
-            val defer = candidate.versionCount == 1 && index >= VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT
+            // Only tied resolutions require codec parsing during selection. Leave
+            // the rest to the settled hero, including the first visible posters.
+            val profile = candidate.cachedProfile
+            val count = candidate.versionCount
             val resolution = VideoBadgeFormatter.resolutionBadge(row.badges.definition)
             val poster = posterModel(row.cover)
             HomeVideoItem(
@@ -86,9 +88,13 @@ internal suspend fun parseMovieGridCursor(cursor: Cursor): List<HomeVideoItem> {
                 progressFraction = progressFraction(row.duration, row.resume, candidate.isWatched),
                 isWatched = candidate.isWatched,
                 resolutionBadge = resolution,
-                technicalBadges = if (defer) listOfNotNull(resolution)
-                    else candidate.profile.toTechnicalBadges(candidate.versionCount),
-                deferredBadges = if (defer) row.badges else null,
+                technicalBadges = profile?.toTechnicalBadges(count)
+                    ?: VideoBadgeFormatter.previewBadges(resolution, count),
+                deferredBadges = when {
+                    profile != null -> null
+                    count == 1 -> row.badges
+                    else -> row.badges.copy(versionCount = count)
+                },
                 deferredMovieHero = true,
                 scraperId = row.movieId
             )

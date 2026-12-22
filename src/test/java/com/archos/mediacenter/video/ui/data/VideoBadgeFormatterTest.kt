@@ -30,6 +30,14 @@ class VideoBadgeFormatterTest {
     }
 
     @Test
+    fun previewKeepsVersionCountEvenWithoutResolution() {
+        assertEquals(emptyList<String>(), VideoBadgeFormatter.previewBadges(null, 1))
+        assertEquals(listOf("HD"), VideoBadgeFormatter.previewBadges("HD", 1))
+        assertEquals(listOf("×3"), VideoBadgeFormatter.previewBadges(null, 3))
+        assertEquals(listOf("HD", "×3"), VideoBadgeFormatter.previewBadges("HD", 3))
+    }
+
+    @Test
     fun videoCodecNormalizesProbedAndGuessedValues() {
         assertEquals("AV1", VideoBadgeFormatter.normalizeVideoCodec("av01").first)
         assertEquals("HEVC", VideoBadgeFormatter.normalizeVideoCodec("H.265 / HEVC").first)

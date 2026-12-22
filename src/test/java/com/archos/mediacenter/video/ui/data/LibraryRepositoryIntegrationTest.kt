@@ -29,6 +29,7 @@ import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
+import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
@@ -652,6 +653,12 @@ class LibraryRepositoryIntegrationTest {
         assertEquals(listOf(15L), ids(true, true, false))
     }
 
+    private suspend fun HomeVideoItem.withResolvedGridBadges() = copy(
+        technicalBadges = deferredBadges?.let { VideoBadgeFormatter.badgesFor(it) } ?: technicalBadges,
+        deferredBadges = null,
+        deferredMovieHero = false
+    )
+
     @Test
     fun compactMovieRowsMatchPlaybackObjectsForLocalAndNetworkFiles() = runBlocking {
         db.execSQL("UPDATE movie SET rating_movie=8.25, cover_movie='/posters/A%20B.jpg' WHERE _id=41")
@@ -665,7 +672,7 @@ class LibraryRepositoryIntegrationTest {
             val actual = MoviesRepository(app).loadAllMovies()
             val full = MovieQueries.buildMoviesRawSql(null, hideWatched = false)
             val reference = checkNotNull(app.contentResolver.queryVideosRawWithRowCount(full)).first
-            assertEquals(reference, actual.map { it.copy(deferredMovieHero = false) })
+            assertEquals(reference, actual.map { it.withResolvedGridBadges() })
             return actual.map { it.id }
         }
         // A partial copy wins until any version is marked watched.
@@ -687,19 +694,22 @@ class LibraryRepositoryIntegrationTest {
         """)
         db.execSQL("UPDATE files SET width=NULL,height=NULL WHERE _id=200")
         db.execSQL("UPDATE movie SET m_online_id=1170 WHERE _id=391")
-        db.execSQL("UPDATE files SET bookmark=12345 WHERE _id=391")
+        db.execSQL("UPDATE files SET bookmark=12345,width=3840,height=2160 WHERE _id=391")
         val grid = MoviesRepository(app).loadAllMovies()
         val sql = MovieQueries.buildMoviesRawSql(null, hideWatched = false)
         val reference = checkNotNull(app.contentResolver.queryVideosRawWithRowCount(sql)).first
-        assertEquals(reference.map { it.id }, grid.map { it.id })
-        assertTrue(grid.take(48).all { it.deferredBadges == null })
+        // The first single copy can defer just like a poster far down the grid.
+        val firstSingle = grid.first { it.year == 2021 }
+        assertTrue(grid.indexOf(firstSingle) < 48)
+        assertEquals(1, firstSingle.deferredBadges?.versionCount)
+        // The two 1984 copies tie on resolution, so reuse the winning profile.
+        val tied = grid.single { it.year == 1984 }
+        assertTrue(tied.deferredBadges == null)
+        assertTrue("×2" in tied.technicalBadges)
+        // Quick Select can seed Details with both cheap labels before focus settles.
         val winner = grid.single { it.id == 391L }
-        assertTrue(winner.deferredBadges == null)
-        assertTrue("×2" in winner.technicalBadges)
-        for (id in listOf(199L, 200L, 420L)) {
-            val item = grid.single { it.id == id }
-            val labels = VideoBadgeFormatter.badgesFor(checkNotNull(item.deferredBadges))
-            assertEquals(reference.single { it.id == id }, item.copy(technicalBadges = labels, deferredBadges = null, deferredMovieHero = false))
-        }
+        assertEquals(listOf("UHD", "×2"), winner.technicalBadges)
+        assertEquals(2, winner.deferredBadges?.versionCount)
+        assertEquals(reference, grid.map { it.withResolvedGridBadges() })
     }
 }

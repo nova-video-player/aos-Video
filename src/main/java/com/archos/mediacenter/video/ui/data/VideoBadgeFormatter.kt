@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.data
 import android.net.Uri
 import com.archos.filecorelibrary.FileUtils
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.model.MovieBadgeInput
 import com.archos.mediaprovider.video.VideoStore
 import java.util.Locale
@@ -53,10 +54,12 @@ internal data class VideoQualityProfile(
         videoCodecBadge?.let { badges.add(it) }
         bestAudio?.badgeLabel?.let { badges.add(it) }
         if (is3d) badges.add("3D")
-        if (versionCount > 1) badges.add("×$versionCount")
+        versionBadge(versionCount)?.let { badges.add(it) }
         return badges
     }
 }
+
+private fun versionBadge(count: Int): String? = if (count > 1) "×$count" else null
 
 internal object VideoBadgeFormatter {
 
@@ -330,8 +333,15 @@ internal object VideoBadgeFormatter {
         )
     }
 
+    fun previewBadges(resolution: String?, versionCount: Int): List<String> {
+        val versions = versionBadge(versionCount) ?: return listOfNotNull(resolution)
+        return if (resolution == null) listOf(versions) else listOf(resolution, versions)
+    }
+
     suspend fun badgesFor(input: MovieBadgeInput): List<String> = withContext(Dispatchers.Default) {
-        profileOf(input).toTechnicalBadges()
+        LauncherPerfTracer.trace("Nova.hero.badges") {
+            profileOf(input).toTechnicalBadges(input.versionCount)
+        }
     }
 
     // File size and locality only break ties between versions, never affect the labels.

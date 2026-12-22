@@ -24,7 +24,8 @@ data class MovieBadgeInput(
     val audioFormat: String?,
     val guessedAudioFormat: String?,
     val is3d: Boolean,
-    val fileName: String
+    val fileName: String,
+    val versionCount: Int = 1
 )
 
 @Immutable
