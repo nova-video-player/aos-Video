@@ -55,6 +55,19 @@ class NativePosterGridTest {
     }
 
     @Test
+    fun pendingMovieSkipsTemporaryPosterButKeepsResolvedFallback() {
+        val pending = movie.copy(posterModel = "poster", backdropModel = "poster", deferredMovieHero = true)
+        val previous = movie.copy(id = 2L, backdropModel = "previous")
+        val resolved = pending.copy(backdropModel = "backdrop", deferredMovieHero = false)
+        assertEquals(null, libraryBackdrop(pending, null))
+        assertEquals("previous", libraryBackdrop(pending, previous))
+        assertEquals("backdrop", libraryBackdrop(resolved, resolved))
+        assertEquals("poster", libraryBackdrop(pending, pending))
+        assertEquals("poster", libraryBackdrop(pending.copy(deferredMovieHero = false), previous))
+        assertEquals(null, libraryBackdrop(null, previous))
+    }
+
+    @Test
     fun heldVerticalKeysStayInTheGridUntilAFreshUpFromTheFirstRow() {
         val scope = MainScope()
         val exits = mutableListOf<Int>()

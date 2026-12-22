@@ -225,6 +225,7 @@ fun <T> TvLibraryPane(
         // Top-right cinematic backdrop spilling softly behind the tabs and top poster row
         TvLibraryBackdropSlot(
             hero = hero,
+            readyHero = readyHero,
             isRailExpanded = isRailExpanded,
             modifier = Modifier.fillMaxSize()
         )
@@ -578,15 +579,21 @@ private fun TvLibraryGridCard(
     }
 }
 
+// A compact movie initially carries its poster as the navigation fallback.
+// Keep the previous backdrop until the lookup completes, even if the lookup
+// returns the original item because the movie has no separate artwork.
+internal fun libraryBackdrop(hero: HomeVideoItem?, readyHero: HomeVideoItem?): Any? =
+    if (hero?.deferredMovieHero == true) readyHero?.backdropModel else hero?.backdropModel
+
 @Composable
 private fun TvLibraryBackdropSlot(
     hero: State<HomeVideoItem?>,
+    readyHero: State<HomeVideoItem?>,
     isRailExpanded: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val activeHero = hero.value
     TvHeroBackdropLayer(
-        backdropModel = activeHero?.backdropModel,
+        backdropModel = libraryBackdrop(hero.value, readyHero.value),
         isLibraryGrid = true,
         isRailExpanded = isRailExpanded,
         modifier = modifier
