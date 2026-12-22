@@ -347,7 +347,7 @@ internal class PosterGridAdapter(
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = getItem(position)
         holder.card.hidePoster = item.id == flyingId
-        holder.card.firstArtwork = firstArtwork
+        holder.card.firstArtwork = firstArtwork?.bind()
         holder.card.bind(item)
     }
 

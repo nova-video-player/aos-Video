@@ -66,7 +66,7 @@ internal class NativePosterCard(context: Context, private val colors: NovaThemeC
     private var request: Disposable? = null
     private var fallback: StaticLayout? = null
     private var boundItem: HomeVideoItem? = null
-    var firstArtwork: LauncherPerfTracer.FirstArtwork? = null
+    var firstArtwork: LauncherPerfTracer.FirstArtwork.Card? = null
     var hidePoster = false
         set(value) {
             if (field == value) return
@@ -120,6 +120,10 @@ internal class NativePosterCard(context: Context, private val colors: NovaThemeC
             return
         }
         val builder = posterRequest(context, model, clipCorners = true)
+        firstArtwork?.let { trace ->
+            trace.enqueued()
+            builder.listener(onSuccess = { _, result -> trace.loaded(result.dataSource.name) })
+        }
         request = context.imageLoader.enqueue(builder.target(
             onSuccess = { result ->
                 if (boundItem?.posterModel == model) {

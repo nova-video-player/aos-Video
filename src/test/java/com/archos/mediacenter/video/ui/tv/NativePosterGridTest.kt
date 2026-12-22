@@ -19,6 +19,7 @@ import android.graphics.Canvas
 import android.view.KeyEvent
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
+import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
 import kotlinx.coroutines.MainScope
@@ -30,11 +31,28 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
 class NativePosterGridTest {
     private val movie = HomeVideoItem(1L, "Film", "2020", "", 2020, 0f, null, null, 0.4f, false, "HD")
+
+    @Test
+    fun firstArtworkTracksTheDrawnCardEvenWhenAnotherLoadedFirst() {
+        val trace = LauncherPerfTracer.FirstArtwork()
+        val offscreen = requireNotNull(trace.bind())
+        offscreen.enqueued()
+        offscreen.loaded("MEMORY_CACHE")
+        val visible = requireNotNull(trace.bind())
+        visible.enqueued()
+        visible.loaded("DISK")
+        visible.drawn()
+        offscreen.drawn()
+        assertEquals(null, trace.bind())
+        val result = ShadowLog.getLogsForTag("NovaPerf").single { it.msg.startsWith("gridFirstArtwork") }
+        assertTrue(result.msg.endsWith("source=DISK"))
+    }
 
     @Test
     fun heldVerticalKeysStayInTheGridUntilAFreshUpFromTheFirstRow() {

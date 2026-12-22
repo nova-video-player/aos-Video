@@ -83,11 +83,42 @@ object LauncherPerfTracer {
     internal class FirstArtwork {
         private val start = SystemClock.elapsedRealtime()
         private var pending = true
+        private var firstBind: Long? = null
 
-        fun drawn() {
-            if (!pending) return
-            pending = false
-            Log.i(TAG, "gridFirstArtwork ${SystemClock.elapsedRealtime() - start}ms after submission")
+        init {
+            Log.i(TAG, "gridSubmitted")
+        }
+
+        fun bind(): Card? {
+            if (!pending) return null
+            if (firstBind == null) firstBind = elapsed()
+            return Card()
+        }
+
+        private fun elapsed() = SystemClock.elapsedRealtime() - start
+
+        // Track the same card from enqueue to draw. The first request to finish
+        // may be offscreen or recycled before its image reaches a canvas.
+        inner class Card {
+            private var request: Long? = null
+            private var ready: Long? = null
+            private var source = "retained"
+
+            fun enqueued() {
+                request = elapsed()
+            }
+
+            fun loaded(dataSource: String) {
+                ready = elapsed()
+                source = dataSource
+            }
+
+            fun drawn() {
+                if (!pending) return
+                pending = false
+                Log.i(TAG, "gridFirstArtwork ${elapsed()}ms after submission " +
+                    "bind=$firstBind request=$request ready=$ready source=$source")
+            }
         }
     }
 
