@@ -31,56 +31,25 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 private class VideoRow(val video: Video, val backdrop: Any?) {
-    // Reuse a computed profile when an intermediate batch is followed by the full grid.
     val profile by lazy(LazyThreadSafetyMode.NONE) { VideoBadgeFormatter.profileOf(video) }
 }
 
 /** Only raw rows indicate a full page. Several files may collapse into one poster. */
 internal suspend fun parseVideosCursor(
     cursor: Cursor,
-    movieGrid: Boolean = false,
-    onProgress: (suspend (List<HomeVideoItem>) -> Unit)? = null
+    movieGrid: Boolean = false
 ): Pair<List<HomeVideoItem>, Int> {
     val rows = ArrayList<VideoRow>()
     val ratings = HashMap<Float, String>()
     val context = currentCoroutineContext()
-    fun cards(): List<HomeVideoItem> {
-        context.ensureActive()
-        val selected = LauncherPerfTracer.trace("Nova.select.versions") {
-            VideoVersionResolver.selectBestCandidates(
-                candidates = rows,
-                keySelector = {
-                    context.ensureActive()
-                    VideoVersionResolver.posterGroupKey(it.video)
-                },
-                profileSelector = { it.profile },
-                videoOf = { it.video }
-            )
-        }
-        return selected.mapIndexed { index, candidate ->
-            context.ensureActive()
-            val video = candidate.payload.video
-            val defer = movieGrid && video is Movie && candidate.versionCount == 1 &&
-                index >= VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT
-            mapVideoToItem(
-                video = video,
-                backdropModel = candidate.payload.backdrop,
-                profile = if (defer) null else candidate.profile,
-                watched = candidate.isWatched,
-                versionCount = candidate.versionCount,
-                ratings = ratings
-            )
-        }
-    }
-
     var rawCount = 0
     cursor.use { c ->
         val mapper = VideoCursorMapper()
         mapper.bindColumns(c)
         val fileCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
         val urlCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
-        fun readUntil(limit: Int) = LauncherPerfTracer.trace("Nova.bind.videos") {
-            while (rawCount < limit && c.moveToNext()) {
+        LauncherPerfTracer.trace("Nova.bind.videos") {
+            while (c.moveToNext()) {
                 context.ensureActive()
                 rawCount++
                 val video = runCatching { mapper.bind(c) }.getOrNull() as? Video ?: continue
@@ -91,17 +60,34 @@ internal suspend fun parseVideosCursor(
                 rows.add(VideoRow(video, backdrop))
             }
         }
-
-        // Give fast D-pad scrolling more rows while the rest of a large cursor is bound.
-        // Reuse the same cursor and publish only complete results to the pane cache.
-        val batch = VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT * 3
-        if (onProgress != null && c.count > batch * 2) {
-            readUntil(batch)
-            onProgress(cards())
-        }
-        readUntil(Int.MAX_VALUE)
     }
-    return cards() to rawCount
+    context.ensureActive()
+    val selected = LauncherPerfTracer.trace("Nova.select.versions") {
+        VideoVersionResolver.selectBestCandidates(
+            candidates = rows,
+            keySelector = {
+                context.ensureActive()
+                VideoVersionResolver.posterGroupKey(it.video)
+            },
+            profileSelector = { it.profile },
+            videoOf = { it.video }
+        )
+    }
+    return selected.mapIndexed { index, candidate ->
+        context.ensureActive()
+        val video = candidate.payload.video
+        val defer = movieGrid && video is Movie && candidate.versionCount == 1 &&
+            index >= VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT
+        mapVideoToItem(
+            video = video,
+            backdropModel = candidate.payload.backdrop,
+            profile = if (defer) null else candidate.profile,
+            watched = candidate.isWatched,
+            versionCount = candidate.versionCount,
+            deferredMovieHero = movieGrid && video is Movie,
+            ratings = ratings
+        )
+    } to rawCount
 }
 
 private fun mapVideoToItem(
@@ -110,6 +96,7 @@ private fun mapVideoToItem(
     profile: VideoQualityProfile?,
     watched: Boolean,
     versionCount: Int,
+    deferredMovieHero: Boolean,
     ratings: MutableMap<Float, String>
 ): HomeVideoItem {
     val title: String
@@ -171,6 +158,7 @@ private fun mapVideoToItem(
         resolutionBadge = resolution,
         technicalBadges = profile?.toTechnicalBadges(versionCount) ?: listOfNotNull(resolution),
         deferredBadges = deferred,
+        deferredMovieHero = deferredMovieHero,
         isTvShow = false,
         scraperId = if (video is Movie) video.movieId else -1L
     )

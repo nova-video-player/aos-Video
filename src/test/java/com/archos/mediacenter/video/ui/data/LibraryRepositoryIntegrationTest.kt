@@ -40,9 +40,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -106,6 +104,25 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun gridRetriesOriginalArtworkQueryWithoutIndex() = runBlocking {
+        db.beginTransaction()
+        try {
+            db.execSQL("DROP INDEX idx_movie_grid")
+            db.execSQL("INSERT INTO movie_posters(_id,movie_id,m_po_large_file) VALUES(910,41,'chosen.jpg')")
+            db.execSQL("UPDATE movie SET m_poster_id=910,cover_movie='old.jpg' WHERE _id=41")
+            val result = app.contentResolver.queryGrid {
+                MovieQueries.buildMoviesRawSql(null, false, gridOnly = true, indexed = it)
+            }
+            checkNotNull(result).use {
+                assertTrue(it.moveToFirst())
+                assertEquals("chosen.jpg", it.getString(it.getColumnIndexOrThrow("cover")))
+            }
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Test
     fun alphabeticalBucketKeepsRemakesAndEveryFileOfEachMovie() = runBlocking {
         val repo = MoviesRepository(app)
         for (ignoreArticles in listOf(false, true)) {
@@ -119,29 +136,17 @@ class LibraryRepositoryIntegrationTest {
             val all = repo.loadAllMovies()
             assertEquals(all.map { it.id }, direct.map { it.id })
             assertEquals(direct, filterItemsByScraperIdsCsv(all, bucket.idsCsv))
+            assertTrue(direct.all { it.deferredMovieHero })
         }
-    }
-
-    // Preview callbacks run on Main, which Robolectric pauses while the test awaits IO.
-    private suspend fun <T> Deferred<T>.awaitWithPreviews(): T = withTimeout(15000) {
-        while (!isCompleted) {
-            shadowOf(Looper.getMainLooper()).idle()
-            delay(10)
-        }
-        await()
     }
 
     @Test
-    fun allMoviesRespectsAnimationSeparationBeforeLimitingThePreview() = runBlocking {
+    fun allMoviesRespectsAnimationSeparation() = runBlocking {
         db.execSQL("UPDATE movie SET m_genre_ids=',16,', name_movie='Animated' WHERE _id IN (41,43)")
         val prefs = PreferenceManager.getDefaultSharedPreferences(app)
         val movies = MoviesRepository(app)
         prefs.edit().putBoolean(VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW, true).apply()
-        val previews = mutableListOf<Int>()
-        val grid = async {
-            movies.loadAllMovies(initialLimit = 1) { previews.add(it.single().year) }
-        }.awaitWithPreviews()
-        assertEquals(listOf(2021), previews)
+        val grid = movies.loadAllMovies()
         assertEquals(2021, grid.single().year)
         assertEquals(1984, movies.loadAllMovies(animeOnly = true).single().year)
 
@@ -208,13 +213,9 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
-    fun fullPageOfCopiesStillLoadsBeyondTheFirstPage() = runBlocking {
+    fun versionsShareOnePosterAndKeepTheNextTitle() = runBlocking {
         db.execSQL("UPDATE movie SET name_movie='Z', sort_name_movie='Z' WHERE _id=42")
-        val previews = mutableListOf<Int>()
-        val grid = async {
-            MoviesRepository(app).loadAllMovies(initialLimit = 2) { previews.add(it.size) }
-        }.awaitWithPreviews()
-        assertEquals(listOf(1), previews)
+        val grid = MoviesRepository(app).loadAllMovies()
         assertEquals(2, grid.size)
     }
 
@@ -578,31 +579,45 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
-    fun moviePreviewLimitsEligibleFilesWithTheFullTitleOrder() = runBlocking {
+    fun focusedMovieLoadsPlotSeparatelyAndChecksBothIds() = runBlocking {
+        db.execSQL("UPDATE movie SET plot_movie='Full synopsis' WHERE _id=42")
+        val repo = MoviesRepository(app)
+        val item = repo.loadAllMovies().single { it.id == 14L }
+        assertTrue(item.deferredMovieHero)
+        assertEquals("", item.plot)
+        val hero = repo.loadMovieHero(item)
+        assertEquals("Full synopsis", hero.plot)
+        assertEquals(item.posterModel, hero.backdropModel)
+        assertFalse(hero.deferredMovieHero)
+        assertEquals("", repo.loadMovieHero(item.copy(id = 13L)).plot)
+    }
+
+    @Test
+    fun gridMatchesFullTitleOrderAndVisibility() = runBlocking {
         db.execSQL("UPDATE movie SET m_genre_ids=',16,' WHERE _id IN (41,43)")
         db.execSQL("UPDATE movie SET name_movie=NULL WHERE _id=41")
         db.execSQL("UPDATE files SET title='Dune' WHERE _id=13")
         val resolver = app.contentResolver
-        suspend fun ids(limit: Int?, anime: Boolean, hide: Boolean): List<Long> {
+        suspend fun ids(grid: Boolean, anime: Boolean, hide: Boolean): List<Long> {
             val filter = if (anime) "m_genre_ids LIKE '%,16,%'" else null
-            val sql = MovieQueries.buildMoviesRawSql(filter, hide, limit = limit)
+            val sql = MovieQueries.buildMoviesRawSql(filter, hide, gridOnly = grid)
             return checkNotNull(resolver.queryRaw(sql)).use { c ->
                 buildList { while (c.moveToNext()) add(c.getLong(0)) }
             }
         }
-        assertEquals(listOf(13L, 14L, 15L), ids(null, false, false))
+        assertEquals(listOf(13L, 14L, 15L), ids(false, false, false))
         for (anime in listOf(false, true)) {
-            assertEquals(ids(null, anime, false).take(2), ids(2, anime, false))
+            assertEquals(ids(false, anime, false), ids(true, anime, false))
         }
         db.execSQL("UPDATE files SET bookmark=-2 WHERE _id=13")
         db.execSQL("UPDATE files SET Archos_smbserver=17 WHERE _id=14")
-        assertEquals(listOf(15L), ids(1, false, true))
+        assertEquals(listOf(15L), ids(true, false, true))
         db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=13")
-        assertEquals(listOf(15L), ids(1, true, false))
+        assertEquals(listOf(15L), ids(true, true, false))
     }
 
     @Test
-    fun progressiveGridKeepsVersionWinnersAndResolvesDeferredBadgesLikeEagerMapping() = runBlocking {
+    fun completeGridKeepsVersionWinnersAndResolvesDeferredBadgesLikeEagerMapping() = runBlocking {
         db.execSQL("""
             WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i+1 FROM n WHERE i<420)
             INSERT INTO files(_id,remote_id,_data,media_type,bookmark,ArchosMediaScraper_type,width,height)
@@ -615,11 +630,7 @@ class LibraryRepositoryIntegrationTest {
         db.execSQL("UPDATE files SET width=NULL,height=NULL WHERE _id=200")
         db.execSQL("UPDATE movie SET m_online_id=1170 WHERE _id=391")
         db.execSQL("UPDATE files SET bookmark=12345 WHERE _id=391")
-        val previews = mutableListOf<Int>()
-        val grid = async {
-            MoviesRepository(app).loadAllMovies { previews.add(it.size) }
-        }.awaitWithPreviews()
-        assertEquals(listOf(47, 143), previews)
+        val grid = MoviesRepository(app).loadAllMovies()
         val sql = MovieQueries.buildMoviesRawSql(null, hideWatched = false)
         val reference = checkNotNull(app.contentResolver.queryVideosRawWithRowCount(sql)).first
         assertEquals(reference.map { it.id }, grid.map { it.id })
@@ -630,7 +641,7 @@ class LibraryRepositoryIntegrationTest {
         for (id in listOf(199L, 200L, 420L)) {
             val item = grid.single { it.id == id }
             val labels = VideoBadgeFormatter.badgesFor(checkNotNull(item.deferredBadges))
-            assertEquals(reference.single { it.id == id }, item.copy(technicalBadges = labels, deferredBadges = null))
+            assertEquals(reference.single { it.id == id }, item.copy(technicalBadges = labels, deferredBadges = null, deferredMovieHero = false))
         }
     }
 }

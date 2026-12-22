@@ -56,9 +56,24 @@ internal suspend fun ContentResolver.queryNonScrapedCount(hideWatched: Boolean):
 }
 
 private suspend fun ContentResolver.queryHomeCards(sql: String, requiredRows: Int? = null): List<HomeVideoItem>? {
+    val cursor = queryFirstWindow(sql, requiredRows) ?: return null
+    return parseVideosCursor(cursor).first
+}
+
+// INDEXED BY is mandatory in SQLite. Retry the original SQL if an index is
+// missing or the device planner cannot use it. A null SQL builder result
+// indicates a direct tab with no buckets.
+internal suspend fun ContentResolver.queryGrid(sql: (indexed: Boolean) -> String?): Cursor? {
+    val indexed = sql(true) ?: return null
+    return queryFirstWindow(indexed) ?: checkNotNull(queryRaw(checkNotNull(sql(false)))) {
+        "No cursor for library grid"
+    }
+}
+
+private suspend fun ContentResolver.queryFirstWindow(sql: String, requiredRows: Int? = null): Cursor? {
     // Some providers defer SQLite errors (including an unusable partial index)
     // until the first window is read. Keep that read inside the optional query.
-    val cursor = queryOrNull {
+    return queryOrNull {
         val result = queryRaw(sql) ?: return@queryOrNull null
         var complete = false
         try {
@@ -68,8 +83,7 @@ private suspend fun ContentResolver.queryHomeCards(sql: String, requiredRows: In
         } finally {
             if (!complete) result.close()
         }
-    } ?: return null
-    return parseVideosCursor(cursor).first
+    }
 }
 
 internal suspend fun ContentResolver.queryVideosRawWithRowCount(rawSql: String): Pair<List<HomeVideoItem>, Int>? {

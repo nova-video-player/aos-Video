@@ -18,6 +18,7 @@ import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.browser.loader.AnimesLoader
 import com.archos.mediacenter.video.browser.loader.MoviesLoader
 import com.archos.mediacenter.video.ui.data.mapper.parseVideosCursor
+import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.data.query.MovieQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
@@ -54,12 +55,8 @@ class MoviesRepository(context: Context) {
             hideWatched = hideWatched()
         )
 
-    /** With a preview callback the first page is published before reading the rest of the library. */
-    suspend fun loadAllMovies(
-        animeOnly: Boolean = false,
-        initialLimit: Int = VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT,
-        onInitialBatch: ((List<HomeVideoItem>) -> Unit)? = null
-    ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
+    /** Publish one complete version-resolved grid. Its size is the tab count. */
+    suspend fun loadAllMovies(animeOnly: Boolean = false): List<HomeVideoItem> = withContext(Dispatchers.IO) {
         val sort = sortOrder(animeOnly)
         val hide = hideWatched()
         val filter = when {
@@ -70,28 +67,33 @@ class MoviesRepository(context: Context) {
             ) -> GenreUtils.getAnimeSelection(appContext, false, false)
             else -> null
         }
-        suspend fun query(limit: Int?): Pair<List<HomeVideoItem>, Int> {
-            val sql = MovieQueries.buildMoviesRawSql(filter, hide, sort, limit)
+        queryMovieGrid(filter, hide, sort) ?: run {
             val resolver = appContext.contentResolver
-            val cursor = queryOrNull { resolver.queryRaw(sql) } ?: run {
-                val spec = if (filter == null) MovieQueries.buildAllMoviesSpec(hide, sort)
-                    else MovieQueries.buildAnimeMoviesSpec(filter, hide, sort)
-                resolver.querySpec(if (limit == null) spec else VideoQuerySpec.withLimit(spec, limit))
-                    ?: error("No cursor for movie grid")
-            }
-            val progress: (suspend (List<HomeVideoItem>) -> Unit)? =
-                if (limit == null && initialLimit == VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT && onInitialBatch != null) {
-                    { items -> publishPreview(items, onInitialBatch) }
-                } else null
-            return parseVideosCursor(cursor, movieGrid = true, onProgress = progress)
+            val spec = if (filter == null) MovieQueries.buildAllMoviesSpec(hide, sort)
+                else MovieQueries.buildAnimeMoviesSpec(filter, hide, sort)
+            val cursor = resolver.querySpec(spec) ?: error("No cursor for movie grid")
+            parseVideosCursor(cursor).first
         }
+    }
 
-        if (onInitialBatch != null) {
-            val (items, rawCount) = query(initialLimit)
-            if (rawCount < initialLimit) return@withContext items
-            publishPreview(items, onInitialBatch)
-        }
-        query(null).first
+    private suspend fun queryMovieGrid(filter: String?, hide: Boolean, sort: String) = queryOrNull {
+        appContext.contentResolver.queryGrid { indexed ->
+            MovieQueries.buildMoviesRawSql(filter, hide, sort, gridOnly = true, indexed = indexed)
+        }?.let { parseVideosCursor(it, movieGrid = true).first }
+    }
+
+    internal suspend fun loadMovieHero(item: HomeVideoItem): HomeVideoItem = withContext(Dispatchers.IO) {
+        queryOrNull {
+            val ids = arrayOf(item.scraperId.toString(), item.id.toString())
+            appContext.contentResolver.queryRaw(MovieQueries.MOVIE_HERO, ids)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                item.copy(
+                    plot = cursor.getString(0).orEmpty(),
+                    backdropModel = resolveImageModel(cursor.getString(1), cursor.getString(2)) ?: item.posterModel,
+                    deferredMovieHero = false
+                )
+            }
+        } ?: item
     }
 
     suspend fun loadBuckets(tab: MovieViewTab): List<LibraryBucket> = withContext(Dispatchers.IO) {
@@ -129,9 +131,7 @@ class MoviesRepository(context: Context) {
         if (sanitizedIds.isEmpty()) return@withContext emptyList()
         val sortOrder = sortOrder(animeOnly)
         val hide = hideWatched()
-        appContext.contentResolver.queryVideosRawWithRowCount(
-            MovieQueries.buildMoviesRawSql("m._id IN ($sanitizedIds)", hide, sortOrder)
-        )?.first ?: appContext.contentResolver.queryVideos(
+        queryMovieGrid("m._id IN ($sanitizedIds)", hide, sortOrder) ?: appContext.contentResolver.queryVideos(
             MovieQueries.buildMoviesByIdsSpec(
                 movieIdsCsv = sanitizedIds,
                 hideWatched = hide,

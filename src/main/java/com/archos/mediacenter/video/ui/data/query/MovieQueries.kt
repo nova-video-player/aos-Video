@@ -18,6 +18,16 @@ import com.archos.mediacenter.video.browser.loader.MoviesLoader
 import com.archos.mediaprovider.video.VideoStore
 
 internal object MovieQueries {
+    internal fun gridMovies(indexed: Boolean) =
+        if (indexed) "movie AS m INDEXED BY idx_movie_grid" else "movie AS m"
+
+    // v67 reconciles these paths with the selected artwork. SQLite short-circuits
+    // COALESCE, so only missing paths need a lookup in the large artwork tables.
+    const val GRID_POSTER = "COALESCE(NULLIF(m.cover_movie, ''), " +
+        "(SELECT m_po_large_file FROM movie_posters WHERE _id=m.m_poster_id), m.cover_movie)"
+    const val GRID_BACKDROP = "COALESCE(NULLIF(m.backdrop_movie, ''), " +
+        "(SELECT m_bd_large_file FROM movie_backdrops WHERE _id=m.m_backdrop_id), m.backdrop_movie)"
+
     /**
      * Indexed raw SQL starting from `movie` + `files` (skipping all TV episodes and
      * all 4 show/episode tables from the 9-way `video` view).
@@ -26,22 +36,35 @@ internal object MovieQueries {
         extraWhere: String?,
         hideWatched: Boolean,
         sortOrder: String = MoviesLoader.DEFAULT_SORT,
-        limit: Int? = null,
-        includeCollection: Boolean = false
+        gridOnly: Boolean = false,
+        includeCollection: Boolean = false,
+        indexed: Boolean = gridOnly
     ): String {
         val extraClause = if (!extraWhere.isNullOrBlank()) " AND ($extraWhere)" else ""
-        val limitClause = if (limit != null && limit > 0) " LIMIT $limit" else ""
-        val eligible = "${VideoQuerySpec.activeFiles(hideWatched)}$extraClause"
-        // The default title needs the file fallback, so SQLite sorts the whole library.
-        // Sort narrow eligible rows before joining artwork. Article-free sorting already
-        // has an index and can stop at the limit. Use the same tie order on the full read.
-        val ordinaryTitle = !includeCollection && sortOrder == MoviesLoader.DEFAULT_SORT
-        val order = if (ordinaryTitle) "$sortOrder, m._id" else sortOrder
-        val where = if (ordinaryTitle && limitClause.isNotEmpty()) {
-            "m._id IN (SELECT m._id FROM movie AS m CROSS JOIN files AS f ON f._id = m.video_id " +
-                "WHERE $eligible ORDER BY COALESCE(m.name_movie, f.${VideoStore.MediaColumns.TITLE}) " +
-                "COLLATE LOCALIZED ASC, m._id$limitClause)"
-        } else eligible
+        val where = "${VideoQuerySpec.activeFiles(hideWatched)}$extraClause"
+        // Preserve the localized file-title fallback and use the local ID to break ties.
+        val order = if (includeCollection) sortOrder else "$sortOrder, m._id"
+        val useGridIndex = gridOnly && indexed
+        val poster = if (useGridIndex) GRID_POSTER else "COALESCE(mp.m_po_large_file, m.cover_movie)"
+        val posterJoin = if (useGridIndex) "" else
+            "LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id)"
+        val backdropJoin = if (gridOnly) "" else
+            "LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)"
+        val details = if (gridOnly) {
+            // VideoCursorMapper requires a plot column even on the poster-only path.
+            "'' AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_PLOT}"
+        } else """
+            m.m_coll_id AS ${VideoStore.Video.VideoColumns.SCRAPER_C_ID},
+            m.name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_TITLE},
+            m.name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_NAME},
+            m.sort_name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_SORT_NAME},
+            m.year_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_YEAR},
+            m.release_date_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_RELEASE_DATE},
+            m.rating_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_RATING},
+            mb.m_bd_large_url AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL},
+            mb.m_bd_large_file AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE},
+            COALESCE(m.plot_movie, '') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_PLOT}
+        """.trimIndent()
         val collectionColumns = if (includeCollection) {
             ", m.${VideoStore.Video.VideoColumns.SCRAPER_M_ACTORS}, c.m_coll_name, c.m_coll_description," +
                 " c.m_coll_poster_id, c.m_coll_backdrop_id," +
@@ -61,7 +84,7 @@ internal object MovieQueries {
                 f.${VideoStore.Video.VideoColumns.BOOKMARK} AS ${VideoStore.Video.VideoColumns.BOOKMARK},
                 f.${VideoStore.Video.VideoColumns.ARCHOS_BOOKMARK} AS ${VideoStore.Video.VideoColumns.ARCHOS_BOOKMARK},
                 f.${VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED} AS ${VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED},
-                COALESCE(mp.m_po_large_file, m.cover_movie, '') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_COVER_PATH},
+                COALESCE($poster, '') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_COVER_PATH},
                 f.${VideoStore.Video.VideoColumns.DURATION} AS ${VideoStore.Video.VideoColumns.DURATION},
                 f.${VideoStore.Video.VideoColumns.SIZE} AS ${VideoStore.Video.VideoColumns.SIZE},
                 f.${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN} AS ${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN},
@@ -74,20 +97,11 @@ internal object MovieQueries {
                 m.m_online_id AS ${VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID},
                 f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE} AS ${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE},
                 m._id AS ${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID},
-                m.m_coll_id AS ${VideoStore.Video.VideoColumns.SCRAPER_C_ID},
-                m.name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_TITLE},
-                m.name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_NAME},
+                $details,
                 m.sort_name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_SORT_NAME},
-                m.sort_name_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_SORT_NAME},
-                m.year_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_YEAR},
-                m.release_date_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_RELEASE_DATE},
-                m.rating_movie AS ${VideoStore.Video.VideoColumns.SCRAPER_M_RATING},
-                mb.m_bd_large_url AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL},
-                mb.m_bd_large_file AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE},
                 COALESCE(m.year_movie, '') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_DATE},
                 COALESCE(m.rating_movie, '-1') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_RATING},
                 COALESCE(m.m_content_rating, '') AS ${VideoStore.Video.VideoColumns.SCRAPER_CONTENT_RATING},
-                COALESCE(m.plot_movie, '') AS ${com.archos.mediacenter.video.browser.loader.VideoLoader.COLUMN_PLOT},
                 m.${VideoStore.Video.VideoColumns.NOVA_PINNED} AS ${VideoStore.Video.VideoColumns.NOVA_PINNED},
                 f.${VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_BEST_AUDIOTRACK_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_BEST_AUDIOTRACK_FORMAT},
                 f.${VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_VIDEO_FORMAT} AS ${VideoStore.Video.VideoColumns.ARCHOS_CALCULATED_VIDEO_FORMAT},
@@ -96,15 +110,20 @@ internal object MovieQueries {
                 f.${android.provider.MediaStore.Video.VideoColumns.HEIGHT} AS ${android.provider.MediaStore.Video.VideoColumns.HEIGHT},
                 f.${android.provider.MediaStore.Video.VideoColumns.WIDTH} AS ${android.provider.MediaStore.Video.VideoColumns.WIDTH},
                 f.${VideoStore.MediaColumns.DATE_ADDED} AS ${VideoStore.MediaColumns.DATE_ADDED}$collectionColumns
-            FROM movie AS m
+            FROM ${gridMovies(useGridIndex)}
             CROSS JOIN files AS f ON (f._id = m.video_id)
             $collectionJoin
-            LEFT JOIN movie_posters AS mp ON (m.m_poster_id = mp._id)
-            LEFT JOIN movie_backdrops AS mb ON (m.m_backdrop_id = mb._id)
+            $posterJoin
+            $backdropJoin
             WHERE $where
-            ORDER BY $order$limitClause
+            ORDER BY $order
         """.trimIndent()
     }
+
+    // Check both IDs so an in-flight rescrape cannot attach another file's artwork.
+    const val MOVIE_HERO = "SELECT m.plot_movie, mb.m_bd_large_file, mb.m_bd_large_url " +
+        "FROM movie AS m LEFT JOIN movie_backdrops AS mb ON mb._id = m.m_backdrop_id " +
+        "WHERE m._id = ? AND m.video_id = ?"
 
     internal fun buildAllMoviesSpec(
         hideWatched: Boolean,

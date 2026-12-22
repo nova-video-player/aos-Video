@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -142,11 +143,6 @@ fun <T> TvLibraryPane(
         focusedItemIdState.value = item.id
         onSaveGridFocus(item.id, index, true)
     }
-    val openPoster: (Int, HomeVideoItem) -> Unit = { index, item ->
-        focusedItemIdState.value = item.id
-        onSaveGridFocus(item.id, index, true)
-        onItemClick(item.withReadyBadges(readyBadges.value))
-    }
     val itemsById = remember(items) {
         HashMap<Long, HomeVideoItem>(items.size).apply {
             items.forEach { put(it.id, it) }
@@ -167,6 +163,30 @@ fun <T> TvLibraryPane(
 
     val defaultHeroItem = remember(items, targetItemIndex) {
         items.getOrNull(targetItemIndex) ?: items.firstOrNull()
+    }
+
+    // The grid and bucket cache keep the same lightweight objects. Only the hero
+    // and click handler observe the focused movie's optional synopsis and artwork.
+    val readyHero = remember(items, isLoadingItems) { mutableStateOf<HomeVideoItem?>(null) }
+    val hero = remember(heroItemId, itemsById, defaultHeroItem, readyHero) {
+        derivedStateOf {
+            val item = itemsById[heroItemId.value] ?: defaultHeroItem
+            readyHero.value?.takeIf { it.id == item?.id } ?: item
+        }
+    }
+    LaunchedEffect(heroItemId, items, isLoadingItems) {
+        val load = controller.loadMovieHero ?: return@LaunchedEffect
+        if (isLoadingItems) return@LaunchedEffect
+        snapshotFlow { heroItemId.value }.collectLatest { id ->
+            val item = itemsById[id] ?: defaultHeroItem
+            if (item?.deferredMovieHero == true) readyHero.value = load(item)
+        }
+    }
+    val openPoster: (Int, HomeVideoItem) -> Unit = { index, item ->
+        focusedItemIdState.value = item.id
+        onSaveGridFocus(item.id, index, true)
+        val current = hero.value?.takeIf { it.id == item.id } ?: item
+        onItemClick(current.withReadyBadges(readyBadges.value))
     }
 
     LaunchedEffect(isLoadingItems, items, title, nativeGrid) {
@@ -204,9 +224,7 @@ fun <T> TvLibraryPane(
     ) {
         // Top-right cinematic backdrop spilling softly behind the tabs and top poster row
         TvLibraryBackdropSlot(
-            heroItemId = heroItemId,
-            itemsById = itemsById,
-            defaultHeroItem = defaultHeroItem,
+            hero = hero,
             isRailExpanded = isRailExpanded,
             modifier = Modifier.fillMaxSize()
         )
@@ -217,9 +235,7 @@ fun <T> TvLibraryPane(
             // Unified cinematic hero metadata anchored at the top (isolated scope so grid never recomposes on focus move)
             TvLibraryHeroSlot(
                 readyBadges = readyBadges,
-                heroItemId = heroItemId,
-                itemsById = itemsById,
-                defaultHeroItem = defaultHeroItem
+                hero = hero
             )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -564,13 +580,11 @@ private fun TvLibraryGridCard(
 
 @Composable
 private fun TvLibraryBackdropSlot(
-    heroItemId: State<Long?>,
-    itemsById: Map<Long, HomeVideoItem>,
-    defaultHeroItem: HomeVideoItem?,
+    hero: State<HomeVideoItem?>,
     isRailExpanded: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val activeHero = heroItemId.value?.let { id -> itemsById[id] } ?: defaultHeroItem
+    val activeHero = hero.value
     TvHeroBackdropLayer(
         backdropModel = activeHero?.backdropModel,
         isLibraryGrid = true,
@@ -588,11 +602,9 @@ private fun HomeVideoItem.withReadyBadges(ready: ReadyBadges?): HomeVideoItem =
 @Composable
 private fun TvLibraryHeroSlot(
     readyBadges: MutableState<ReadyBadges?>,
-    heroItemId: State<Long?>,
-    itemsById: Map<Long, HomeVideoItem>,
-    defaultHeroItem: HomeVideoItem?
+    hero: State<HomeVideoItem?>
 ) {
-    val activeHero = heroItemId.value?.let { id -> itemsById[id] } ?: defaultHeroItem
+    val activeHero = hero.value
     val input = activeHero?.deferredBadges
     LaunchedEffect(input) {
         if (input != null && readyBadges.value?.input != input) {

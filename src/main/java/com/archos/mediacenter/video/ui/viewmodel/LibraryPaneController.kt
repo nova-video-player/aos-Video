@@ -55,7 +55,8 @@ class LibraryPaneController<T> internal constructor(
     internal val isDirect: (T) -> Boolean,
     private val loadAll: suspend (T, ((List<HomeVideoItem>) -> Unit)?) -> List<HomeVideoItem>,
     private val loadBuckets: suspend (T) -> List<LibraryBucket>,
-    private val loadBucket: suspend (T, String) -> List<HomeVideoItem>
+    private val loadBucket: suspend (T, String) -> List<HomeVideoItem>,
+    internal val loadMovieHero: (suspend (HomeVideoItem) -> HomeVideoItem)? = null
 ) {
     private val state = MutableStateFlow(LibraryPaneUiState(activeTab = initialTab))
     val uiState = state.asStateFlow()

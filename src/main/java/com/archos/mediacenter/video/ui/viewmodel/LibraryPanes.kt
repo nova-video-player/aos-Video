@@ -24,10 +24,11 @@ internal fun moviePane(scope: CoroutineScope, repo: MoviesRepository) = LibraryP
     scope, MovieViewTab.ALL,
     content = { if (it == MovieViewTab.COLLECTIONS) LibraryContent.COLLECTIONS else LibraryContent.MOVIES },
     isDirect = { it == MovieViewTab.ALL || it == MovieViewTab.COLLECTIONS },
-    loadAll = { tab, preview ->
+    loadAll = { tab, _ ->
         if (tab == MovieViewTab.COLLECTIONS) repo.loadAllCollections()
-        else repo.loadAllMovies(onInitialBatch = preview)
+        else repo.loadAllMovies()
     },
+    loadMovieHero = repo::loadMovieHero,
     loadBuckets = repo::loadBuckets,
     loadBucket = { _, ids -> repo.loadMoviesForBucket(ids) }
 )
@@ -61,11 +62,12 @@ internal fun animePane(
     loadAll = { tab, preview ->
         when (tab) {
             AnimeViewTab.ALL_SHOWS -> shows.loadAllTvShows(animeOnly = true, onInitialBatch = preview)
-            AnimeViewTab.ALL_MOVIES -> movies.loadAllMovies(animeOnly = true, onInitialBatch = preview)
+            AnimeViewTab.ALL_MOVIES -> movies.loadAllMovies(animeOnly = true)
             AnimeViewTab.COLLECTIONS -> movies.loadAllCollections(animeOnly = true)
             else -> error("Expected a direct grid")
         }
     },
+    loadMovieHero = movies::loadMovieHero,
     loadBuckets = movies::loadAnimeBuckets,
     loadBucket = { _, ids -> movies.loadMoviesForBucket(ids, animeOnly = true) }
 )
