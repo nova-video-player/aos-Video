@@ -17,6 +17,7 @@ import android.content.Context
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.browser.loader.AnimesLoader
 import com.archos.mediacenter.video.browser.loader.MoviesLoader
+import com.archos.mediacenter.video.ui.data.mapper.parseMovieGridCursor
 import com.archos.mediacenter.video.ui.data.mapper.parseVideosCursor
 import com.archos.mediacenter.video.ui.data.mapper.resolveImageModel
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
@@ -79,7 +80,7 @@ class MoviesRepository(context: Context) {
     private suspend fun queryMovieGrid(filter: String?, hide: Boolean, sort: String) = queryOrNull {
         appContext.contentResolver.queryGrid { indexed ->
             MovieQueries.buildMoviesRawSql(filter, hide, sort, gridOnly = true, indexed = indexed)
-        }?.let { parseVideosCursor(it, movieGrid = true).first }
+        }?.let { parseMovieGridCursor(it) }
     }
 
     internal suspend fun loadMovieHero(item: HomeVideoItem): HomeVideoItem = withContext(Dispatchers.IO) {

@@ -22,9 +22,7 @@ import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
 import com.archos.mediacenter.video.ui.data.VideoQualityProfile
 import com.archos.mediacenter.video.ui.data.VideoVersionResolver
-import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
-import com.archos.mediacenter.video.ui.model.MovieBadgeInput
 import com.archos.mediaprovider.video.VideoStore
 import java.util.Locale
 import kotlinx.coroutines.currentCoroutineContext
@@ -36,8 +34,7 @@ private class VideoRow(val video: Video, val backdrop: Any?) {
 
 /** Only raw rows indicate a full page. Several files may collapse into one poster. */
 internal suspend fun parseVideosCursor(
-    cursor: Cursor,
-    movieGrid: Boolean = false
+    cursor: Cursor
 ): Pair<List<HomeVideoItem>, Int> {
     val rows = ArrayList<VideoRow>()
     val ratings = HashMap<Float, String>()
@@ -74,18 +71,15 @@ internal suspend fun parseVideosCursor(
         )
     }
     return LauncherPerfTracer.trace("Nova.build.items") {
-        selected.mapIndexed { index, candidate ->
+        selected.map { candidate ->
             context.ensureActive()
             val video = candidate.payload.video
-            val defer = movieGrid && video is Movie && candidate.versionCount == 1 &&
-                index >= VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT
             mapVideoToItem(
                 video = video,
                 backdropModel = candidate.payload.backdrop,
-                profile = if (defer) null else candidate.profile,
+                profile = candidate.profile,
                 watched = candidate.isWatched,
                 versionCount = candidate.versionCount,
-                deferredMovieHero = movieGrid && video is Movie,
                 ratings = ratings
             )
         }
@@ -95,10 +89,9 @@ internal suspend fun parseVideosCursor(
 private fun mapVideoToItem(
     video: Video,
     backdropModel: Any?,
-    profile: VideoQualityProfile?,
+    profile: VideoQualityProfile,
     watched: Boolean,
     versionCount: Int,
-    deferredMovieHero: Boolean,
     ratings: MutableMap<Float, String>
 ): HomeVideoItem {
     val title: String
@@ -117,10 +110,7 @@ private fun mapVideoToItem(
             title = video.name.orEmpty()
             year = video.year
             rating = video.rating
-            val parts = ArrayList<String>(2)
-            if (year > 0) parts.add(year.toString())
-            if (rating > 0f) parts.add(ratings.getOrPut(rating) { String.format(Locale.US, "★ %.1f", rating) })
-            subtitle = parts.joinToString(" · ")
+            subtitle = movieSubtitle(year, rating, ratings)
         }
         else -> {
             title = video.name.orEmpty()
@@ -128,24 +118,7 @@ private fun mapVideoToItem(
         }
     }
 
-    val duration = video.durationMs
-    val resume = video.resumeMs
-    val progress = if (!watched && duration > 0 && resume > 0) {
-        (resume.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
     val posterModel = resolveUriModel(video.posterUri)
-    val deferred = if (profile == null) MovieBadgeInput(
-        definition = video.normalizedDefinition,
-        videoFormat = video.calculatedVideoFormat,
-        guessedVideoFormat = video.guessedVideoFormat,
-        audioFormat = video.calculatedBestAudioFormat,
-        guessedAudioFormat = video.guessedAudioFormat,
-        is3d = video.is3D,
-        fileName = video.filePath.orEmpty().substringAfterLast('/')
-    ) else null
-    val resolution = profile?.resolutionBadge ?: deferred?.let { VideoBadgeFormatter.resolutionBadge(it.definition) }
     return HomeVideoItem(
         id = video.id,
         title = title,
@@ -155,13 +128,21 @@ private fun mapVideoToItem(
         rating = rating,
         posterModel = posterModel,
         backdropModel = backdropModel ?: posterModel,
-        progressFraction = progress,
+        progressFraction = progressFraction(video.durationMs, video.resumeMs, watched),
         isWatched = watched,
-        resolutionBadge = resolution,
-        technicalBadges = profile?.toTechnicalBadges(versionCount) ?: listOfNotNull(resolution),
-        deferredBadges = deferred,
-        deferredMovieHero = deferredMovieHero,
+        resolutionBadge = profile.resolutionBadge,
+        technicalBadges = profile.toTechnicalBadges(versionCount),
         isTvShow = false,
         scraperId = if (video is Movie) video.movieId else -1L
     )
 }
+
+internal fun movieSubtitle(year: Int, rating: Float, ratings: MutableMap<Float, String>): String {
+    val date = if (year > 0) year.toString() else ""
+    if (!(rating > 0f)) return date
+    val score = ratings.getOrPut(rating) { String.format(Locale.US, "★ %.1f", rating) }
+    return if (date.isEmpty()) score else "$date · $score"
+}
+
+internal fun progressFraction(duration: Int, resume: Int, watched: Boolean): Float =
+    if (!watched && duration > 0 && resume > 0) (resume.toFloat() / duration).coerceIn(0f, 1f) else 0f

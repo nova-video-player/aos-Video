@@ -95,15 +95,29 @@ internal object VideoVersionResolver {
         keySelector: (T) -> String,
         profileSelector: (T) -> VideoQualityProfile,
         videoOf: (T) -> Video
+    ): List<SelectedCandidate<T>> = selectVersions(
+        candidates, keySelector, profileSelector,
+        seen = { videoOf(it).isWatched },
+        resume = { videoOf(it).resumeMs },
+        lastPlayed = { videoOf(it).lastPlayed }
+    )
+
+    /** The grid has the same selection policy without constructing a playback Video. */
+    internal fun <T> selectVersions(
+        candidates: List<T>,
+        keySelector: (T) -> String,
+        profileSelector: (T) -> VideoQualityProfile,
+        seen: (T) -> Boolean,
+        resume: (T) -> Int,
+        lastPlayed: (T) -> Long
     ): List<SelectedCandidate<T>> {
         val winners = LinkedHashMap<String, SelectedCandidate<T>>(candidates.size)
         val resumes = mutableMapOf<String, SelectedCandidate<T>>()
         for (row in candidates) {
             val key = keySelector(row)
             val previous = winners[key]
-            val video = videoOf(row)
-            val watched = previous?.isWatched == true || video.isWatched ||
-                video.resumeMs == PlayerActivity.LAST_POSITION_END
+            val position = resume(row)
+            val watched = previous?.isWatched == true || seen(row) || position == PlayerActivity.LAST_POSITION_END
             val count = (previous?.versionCount ?: 0) + 1
             val candidate = SelectedCandidate(row, lazy { profileSelector(row) }, count, watched)
             winners[key] = if (previous == null || compareQuality(candidate.profile, previous.profile) > 0) {
@@ -111,9 +125,9 @@ internal object VideoVersionResolver {
             } else {
                 previous.copy(versionCount = count, isWatched = watched)
             }
-            if (!watched && video.resumeMs > 0) {
-                val last = resumes[key]?.let { videoOf(it.payload).lastPlayed }
-                if (last == null || video.lastPlayed > last) resumes[key] = candidate
+            if (!watched && position > 0) {
+                val last = resumes[key]?.let { lastPlayed(it.payload) }
+                if (last == null || lastPlayed(row) > last) resumes[key] = candidate
             }
         }
         for ((key, resume) in resumes) {

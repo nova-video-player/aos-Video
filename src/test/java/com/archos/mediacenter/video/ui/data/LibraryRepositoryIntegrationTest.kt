@@ -653,6 +653,28 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun compactMovieRowsMatchPlaybackObjectsForLocalAndNetworkFiles() = runBlocking {
+        db.execSQL("UPDATE movie SET rating_movie=8.25, cover_movie='/posters/A%20B.jpg' WHERE _id=41")
+        db.execSQL("UPDATE movie SET m_online_id=NULL,year_movie=NULL,rating_movie=NULL WHERE _id=42")
+        db.execSQL("UPDATE files SET duration=80000, bookmark=20000, width=1728, height=800, " +
+            "Archos_videoStereo=1, _data='smb://nas/Film%20A.x265.DTS.5.1.mkv' WHERE _id=13")
+        db.execSQL("UPDATE files SET width=NULL,height=NULL,Archos_videoDefinition=1," +
+            "Archos_traktSeen=1 WHERE _id=14")
+        db.execSQL("UPDATE files SET width=3840,height=2160 WHERE _id=15")
+        suspend fun compare(): List<Long> {
+            val actual = MoviesRepository(app).loadAllMovies()
+            val full = MovieQueries.buildMoviesRawSql(null, hideWatched = false)
+            val reference = checkNotNull(app.contentResolver.queryVideosRawWithRowCount(full)).first
+            assertEquals(reference, actual.map { it.copy(deferredMovieHero = false) })
+            return actual.map { it.id }
+        }
+        // A partial copy wins until any version is marked watched.
+        assertEquals(listOf(13L, 14L), compare())
+        db.execSQL("UPDATE files SET bookmark=-2 WHERE _id=15")
+        assertEquals(listOf(15L, 14L), compare())
+    }
+
+    @Test
     fun completeGridKeepsVersionWinnersAndResolvesDeferredBadgesLikeEagerMapping() = runBlocking {
         db.execSQL("""
             WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i+1 FROM n WHERE i<420)

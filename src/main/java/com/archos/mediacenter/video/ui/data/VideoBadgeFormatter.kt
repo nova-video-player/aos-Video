@@ -331,7 +331,11 @@ internal object VideoBadgeFormatter {
     }
 
     suspend fun badgesFor(input: MovieBadgeInput): List<String> = withContext(Dispatchers.Default) {
-        // File size and locality only break ties between versions, never affect the labels.
+        profileOf(input).toTechnicalBadges()
+    }
+
+    // File size and locality only break ties between versions, never affect the labels.
+    fun profileOf(input: MovieBadgeInput, size: Long = 0L, locality: Int = 0): VideoQualityProfile =
         profileFromRaw(
             normalizedDefinition = input.definition,
             calculatedVideoFormat = input.videoFormat,
@@ -339,11 +343,10 @@ internal object VideoBadgeFormatter {
             calculatedAudioFormat = input.audioFormat,
             guessedAudioFormat = input.guessedAudioFormat,
             is3d = input.is3d,
-            fileSize = 0L,
-            localityRank = 0,
+            fileSize = size,
+            localityRank = locality,
             filePath = input.fileName
-        ).toTechnicalBadges()
-    }
+        )
 
     fun profileOf(video: Video): VideoQualityProfile = profileFromRaw(
         normalizedDefinition = video.normalizedDefinition,

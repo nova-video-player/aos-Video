@@ -202,6 +202,11 @@ public class Video extends Base implements Serializable {
             w = getMetadata().getVideoWidth();
             h = getMetadata().getVideoHeight();
         }
+        return normalizeDefinition(w, h, getGuessedDefinition());
+    }
+
+    /** Also used by the movie grid, which only reads the stored dimensions. */
+    public static int normalizeDefinition(int w, int h, int guessedDefinition) {
         if(w>0&&h>0) {
             // Resolution badge
 
@@ -219,8 +224,7 @@ public class Video extends Base implements Serializable {
                 return  VideoStore.Video.VideoColumns.ARCHOS_DEFINITION_SD;
             }
         }
-        return getGuessedDefinition();
-
+        return guessedDefinition;
     }
 
     public boolean isWatched() {
