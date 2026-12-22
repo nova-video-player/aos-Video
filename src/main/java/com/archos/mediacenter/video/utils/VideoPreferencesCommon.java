@@ -40,7 +40,6 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.widget.Toast;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentManager;
@@ -81,11 +80,9 @@ import com.archos.mediacenter.video.tvshow.AnimeShowSortOrderEntries;
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries;
 import com.archos.mediacenter.video.utils.credentialsmanager.CredentialsManagerPreferenceActivity;
 import com.archos.mediaprovider.video.VideoProvider;
-import com.archos.mediascraper.AllCollectionScrapeService;
 import com.archos.mediascraper.AutoScrapeService;
 import com.archos.mediaprovider.video.LoaderUtils;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -93,8 +90,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
-
-import static com.archos.filecorelibrary.FileUtils.backupDatabase;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -256,7 +251,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final boolean TRAKT_LIVE_SCROBBLING_DEFAULT = true;
     public static final boolean ENABLE_SPONSOR_DEFAULT = false;
 
-    private static final boolean ACTIVATE_EMAIL_MEDIA_DB = true;
     private static final String KEY_RESCAN_STORAGE = "rescan_storage" ;
     private static final String KEY_DISPLAY_ALL_FILE = "preference_display_all_files" ;
     public static final String KEY_SCRAPER_CATEGORY = "scraper_category";
@@ -264,8 +258,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private SharedPreferences mSharedPreferences = null;
     private String mRootKey = null;
     private final PlaybackPreferences.AdvancedClicks mAdvancedClicks = new PlaybackPreferences.AdvancedClicks();
-    private int mEmailMediaDBPrefsClickCount = 0;
-    private long mEmailMediaDBPrefsClickLastTime = 0;
     private int mMoreLeanbackPrefsClickCount = 0;
     private long mMoreLeanbackPrefsClickLastTime = 0;
     private ListPreference mDecChoicePreferences = null;
@@ -291,7 +283,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private CheckBoxPreference mEnableSponsor = null;
     private CheckBoxPreference mWatchingUpNext = null;
     private Preference mVersionPreference = null;
-    private CheckBoxPreference mAdultScrape = null;
     private EditTextPreference mStreamBufferSize = null;
     private EditTextPreference mStreamMaxIFrameSize = null;
     private boolean mTraktSignedIn;
@@ -303,7 +294,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private CheckBoxPreference mTraktSyncProgressPreference = null;
     private Preference mTraktForcePushPreference = null;
     private Preference mTraktForcePullPreference = null;
-    private CheckBoxPreference mAutoScrapPreference = null;
 
     private Preference mSubtitlesCredentialsPreference = null;
     private SharedPreferences mOsPreferences = null;
@@ -325,8 +315,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     final public static int ACTIVITY_RESULT_UI_MODE_CHANGED = 665;
     final public static int ACTIVITY_RESULT_UI_ZOOM_CHANGED = 667;
     final public static int ACTIVITY_RESULT_THEME_CHANGED = 668;
-    private Preference mExportManualPreference;
-    private Preference mDbExportManualPreference = null;
 
     private PreferenceFragmentCompat mPreferencesFragment;
 
@@ -1231,151 +1219,32 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             if (TMDbSystemLanguageIndex >= 0) mTMDbScraperLanguagePreferences.setValueIndex(TMDbSystemLanguageIndex);
         }
 
-        mAutoScrapPreference = (CheckBoxPreference) findPreference(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP);
-        if (mAutoScrapPreference != null) {
-            // manage change manually to set pref before starting service
-            mAutoScrapPreference.setOnPreferenceChangeListener((preference, newValue) -> {
-                boolean oldValue = mSharedPreferences.getBoolean(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP, true);
-                mSharedPreferences.edit().putBoolean(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP, !oldValue).apply();
-
-                mAutoScrapPreference.setChecked(!oldValue);
-                if (!oldValue)
-                    AutoScrapeService.startService(getActivity());
-                return false;
+        CheckBoxPreference automatic = (CheckBoxPreference) findPreference(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP);
+        if (automatic != null) {
+            automatic.setOnPreferenceChangeListener((preference, value) -> {
+                MetadataPreferences.setAutomatic(getContext(), (Boolean) value);
+                return true;
             });
         }
-
         boolean advanced = isAdvancedEnabled();
-        mAdultScrape = (CheckBoxPreference) findPreference(KEY_ADULT_SCRAPE);
-        if (mAdultScrape != null) {
-            mAdultScrape.setVisible(advanced && BuildConfig.ADULT_SCRAPE);
-        }
+        Preference adult = findPreference(KEY_ADULT_SCRAPE);
+        if (adult != null) adult.setVisible(MetadataPreferences.showAdult(advanced));
 
-        CheckBoxPreference nfoExportAutoPreferences = (CheckBoxPreference) findPreference("nfo_export_auto");
-        if (nfoExportAutoPreferences != null) {
-            nfoExportAutoPreferences.setOnPreferenceClickListener(preference -> {
-                if (!ACTIVATE_EMAIL_MEDIA_DB) {
-                    return false;
-                }
-                long currentTime = System.currentTimeMillis();
-                if (currentTime - mEmailMediaDBPrefsClickLastTime < 1000) {
-                    mEmailMediaDBPrefsClickCount++;
-                } else {
-                    mEmailMediaDBPrefsClickCount = 0;
-                }
-                mEmailMediaDBPrefsClickLastTime = currentTime;
-
-                if (mEmailMediaDBPrefsClickCount > 4) {
-                    new AlertDialog.Builder(getActivity())
-                            .setMessage(R.string.ask_to_mail_media_DB)
-                            .setPositiveButton(android.R.string.ok, (dialog, which) ->
-                                    new DebugDbExportDialogFragment()
-                                            .show(getParentFragmentManager(), "DebugDbExportDialogFragment"))
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .create().show();
-                    mEmailMediaDBPrefsClickCount = 0;
-                    return true;
-                }
+        Preference export = findPreference(getString(R.string.nfo_export_auto_prefkey));
+        if (export != null) {
+            MetadataPreferences.DebugClicks debugClicks = new MetadataPreferences.DebugClicks();
+            export.setOnPreferenceClickListener(preference -> {
+                debugClicks.onClick(mPreferencesFragment.requireActivity());
                 return false;
             });
         }
 
-        mExportManualPreference = findPreference(getString(R.string.nfo_export_manual_prefkey));
-        if (mExportManualPreference != null) {
-            mExportManualPreference.setOnPreferenceClickListener(preference -> {
-                Intent intent = new Intent(AutoScrapeService.EXPORT_EVERYTHING, null, getActivity(), AutoScrapeService.class);
-                getContext().startService(intent);
-                Toast.makeText(getActivity(), R.string.nfo_export_in_progress, Toast.LENGTH_SHORT).show();
-                return true;
-            });
-        }
-
-        Preference rescrapeAllPref = findPreference(getString(R.string.rescrap_all_prefkey));
-        if (rescrapeAllPref != null) {
-            rescrapeAllPref.setOnPreferenceClickListener(preference -> {
-                Intent intent = new Intent(AutoScrapeService.RESCAN_EVERYTHING, null, getActivity(), AutoScrapeService.class);
-                intent.putExtra(AutoScrapeService.RESCAN_EVERYTHING, true);
-                intent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, false);
-                getContext().startService(intent);
-                Toast.makeText(getActivity(), R.string.rescrap_in_progress, Toast.LENGTH_SHORT).show();
-                return true;
-            });
-        }
-
-        Preference rescrapeMoviesPref = findPreference(getString(R.string.rescrap_all_movies_prefkey));
-        if (rescrapeMoviesPref != null) {
-            rescrapeMoviesPref.setOnPreferenceClickListener(preference -> {
-                Intent intent = new Intent(AutoScrapeService.RESCAN_MOVIES, null, getActivity(), AutoScrapeService.class);
-                intent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, false);
-                getContext().startService(intent);
-                Toast.makeText(getActivity(), R.string.rescrap_movies_in_progress, Toast.LENGTH_SHORT).show();
-                return true;
-            });
-        }
-
-        Preference rescrapeCollectionsPref = findPreference(getString(R.string.rescrap_all_collections_prefkey));
-        if (rescrapeCollectionsPref != null) {
-            rescrapeCollectionsPref.setOnPreferenceClickListener(preference -> {
-                Intent intent = new Intent(AllCollectionScrapeService.INTENT_RESCRAPE_ALL_COLLECTIONS, null, getActivity(), AllCollectionScrapeService.class);
-                getContext().startService(intent);
-                Toast.makeText(getActivity(), R.string.rescrap_collections_in_progress, Toast.LENGTH_SHORT).show();
-                return true;
-            });
-        }
-
-        Preference recreateSortTitlesPref = findPreference(getString(R.string.recreate_sort_titles_prefkey));
-        if (recreateSortTitlesPref != null) {
-            recreateSortTitlesPref.setOnPreferenceClickListener(preference -> {
-                Toast.makeText(getActivity(), R.string.recreate_sort_titles_in_progress, Toast.LENGTH_SHORT).show();
-                new Thread(() -> {
-                    try {
-                        android.database.sqlite.SQLiteDatabase db = com.archos.mediaprovider.VideoDb.get(getContext());
-                        com.archos.mediaprovider.video.ScraperTables.recreateSortNames(db);
-                        if (getActivity() != null) {
-                            getActivity().runOnUiThread(() -> {
-                                if (getActivity() != null) {
-                                    Toast.makeText(getActivity(), R.string.recreate_sort_titles_done, Toast.LENGTH_SHORT).show();
-                                }
-                            });
-                        }
-                    } catch (Exception e) {
-                        log.error("recreateSortNames failed", e);
-                    }
-                }).start();
-                return true;
-            });
-        }
-
-        Preference exportLibraryPreference = findPreference(getString(R.string.media_library_export_prefkey));
-        if (exportLibraryPreference != null) {
-            exportLibraryPreference.setOnPreferenceClickListener(preference -> {
-                if (LoaderUtils.getScrapeInProgress()) {
-                    LoaderUtils.setScrapeInProgress(false);
-                }
-                Toast.makeText(getActivity(), R.string.media_library_export_in_progress, Toast.LENGTH_SHORT).show();
-                Intent intent = new Intent(MediaLibraryBackupService.ACTION_EXPORT, null, getActivity(), MediaLibraryBackupService.class);
-                getContext().startService(intent);
-                return true;
-            });
-        }
-
-        Preference importLibraryPreference = findPreference(getString(R.string.media_library_import_prefkey));
-        if (importLibraryPreference != null) {
-            importLibraryPreference.setOnPreferenceClickListener(preference -> {
-                showImportDialog();
-                return true;
-            });
-        }
-
-        mDbExportManualPreference = findPreference(getString(R.string.db_export_manual_prefkey));
-        if (mDbExportManualPreference != null) {
-            mDbExportManualPreference.setVisible(advanced);
-            mDbExportManualPreference.setOnPreferenceClickListener(preference -> {
-                if (LoaderUtils.getScrapeInProgress()) {
-                    LoaderUtils.setScrapeInProgress(false);
-                }
-                backupDatabase(getContext(), "media.db");
-                Toast.makeText(getActivity(), R.string.db_export_in_progress, Toast.LENGTH_SHORT).show();
+        for (MetadataPreferences.Action action : MetadataPreferences.Action.values()) {
+            Preference item = findPreference(getString(action.getKeyRes()));
+            if (item == null) continue;
+            item.setVisible(action.visible(advanced));
+            item.setOnPreferenceClickListener(preference -> {
+                action.perform(mPreferencesFragment.requireActivity());
                 return true;
             });
         }
@@ -1772,48 +1641,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         return mTraktSignedIn;
     }
 
-
-    private void showImportDialog() {
-        File exportDir = getContext().getExternalFilesDir(null);
-        if (exportDir == null || !exportDir.exists()) {
-            Toast.makeText(getActivity(), R.string.media_library_export_dir_not_found, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        File backupFile = new File(exportDir, "backup.zip");
-        if (!backupFile.exists()) {
-            Toast.makeText(getActivity(), R.string.media_library_no_backup_found, Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        // Show backup file info and proceed to confirmation
-        long fileSizeMB = backupFile.length() / (1024 * 1024);
-        String message = getContext().getString(R.string.media_library_backup_info, fileSizeMB);
-
-        new AlertDialog.Builder(getActivity())
-                .setTitle(R.string.media_library_import_dialog_title)
-                .setMessage(message)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    confirmImport(backupFile.getAbsolutePath());
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void confirmImport(String importFilePath) {
-        new AlertDialog.Builder(getActivity())
-                .setTitle(R.string.media_library_import_confirm_title)
-                .setMessage(R.string.media_library_import_warning)
-                .setPositiveButton(R.string.media_library_import_button_confirm, (dialog, which) -> {
-                    Intent intent = new Intent(MediaLibraryBackupService.ACTION_IMPORT, null, getActivity(), MediaLibraryBackupService.class);
-                    intent.putExtra(MediaLibraryBackupService.EXTRA_IMPORT_FILE, importFilePath);
-                    getContext().startService(intent);
-                    Toast.makeText(getActivity(), R.string.media_library_import_in_progress, Toast.LENGTH_LONG).show();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .setCancelable(true)
-                .show();
-    }
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences,

@@ -68,7 +68,7 @@ public class MediaLibraryBackupService extends Service {
     private static final String SHORTCUTS_DB_NAME = "shortcuts_db";
     private static final String SHORTCUTS2_DB_NAME = "shortcuts2_db";
     private static final String VERSION_FILE = "db_version.txt";
-    private static final String BACKUP_FILENAME = "backup.zip";
+    static final String BACKUP_FILENAME = "backup.zip";
     private static final int BUFFER_SIZE = 8192;
 
     private NotificationManager nm;
