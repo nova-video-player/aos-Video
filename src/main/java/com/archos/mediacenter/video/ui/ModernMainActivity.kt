@@ -17,12 +17,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import com.archos.environment.NetworkState
 import com.archos.filecorelibrary.FileUtils
@@ -36,6 +38,7 @@ import com.archos.mediacenter.video.browser.BrowserByIndexedVideos.lists.ListDia
 import com.archos.mediacenter.video.browser.Delete
 import com.archos.mediacenter.video.browser.PermissionChecker
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.leanback.MainActivityLeanback
 import com.archos.mediacenter.video.leanback.VideosByListActivity
 import com.archos.mediacenter.video.leanback.animes.AllAnimesGridActivity
 import com.archos.mediacenter.video.leanback.animes.AnimesByGenreActivity
@@ -79,6 +82,9 @@ import com.archos.mediacenter.video.utils.VideoPreferencesActivity
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediacenter.video.utils.WebUtils
 import com.archos.mediaprovider.video.NetworkAutoRefresh
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, Delete.DeleteListener {
 
@@ -147,6 +153,30 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         }
     }
 
+    private var lastInteractionMs = 0L
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        lastInteractionMs = SystemClock.elapsedRealtime()
+    }
+
+    // Channel and Watch Next rebuilds read the same database as the launcher.
+    // Wait for Home and a quiet interval, bounded so continuous browsing cannot starve them.
+    private fun scheduleTvRecommendations() {
+        lifecycleScope.launch {
+            homeViewModel.uiState.first { !it.isLoading }
+            val start = SystemClock.elapsedRealtime()
+            val deadline = start + 60_000L
+            while (true) {
+                val due = minOf(deadline, maxOf(start, lastInteractionMs) + 10_000L)
+                val remaining = due - SystemClock.elapsedRealtime()
+                if (remaining <= 0L) break
+                delay(remaining)
+            }
+            MainActivityLeanback.scheduleRecommendations(applicationContext)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         LauncherPerfTracer.markActivityCreate()
         ThemeManager.getInstance(this).applyWindowTheme(this)
@@ -159,6 +189,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             FileUtils.hasManageExternalStoragePermission(applicationContext)
         )
         if (isTvMode) {
+            scheduleTvRecommendations()
             DensityTweak(this).applyUserDensity().showDensityChoiceIfNeeded()
             CustomApplication.showChangelogDialog(CustomApplication.getChangelog(applicationContext), this)
         }
@@ -194,6 +225,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             return
         }
         if (isTvMode) {
+            scheduleTvRecommendations()
             DensityTweak(this).applyUserDensity()
         }
         permissionChecker.checkAndRequestPermission(this)

@@ -17,6 +17,7 @@ package com.archos.mediacenter.video.leanback;
 import static com.archos.filecorelibrary.FileUtils.hasManageExternalStoragePermission;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
@@ -52,7 +53,6 @@ import com.archos.mediacenter.video.leanback.channels.WatchNextManager;
 import com.archos.mediaprovider.video.LoaderUtils;
 
 import com.archos.mediascraper.AutoScrapeService;
-import com.archos.environment.ArchosUtils;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -194,7 +194,6 @@ public class MainActivityLeanback extends LeanbackActivity {
         AutoScrapeService.registerObserver(this);
         if (modern) {
             launchModernUi();
-            scheduleRecommendations();
             return;
         }
 
@@ -216,20 +215,20 @@ public class MainActivityLeanback extends LeanbackActivity {
         PreferenceManager.getDefaultSharedPreferences(this)
                 .registerOnSharedPreferenceChangeListener(mThemeChangeListener);
 
-        scheduleRecommendations();
+        scheduleRecommendations(getApplicationContext());
         CustomApplication.showChangelogDialog(CustomApplication.getChangelog(this.getApplicationContext()), this);
     }
 
-    private void scheduleRecommendations() {
+    public static void scheduleRecommendations(Context appContext) {
         Handler handler = new Handler(Looper.getMainLooper());
         handler.post(() -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ChannelManager.refreshChannels(MainActivityLeanback.this);
-                WatchNextManager.refreshWatchNext(MainActivityLeanback.this);
+                ChannelManager.refreshChannels(appContext);
+                WatchNextManager.refreshWatchNext(appContext);
             } else {
                 Intent intent = new Intent(BootupRecommandationService.UPDATE_ACTION);
-                intent.setPackage(ArchosUtils.getGlobalContext().getPackageName());
-                sendBroadcast(intent);
+                intent.setPackage(appContext.getPackageName());
+                appContext.sendBroadcast(intent);
             }
         });
     }
