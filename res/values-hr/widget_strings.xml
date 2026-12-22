@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" xmlns:tools="http://schemas.android.com/tools">
+    <string name="empty_view_text_video">Nema nijednog videa</string>
+    <string name="cant_play_video">Ovaj video nije moguće pustiti</string>
+    <string name="content_title">Vrsta sadržaja:</string>
+    <string name="content_all_videos">Svi videji</string>
+    <string name="content_recently_added">Nedavno dodano</string>
+    <string name="content_recently_played">Nedavno pušteno</string>
+    <string name="validate_configuration">U redu</string>
+</resources>

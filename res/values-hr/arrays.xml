@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" xmlns:tools="http://schemas.android.com/tools">
+    <string-array name="subtitles_types">
+        <item>Nema</item>
+        <item>VOBSUB</item>
+        <item>DVD</item>
+        <item>DVBT</item>
+        <item>TEXT</item>
+        <item>XSUB</item>
+        <item>SSA</item>
+        <item>ASS</item>
+        <item>EXT</item>
+        <item>MOV TEXT</item>
+        <item>PGS</item>
+        <item>WEBVTT</item>
+    </string-array>
+    <string-array name="display_hdr">
+        <item>Nema</item>
+        <item>HDR10</item>
+        <item>HDR HLG</item>
+        <item>HDR10+</item>
+        <item>Dolby Vision</item>
+    </string-array>
+</resources>

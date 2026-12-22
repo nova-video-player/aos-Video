@@ -8,6 +8,7 @@
     <locale android:name="es"/>
     <locale android:name="fa-IR"/>
     <locale android:name="fr"/>
+    <locale android:name="hr"/>
     <locale android:name="hu-HU"/>
     <locale android:name="it"/>
     <locale android:name="iw"/>
