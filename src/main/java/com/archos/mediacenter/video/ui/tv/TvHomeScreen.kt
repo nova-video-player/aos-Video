@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -315,8 +316,8 @@ fun TvHomeScreen(
         }
     }
 
-    LaunchedEffect(sectionIndexMap.keys, defaultSection) {
-        if (activeSection != null &&
+    LaunchedEffect(sectionIndexMap.keys, defaultSection, uiState.isLoading) {
+        if (!uiState.isLoading && activeSection != null &&
             !isLibraryPaneSection(activeSection!!) &&
             activeSection !in sectionIndexMap
         ) {
@@ -330,6 +331,8 @@ fun TvHomeScreen(
     }
 
     fun selectSection(section: TvHomeSection, enterRow: Boolean) {
+        // A D-pad selection during startup takes precedence over the first row to load.
+        if (uiState.isLoading) initialFocusApplied = true
         activeSection = section
         focusStore?.savedTvSectionName = section.name
         focusStore?.savedTvFocusedInContent = enterRow
@@ -439,7 +442,11 @@ fun TvHomeScreen(
                 .padding(start = COLLAPSED_RAIL_WIDTH)
                 .graphicsLayer { translationX = contentShiftState.value }
         ) {
-            if (isLibraryPaneSection(currentSection)) {
+            // Movies is the empty-library fallback. Composing its pane starts a grid
+            // query, so wait for Home unless the user selected or restored a section.
+            if (uiState.isLoading && activeSection == null) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center), color = NovaTheme.colors.primary)
+            } else if (isLibraryPaneSection(currentSection)) {
                 when (currentSection) {
                     TvHomeSection.MOVIES -> TvLibraryPane(
                         title = stringResource(R.string.movies),
