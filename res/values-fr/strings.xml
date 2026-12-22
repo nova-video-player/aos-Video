@@ -1032,6 +1032,13 @@
     <string name="preferences_enable_watch_next_summary">Afficher les vidéos en cours de lecture et les épisodes suivants dans la rubrique « Continuer à regarder » de l’écran d’accueil d’Android TV ou de Google TV</string>
 
     <!-- Modern TV settings -->
+    <string name="tv_settings_subtitles_hidden">Désactivez « Ne pas afficher les sous-titres par défaut » pour modifier ce réglage.</string>
+    <string name="tv_settings_output_unavailable">La sortie audio actuelle ne prend pas en charge cette option.</string>
+    <string name="tv_settings_passthrough_required">Sélectionnez d’abord un mode de passthrough audio.</string>
+    <string name="tv_settings_passthrough_active">Désactivez le passthrough audio pour modifier ce réglage.</string>
+    <string name="tv_settings_codec_speed">Choisissez un décodeur autre que MediaCodec pour régler la vitesse de lecture.</string>
+    <string name="tv_settings_spatial_active">Désactivez la spatialisation audio pour modifier le mixage stéréo.</string>
+    <string name="tv_settings_font_required">Choisissez d’abord un dossier contenant des polices de sous-titres compatibles.</string>
     <string name="tv_settings_home">Accueil et médiathèque</string>
     <string name="tv_settings_appearance">Apparence</string>
     <string name="tv_settings_metadata">Métadonnées et analyse</string>

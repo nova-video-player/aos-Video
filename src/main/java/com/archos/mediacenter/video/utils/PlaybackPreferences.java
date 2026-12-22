@@ -37,8 +37,24 @@ public final class PlaybackPreferences {
 
     public static String defaultCodepageLabel(Context context) {
         int cp = MediaFactory.getCodepage();
-        int id = context.getResources().getIdentifier("codepage_extra_" + cp, "string", context.getPackageName());
-        return context.getString(R.string.codepage_default, context.getString(id == 0 ? R.string.codepage_extra_1252 : id));
+        int id;
+        switch (cp) {
+            case 874: id = R.string.codepage_extra_874; break;
+            case 932: id = R.string.codepage_extra_932; break;
+            case 936: id = R.string.codepage_extra_936; break;
+            case 949: id = R.string.codepage_extra_949; break;
+            case 950: id = R.string.codepage_extra_950; break;
+            case 1250: id = R.string.codepage_extra_1250; break;
+            case 1251: id = R.string.codepage_extra_1251; break;
+            case 1253: id = R.string.codepage_extra_1253; break;
+            case 1254: id = R.string.codepage_extra_1254; break;
+            case 1255: id = R.string.codepage_extra_1255; break;
+            case 1256: id = R.string.codepage_extra_1256; break;
+            case 1257: id = R.string.codepage_extra_1257; break;
+            case 1258: id = R.string.codepage_extra_1258; break;
+            default: id = R.string.codepage_extra_1252;
+        }
+        return context.getString(R.string.codepage_default, context.getString(id));
     }
 
     public static void buildLanguageList(Context context, String languages, List<String> languageEntries, List<String> languageEntryValues) {

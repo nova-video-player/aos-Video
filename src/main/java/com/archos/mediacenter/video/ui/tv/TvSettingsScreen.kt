@@ -67,18 +67,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.data.DOWNLOAD_LANGUAGES
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.options
 
-private enum class Pane { SECTIONS, ITEMS, CHOICES }
+private enum class Pane { SECTIONS, ITEMS, CHOICES, DOWNLOADS }
 
 @Composable
 internal fun TvSettingsScreen(
@@ -86,6 +88,10 @@ internal fun TvSettingsScreen(
     setEnabled: (SettingsToggle, Boolean) -> Unit,
     select: (SettingsChoice, String) -> Unit,
     leaveAdvanced: () -> Unit,
+    setDownloads: (Set<String>) -> Unit,
+    openAccount: () -> Unit,
+    chooseFontsFolder: () -> Unit,
+    onOpenSubtitles: () -> Unit,
     openClassic: (String?) -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -94,6 +100,10 @@ internal fun TvSettingsScreen(
     var pane by rememberSaveable { mutableStateOf(Pane.SECTIONS) }
     var bookmarks by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     val scrollStates = rememberSaveableStateHolder()
+    val browsingSubtitles = section == SettingsSection.SUBTITLES && pane != Pane.SECTIONS
+    LaunchedEffect(browsingSubtitles) {
+        if (browsingSubtitles) onOpenSubtitles()
+    }
     val definitions = state.definitions
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -113,7 +123,7 @@ internal fun TvSettingsScreen(
     val rowFocus = remember { FocusRequester() }
     fun back() {
         editor = null
-        pane = if (pane == Pane.CHOICES) Pane.ITEMS else Pane.SECTIONS
+        pane = if (pane == Pane.ITEMS) Pane.SECTIONS else Pane.ITEMS
     }
     if (choice != null && choice.numeric && state.advanced) {
         TvNumberSetting(stringResource(definitions[choice.key].title), state.values.getValue(choice),
@@ -138,7 +148,7 @@ internal fun TvSettingsScreen(
         when (pane) {
             Pane.SECTIONS -> sectionFocus
             Pane.ITEMS -> rowFocus
-            Pane.CHOICES -> return@LaunchedEffect
+            Pane.CHOICES, Pane.DOWNLOADS -> return@LaunchedEffect
         }.requestFocus()
     }
 
@@ -152,6 +162,7 @@ internal fun TvSettingsScreen(
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         if (key.repeatCount == 0) {
                             val forward = (key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl
+                            if (forward && pane == Pane.DOWNLOADS) return@onPreviewKeyEvent false
                             if (!forward) back() else if (pane == Pane.SECTIONS && target != null) pane = Pane.ITEMS
                         }
                         true
@@ -192,9 +203,18 @@ internal fun TvSettingsScreen(
             }
             Spacer(Modifier.fillMaxHeight().width(1.dp).background(colors.surfaceVariant))
             Column(Modifier.weight(1f).padding(start = 24.dp)) {
-                val title = if (picking) definitions[choice.key].title else section.title(definitions)
+                val title = when {
+                    picking -> definitions[choice.key].title
+                    pane == Pane.DOWNLOADS -> definitions[DOWNLOAD_LANGUAGES].title
+                    else -> section.title(definitions)
+                }
                 SettingsTitle(stringResource(title))
-                if (picking) {
+                if (pane == Pane.DOWNLOADS) {
+                    TvDownloadLanguages(definitions.languages(context), state.downloads, rtl) {
+                        setDownloads(it)
+                        back()
+                    }
+                } else if (picking) {
                     val options = remember(state, choice, context, configuration) { state.options(context, choice) }
                     TvSettingsPicker(options, state.values.getValue(choice)) {
                         select(choice, it)
@@ -216,16 +236,20 @@ internal fun TvSettingsScreen(
                                         )
                                     }
                                     val toggle = (row as? SettingsRow.Toggle)?.setting
-                                    val value = (row as? SettingsRow.Choice)?.let {
-                                        remember(context, configuration, state, it.choice) {
-                                            val selected = state.values.getValue(it.choice)
-                                            if (it.choice.numeric) selected else state.options(context, it.choice)
-                                                .find { option -> option.value == selected }?.label
+                                    val value = when (row) {
+                                        is SettingsRow.Choice -> remember(context, configuration, state, row.choice) {
+                                            val selected = state.values.getValue(row.choice)
+                                            if (row.choice.numeric) selected else state.options(context, row.choice)
+                                                .find { it.value.equals(selected, ignoreCase = true) }?.label
                                         } ?: stringResource(R.string.status_unavailable)
+                                        is SettingsRow.Downloads -> definitions.languages(context)
+                                            .filter { it.value in state.downloads }.joinToString { it.label }
+                                        is SettingsRow.FontsFolder -> state.fonts.folder
+                                        else -> null
                                     }
                                     SettingsButton(
                                         title = stringResource(row.title),
-                                        summary = if (row.summary != 0) stringResource(row.summary) else null,
+                                        summary = row.summaryText(state),
                                         checked = toggle?.let { it in state.enabled },
                                         value = value,
                                         enabled = row.id !in state.disabledKeys,
@@ -242,6 +266,9 @@ internal fun TvSettingsScreen(
                                                     editor = row.choice
                                                     if (!row.choice.numeric) pane = Pane.CHOICES
                                                 }
+                                                is SettingsRow.Downloads -> pane = Pane.DOWNLOADS
+                                                is SettingsRow.Account -> openAccount()
+                                                is SettingsRow.FontsFolder -> chooseFontsFolder()
                                                 is SettingsRow.LeaveAdvanced -> leaveAdvanced()
                                                 is SettingsRow.Link -> openClassic(row.root)
                                             }
@@ -257,12 +284,37 @@ internal fun TvSettingsScreen(
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.surfaceVariant))
         Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Hint("↕", stringResource(R.string.tv_settings_move))
-            Hint("OK", stringResource(if (pane == Pane.ITEMS && target is SettingsRow.Toggle)
+            Hint("OK", stringResource(if (pane == Pane.DOWNLOADS || (pane == Pane.ITEMS && target is SettingsRow.Toggle))
                 R.string.tv_settings_toggle else R.string.tv_settings_select))
             if (pane == Pane.ITEMS) Hint(if (rtl) "→" else "←", stringResource(R.string.tv_settings_sections))
-            Hint("↩", stringResource(if (pane == Pane.CHOICES) android.R.string.cancel else R.string.tv_settings_back))
+            if (pane == Pane.DOWNLOADS) Hint(if (rtl) "←" else "→", stringResource(android.R.string.ok))
+            Hint("↩", stringResource(if (pane == Pane.CHOICES || pane == Pane.DOWNLOADS) android.R.string.cancel else R.string.tv_settings_back))
         }
     }
+}
+
+@Composable
+private fun SettingsRow.summaryText(state: SettingsState): String? {
+    if (this is SettingsRow.Account) return state.accountSummary
+    if (id in state.disabledKeys) {
+        val passthrough = SettingsToggle.FORCE_PASSTHROUGH.key !in state.disabledKeys
+        val reason = when (id) {
+            SettingsToggle.FULL_SUBTITLES.key, SettingsChoice.SUBTITLE_LANGUAGE.key -> R.string.tv_settings_subtitles_hidden
+            SettingsChoice.PASSTHROUGH.key -> R.string.tv_settings_output_unavailable
+            SettingsToggle.FORCE_PASSTHROUGH.key -> R.string.tv_settings_passthrough_required
+            SettingsChoice.AUDIO_SPEED.key -> if (passthrough) R.string.tv_settings_passthrough_active
+                else R.string.tv_settings_codec_speed
+            SettingsToggle.DYNAMIC_DELAY.key, SettingsChoice.AUDIO_DECODER.key -> R.string.tv_settings_passthrough_active
+            SettingsToggle.SPATIAL.key -> if (passthrough) R.string.tv_settings_passthrough_active
+                else R.string.tv_settings_output_unavailable
+            SettingsToggle.DOWNMIX_TV.key, SettingsToggle.DISABLE_DOWNMIX.key -> if (passthrough)
+                R.string.tv_settings_passthrough_active else R.string.tv_settings_spatial_active
+            SettingsChoice.FONT.key -> R.string.tv_settings_font_required
+            else -> if (this is SettingsRow.FontsFolder) R.string.subtitle_fonts_folder_summary_no_picker else 0
+        }
+        if (reason != 0) return stringResource(reason)
+    }
+    return if (summary != 0) stringResource(summary) else null
 }
 
 // Vertical focus search must stay in the current pane, even when the other one is taller.
@@ -362,7 +414,8 @@ internal fun SettingsButton(
                 fontWeight = if (isSection && !selected) FontWeight.Normal else FontWeight.Medium,
                 color = if (isSection && !selected && !focused) colors.textSecondary else colors.onBackground)
             if (value != null) {
-                Text(value, color = colors.onSurface, fontSize = 14.sp, lineHeight = 18.sp)
+                Text(value, color = colors.onSurface, fontSize = 14.sp, lineHeight = 18.sp,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             if (summary != null) {
                 Text(summary, color = colors.textSecondary, fontSize = 13.sp, lineHeight = 17.sp)

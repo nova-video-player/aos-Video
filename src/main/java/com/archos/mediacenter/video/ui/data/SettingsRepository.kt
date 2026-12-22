@@ -16,17 +16,25 @@ package com.archos.mediacenter.video.ui.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosFeatures
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.utils.AudioSettings
+import com.archos.mediacenter.video.utils.FontsFolderSafPreference
 import com.archos.mediacenter.video.utils.LibraryPreferences
+import com.archos.mediacenter.video.utils.OpenSubtitlesApiHelper
+import com.archos.mediacenter.video.utils.SubtitlePreferences
 import com.archos.mediacenter.video.utils.PlaybackPreferences
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 
@@ -48,12 +56,26 @@ internal enum class SettingsToggle(val key: String) {
     FORCE_PASSTHROUGH(Classic.KEY_FORCE_AUDIO_PASSTHROUGH),
     SPATIAL(AudioSettings.SPATIAL),
     DOWNMIX_TV(AudioSettings.DOWNMIX_TV),
-    DISABLE_DOWNMIX(AudioSettings.DISABLE_DOWNMIX)
+    DISABLE_DOWNMIX(AudioSettings.DISABLE_DOWNMIX),
+    HIDE_SUBTITLES(Classic.KEY_SUBTITLES_HIDE),
+    FULL_SUBTITLES(Classic.KEY_SUBTITLES_SHOW_FULL_FOR_LOCAL_AUDIO),
+    SUBTITLE_MARGINS("subtitle_use_margins")
 }
+
+internal const val DOWNLOAD_LANGUAGES = "languages_list"
+
+internal data class SubtitleFonts(
+    val available: Boolean = false,
+    val folder: String? = null,
+    val choices: List<SettingOption> = emptyList()
+)
 
 internal data class SettingsState(
     val enabled: Set<SettingsToggle>,
     val values: Map<SettingsChoice, String>,
+    val downloads: Set<String>,
+    val accountSummary: String,
+    val fonts: SubtitleFonts,
     val audio: AudioSettings,
     val isTv: Boolean,
     val advanced: Boolean,
@@ -71,6 +93,8 @@ internal class SettingsRepository(
 ) {
     private val app = context.applicationContext
     private val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+    private val account = app.getSharedPreferences(OpenSubtitlesApiHelper.OS_PREFS_NAME, Context.MODE_PRIVATE)
+    private val fonts = MutableStateFlow(SubtitleFonts())
     private val definitions = SettingsDefinitions(app.resources)
     private val advancedClicks = PlaybackPreferences.AdvancedClicks()
     private val isTv = ArchosFeatures.isAndroidTV(app)
@@ -78,10 +102,18 @@ internal class SettingsRepository(
 
     fun snapshot(): SettingsState {
         val audio = audioOutput()
-        val disabled = definitions.disabledKeys(prefs) + audio.disabledKeys(prefs)
+        val disabled = definitions.disabledKeys(prefs)
+        disabled.addAll(audio.disabledKeys(prefs))
+        val catalog = fonts.value
+        if (!catalog.available) disabled.add(Classic.KEY_SUBTITLE_FONTS_FOLDER_URI)
+        if (catalog.choices.isNotEmpty()) disabled.remove(Classic.KEY_SUBTITLE_DEFAULT_FONT)
         return SettingsState(
             enabled = SettingsToggle.entries.filterTo(mutableSetOf()) { definitions.checked(it.key, prefs) },
             values = SettingsChoice.entries.associateWith(::readValue),
+            downloads = prefs.getStringSet(DOWNLOAD_LANGUAGES, null)?.toSet().orEmpty()
+                .ifEmpty { setOf(Locale.getDefault().language) },
+            accountSummary = SubtitlePreferences.accountSummary(app.resources, account),
+            fonts = catalog,
             audio = audio,
             isTv = isTv,
             advanced = prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false),
@@ -98,7 +130,8 @@ internal class SettingsRepository(
         val stored = prefs.getString(key, null)
         return when (choice) {
             SettingsChoice.PASSTHROUGH -> AudioSettings.savedMode(prefs)
-            SettingsChoice.AUDIO_LANGUAGE -> stored ?: Locale.getDefault().language
+            SettingsChoice.FONT -> stored.orEmpty()
+            SettingsChoice.SUBTITLE_LANGUAGE, SettingsChoice.AUDIO_LANGUAGE -> stored ?: Locale.getDefault().language
             SettingsChoice.DOLBY_VISION -> stored ?: Classic.getDolbyVisionModeValue(
                 prefs.getBoolean(Classic.KEY_DISABLE_DOLBY_VISION, false))
             SettingsChoice.PALETTE -> stored?.takeIf { value -> NovaThemePreset.entries.any { it.key == value } } ?: fallback
@@ -106,22 +139,45 @@ internal class SettingsRepository(
         }
     }
 
-    val changes = callbackFlow {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key in definitions || key == Classic.KEY_ADVANCED_VIDEO_ENABLED) {
-                trySend(snapshot())
+    private val preferenceChanges = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { source, key ->
+            if (source === account || key == null || key in definitions || key == Classic.KEY_ADVANCED_VIDEO_ENABLED) {
+                trySend(Unit)
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        account.registerOnSharedPreferenceChangeListener(listener)
         val application = app as? CustomApplication
-        val routeChanged = Runnable { trySend(snapshot()) }
+        val routeChanged = Runnable { trySend(Unit) }
         application?.addAudioOutputListener(routeChanged)
-        trySend(snapshot())
+        trySend(Unit)
         awaitClose {
             application?.removeAudioOutputListener(routeChanged)
             prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            account.unregisterOnSharedPreferenceChangeListener(listener)
         }
     }.conflate()
+
+    val changes = preferenceChanges.combine(fonts) { _, _ -> snapshot() }
+
+    // Only enter the document provider after opening the Subtitles pane or picking a folder.
+    suspend fun refreshFonts(force: Boolean) = withContext(Dispatchers.IO) {
+        val available = FontsFolderSafPreference.isFolderPickerAvailable(app)
+        val saved = prefs.getString(Classic.KEY_SUBTITLE_FONTS_FOLDER_URI, null)
+        val choices = if (saved == null) emptyList() else {
+            SubtitlePreferences.syncFonts(app, saved.toUri(), force).map { (label, value) ->
+                SettingOption(value, label)
+            }
+        }
+        if (saved == prefs.getString(Classic.KEY_SUBTITLE_FONTS_FOLDER_URI, null)) {
+            fonts.value = SubtitleFonts(available, saved?.let(FontsFolderSafPreference::folderLabel), choices)
+        }
+    }
+
+    fun setDownloads(values: Set<String>) {
+        if (values.isEmpty() || values.any { code -> definitions.languages(app).none { it.value == code } }) return
+        prefs.edit { putStringSet(DOWNLOAD_LANGUAGES, values.toSet()) }
+    }
 
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) {
         if (toggle.key in snapshot().disabledKeys) return

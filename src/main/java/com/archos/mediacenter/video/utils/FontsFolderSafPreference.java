@@ -27,6 +27,7 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.preference.Preference;
+import androidx.preference.PreferenceManager;
 import androidx.preference.PreferenceViewHolder;
 import android.util.AttributeSet;
 import android.util.Log;
@@ -133,15 +134,28 @@ public class FontsFolderSafPreference extends Preference {
             Log.w(TAG, "onClick: no tree picker launcher registered, ignoring");
             return;
         }
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        ResolveInfo picker = resolveRealFolderPicker(getContext());
-        if (picker == null) {
+        Intent intent = createPickerIntent(getContext());
+        if (intent == null) {
             showNoFolderPickerMessage();
             return;
         }
+        try {
+            mTreePickerLauncher.launch(intent);
+        } catch (ActivityNotFoundException e) {
+            // Picker disappeared between the resolveActivity() check and the launch.
+            Log.w(TAG, "onClick: no activity handles ACTION_OPEN_DOCUMENT_TREE");
+            showNoFolderPickerMessage();
+        }
+    }
+
+    /** Return null when the only installed picker is a TV framework stub. */
+    public static Intent createPickerIntent(Context context) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        ResolveInfo picker = resolveRealFolderPicker(context);
+        if (picker == null) return null;
         // If the TV stub would win default resolution, target the real picker explicitly
         // so the stub cannot intercept the launch and show its toast instead.
-        ResolveInfo defaultPicker = getContext().getPackageManager()
+        ResolveInfo defaultPicker = context.getPackageManager()
                 .resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
         if (defaultPicker == null || isStubFolderPicker(defaultPicker)) {
             ActivityInfo activityInfo = picker.activityInfo;
@@ -152,7 +166,7 @@ public class FontsFolderSafPreference extends Preference {
         // Best-effort hint to start the system picker at the last-picked folder, if any.
         // The Files app is free to ignore this; it's a hint, not a guarantee, unlike
         // FolderPicker's own EXTRA_CURRENT_SELECTION which that app fully honored.
-        String savedUriString = getSharedPreferences().getString(
+        String savedUriString = PreferenceManager.getDefaultSharedPreferences(context).getString(
                 VideoPreferencesCommon.KEY_SUBTITLE_FONTS_FOLDER_URI, null);
         if (savedUriString != null) {
             try {
@@ -163,13 +177,7 @@ public class FontsFolderSafPreference extends Preference {
                 // Malformed/stale saved URI -- not worth failing the whole picker launch over.
             }
         }
-        try {
-            mTreePickerLauncher.launch(intent);
-        } catch (ActivityNotFoundException e) {
-            // Picker disappeared between the resolveActivity() check and the launch.
-            Log.w(TAG, "onClick: no activity handles ACTION_OPEN_DOCUMENT_TREE");
-            showNoFolderPickerMessage();
-        }
+        return intent;
     }
 
     public CharSequence getSummary() {
@@ -181,6 +189,10 @@ public class FontsFolderSafPreference extends Preference {
         if (savedUriString == null) {
             return getContext().getString(R.string.subtitle_fonts_folder_summary);
         }
+        return folderLabel(savedUriString);
+    }
+
+    public static String folderLabel(String savedUriString) {
         try {
             Uri uri = Uri.parse(savedUriString);
             String docId = uri.getLastPathSegment();

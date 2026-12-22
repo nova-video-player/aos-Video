@@ -100,6 +100,6 @@ internal class SettingsDefinitions(resources: Resources) {
         return isEnabled(parent, prefs) && checked(parent, prefs) != get(parent).disableDependentsState
     }
 
-    fun disabledKeys(prefs: SharedPreferences) = byKey.keys.filterNotTo(mutableSetOf()) { isEnabled(it, prefs) }
+    fun disabledKeys(prefs: SharedPreferences) = byKey.keys.filterNotTo(mutableSetOf<String>()) { isEnabled(it, prefs) }
     operator fun contains(key: String) = key in byKey
 }

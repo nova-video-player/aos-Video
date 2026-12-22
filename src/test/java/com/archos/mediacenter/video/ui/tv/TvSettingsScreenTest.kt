@@ -134,6 +134,26 @@ class TvSettingsScreenTest {
     }
 
     @Test
+    @Config(sdk = [36], qualifiers = "w960dp-h540dp-land-television")
+    fun downloadLanguagesRequireConfirmationAndBackDiscardsTheDraft() = onScreen {
+        repeat(4) { press(DOWN) }
+        press(RIGHT)
+        repeat(4) { press(DOWN) }
+        val original = state.downloads
+        press(OK)
+        press(DOWN)
+        press(OK)
+        press(LEFT)
+        assertEquals(original, state.downloads)
+        press(OK)
+        press(DOWN)
+        press(OK)
+        press(RIGHT)
+        press(OK)
+        assertEquals(original + state.definitions.languages(this)[1].value, state.downloads)
+    }
+
+    @Test
     fun rowsReuseTheClassicTitlesAndSummaries() {
         val tv = state.copy(supportsWatchNext = true)
         val rows = SettingsSection.entries.flatMap { it.rows(tv) }.associateBy { it.id }
@@ -191,7 +211,8 @@ class TvSettingsScreenTest {
                     }, select = { choice, value ->
                         if (choice == SettingsChoice.PALETTE) palettes.add(NovaThemePreset.fromKey(value))
                         state = state.copy(values = state.values + (choice to value))
-                    }, leaveAdvanced = {}, openClassic = { roots.add(it) })
+                    }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
+                        openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, openClassic = { roots.add(it) })
                 }
             }
             controller.windowFocusChanged(true)

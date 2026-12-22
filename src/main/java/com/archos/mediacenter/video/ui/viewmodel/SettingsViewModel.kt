@@ -20,6 +20,9 @@ import com.archos.mediacenter.video.ui.data.SettingsRepository
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.stateIn
 
 internal class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -29,4 +32,11 @@ internal class SettingsViewModel(application: Application) : AndroidViewModel(ap
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) = repository.setEnabled(toggle, enabled)
     fun select(choice: SettingsChoice, value: String) = repository.select(choice, value)
     fun leaveAdvanced() = repository.leaveAdvanced()
+    fun setDownloads(values: Set<String>) = repository.setDownloads(values)
+
+    private val fontSync = Mutex()
+
+    fun refreshFonts(force: Boolean = false) {
+        viewModelScope.launch { fontSync.withLock { repository.refreshFonts(force) } }
+    }
 }

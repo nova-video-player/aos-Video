@@ -100,7 +100,18 @@ public class VideoPreferencesSubScreenTest {
                         subFragment.getPreferenceScreen().getPreferenceCount() > 0);
 
                 // Verify activity launchers are plain Preferences, not PreferenceScreens
-                if (VideoPreferencesCommon.KEY_NETSHARE_CATEGORY.equals(key)) {
+                if (VideoPreferencesCommon.KEY_SUBTITLES_CATEGORY.equals(key)) {
+                    CheckBoxPreference hide = subFragment.findPreference(VideoPreferencesCommon.KEY_SUBTITLES_HIDE);
+                    Preference language = subFragment.findPreference(VideoPreferencesCommon.KEY_SUBTITLES_FAV_LANG);
+                    Preference full = subFragment.findPreference(
+                            VideoPreferencesCommon.KEY_SUBTITLES_SHOW_FULL_FOR_LOCAL_AUDIO);
+                    hide.setChecked(true);
+                    assertFalse(language.isEnabled());
+                    assertFalse(full.isEnabled());
+                    hide.setChecked(false);
+                    assertTrue(language.isEnabled());
+                    assertTrue(full.isEnabled());
+                } else if (VideoPreferencesCommon.KEY_NETSHARE_CATEGORY.equals(key)) {
                     Preference shareFolders = subFragment.findPreference(VideoPreferencesCommon.KEY_SHARED_FOLDERS);
                     assertNotNull(shareFolders);
                     assertFalse(shareFolders instanceof PreferenceScreen);

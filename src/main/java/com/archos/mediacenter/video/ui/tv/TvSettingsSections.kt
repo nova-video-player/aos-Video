@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.tv
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.data.DOWNLOAD_LANGUAGES
 import com.archos.mediacenter.video.ui.data.SettingDefinition
 import com.archos.mediacenter.video.ui.data.SettingsDefinitions
 import com.archos.mediacenter.video.ui.data.SettingsState
@@ -62,6 +63,9 @@ internal sealed class SettingsRow(
     }
 
     class Choice(val choice: SettingsChoice, spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
+    class Downloads(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
+    class Account(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
+    class FontsFolder(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class LeaveAdvanced(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
 }
 
@@ -125,7 +129,18 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             if (state.advanced) choice(SettingsChoice.PARSER_SYNC)
             link(root, R.string.tv_settings_audio_hint)
         }
-        SettingsSection.SUBTITLES -> link(root, R.string.tv_settings_subtitles_hint)
+        SettingsSection.SUBTITLES -> {
+            toggle(SettingsToggle.HIDE_SUBTITLES)
+            choice(SettingsChoice.SUBTITLE_LANGUAGE)
+            toggle(SettingsToggle.FULL_SUBTITLES)
+            add(SettingsRow.Account(definitions[Classic.KEY_SUBTITILES_CREDENTIALS]))
+            add(SettingsRow.Downloads(definitions[DOWNLOAD_LANGUAGES]))
+            choice(SettingsChoice.ENCODING)
+            toggle(SettingsToggle.SUBTITLE_MARGINS)
+            add(SettingsRow.FontsFolder(definitions[Classic.KEY_SUBTITLE_FONTS_FOLDER_URI]))
+            choice(SettingsChoice.FONT)
+            link(root, R.string.tv_settings_subtitles_hint)
+        }
         SettingsSection.METADATA -> link(root, R.string.tv_settings_metadata_hint)
         SettingsSection.NETWORK -> {
             link(Classic.KEY_NETSHARE_CATEGORY)

@@ -246,6 +246,7 @@
         app:iconSpaceReserved="false">
         <CheckBoxPreference
             android:defaultValue="false"
+            android:disableDependentsState="true"
             android:key="subtitles_hide_default"
             android:summary="@string/subtitles_hide_default_summary"
             android:title="@string/subtitles_hide_default"
@@ -254,12 +255,14 @@
             android:dialogTitle="@string/favSubLang_title"
             android:entries="@array/entries_list_preference"
             android:entryValues="@array/entryvalues_list_preference"
+            android:dependency="subtitles_hide_default"
             android:key="favSubLang"
             android:summary="@string/favSubLang_summary"
             android:title="@string/favSubLang_title"
             app:iconSpaceReserved="false"/>
         <CheckBoxPreference
             android:defaultValue="false"
+            android:dependency="subtitles_hide_default"
             android:key="subtitles_show_full_for_local_audio"
             android:summary="@string/subtitles_show_full_for_local_audio_summary"
             android:title="@string/subtitles_show_full_for_local_audio_title"

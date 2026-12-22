@@ -1163,6 +1163,13 @@
     <string name="modern_classic_details">Classic Details</string>
 
     <!-- Modern TV settings -->
+    <string name="tv_settings_subtitles_hidden">Turn off Hide subtitles by default to change this setting.</string>
+    <string name="tv_settings_output_unavailable">The current audio output does not support this option.</string>
+    <string name="tv_settings_passthrough_required">Select an audio passthrough mode first.</string>
+    <string name="tv_settings_passthrough_active">Turn off audio passthrough to change this setting.</string>
+    <string name="tv_settings_codec_speed">Select a decoder other than MediaCodec to adjust playback speed.</string>
+    <string name="tv_settings_spatial_active">Turn off spatial audio to change the stereo downmix.</string>
+    <string name="tv_settings_font_required">Choose a folder containing supported subtitle fonts first.</string>
     <string name="tv_settings_home">Home &amp; library</string>
     <string name="tv_settings_appearance">Appearance</string>
     <string name="tv_settings_metadata">Metadata &amp; scans</string>

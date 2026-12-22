@@ -33,7 +33,10 @@ internal enum class SettingsChoice(val key: String) {
     PASSTHROUGH(AudioSettings.MODE),
     AUDIO_INTERFACE(Classic.KEY_AUDIO_INTERFACE_CHOICE),
     AUDIO_DECODER(Classic.KEY_AUDIO_DECODER_CHOICE),
-    PARSER_SYNC(Classic.KEY_PARSER_SYNC_MODE);
+    PARSER_SYNC(Classic.KEY_PARSER_SYNC_MODE),
+    SUBTITLE_LANGUAGE(Classic.KEY_SUBTITLES_FAV_LANG),
+    ENCODING("codepage"),
+    FONT(Classic.KEY_SUBTITLE_DEFAULT_FONT);
 
     val advanced get() = numeric || this == VIDEO_DECODER || this == AUDIO_INTERFACE || this == PARSER_SYNC
     val numeric get() = this == BUFFER || this == IFRAME
@@ -48,7 +51,10 @@ internal data class SettingOption(
 /** Both the picker and the write path use the same device-filtered choices. */
 internal fun SettingsState.options(context: Context, choice: SettingsChoice): List<SettingOption> {
     if (choice.numeric) return emptyList()
-    if (choice == SettingsChoice.AUDIO_LANGUAGE) return definitions.languages(context)
+    if (choice == SettingsChoice.FONT) return fonts.choices
+    if (choice == SettingsChoice.AUDIO_LANGUAGE || choice == SettingsChoice.SUBTITLE_LANGUAGE) {
+        return definitions.languages(context)
+    }
     if (choice == SettingsChoice.REFRESH) {
         return PlaybackPreferences.REFRESH_MODES.filter { PlaybackPreferences.showRefreshMode(it, isTv) }.map { mode ->
             val title = definitions["refresh_rate_mode_$mode"].title
@@ -59,6 +65,7 @@ internal fun SettingsState.options(context: Context, choice: SettingsChoice): Li
     }
     val spec = definitions[choice.key]
     val labels = context.resources.getStringArray(spec.labels)
+    if (choice == SettingsChoice.ENCODING) labels[0] = PlaybackPreferences.defaultCodepageLabel(context)
     val values = context.resources.getStringArray(spec.values)
     return values.zip(labels) { value, label -> SettingOption(value, label) }
         .filter { choice != SettingsChoice.PASSTHROUGH || audio.supports(it.value) }

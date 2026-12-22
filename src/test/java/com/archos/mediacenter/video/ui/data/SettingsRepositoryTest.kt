@@ -49,7 +49,8 @@ class SettingsRepositoryTest {
         val state = SettingsRepository(app).snapshot()
         assertEquals(NovaThemePreset.BLACK.key, state.values[SettingsChoice.PALETTE])
         assertEquals(setOf(SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
-            SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT, SettingsToggle.DYNAMIC_DELAY), state.enabled)
+            SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT,
+            SettingsToggle.DYNAMIC_DELAY, SettingsToggle.SUBTITLE_MARGINS), state.enabled)
         assertEquals(before, prefs.all)
     }
 
@@ -170,6 +171,47 @@ class SettingsRepositoryTest {
         assertTrue(SettingsToggle.SPATIAL in repo.snapshot().enabled)
         repo.select(SettingsChoice.AUDIO_DECODER, "2")
         assertTrue(SettingsChoice.AUDIO_SPEED.key in repo.snapshot().disabledKeys)
+    }
+
+    @Test
+    fun subtitlesRespectXmlDependenciesAndKeepReadingAndDownloadLanguagesIndependent() {
+        val repo = SettingsRepository(app)
+        val language = SettingsChoice.SUBTITLE_LANGUAGE
+        val hide = SettingsToggle.HIDE_SUBTITLES
+        val full = SettingsToggle.FULL_SUBTITLES
+        val languages = repo.snapshot().options(app, language)
+        assertEquals(languages, repo.snapshot().options(app, SettingsChoice.AUDIO_LANGUAGE))
+        assertTrue(languages.size > 50)
+        assertEquals(languages.size, languages.map { it.value }.distinct().size)
+        repo.select(language, "fr")
+        repo.setEnabled(full, true)
+        repo.setEnabled(hide, true)
+        assertTrue(language.key in repo.snapshot().disabledKeys)
+        assertTrue(full.key in repo.snapshot().disabledKeys)
+        repo.select(language, "de")
+        repo.setEnabled(full, false)
+        repo.setDownloads(setOf("fr", "en"))
+        repo.setDownloads(emptySet())
+        repo.setDownloads(setOf("unknown"))
+        assertEquals(setOf("fr", "en"), prefs.getStringSet(DOWNLOAD_LANGUAGES, null))
+        assertEquals("fr", prefs.getString("favSubLang", null))
+        repo.setEnabled(hide, false)
+        assertFalse(language.key in repo.snapshot().disabledKeys)
+        assertTrue(full in repo.snapshot().enabled)
+        repo.select(SettingsChoice.ENCODING, "1252")
+        assertEquals("1252", prefs.getString("codepage", null))
+        assertFalse(repo.snapshot().options(app, SettingsChoice.ENCODING).first().label.contains("%s"))
+    }
+
+    @Test
+    fun fontSelectionRequiresARealCatalogAndAValidPickerResult() = runBlocking {
+        val repo = SettingsRepository(app)
+        repo.refreshFonts(false)
+        assertTrue(SettingsChoice.FONT.key in repo.snapshot().disabledKeys)
+        repo.select(SettingsChoice.FONT, "missing.ttf")
+        assertFalse(prefs.contains(SettingsChoice.FONT.key))
+        assertEquals(null, com.archos.mediacenter.video.utils.SubtitlePreferences.persistFolder(app, null))
+        assertFalse(prefs.contains("subtitle_fonts_folder_uri"))
     }
 
     @Test

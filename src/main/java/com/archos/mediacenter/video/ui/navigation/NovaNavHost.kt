@@ -38,7 +38,6 @@ import com.archos.mediacenter.video.ui.model.CollectionPreviewSeed
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.TvShowPreviewSeed
 import com.archos.mediacenter.video.ui.model.VideoPreviewSeed
-import com.archos.mediacenter.video.ui.tv.TvSettingsScreen
 import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
 
 internal const val ROUTE_HOME = "home"
@@ -100,8 +99,7 @@ internal fun NovaNavigation.NovaNavHost() {
                 if (isTvMode) {
                     composable(ROUTE_SETTINGS) { entry ->
                         val model: SettingsViewModel = viewModel(entry)
-                        val state by model.state.collectAsStateWithLifecycle()
-                        TvSettingsScreen(state, model::setEnabled, model::select, model::leaveAdvanced, openPreferences)
+                        TvSettingsRoute(model, openPreferences)
                     }
                 }
                 composable(ROUTE_HOME) {

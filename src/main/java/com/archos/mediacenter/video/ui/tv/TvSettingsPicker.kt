@@ -13,6 +13,7 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.tv
 
+import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -72,6 +72,50 @@ internal fun TvSettingsPicker(options: List<SettingOption>, selected: String, on
             // A long list may compose its saved row only after the first layout pass.
             if (i == index && !entered) {
                 LaunchedEffect(Unit) { entered = focus.requestFocus() }
+            }
+        }
+    }
+}
+
+/** Changes stay local until OK on the confirmation button. Back discards the draft. */
+@Composable
+internal fun TvDownloadLanguages(
+    options: List<SettingOption>,
+    saved: Set<String>,
+    rtl: Boolean,
+    onSave: (Set<String>) -> Unit
+) {
+    var draft by rememberSaveable { mutableStateOf(options.map { it.value }.filter { it in saved }) }
+    val confirm = remember { FocusRequester() }
+    val first = remember { FocusRequester() }
+    val forward = if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+    var entered by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().settingsFocusGroup().onPreviewKeyEvent {
+            val key = it.nativeKeyEvent
+            if (key.keyCode != forward) return@onPreviewKeyEvent false
+            if (key.action == KeyEvent.ACTION_DOWN && draft.isNotEmpty()) confirm.requestFocus()
+            true
+        },
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        SettingsButton(
+            title = stringResource(android.R.string.ok) + " (${draft.size})",
+            summary = options.filter { it.value in draft }.joinToString(limit = 4, truncated = "…") { it.label },
+            enabled = draft.isNotEmpty(), requester = confirm,
+            onClick = { onSave(draft.toSet()) }
+        )
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            itemsIndexed(options, key = { _, option -> option.value }) { index, option ->
+                val checked = option.value in draft
+                SettingsButton(
+                    title = option.label, checked = checked,
+                    requester = first.takeIf { index == 0 },
+                    onClick = { draft = if (checked) draft - option.value else draft + option.value }
+                )
+                if (index == 0 && !entered) {
+                    LaunchedEffect(Unit) { entered = first.requestFocus() }
+                }
             }
         }
     }
