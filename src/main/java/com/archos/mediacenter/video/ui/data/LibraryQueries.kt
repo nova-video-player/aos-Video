@@ -14,8 +14,10 @@
 package com.archos.mediacenter.video.ui.data
 
 import android.content.ContentResolver
+import android.database.Cursor
 import com.archos.mediacenter.video.ui.data.mapper.parseVideosCursor
 import com.archos.mediacenter.video.ui.data.mapper.readBuckets
+import com.archos.mediacenter.video.ui.data.query.HomeCardQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryBucket
@@ -29,23 +31,45 @@ internal suspend fun ContentResolver.queryVideos(spec: VideoQuerySpec): List<Hom
 
 internal suspend fun ContentResolver.queryLastAdded(hideWatched: Boolean, smartRows: Boolean): List<HomeVideoItem> {
     if (smartRows) {
-        // A season import can fill the window with one show. Check before mapping
-        // cards or collapsing versions. Some providers defer SQLite errors (including
-        // a missing or unusable partial index) until the first cursor window is read.
-        val recent = queryOrNull {
-            val cursor = queryRaw(VideoQuerySpec.recentSmartAddedSql(hideWatched)) ?: return@queryOrNull null
-            var complete = false
-            try {
-                complete = cursor.count == VideoQuerySpec.LAST_ADDED_LIMIT
-                cursor.takeIf { complete }
-            } finally {
-                if (!complete) cursor.close()
-            }
-        }
-        if (recent != null) return parseVideosCursor(recent).first
+        // A season import can fill the window with one show. Count before mapping
+        // cards or collapsing versions.
+        queryHomeCards(VideoQuerySpec.recentSmartAddedSql(hideWatched), VideoQuerySpec.LAST_ADDED_LIMIT)
+            ?.let { return it }
     }
-    return queryVideosRawWithRowCount(VideoQuerySpec.lastAddedRawSql(hideWatched, smartRows))?.first
+    return queryHomeCards(VideoQuerySpec.lastAddedRawSql(hideWatched, smartRows))
         ?: queryVideos(VideoQuerySpec.lastAdded(hideWatched, smartRows))
+}
+
+internal suspend fun ContentResolver.queryLastPlayed(hideWatched: Boolean, smartRows: Boolean): List<HomeVideoItem> {
+    val spec = VideoQuerySpec.lastPlayed(hideWatched, smartRows)
+    return queryHomeCards(HomeCardQueries.played(hideWatched, spec)) ?: queryVideos(spec)
+}
+
+internal suspend fun ContentResolver.queryNonScrapedCount(hideWatched: Boolean): Int {
+    val spec = VideoQuerySpec.nonScrapedCount(hideWatched)
+    fun Cursor.readCount() = use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    // Keep the same scraper-ID predicate on older libraries without the index.
+    suspend fun count(indexed: Boolean) = queryOrNull {
+        queryRaw(VideoQuerySpec.nonScrapedCountSql(hideWatched, indexed), spec.selectionArgs)?.readCount()
+    }
+    return count(indexed = true) ?: count(indexed = false) ?: querySpec(spec)?.readCount() ?: 0
+}
+
+private suspend fun ContentResolver.queryHomeCards(sql: String, requiredRows: Int? = null): List<HomeVideoItem>? {
+    // Some providers defer SQLite errors (including an unusable partial index)
+    // until the first window is read. Keep that read inside the optional query.
+    val cursor = queryOrNull {
+        val result = queryRaw(sql) ?: return@queryOrNull null
+        var complete = false
+        try {
+            val count = result.count
+            complete = requiredRows == null || count == requiredRows
+            result.takeIf { complete }
+        } finally {
+            if (!complete) result.close()
+        }
+    } ?: return null
+    return parseVideosCursor(cursor).first
 }
 
 internal suspend fun ContentResolver.queryVideosRawWithRowCount(rawSql: String): Pair<List<HomeVideoItem>, Int>? {

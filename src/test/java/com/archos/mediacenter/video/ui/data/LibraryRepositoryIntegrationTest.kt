@@ -21,6 +21,7 @@ import android.os.OperationCanceledException
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
+import com.archos.mediacenter.video.ui.data.query.HomeCardQueries
 import com.archos.mediacenter.video.ui.data.query.MovieQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
@@ -435,6 +436,41 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun lastPlayedCardsMatchProviderAndRecoverWithoutPlaybackIndex() = runBlocking {
+        val resolver = app.contentResolver
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE show SET s_imdb_id='tt3' WHERE _id=3")
+            db.execSQL("UPDATE files SET Archos_lastTimePlayed=100 WHERE _id BETWEEN 10 AND 15")
+            db.execSQL("UPDATE files SET Archos_lastTimePlayed=200 WHERE _id=12")
+            db.execSQL("UPDATE files SET Archos_traktSeen=1 WHERE _id=14")
+            db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=15")
+            db.execSQL("INSERT INTO files(_id,remote_id,_data,media_type,title,archos_title,Archos_lastTimePlayed) " +
+                "VALUES(16,16,'/raw.mkv',3,'Raw','Local title',300)")
+            suspend fun compare(indexed: Boolean) {
+                for (hide in listOf(false, true)) for (smart in listOf(false, true)) {
+                    val spec = VideoQuerySpec.lastPlayed(hide, smart)
+                    val expected = resolver.queryVideos(spec)
+                    if (indexed) {
+                        val raw = resolver.queryVideosRawWithRowCount(HomeCardQueries.played(hide, spec))
+                        assertEquals(expected, raw?.first)
+                    }
+                    assertEquals(expected, resolver.queryLastPlayed(hide, smart))
+                }
+            }
+            compare(true)
+            val count = resolver.queryNonScrapedCount(false)
+            assertTrue(count > 0)
+            db.execSQL("DROP INDEX idx_video_last_played_desc")
+            db.execSQL("DROP INDEX files_scraper_idx")
+            compare(false)
+            assertEquals(count, resolver.queryNonScrapedCount(false))
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Test
     fun lastAddedKeepsProviderOrderingAndSmartRepresentativesBeforeApplyingLimit() = runBlocking {
         db.execSQL("UPDATE show SET s_imdb_id='tt3' WHERE _id=3")
         db.execSQL("UPDATE files SET date_added=100 WHERE _id IN (10,11,13,14,15)")
@@ -447,7 +483,7 @@ class LibraryRepositoryIntegrationTest {
                 val sql = VideoQuerySpec.lastAddedRawSql(hide, smart)
                 val result = checkNotNull(resolver.queryVideosRawWithRowCount(sql))
                 assertEquals("smart=$smart hide=$hide", reference.map { it.id }, result.first.map { it.id })
-                assertEquals(reference.map { it.id }, resolver.queryLastAdded(hide, smart).map { it.id })
+                assertEquals(reference, resolver.queryLastAdded(hide, smart))
                 if (expectedCount != null) assertEquals(expectedCount, result.second)
             }
         }
@@ -490,7 +526,9 @@ class LibraryRepositoryIntegrationTest {
                     if (expectedRecent != null) {
                         val recent = checkNotNull(resolver.queryVideosRawWithRowCount(VideoQuerySpec.recentSmartAddedSql(hide)))
                         assertEquals(expectedRecent, recent.second)
-                        if (expectedRecent == 50) assertEquals(expected, recent.first.map { it.id })
+                        if (expectedRecent == 50) {
+                            assertEquals(resolver.queryVideos(VideoQuerySpec.lastAdded(hide, true)), recent.first)
+                        }
                     }
                     assertEquals(expected, resolver.queryLastAdded(hide, true).map { it.id })
                 }

@@ -65,7 +65,7 @@ internal suspend fun ContentResolver.querySpec(spec: VideoQuerySpec): Cursor? =
 
 // Only optional reads may recover from provider failures. A cancelled read must
 // never trigger a second query through the view.
-internal suspend inline fun queryOrNull(read: () -> Cursor?): Cursor? = try {
+internal suspend inline fun <T> queryOrNull(read: () -> T?): T? = try {
     read()
 } catch (e: CancellationException) {
     throw e

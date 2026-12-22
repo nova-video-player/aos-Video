@@ -179,38 +179,31 @@ data class VideoQuerySpec(
             val eligible = "f.date_added IS NOT NULL AND ${activeFiles(hideWatched)} AND f.Archos_lastTimePlayed=0"
             val cutoff = "SELECT f.date_added FROM $files WHERE $eligible " +
                 "ORDER BY f.date_added DESC LIMIT 1 OFFSET ${RECENT_FILE_WINDOW - 1}"
-            val picks = "SELECT f._id FROM $files " +
+            val picks = "SELECT f.local_id AS chosen FROM $files " +
                 "LEFT JOIN movie m ON m.video_id=f._id " +
                 "LEFT JOIN episode e ON e.video_id=f._id " +
                 "LEFT JOIN show s ON s._id=e.show_episode " +
-                "WHERE $eligible AND f.date_added >= ($cutoff) " +
+                "WHERE $eligible AND f._id IS NOT NULL AND f.date_added >= ($cutoff) " +
                 "GROUP BY $SMART_GROUP_BY HAVING $SMART_GROUP_BY IS NOT NULL " +
                 "ORDER BY MAX(f.date_added) DESC, " +
                 "COALESCE(m.release_date_movie, date(e.aired_episode/1000, 'unixepoch')) DESC, " +
                 "$SMART_GROUP_BY LIMIT $LAST_ADDED_LIMIT"
-            return lastAddedCardsSql(picks, SMART_ADDED_TIES)
+            return HomeCardQueries.added(picks, SMART_ADDED_TIES)
         }
 
-        // Limit narrow rows first. IN allows SQLite to look up the 50 winners by file ID
-        // without materializing the full video view. Reapply the order after the lookup.
+        // Standard row and full-library fallback for smart rows, including undated entries.
         internal fun lastAddedRawSql(hideWatched: Boolean, smartRecentlyRows: Boolean): String {
-            val spec = lastAdded(hideWatched, smartRecentlyRows)
-            // Preserve the grouped view's IMDb key order on ties. The outer IN lookup
-            // otherwise returns ties in file ID order, which can move the focused card.
-            val order = if (smartRecentlyRows) SMART_ADDED_TIES else "_id"
-            val picks = if (smartRecentlyRows) {
-                // Keep the view's IMDb groups and MAX representative, including tied copies.
-                "SELECT _id FROM video WHERE ${spec.selection} GROUP BY ${spec.groupBy} " +
-                    "HAVING ${spec.having} ORDER BY ${spec.sortOrder}"
-            } else {
-                "SELECT f._id FROM files f WHERE ${activeFiles(hideWatched)} ORDER BY $DATE_ADDED DESC, $order LIMIT $LAST_ADDED_LIMIT"
+            if (!smartRecentlyRows) {
+                val files = "SELECT f.local_id AS chosen FROM files f WHERE ${activeFiles(hideWatched)} " +
+                    "AND f._id IS NOT NULL ORDER BY $DATE_ADDED DESC, f._id LIMIT $LAST_ADDED_LIMIT"
+                return HomeCardQueries.added(files, "_id")
             }
-            return lastAddedCardsSql(picks, order)
-        }
-
-        private fun lastAddedCardsSql(picks: String, order: String): String {
+            val spec = lastAdded(hideWatched, smartRecentlyRows = true)
+            val picks = "SELECT _id FROM video WHERE ${spec.selection} GROUP BY ${spec.groupBy} " +
+                "HAVING ${spec.having} ORDER BY ${spec.sortOrder}"
+            // Preserve IMDb key order on ties when looking the full set of winners up again.
             return "SELECT ${BADGE_PROJECTION.joinToString(", ")} FROM video WHERE _id IN ($picks) " +
-                "ORDER BY $DATE_ADDED DESC, $order"
+                "ORDER BY $DATE_ADDED DESC, $SMART_ADDED_TIES"
         }
 
         fun lastAdded(
@@ -281,7 +274,8 @@ data class VideoQuerySpec(
             )
         }
 
-        internal fun nonScrapedCountSql(hideWatched: Boolean): String {
+        internal fun nonScrapedCountSql(hideWatched: Boolean, indexed: Boolean = true): String {
+            val index = if (indexed) " INDEXED BY files_scraper_idx" else ""
             val hideWatchedClause = if (hideWatched) {
                 " AND (${LoaderUtils.HIDE_WATCHED_FILTER})"
             } else {
@@ -289,7 +283,7 @@ data class VideoQuerySpec(
             }
             return """
                 SELECT COUNT(*)
-                FROM files f
+                FROM files f$index
                 WHERE $ACTIVE_FILE_FILTER
                   AND (f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} IS NULL OR f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} <= 0)
                   AND f.${VideoStore.MediaColumns.DATA} NOT LIKE ?$hideWatchedClause

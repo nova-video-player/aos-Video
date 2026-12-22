@@ -15,7 +15,6 @@ package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.database.Cursor
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.player.PrivateMode
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
@@ -244,12 +243,12 @@ class HomeRepository(context: Context) {
             },
             loadLastPlayed = {
                 withContext(Dispatchers.IO) {
-                    queryVideos(VideoQuerySpec.lastPlayed(hideWatched = hideWatched, smartRecentlyRows = smartRows))
+                    appContext.contentResolver.queryLastPlayed(hideWatched, smartRows)
                 }
             },
             loadNonScrapedCount = {
                 withContext(Dispatchers.IO) {
-                    queryNonScrapedCount(VideoQuerySpec.nonScrapedCount(hideWatched = hideWatched))
+                    appContext.contentResolver.queryNonScrapedCount(hideWatched)
                 }
             }
         )
@@ -257,32 +256,6 @@ class HomeRepository(context: Context) {
 
     private suspend fun queryVideos(spec: VideoQuerySpec): List<HomeVideoItem> {
         return appContext.contentResolver.queryVideos(spec)
-    }
-
-    private suspend fun queryNonScrapedCount(spec: VideoQuerySpec): Int {
-        val cameraArg = spec.selectionArgs?.firstOrNull()
-        if (cameraArg != null) {
-            val rawSql = VideoQuerySpec.nonScrapedCountSql(
-                hideWatched = prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)
-            )
-            val rawCursor = queryOrNull {
-                appContext.contentResolver.queryRaw(rawSql, arrayOf(cameraArg))
-            }
-            if (rawCursor != null) {
-                rawCursor.use { c ->
-                    if (c.moveToFirst()) return c.getInt(0)
-                }
-                return 0
-            }
-        }
-        val cursor: Cursor = appContext.contentResolver.querySpec(spec) ?: return 0
-
-        cursor.use { c ->
-            if (c.moveToFirst()) {
-                return c.getInt(0)
-            }
-        }
-        return 0
     }
 
     companion object {
