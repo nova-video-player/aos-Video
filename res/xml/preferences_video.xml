@@ -508,6 +508,7 @@
         <CheckBoxPreference
             android:defaultValue="true"
             android:key="trakt_sync_resume"
+            android:dependency="trakt_live_scrobbling"
             android:persistent="true"
             android:summary="@string/trakt_sync_trakt_resume"
             android:title="@string/trakt_sync_trakt_resume_title"

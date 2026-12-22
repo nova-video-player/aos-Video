@@ -816,6 +816,10 @@
     <string name="trakt_sync_status_error_network">La dernière synchronisation a échoué : erreur réseau</string>
     <string name="trakt_sync_status_error_auth">Erreur d\'authentification — veuillez vous reconnecter</string>
     <string name="trakt_sync_status_error_locked">Compte verrouillé - déverrouiller sur trakt.tv</string>
+    <string name="trakt_age_minutes">%1$d min</string>
+    <string name="trakt_age_hours">%1$d h</string>
+    <string name="trakt_age_days">%1$d j</string>
+    <string name="tv_settings_trakt_requires_live">Activez « Scrobbler en temps réel » pour synchroniser les points de reprise.</string>
     <!-- Combined sign-in summary: "Signed in · <sync status>" -->
     <string name="trakt_signin_summary_logged_sync">Connecté · %1$s</string>
     <string name="show_all">Toutes les vidéos</string>

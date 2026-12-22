@@ -79,7 +79,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -276,7 +275,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private EditTextPreference mStreamBufferSize = null;
     private EditTextPreference mStreamMaxIFrameSize = null;
     private boolean mTraktSignedIn;
-    private Trakt.Status mTraktStatus = Trakt.Status.SUCCESS;
     private TraktSigninDialogPreference mTraktSigninPreference = null;
     private Preference mTraktWipePreference = null;
     private CheckBoxPreference mTraktLiveScrobblingPreference = null;
@@ -293,7 +291,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private CheckBoxPreference mShowAllAnimesRowPreference = null;
     private ListPreference mAnimesSortOrderPreference = null;
 
-    private Handler mHanlder = null;
 
 
     final public static int ACTIVITY_RESULT_UI_MODE_CHANGED = 665;
@@ -405,10 +402,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
     private String getString(int resId) {
         return mPreferencesFragment.getString(resId);
-    }
-
-    private boolean isVisible() {
-        return mPreferencesFragment.isVisible();
     }
 
     private void startActivity(Intent intent) {
@@ -1051,61 +1044,29 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     }
 
     private void setupTraktPreferences() {
-        mHanlder = new Handler(Looper.getMainLooper());
         mTraktSigninPreference = (TraktSigninDialogPreference) findPreference(KEY_TRAKT_SIGNIN);
-        if (mTraktSigninPreference != null) {
-            mTraktSigninPreference.setLauncher(mTraktAuthLauncher);
-            mTraktSigninPreference.setEnabled(true);
-        }
+        if (mTraktSigninPreference == null) return;
+        mTraktSigninPreference.setLauncher(mTraktAuthLauncher);
         mTraktWipePreference = findPreference(KEY_TRAKT_WIPE);
         mTraktLiveScrobblingPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_LIVE_SCROBBLING);
         mTraktSyncProgressPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_SYNC_PROGRESS);
         if (mTraktSyncProgressPreference != null && mTraktLiveScrobblingPreference != null) {
-            // trakt resume must be disabled when no scrobbling
-            boolean enabled = mTraktLiveScrobblingPreference.isChecked() && mTraktLiveScrobblingPreference.isEnabled();
-            mTraktSyncProgressPreference.setEnabled(enabled);
-            mTraktSyncProgressPreference.setSelectable(enabled);
-            mTraktLiveScrobblingPreference.setOnPreferenceChangeListener((preference, o) -> {
-                boolean isEnabled = (Boolean) o && mTraktLiveScrobblingPreference.isEnabled();
-                mTraktSyncProgressPreference.setEnabled(isEnabled);
-                mTraktSyncProgressPreference.setSelectable(isEnabled);
-                if (!(Boolean) o)
-                    mTraktSyncProgressPreference.setChecked(false);
+            // XML controls availability across visits. An explicit opt-out also clears resume sync.
+            mTraktLiveScrobblingPreference.setOnPreferenceChangeListener((preference, value) -> {
+                if (!(Boolean) value) mTraktSyncProgressPreference.setChecked(false);
                 return true;
             });
         }
         mTraktSyncCollectionPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_SYNC_COLLECTION);
-        mTraktForcePushPreference = findPreference("trakt_force_push");
-        mTraktForcePullPreference = findPreference("trakt_force_pull");
-        if (mTraktForcePushPreference != null) {
-            mTraktForcePushPreference.setOnPreferenceClickListener(preference -> {
-                if (Trakt.getAccessTokenFromPreferences(mSharedPreferences) == null) return false;
-                new TraktService.Client(getActivity(), null, false).forcePush();
-                Toast.makeText(getActivity(), R.string.trakt_toast_syncing, Toast.LENGTH_SHORT).show();
-                return true;
-            });
-        }
-        if (mTraktForcePullPreference != null) {
-            mTraktForcePullPreference.setOnPreferenceClickListener(preference -> {
-                if (Trakt.getAccessTokenFromPreferences(mSharedPreferences) == null) return false;
-                new TraktService.Client(getActivity(), null, false).forcePull();
-                Toast.makeText(getActivity(), R.string.trakt_toast_syncing, Toast.LENGTH_SHORT).show();
-                return true;
-            });
-        }
+        mTraktForcePushPreference = setupTraktTransfer(TraktPreferences.Action.PUSH);
+        mTraktForcePullPreference = setupTraktTransfer(TraktPreferences.Action.PULL);
+        updateTraktSignInState();
+    }
 
-        mTraktStatus = Trakt.Status.SUCCESS;
-
-        if (updateTraktSignInState()) {
-            Trakt trakt = new Trakt(getActivity());
-            trakt.setListener(result -> {
-                mTraktStatus = result.status;
-                mHanlder.post(() -> {
-                    if (isVisible())
-                        updateTraktSignInState();
-                });
-            });
-        }
+    private Preference setupTraktTransfer(TraktPreferences.Action action) {
+        Preference pref = findPreference(action.getKey());
+        if (pref != null) pref.setOnPreferenceClickListener(item -> TraktPreferences.transfer(getActivity(), action));
+        return pref;
     }
 
     private void setupNetSharePreferences() {
@@ -1343,90 +1304,30 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             mOsPreferences.unregisterOnSharedPreferenceChangeListener(mOsPrefsListener);
     }
 
-    private void setTraktPreferencesEnabled(boolean enabled) {
-        if (mTraktWipePreference != null) {
-            mTraktWipePreference.setEnabled(enabled);
-            mTraktWipePreference.setSelectable(enabled);
-        }
-        if (mTraktLiveScrobblingPreference != null) {
-            mTraktLiveScrobblingPreference.setEnabled(enabled);
-            mTraktLiveScrobblingPreference.setSelectable(enabled);
-        }
-        if (mTraktSyncCollectionPreference != null) {
-            mTraktSyncCollectionPreference.setEnabled(false);
-            mTraktSyncCollectionPreference.setSelectable(false);
-            mTraktSyncCollectionPreference.setVisible(false);
-        }
-        if (mTraktSyncProgressPreference != null) {
-            // Keep bookmark/resume sync available even if live scrobbling is disabled
-            mTraktSyncProgressPreference.setEnabled(enabled);
-            mTraktSyncProgressPreference.setSelectable(enabled);
-        }
-        if (mTraktForcePushPreference != null) {
-            mTraktForcePushPreference.setEnabled(enabled);
-            mTraktForcePushPreference.setSelectable(enabled);
-        }
-        if (mTraktForcePullPreference != null) {
-            mTraktForcePullPreference.setEnabled(enabled);
-            mTraktForcePullPreference.setSelectable(enabled);
-        }
-        if (mTraktSigninPreference != null) {
-            mTraktSigninPreference.setEnabled(!enabled);
-            mTraktSigninPreference.setSelectable(!enabled);
-        }
-    }
-
-    private void updateTraktSyncStatus() {
+    private void updateTraktSignInState() {
         if (mTraktSigninPreference == null) return;
-        // Guard: if not signed in, reset to the default unsigned summary and stop.
-        if (Trakt.getAccessTokenFromPreferences(mSharedPreferences) == null) {
-            mTraktSigninPreference.setSummary(R.string.trakt_signin_summary);
-            return;
+        TraktPreferences.State state = TraktPreferences.state(getResources(), mSharedPreferences);
+        boolean signedIn = state.getSignedIn();
+        mTraktSigninPreference.setSummary(state.getSummary());
+        mTraktSigninPreference.setEnabled(state.getCanSignIn());
+        mTraktSigninPreference.setSelectable(state.getCanSignIn());
+        if (mTraktSyncCollectionPreference != null) mTraktSyncCollectionPreference.setVisible(false);
+        for (Preference pref : new Preference[]{mTraktLiveScrobblingPreference, mTraktSyncProgressPreference,
+                mTraktForcePushPreference, mTraktForcePullPreference, mTraktWipePreference}) {
+            if (pref == null) continue;
+            pref.setEnabled(signedIn);
+            pref.setSelectable(signedIn);
         }
-        // Guard: if the sign-in flow itself reported an auth error, leave that summary untouched.
-        if (mTraktStatus == Trakt.Status.ERROR_AUTH) return;
-        Resources res = getResources();
-        long lastSync = mSharedPreferences.getLong("trakt_last_sync", 0);
-        int status = mSharedPreferences.getInt(TraktService.PREFERENCE_TRAKT_LAST_SYNC_STATUS, -1);
-        int skippedDuration = mSharedPreferences.getInt(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_DURATION, 0);
-        int skippedMeta = mSharedPreferences.getInt(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_METADATA, 0);
-
-        // Build the status portion of the summary
-        final String statusPart;
-        if (status == TraktService.SYNC_STATUS_ERROR_AUTH) {
-            statusPart = res.getString(R.string.trakt_sync_status_error_auth);
-        } else if (status == TraktService.SYNC_STATUS_ERROR_ACCOUNT_LOCKED) {
-            statusPart = res.getString(R.string.trakt_sync_status_error_locked);
-        } else if (status == TraktService.SYNC_STATUS_ERROR_NETWORK) {
-            statusPart = res.getString(R.string.trakt_sync_status_error_network);
-        } else if (status == TraktService.SYNC_STATUS_ERROR) {
-            statusPart = res.getString(com.archos.medialib.R.string.trakt_toast_syncing_error);
-        } else if (lastSync == 0) {
-            statusPart = res.getString(R.string.trakt_sync_status_never);
+        if (signedIn == mTraktSignedIn) return;
+        mTraktSignedIn = signedIn;
+        if (signedIn) {
+            TraktPreferences.sync(getActivity());
         } else {
-            // Format elapsed time
-            long elapsedSeconds = System.currentTimeMillis() / 1000L - lastSync;
-            final String elapsed;
-            if (elapsedSeconds < 120) {
-                elapsed = "1 min";
-            } else if (elapsedSeconds < 3600) {
-                elapsed = TimeUnit.SECONDS.toMinutes(elapsedSeconds) + " min";
-            } else if (elapsedSeconds < 86400) {
-                elapsed = TimeUnit.SECONDS.toHours(elapsedSeconds) + " hr";
-            } else {
-                elapsed = TimeUnit.SECONDS.toDays(elapsedSeconds) + " day(s)";
-            }
-            if (skippedDuration > 0 && skippedMeta > 0) {
-                statusPart = res.getString(R.string.trakt_sync_status_ok_both_skipped, elapsed, skippedDuration, skippedMeta);
-            } else if (skippedDuration > 0) {
-                statusPart = res.getString(R.string.trakt_sync_status_ok_skipped, elapsed, skippedDuration);
-            } else if (skippedMeta > 0) {
-                statusPart = res.getString(R.string.trakt_sync_status_ok_meta_skipped, elapsed, skippedMeta);
-            } else {
-                statusPart = res.getString(R.string.trakt_sync_status_ok, elapsed);
+            TraktPreferences.clearLocalLink(getActivity());
+            if (mTraktLiveScrobblingPreference != null) {
+                mTraktLiveScrobblingPreference.setChecked(TRAKT_LIVE_SCROBBLING_DEFAULT);
             }
         }
-        mTraktSigninPreference.setSummary(res.getString(R.string.trakt_signin_summary_logged_sync, statusPart));
     }
 
     private void updateOsStatus() {
@@ -1485,34 +1386,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
     public void onSaveInstanceState(Bundle outState) {
     }
-    private boolean updateTraktSignInState() {
-        if (mTraktSigninPreference == null) return false;
-        boolean wasSignedIn = mTraktSignedIn;
-        mTraktSignedIn = Trakt.isTraktV2Enabled(getActivity(), mSharedPreferences);
-        if (mTraktSignedIn) {
-            setTraktPreferencesEnabled(true);
-            if (mTraktStatus == Trakt.Status.ERROR_AUTH) {
-                mTraktSigninPreference.setSummary(getResources().getString(R.string.trakt_signin_summary_logged_error));
-            } else {
-                new TraktService.Client(getActivity(), null, false).sync(0);
-                updateTraktSyncStatus();
-            }
-        } else {
-            if (wasSignedIn) {
-                new TraktService.Client(getActivity(), null, false).wipe();
-            }
-            mTraktSigninPreference.setSummary(R.string.trakt_signin_summary);
-            if (mTraktSyncCollectionPreference != null) {
-                mTraktSyncCollectionPreference.setChecked(TRAKT_SYNC_COLLECTION_DEFAULT);
-            }
-            if (mTraktLiveScrobblingPreference != null) {
-                mTraktLiveScrobblingPreference.setChecked(TRAKT_LIVE_SCROBBLING_DEFAULT);
-            }
-            setTraktPreferencesEnabled(false);
-        }
-        return mTraktSignedIn;
-    }
-
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences,
@@ -1521,16 +1394,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             updateRefreshRateOptions();
         }
         if (key == null) return;
-        if (Trakt.KEY_TRAKT_ACCESS_TOKEN.equals(key)) {
-            if (mTraktSigninPreference == null) return;
-            if (mTraktSignedIn == Trakt.isTraktV2Enabled(getActivity(), sharedPreferences)) return;
-            mTraktStatus = Trakt.Status.SUCCESS;
+        if (TraktPreferences.observes(key)) {
             updateTraktSignInState();
-        } else if (key.equals(TraktService.PREFERENCE_TRAKT_LAST_SYNC_STATUS)
-                || key.equals(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_DURATION)
-                || key.equals(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_METADATA)
-                || key.equals("trakt_last_sync")) {
-            updateTraktSyncStatus();
         } else if (key.equals(KEY_TRAKT_SYNC_COLLECTION)) {
             if (Trakt.isTraktV2Enabled(getActivity(), mSharedPreferences)) {
                 Boolean newBoolean = (Boolean) sharedPreferences.getBoolean(KEY_TRAKT_SYNC_COLLECTION, TRAKT_SYNC_COLLECTION_DEFAULT);

@@ -98,7 +98,7 @@ public class TraktSigninDialogPreference extends Preference {
 
         if (log.isDebugEnabled()) log.debug("performDeviceAuth: launching TraktDeviceAuthActivity for device flow authentication");
 
-        Intent intent = new Intent(activity, TraktDeviceAuthActivity.class);
+        Intent intent = TraktPreferences.signInIntent(activity);
         if (mTraktAuthLauncher != null) {
             mTraktAuthLauncher.launch(intent);
         } else {
