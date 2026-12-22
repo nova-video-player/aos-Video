@@ -1212,6 +1212,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mAudioAlternatives = audio;
             changed = true;
         }
+        if (log.isDebugEnabled()) log.debug("onStreamChoicesUpdated: {} qualities, {} audio languages, changed {}",
+                mStreamQualities.size(), mAudioAlternatives.size(), changed);
         if (changed && mPlayerFrontend != null) mPlayerFrontend.onStreamQualitiesChanged();
     }
 
@@ -1248,6 +1250,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlaybackSession.select(ResumeSource.LIVE, 0);
         }
         mAudioChoice = position;
+        if (log.isDebugEnabled()) log.debug("selectAudioAlternative: language {} of {}", position + 1, getAudioAlternatives().size());
         return true;
     }
 
@@ -1273,6 +1276,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlaybackSession.select(ResumeSource.LIVE, 0);
         }
         mStreamQuality = quality;
+        if (log.isDebugEnabled()) log.debug("selectStreamQuality: {}", quality != null ? quality.height + "p " + quality.bandwidth + " bit/s" : "automatic");
         return true;
     }
 
