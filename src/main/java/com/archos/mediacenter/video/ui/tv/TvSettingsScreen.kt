@@ -79,6 +79,7 @@ import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.options
+import com.archos.mediacenter.video.utils.MetadataPreferences.Action
 
 private enum class Pane { SECTIONS, ITEMS, CHOICES, DOWNLOADS }
 
@@ -92,6 +93,7 @@ internal fun TvSettingsScreen(
     openAccount: () -> Unit,
     chooseFontsFolder: () -> Unit,
     onOpenSubtitles: () -> Unit,
+    runMetadata: (Action) -> Unit,
     openClassic: (String?) -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -105,6 +107,19 @@ internal fun TvSettingsScreen(
         if (browsingSubtitles) onOpenSubtitles()
     }
     val definitions = state.definitions
+    var pending by remember { mutableStateOf<Action?>(null) }
+    pending?.takeIf { it.visible(state.advanced) }?.let { action ->
+        val spec = definitions[action.keyRes]
+        TvConfirmSetting(
+            title = stringResource(spec.title),
+            summary = spec.summary.takeIf { it != 0 }?.let { stringResource(it) },
+            onDismiss = { pending = null },
+            onConfirm = {
+                pending = null
+                runMetadata(action)
+            }
+        )
+    }
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val rows = remember(section, state) { section.rows(state) }
@@ -265,6 +280,11 @@ internal fun TvSettingsScreen(
                                                 is SettingsRow.Choice -> {
                                                     editor = row.choice
                                                     if (!row.choice.numeric) pane = Pane.CHOICES
+                                                }
+                                                is SettingsRow.Metadata -> {
+                                                    // Import already has two confirmation steps with backup details.
+                                                    if (row.action == Action.IMPORT_LIBRARY) runMetadata(row.action)
+                                                    else pending = row.action
                                                 }
                                                 is SettingsRow.Downloads -> pane = Pane.DOWNLOADS
                                                 is SettingsRow.Account -> openAccount()

@@ -15,12 +15,17 @@ package com.archos.mediacenter.video.ui.data
 
 import android.app.Application
 import android.content.pm.PackageManager
+import androidx.fragment.app.FragmentActivity
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
 import com.archos.mediacenter.video.utils.AudioSettings
+import com.archos.mediacenter.video.utils.MediaLibraryBackupService
+import com.archos.mediacenter.video.utils.MetadataPreferences.Action
 import com.archos.mediaprovider.video.LoaderUtils
+import com.archos.mediascraper.AllCollectionScrapeService
+import com.archos.mediascraper.AutoScrapeService
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -32,6 +37,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -50,8 +56,88 @@ class SettingsRepositoryTest {
         assertEquals(NovaThemePreset.BLACK.key, state.values[SettingsChoice.PALETTE])
         assertEquals(setOf(SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
             SettingsToggle.SEPARATE_ANIMATIONS, SettingsToggle.WATCH_NEXT,
-            SettingsToggle.DYNAMIC_DELAY, SettingsToggle.SUBTITLE_MARGINS), state.enabled)
+            SettingsToggle.DYNAMIC_DELAY, SettingsToggle.SUBTITLE_MARGINS, SettingsToggle.AUTO_SCRAPE), state.enabled)
         assertEquals(before, prefs.all)
+    }
+
+    @Test
+    fun metadataChoicesUseTmdbLanguagesAndClassicNfoKeys() {
+        val repo = SettingsRepository(app)
+        val state = repo.snapshot()
+        val scraper = SettingsChoice.SCRAPER_LANGUAGE
+        val subtitles = state.options(app, SettingsChoice.SUBTITLE_LANGUAGE)
+        val choices = state.options(app, scraper)
+        assertTrue(choices.any { it.value == "fr" })
+        assertTrue(choices != subtitles)
+        assertEquals(subtitles, state.options(app, SettingsChoice.SUBTITLE_LANGUAGE))
+        assertEquals(choices.size, choices.map { it.value }.distinct().size)
+        repo.select(scraper, "fr")
+        repo.select(scraper, "unsupported")
+        assertEquals("fr", prefs.getString("favScraperLang", null))
+        assertFalse(prefs.contains(SettingsChoice.SUBTITLE_LANGUAGE.key))
+        assertFalse(SettingsToggle.REUSE_METADATA in state.enabled)
+        repo.setEnabled(SettingsToggle.REUSE_METADATA, true)
+        repo.setEnabled(SettingsToggle.PARSE_NFO, true)
+        repo.setEnabled(SettingsToggle.EXPORT_NFO, true)
+        assertTrue(prefs.getBoolean(AutoScrapeService.KEY_SCRAPE_FROM_DB, false))
+        assertTrue(prefs.getBoolean(app.getString(R.string.network_nfo_parse_prefkey), false))
+        assertTrue(prefs.getBoolean(app.getString(R.string.nfo_export_auto_prefkey), false))
+        repo.setEnabled(SettingsToggle.ADULT_SCRAPE, true)
+        assertFalse(prefs.contains(SettingsToggle.ADULT_SCRAPE.key))
+        assertEquals(null, shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun automaticScrapeOnlyStartsWhenReenabled() {
+        val repo = SettingsRepository(app)
+        repo.setEnabled(SettingsToggle.AUTO_SCRAPE, true)
+        repo.setEnabled(SettingsToggle.AUTO_SCRAPE, false)
+        assertFalse(AutoScrapeService.isEnable(app))
+        assertEquals(null, shadowOf(app).nextStartedService)
+        repo.setEnabled(SettingsToggle.AUTO_SCRAPE, true)
+        assertTrue(AutoScrapeService.isEnable(app))
+        assertEquals(AutoScrapeService::class.java.name, shadowOf(app).nextStartedService.component?.className)
+        repo.setEnabled(SettingsToggle.AUTO_SCRAPE, true)
+        assertEquals(null, shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun exportingTheLibraryLeavesAnActiveScrapeAlone() {
+        val old = LoaderUtils.getScrapeInProgress()
+        try {
+            LoaderUtils.setScrapeInProgress(true)
+            Robolectric.buildActivity(FragmentActivity::class.java).use { controller ->
+                Action.EXPORT_LIBRARY.perform(controller.setup().get())
+                assertEquals(MediaLibraryBackupService.ACTION_EXPORT, shadowOf(app).nextStartedService.action)
+                assertTrue(LoaderUtils.getScrapeInProgress())
+            }
+        } finally {
+            LoaderUtils.setScrapeInProgress(old)
+        }
+    }
+
+    @Test
+    fun manualMetadataJobsKeepTheirDistinctServiceScopes() {
+        Robolectric.buildActivity(FragmentActivity::class.java).use { controller ->
+            val activity = controller.setup().get()
+            Action.RESCRAPE_ALL.perform(activity)
+            val all = shadowOf(app).nextStartedService
+            assertEquals(AutoScrapeService.RESCAN_EVERYTHING, all.action)
+            assertTrue(all.getBooleanExtra(AutoScrapeService.RESCAN_EVERYTHING, false))
+            assertFalse(all.getBooleanExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, true))
+            Action.RESCRAPE_MOVIES.perform(activity)
+            val movies = shadowOf(app).nextStartedService
+            assertEquals(AutoScrapeService.RESCAN_MOVIES, movies.action)
+            assertFalse(movies.getBooleanExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, true))
+            assertFalse(movies.hasExtra(AutoScrapeService.RESCAN_EVERYTHING))
+            Action.RESCRAPE_COLLECTIONS.perform(activity)
+            val sagas = shadowOf(app).nextStartedService
+            assertEquals(AllCollectionScrapeService::class.java.name, sagas.component?.className)
+            assertEquals(AllCollectionScrapeService.INTENT_RESCRAPE_ALL_COLLECTIONS, sagas.action)
+            Action.EXPORT_NFO.perform(activity)
+            assertEquals(AutoScrapeService.EXPORT_EVERYTHING, shadowOf(app).nextStartedService.action)
+            assertEquals(null, shadowOf(app).nextStartedService)
+        }
     }
 
     @Test

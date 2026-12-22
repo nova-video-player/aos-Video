@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -118,6 +120,31 @@ internal fun TvDownloadLanguages(
                 }
             }
         }
+    }
+}
+
+/** Bulk operations must require a deliberate move away from Cancel. */
+@Composable
+internal fun TvConfirmSetting(
+    title: String,
+    summary: String?,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val colors = NovaTheme.colors
+    val cancel = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.width(420.dp).background(colors.surface, RoundedCornerShape(12.dp))
+                .padding(20.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(title, color = colors.onSurface, fontSize = 19.sp)
+            if (summary != null) Text(summary, color = colors.textSecondary, fontSize = 15.sp)
+            SettingsButton(stringResource(android.R.string.cancel), cancel, onClick = onDismiss)
+            SettingsButton(stringResource(android.R.string.ok), null, onClick = onConfirm)
+        }
+        LaunchedEffect(Unit) { cancel.requestFocus() }
     }
 }
 

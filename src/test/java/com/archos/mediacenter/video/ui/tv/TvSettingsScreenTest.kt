@@ -154,6 +154,29 @@ class TvSettingsScreenTest {
     }
 
     @Test
+    fun metadataFollowsXmlOrderAndGuardsAdvancedRows() {
+        val resources = RuntimeEnvironment.getApplication().resources
+        val expected = mutableListOf<String>()
+        val namespace = "http://schemas.android.com/apk/res/android"
+        resources.getXml(R.xml.preferences_video).use { xml ->
+            var metadata = false
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType != XmlPullParser.START_TAG) continue
+                val res = xml.getAttributeResourceValue(namespace, "key", 0)
+                val key = if (res != 0) resources.getString(res) else xml.getAttributeValue(namespace, "key")
+                if (xml.depth == 2) metadata = key == Classic.KEY_SCRAPER_CATEGORY
+                if (metadata && xml.depth == 3 && key != null) expected.add(key)
+            }
+        }
+        val debug = resources.getString(R.string.db_export_manual_prefkey)
+        fun keys(advanced: Boolean) = SettingsSection.METADATA.rows(state.copy(advanced = advanced))
+            .filterNot { it is SettingsRow.Link }.map { it.id }
+        assertEquals(expected - debug - Classic.KEY_ADULT_SCRAPE, keys(false))
+        val adult = com.archos.mediacenter.video.BuildConfig.ADULT_SCRAPE
+        assertEquals(if (adult) expected else expected - Classic.KEY_ADULT_SCRAPE, keys(true))
+    }
+
+    @Test
     fun rowsReuseTheClassicTitlesAndSummaries() {
         val tv = state.copy(supportsWatchNext = true)
         val rows = SettingsSection.entries.flatMap { it.rows(tv) }.associateBy { it.id }
@@ -162,7 +185,9 @@ class TvSettingsScreenTest {
         RuntimeEnvironment.getApplication().resources.getXml(R.xml.preferences_video).use { xml ->
             while (xml.next() != XmlPullParser.END_DOCUMENT) {
                 if (xml.eventType != XmlPullParser.START_TAG) continue
-                val key = xml.getAttributeValue(namespace, "key") ?: continue
+                val keyRes = xml.getAttributeResourceValue(namespace, "key", 0)
+                val key = if (keyRes != 0) RuntimeEnvironment.getApplication().getString(keyRes)
+                    else xml.getAttributeValue(namespace, "key") ?: continue
                 val row = rows[key] ?: continue
                 assertEquals(key, xml.getAttributeResourceValue(namespace, "title", 0), row.title)
                 val summary = xml.getAttributeResourceValue(namespace, "summary", 0)
@@ -212,7 +237,7 @@ class TvSettingsScreenTest {
                         if (choice == SettingsChoice.PALETTE) palettes.add(NovaThemePreset.fromKey(value))
                         state = state.copy(values = state.values + (choice to value))
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
-                        openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, openClassic = { roots.add(it) })
+                        openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = {}, openClassic = { roots.add(it) })
                 }
             }
             controller.windowFocusChanged(true)

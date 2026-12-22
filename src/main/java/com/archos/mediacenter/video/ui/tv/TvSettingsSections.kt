@@ -22,6 +22,7 @@ import com.archos.mediacenter.video.ui.data.SettingsDefinitions
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.data.SettingsChoice
+import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 
 /** TV owns presentation and grouping. Single-screen sections inherit the Classic title. */
@@ -63,6 +64,8 @@ internal sealed class SettingsRow(
     }
 
     class Choice(val choice: SettingsChoice, spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
+    class Metadata(val action: MetadataPreferences.Action, spec: SettingDefinition) :
+        SettingsRow(spec.key, spec.title, spec.summary)
     class Downloads(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class Account(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class FontsFolder(spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
@@ -141,7 +144,18 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             choice(SettingsChoice.FONT)
             link(root, R.string.tv_settings_subtitles_hint)
         }
-        SettingsSection.METADATA -> link(root, R.string.tv_settings_metadata_hint)
+        SettingsSection.METADATA -> {
+            choice(SettingsChoice.SCRAPER_LANGUAGE)
+            toggle(SettingsToggle.AUTO_SCRAPE)
+            toggle(SettingsToggle.REUSE_METADATA)
+            if (MetadataPreferences.showAdult(state.advanced)) toggle(SettingsToggle.ADULT_SCRAPE)
+            toggle(SettingsToggle.PARSE_NFO)
+            toggle(SettingsToggle.EXPORT_NFO)
+            for (action in MetadataPreferences.Action.entries) {
+                if (action.visible(state.advanced)) add(SettingsRow.Metadata(action, definitions[action.keyRes]))
+            }
+            link(root, R.string.tv_settings_metadata_hint)
+        }
         SettingsSection.NETWORK -> {
             link(Classic.KEY_NETSHARE_CATEGORY)
             link(Classic.KEY_STORAGE_CATEGORY)

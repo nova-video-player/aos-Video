@@ -36,7 +36,8 @@ internal enum class SettingsChoice(val key: String) {
     PARSER_SYNC(Classic.KEY_PARSER_SYNC_MODE),
     SUBTITLE_LANGUAGE(Classic.KEY_SUBTITLES_FAV_LANG),
     ENCODING("codepage"),
-    FONT(Classic.KEY_SUBTITLE_DEFAULT_FONT);
+    FONT(Classic.KEY_SUBTITLE_DEFAULT_FONT),
+    SCRAPER_LANGUAGE(Classic.KEY_SCRAPER_FAV_LANG);
 
     val advanced get() = numeric || this == VIDEO_DECODER || this == AUDIO_INTERFACE || this == PARSER_SYNC
     val numeric get() = this == BUFFER || this == IFRAME
@@ -55,6 +56,7 @@ internal fun SettingsState.options(context: Context, choice: SettingsChoice): Li
     if (choice == SettingsChoice.AUDIO_LANGUAGE || choice == SettingsChoice.SUBTITLE_LANGUAGE) {
         return definitions.languages(context)
     }
+    if (choice == SettingsChoice.SCRAPER_LANGUAGE) return definitions.languages(context, Classic.TMDB_LANGUAGES)
     if (choice == SettingsChoice.REFRESH) {
         return PlaybackPreferences.REFRESH_MODES.filter { PlaybackPreferences.showRefreshMode(it, isTv) }.map { mode ->
             val title = definitions["refresh_rate_mode_$mode"].title

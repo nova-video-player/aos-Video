@@ -21,10 +21,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.tv.TvSettingsScreen
+import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
 import com.archos.mediacenter.video.utils.FontsFolderSafPreference
 import com.archos.mediacenter.video.utils.OpenSubtitlesCredentialsDialog
@@ -40,8 +43,17 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: (String?) ->
             model.refreshFonts(force = true)
         }
     }
+    val debugClicks = remember { MetadataPreferences.DebugClicks() }
     TvSettingsScreen(
-        state, model::setEnabled, model::select, model::leaveAdvanced, model::setDownloads,
+        state = state,
+        setEnabled = { setting, enabled ->
+            model.setEnabled(setting, enabled)
+            if (setting == SettingsToggle.EXPORT_NFO) debugClicks.onClick(activity)
+        },
+        select = model::select,
+        leaveAdvanced = model::leaveAdvanced,
+        setDownloads = model::setDownloads,
+        runMetadata = { it.perform(activity) },
         openAccount = {
             val fragments = activity.supportFragmentManager
             val tag = OpenSubtitlesCredentialsDialog::class.java.name

@@ -43,7 +43,7 @@ internal data class SettingDefinition(
  * resolves the new labels. Inflating a PreferenceScreen would also persist its defaults
  * and construct custom preferences that are unrelated to the current screen.
  */
-internal class SettingsDefinitions(resources: Resources) {
+internal class SettingsDefinitions(private val resources: Resources) {
     private val byKey = mutableMapOf<String, SettingDefinition>()
 
     init {
@@ -70,23 +70,25 @@ internal class SettingsDefinitions(resources: Resources) {
         }
     }
 
-    // Runtime lists replace the placeholder arrays in the XML. Resolve on first use
-    // and share them across all three language pickers for this visit.
+    // TMDb and OpenSubtitles use different code lists. Cache each only when its rows are displayed.
+    private val languageLists = mutableMapOf<String, List<SettingOption>>()
     private var languagesLocale: Locale? = null
-    private var languages: List<SettingOption> = emptyList()
 
-    fun languages(context: Context): List<SettingOption> {
+    fun languages(context: Context, codes: String = PlaybackPreferences.OPENSUBTITLES_LANGUAGES): List<SettingOption> {
         val locale = Locale.getDefault()
         if (languagesLocale != locale) {
-            val labels = mutableListOf<String>()
-            val values = mutableListOf<String>()
-            PlaybackPreferences.buildLanguageList(context, PlaybackPreferences.OPENSUBTITLES_LANGUAGES, labels, values)
-            languages = values.zip(labels) { value, label -> SettingOption(value, label) }.distinctBy { it.value }
+            languageLists.clear()
             languagesLocale = locale
         }
-        return languages
+        return languageLists.getOrPut(codes) {
+            val labels = mutableListOf<String>()
+            val values = mutableListOf<String>()
+            PlaybackPreferences.buildLanguageList(context, codes, labels, values)
+            values.zip(labels) { value, label -> SettingOption(value, label) }.distinctBy { it.value }
+        }
     }
 
+    operator fun get(@StringRes keyRes: Int) = get(resources.getString(keyRes))
     operator fun get(key: String) = byKey.getValue(key)
 
     fun checked(key: String, prefs: SharedPreferences): Boolean =

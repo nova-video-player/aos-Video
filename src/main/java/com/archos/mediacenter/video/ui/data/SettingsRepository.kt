@@ -25,6 +25,8 @@ import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.utils.AudioSettings
 import com.archos.mediacenter.video.utils.FontsFolderSafPreference
 import com.archos.mediacenter.video.utils.LibraryPreferences
+import com.archos.mediacenter.video.utils.MetadataPreferences
+import com.archos.mediascraper.AutoScrapeService
 import com.archos.mediacenter.video.utils.OpenSubtitlesApiHelper
 import com.archos.mediacenter.video.utils.SubtitlePreferences
 import com.archos.mediacenter.video.utils.PlaybackPreferences
@@ -59,7 +61,12 @@ internal enum class SettingsToggle(val key: String) {
     DISABLE_DOWNMIX(AudioSettings.DISABLE_DOWNMIX),
     HIDE_SUBTITLES(Classic.KEY_SUBTITLES_HIDE),
     FULL_SUBTITLES(Classic.KEY_SUBTITLES_SHOW_FULL_FOR_LOCAL_AUDIO),
-    SUBTITLE_MARGINS("subtitle_use_margins")
+    SUBTITLE_MARGINS("subtitle_use_margins"),
+    AUTO_SCRAPE(AutoScrapeService.KEY_ENABLE_AUTO_SCRAP),
+    REUSE_METADATA(AutoScrapeService.KEY_SCRAPE_FROM_DB),
+    ADULT_SCRAPE(Classic.KEY_ADULT_SCRAPE),
+    PARSE_NFO("network_nfo_parse"),
+    EXPORT_NFO("nfo_export_auto")
 }
 
 internal const val DOWNLOAD_LANGUAGES = "languages_list"
@@ -131,7 +138,8 @@ internal class SettingsRepository(
         return when (choice) {
             SettingsChoice.PASSTHROUGH -> AudioSettings.savedMode(prefs)
             SettingsChoice.FONT -> stored.orEmpty()
-            SettingsChoice.SUBTITLE_LANGUAGE, SettingsChoice.AUDIO_LANGUAGE -> stored ?: Locale.getDefault().language
+            SettingsChoice.SCRAPER_LANGUAGE, SettingsChoice.SUBTITLE_LANGUAGE,
+            SettingsChoice.AUDIO_LANGUAGE -> stored ?: Locale.getDefault().language
             SettingsChoice.DOLBY_VISION -> stored ?: Classic.getDolbyVisionModeValue(
                 prefs.getBoolean(Classic.KEY_DISABLE_DOLBY_VISION, false))
             SettingsChoice.PALETTE -> stored?.takeIf { value -> NovaThemePreset.entries.any { it.key == value } } ?: fallback
@@ -182,6 +190,12 @@ internal class SettingsRepository(
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) {
         if (toggle.key in snapshot().disabledKeys) return
         when (toggle) {
+            SettingsToggle.AUTO_SCRAPE -> MetadataPreferences.setAutomatic(app, enabled)
+            SettingsToggle.ADULT_SCRAPE -> {
+                if (MetadataPreferences.showAdult(prefs.getBoolean(Classic.KEY_ADVANCED_VIDEO_ENABLED, false))) {
+                    prefs.edit { putBoolean(toggle.key, enabled) }
+                }
+            }
             SettingsToggle.WATCH_NEXT -> {
                 if (supportsWatchNext) WatchNextManager.setEnabled(app, enabled)
             }
