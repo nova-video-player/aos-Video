@@ -120,6 +120,41 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun duplicatesCountTitlesAndEpisodesAndKeepEachFileAddressable() = runBlocking {
+        val repo = DuplicatesRepository(app)
+        val before = repo.load()
+        assertEquals(2, repo.count())
+        assertEquals(2, before.size)
+        assertEquals(setOf(13L, 15L), before.single { !it.episode }.files.map { it.id }.toSet())
+        assertEquals(setOf(10L, 11L), before.single { it.episode }.files.map { it.id }.toSet())
+        db.execSQL("""
+            INSERT INTO files(_id,remote_id,_data,media_type) VALUES
+            (100,100,'smb://user:pass@nas/share/A.mkv?token=test',3),
+            (101,101,'/A.mkv',3),(102,102,'/B.mkv',3)
+        """)
+        db.execSQL("""
+            INSERT INTO movie(_id,video_id,name_movie,year_movie,m_online_id) VALUES
+            (101,100,'Dune',1984,501),(102,101,'Other',2000,0),(103,102,'Other',2000,0)
+        """)
+        db.execSQL("UPDATE files SET Archos_traktSeen=1 WHERE _id=100")
+        assertEquals(2, repo.count())
+        val movie = repo.load().single { !it.episode }
+        assertEquals(3, movie.files.size)
+        assertEquals("smb://nas/share", movie.files.single { it.id == 100L }.folder)
+        assertEquals("A.mkv", movie.files.single { it.id == 100L }.name)
+        db.execSQL("UPDATE files SET Archos_smbserver=987 WHERE _id=100")
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=15")
+        assertEquals(1, repo.count())
+        assertTrue(repo.load().single().episode)
+        db.execSQL("UPDATE episode SET season_episode=2 WHERE video_id=11")
+        assertEquals(0, repo.count())
+        db.execSQL("UPDATE episode SET season_episode=1 WHERE video_id=11")
+        db.execSQL("UPDATE files SET volume_hidden=1 WHERE _id=11")
+        assertEquals(0, repo.count())
+        assertTrue(repo.load().isEmpty())
+    }
+
+    @Test
     fun nonScrapedRowsFollowHomeVisibilityWithoutMergingFiles() = runBlocking {
         db.execSQL("""
             INSERT INTO files(_id,remote_id,_data,title,media_type,ArchosMediaScraper_id,duration,date_added) VALUES

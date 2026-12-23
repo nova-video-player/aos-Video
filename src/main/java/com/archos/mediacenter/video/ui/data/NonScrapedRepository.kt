@@ -43,11 +43,6 @@ internal enum class MissingGroup(val label: Int) {
     SOURCE(R.string.unmatched_source), STATUS(R.string.unmatched_status)
 }
 
-/** Network URIs may carry a query or credentials. Only the decoded file segment is displayable. */
-internal fun Video.libraryFileName(): String =
-    if (filePath.startsWith("/")) fileNameWithExtension.ifBlank { name.orEmpty() }
-    else fileUri.let { it?.lastPathSegment.orEmpty().ifBlank { it?.host.orEmpty() } }
-
 /** One library file per row. Never resolve a network file or expose URI credentials. */
 internal class UnmatchedVideo(val video: Video, val added: Long, val scraperId: Long) {
     val id = video.id
@@ -61,23 +56,9 @@ internal class UnmatchedVideo(val video: Video, val added: Long, val scraperId: 
         -1L -> R.string.unmatched_removed
         else -> R.string.unmatched_pending
     }
-    val source: String
-    val folder: String
-
-    init {
-        val uri = video.fileUri
-        val local = video.filePath.startsWith("/")
-        val path = if (local) video.filePath else uri?.path.orEmpty()
-        val parent = path.substringBeforeLast('/', "")
-        source = if (local) {
-            when {
-                path.startsWith("/storage/emulated/") -> path.split('/', limit = 5).take(4).joinToString("/")
-                path.startsWith("/storage/") -> path.split('/', limit = 4).take(3).joinToString("/")
-                else -> "/"
-            }
-        } else listOfNotNull(uri?.scheme, uri?.host).joinToString("://")
-        folder = if (local) parent.ifEmpty { "/" } else source + parent
-    }
+    private val location = LibraryLocation(video)
+    val source = location.source
+    val folder = location.folder
 }
 
 internal class NonScrapedRepository(private val app: Context) {
