@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_search_hint">Rechercher un film, une série ou une vidéo</string>
+    <string name="library_search_voice">Recherche vocale</string>
+    <string name="library_search_voice_unavailable">Recherche vocale indisponible. Utilisez le clavier.</string>
+    <string name="library_search_clear">Effacer la recherche</string>
+    <string name="library_search_recent">Recherches récentes</string>
+    <string name="library_search_clear_history">Tout effacer</string>
+    <string name="library_search_remove">Appui long sur OK pour supprimer une recherche récente</string>
+    <string name="library_search_all">Tout</string>
+    <string name="library_search_files">Fichiers</string>
+    <string name="library_search_empty">Essayez un titre, un nom de fichier ou un numéro d’épisode comme S01E02.</string>
+</resources>

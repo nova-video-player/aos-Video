@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_search_hint">Search movies, series and videos</string>
+    <string name="library_search_voice">Voice search</string>
+    <string name="library_search_voice_unavailable">Voice search is unavailable. Use the keyboard to search.</string>
+    <string name="library_search_clear">Clear search</string>
+    <string name="library_search_recent">Recent searches</string>
+    <string name="library_search_clear_history">Clear all</string>
+    <string name="library_search_remove">Hold OK to remove a recent search</string>
+    <string name="library_search_all">All</string>
+    <string name="library_search_files">Files</string>
+    <string name="library_search_empty">Try a title, filename or episode number such as S01E02.</string>
+</resources>
