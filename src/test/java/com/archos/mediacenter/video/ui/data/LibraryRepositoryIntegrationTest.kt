@@ -38,6 +38,8 @@ import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.ui.navigation.detailsSource
 import com.archos.mediacenter.video.ui.navigation.fileVideo
+import com.archos.mediacenter.video.player.PrivateMode
+import com.archos.mediacenter.video.ui.viewmodel.LibrarySearchViewModel
 import com.archos.mediacenter.video.ui.viewmodel.ExplorerState
 import com.archos.mediacenter.video.ui.viewmodel.MissingFilter
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
@@ -117,6 +119,68 @@ class LibraryRepositoryIntegrationTest {
             (42,14,'Dune','Dune',2021,502,'tt2'),
             (43,15,'Dune','Dune',1984,501,'tt1')
         """)
+    }
+
+    @Test
+    fun searchHistoryDeduplicatesAndStaysOffInPrivateMode() {
+        val privateBefore = PrivateMode.isActive()
+        try {
+            PrivateMode.setActive(app, false)
+            val model = LibrarySearchViewModel(app)
+            model.forget(null)
+            repeat(11) { model.record("Movie $it") }
+            model.record("movie 5")
+            assertEquals(10, model.history.value.size)
+            assertEquals("movie 5", model.history.value.first())
+            assertFalse("Movie 5" in model.history.value)
+            model.forget("movie 5")
+            PrivateMode.setActive(app, true)
+            val privateSearch = LibrarySearchViewModel(app)
+            privateSearch.record("Hidden")
+            assertTrue(privateSearch.history.value.isEmpty())
+            PrivateMode.setActive(app, false)
+            assertEquals(model.history.value, LibrarySearchViewModel(app).history.value)
+            model.forget(null)
+            assertTrue(LibrarySearchViewModel(app).history.value.isEmpty())
+        } finally {
+            PrivateMode.setActive(app, privateBefore)
+        }
+    }
+
+    @Test
+    fun liveSearchGroupsVersionsAndRanksShowsAheadOfEpisodes() = runBlocking {
+        db.execSQL("INSERT INTO movie_collection(m_coll_id,m_coll_name) VALUES(8091,'Dune saga')")
+        db.execSQL("UPDATE movie SET m_coll_id=8091 WHERE _id IN (41,42,43)")
+        val repo = LibrarySearchRepository(app)
+        val results = repo.search("dune", 1).sections
+        assertEquals(2, results.getValue(SearchKind.MOVIES).size)
+        assertEquals(8091L, results.getValue(SearchKind.SAGAS).single().id)
+        assertEquals(listOf("Dune", "Dune", "Dune saga"), results.getValue(SearchKind.ALL).map { it.title })
+        assertEquals(1984, repo.search("Dune 1984", 1).sections.getValue(SearchKind.ALL).single().year)
+        val shows = repo.search("show", 1).sections
+        assertTrue(shows.getValue(SearchKind.ALL).first().isTvShow)
+        assertEquals(2, shows.getValue(SearchKind.EPISODES).size)
+        assertEquals(12L, repo.search("show S01E02", 1).sections.getValue(SearchKind.ALL).single().id)
+        assertEquals(12L, repo.search("second", 1).sections.getValue(SearchKind.ALL).single().id)
+        assertTrue(repo.search("xyzzy", 1).sections.isEmpty())
+    }
+
+    @Test
+    fun liveSearchHandlesAccentsFilenamesAndVisibilityChanges() = runBlocking {
+        db.execSQL("""
+            INSERT INTO files(_id,remote_id,_data,title,media_type) VALUES
+            (100,100,'smb://user:pass@nas/share/Clip%20test.mp4?token=hidden','Été',3),
+            (101,101,'/Visible.mkv','Visible',3)
+        """)
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=101")
+        val repo = LibrarySearchRepository(app)
+        assertEquals(100L, repo.search("ete", 1).sections.getValue(SearchKind.FILES).single().id)
+        assertEquals(100L, repo.search("clip test", 1).sections.getValue(SearchKind.FILES).single().id)
+        assertTrue(repo.search("pass", 1).sections.isEmpty())
+        assertTrue(repo.search("hidden", 1).sections.isEmpty())
+        assertTrue(repo.search("visible", 1).sections.isEmpty())
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=0 WHERE _id=101")
+        assertEquals(101L, repo.search("v", 2).sections.getValue(SearchKind.FILES).single().id)
     }
 
     @Test

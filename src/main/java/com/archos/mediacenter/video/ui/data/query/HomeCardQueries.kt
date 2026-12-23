@@ -20,6 +20,11 @@ package com.archos.mediacenter.video.ui.data.query
  * Keep the outer projection shared with the provider so both paths use the same mapper.
  */
 internal object HomeCardQueries {
+    // IDs originate from the library cursor. A single set keeps all versions together
+    // and avoids the bind variable limit on older Android SQLite releases.
+    fun search(ids: Set<Long>, hideWatched: Boolean): String =
+        cards("files f", "f._id IN (${ids.joinToString(",")}) AND ${VideoQuerySpec.activeFiles(hideWatched)}")
+
     fun added(picks: String, order: String): String =
         cards("($picks) p CROSS JOIN files f ON f.local_id = p.chosen") +
             " ORDER BY date_added DESC, $order"
