@@ -31,7 +31,9 @@ import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.data.query.VideoDetailsQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
+import com.archos.mediacenter.video.ui.model.EpisodePeriod
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.model.LibrarySort
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.ui.navigation.detailsSource
@@ -60,6 +62,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -186,6 +189,32 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun allMoviesRetainsSortInputsAndLooksUpExactReleaseDatesByMovieId() = runBlocking {
+        db.execSQL("UPDATE files SET duration = 97000, date_added = 1701123456 WHERE _id=14")
+        db.execSQL("UPDATE movie SET release_date_movie = '2021-10-22' WHERE _id=42")
+        val repo = MoviesRepository(app)
+        val item = repo.loadAllMovies().single { it.id == 14L }
+        assertEquals(1701123456L, item.dateAdded)
+        assertEquals(97000, item.durationMs)
+        assertEquals(20211022, repo.releaseDates()[item.scraperId])
+        val fallback = MovieQueries.buildAllMoviesSpec(false)
+        val other = app.contentResolver.queryVideos(fallback).single { it.id == 14L }
+        assertEquals(item.dateAdded, other.dateAdded)
+        assertEquals(item.durationMs, other.durationMs)
+        val prefs = LibrarySortPreferences(app)
+        prefs.save(MovieViewTab.ALL, LibrarySort.RATING)
+        prefs.save(AnimeViewTab.ALL_MOVIES, LibrarySort.ADDED)
+        prefs.save(TvShowViewTab.ALL, LibrarySort.EPISODE_COUNT)
+        prefs.save(MovieViewTab.BY_YEAR, LibrarySort.DURATION)
+        val restored = LibrarySortPreferences(app)
+        assertEquals(LibrarySort.RATING, restored.read(MovieViewTab.ALL))
+        assertEquals(LibrarySort.ADDED, restored.read(AnimeViewTab.ALL_MOVIES))
+        assertEquals(LibrarySort.EPISODE_COUNT, restored.read(TvShowViewTab.ALL))
+        assertEquals(LibrarySort.DURATION, restored.read(MovieViewTab.BY_YEAR))
+        assertNull(restored.read(AnimeViewTab.BY_YEAR))
+    }
+
+    @Test
     fun libraryGridsUseCompactIndexesAndMatchOriginalRows() {
         db.execSQL("INSERT INTO movie_collection(m_coll_id,m_coll_name) VALUES(8091,'Dune saga')")
         db.execSQL("UPDATE movie SET m_coll_id=8091 WHERE _id IN (41,42,43)")
@@ -207,8 +236,12 @@ class LibraryRepositoryIntegrationTest {
             assertEquals(expected, rows(sql))
         }
         db.execSQL("UPDATE episode SET aired_episode=1609754400000 WHERE _id=22")
-        checkGrid("idx_episode_grid", "idx_files_grid") {
-            checkNotNull(BucketQueries.buildTvShowBucketsRawSql(TvShowViewTab.EPISODES_BY_DATE, false, indexed = it))
+        for (period in EpisodePeriod.entries) {
+            checkGrid("idx_episode_grid", "idx_files_grid") {
+                checkNotNull(BucketQueries.buildTvShowBucketsRawSql(
+                    TvShowViewTab.EPISODES_BY_DATE, false, indexed = it, period = period
+                ))
+            }
         }
         checkGrid("idx_movie_grid", "idx_files_grid") {
             checkNotNull(BucketQueries.buildBucketsRawSql(MovieViewTab.BY_YEAR, false, indexed = it))
@@ -284,6 +317,24 @@ class LibraryRepositoryIntegrationTest {
         assertEquals(3L, shows.loadAllTvShows(animeOnly = true).single().id)
         assertEquals(8091L, movies.loadAllCollections(animeOnly = true).single().id)
         assertTrue(movies.loadAnimeBuckets(AnimeViewTab.COLLECTIONS).isEmpty())
+    }
+
+    @Test
+    fun sortInputsIncludeOnlyVisibleEpisodesAndTheSagaYearRange() = runBlocking {
+        db.execSQL("UPDATE show SET premiered_show=946684800000 WHERE _id=3")
+        db.execSQL("UPDATE files SET date_added=100 WHERE _id IN (10,11,12)")
+        db.execSQL("UPDATE files SET date_added=301 WHERE _id=12")
+        val shows = TvShowsRepository(app)
+        val show = shows.loadAllTvShows().single()
+        assertEquals(2, show.itemCount)
+        assertEquals(946684800000L, show.premiereMs)
+        assertEquals(301L, show.dateAdded)
+        db.execSQL("INSERT INTO movie_collection(m_coll_id,m_coll_name) VALUES(8091,'Dune saga')")
+        db.execSQL("UPDATE movie SET m_coll_id=8091 WHERE _id IN (41,42)")
+        val saga = MoviesRepository(app).loadAllCollections().single()
+        assertEquals(2, saga.itemCount)
+        assertEquals(1984, saga.year)
+        assertEquals(2021, saga.lastYear)
     }
 
     @Test
@@ -466,6 +517,50 @@ class LibraryRepositoryIntegrationTest {
         db.execSQL("UPDATE files SET bookmark=0 WHERE _id IN (10,11)")
         db.execSQL("UPDATE files SET ${VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN}=1 WHERE _id=11")
         checkProgress()
+    }
+
+    @Test
+    fun datePreferenceStartsFromClassicAndModernChangesAreIndependent() {
+        val key = com.archos.mediacenter.video.leanback.tvshow.EpisodesByDateFragment::class.java.name + "_VIEW"
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        val modern = LibrarySortPreferences(app)
+        assertEquals(EpisodePeriod.WEEK, modern.episodePeriod)
+        prefs.edit().putInt(key, 1).apply()
+        assertEquals(EpisodePeriod.MONTH, modern.episodePeriod)
+        prefs.edit().putInt(key, 2).apply()
+        assertEquals(EpisodePeriod.YEAR, modern.episodePeriod)
+        modern.episodePeriod = EpisodePeriod.MONTH
+        assertEquals(EpisodePeriod.MONTH, LibrarySortPreferences(app).episodePeriod)
+        assertEquals(2, prefs.getInt(key, -1))
+    }
+
+    @Test
+    fun episodeGroupsRespectCalendarBoundariesAndAnimationSeparation() = runBlocking {
+        fun air(id: Int, date: String) {
+            db.execSQL("UPDATE episode SET aired_episode=strftime('%s', '$date', 'utc') * 1000 WHERE _id=$id")
+        }
+        air(20, "2024-12-31 23:59:59")
+        air(21, "2025-01-01 00:00:00")
+        air(22, "2025-02-01 00:00:00")
+        val shows = TvShowsRepository(app)
+        val tab = TvShowViewTab.EPISODES_BY_DATE
+        val months = shows.loadTvShowBuckets(tab, EpisodePeriod.MONTH)
+        assertEquals(listOf("22", "21", "20"), months.map { it.idsCsv })
+        assertEquals(3, months.map { it.label }.distinct().size)
+        assertTrue(months.first().label.contains("2025"))
+        val years = shows.loadTvShowBuckets(tab, EpisodePeriod.YEAR)
+        assertEquals(listOf("2025", "2024"), years.map { it.label })
+        assertEquals(setOf("21", "22"), years.first().idsCsv.split(',').toSet())
+        assertEquals(months.first().id, years.first().id)
+        assertEquals(listOf(12L, 11L), shows.loadEpisodesForBucket(years.first().idsCsv).map { it.id })
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        prefs.edit().putBoolean(VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW, true).apply()
+        db.execSQL("UPDATE show SET s_genre_ids=',16,' WHERE _id=3")
+        for (mode in EpisodePeriod.entries) assertTrue(shows.loadTvShowBuckets(tab, mode).isEmpty())
+        db.execSQL("UPDATE show SET s_genre_ids=NULL, s_genres='Animation' WHERE _id=3")
+        assertTrue(shows.loadTvShowBuckets(tab, EpisodePeriod.MONTH).isEmpty())
+        prefs.edit().putBoolean(VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW, false).apply()
+        assertEquals(years, shows.loadTvShowBuckets(tab, EpisodePeriod.YEAR))
     }
 
     @Test

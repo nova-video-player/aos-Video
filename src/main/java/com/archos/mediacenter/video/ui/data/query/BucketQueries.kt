@@ -14,6 +14,7 @@
 package com.archos.mediacenter.video.ui.data.query
 
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
+import com.archos.mediacenter.video.ui.model.EpisodePeriod
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediaprovider.video.VideoStore
@@ -68,7 +69,9 @@ internal object BucketQueries {
         tab: TvShowViewTab,
         hideWatched: Boolean,
         alphaColumn: String = "s_name",
-        indexed: Boolean = true
+        indexed: Boolean = true,
+        period: EpisodePeriod = EpisodePeriod.WEEK,
+        episodeShowFilter: String? = null
     ): String? {
         val column = if (alphaColumn == VideoStore.Video.VideoColumns.SCRAPER_S_SORT_NAME) {
             "s.sort_name_show"
@@ -92,7 +95,7 @@ internal object BucketQueries {
                 GROUP BY 1 ORDER BY 1 DESC
             """.trimIndent()
             TvShowViewTab.BY_ALPHA -> initials(column, rows, "FROM show AS s", eligible)
-            TvShowViewTab.EPISODES_BY_DATE -> weeklyEpisodes(hideWatched, indexed)
+            TvShowViewTab.EPISODES_BY_DATE -> episodeGroups(period, hideWatched, indexed, episodeShowFilter)
             TvShowViewTab.ALL -> null
         }
     }
@@ -105,20 +108,34 @@ internal object BucketQueries {
         GROUP BY 2 ORDER BY name COLLATE LOCALIZED ASC
     """.trimIndent()
 
-    // Group by local Monday. Only format the display range once per week. Keep the latest
-    // broadcast as the stable bucket ID and all local episode IDs, including alternate files.
-    private fun weeklyEpisodes(hideWatched: Boolean, indexed: Boolean): String = """
-        SELECT
-            MAX(e.aired_episode) AS _id,
-            strftime('%Y %m/%d', MAX(e.aired_episode) / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1')
-                || strftime('-%m/%d', MAX(e.aired_episode) / 1000, 'unixepoch', 'localtime', 'weekday 0') AS name,
-            group_concat(e._id) AS list,
-            count(*) AS number
-        ${TvShowQueries.episodeFiles(indexed)}
-        WHERE e.aired_episode > 0 AND ${VideoQuerySpec.activeFiles(hideWatched)}
-        GROUP BY date(e.aired_episode / 1000, 'unixepoch', 'localtime', '-6 days', 'weekday 1')
-        ORDER BY MAX(e.aired_episode) DESC
-    """.trimIndent()
+    // Group in local time. Each period keeps the latest broadcast timestamp as its ID.
+    private fun episodeGroups(
+        period: EpisodePeriod, hideWatched: Boolean, indexed: Boolean, showFilter: String?
+    ): String {
+        val local = "e.aired_episode / 1000, 'unixepoch', 'localtime'"
+        val latest = "MAX(e.aired_episode) / 1000, 'unixepoch', 'localtime'"
+        val group = when (period) {
+            EpisodePeriod.WEEK -> "date($local, '-6 days', 'weekday 1')"
+            EpisodePeriod.MONTH -> "strftime('%Y-%m', $local)"
+            EpisodePeriod.YEAR -> "strftime('%Y', $local)"
+        }
+        val label = when (period) {
+            EpisodePeriod.WEEK -> "strftime('%Y %m/%d', $latest, '-6 days', 'weekday 1')" +
+                " || strftime('-%m/%d', $latest, 'weekday 0')"
+            EpisodePeriod.MONTH -> "strftime('%Y/%m', $latest)"
+            EpisodePeriod.YEAR -> "strftime('%Y', $latest)"
+        }
+        val eligibleShows = if (showFilter.isNullOrBlank()) "" else
+            " AND e.show_episode IN (SELECT s._id FROM show AS s WHERE ($showFilter))"
+        return """
+            SELECT MAX(e.aired_episode) AS _id, $label AS name,
+                group_concat(e._id) AS list, count(*) AS number
+            ${TvShowQueries.episodeFiles(indexed)}
+            WHERE e.aired_episode > 0 AND ${VideoQuerySpec.activeFiles(hideWatched)}$eligibleShows
+            GROUP BY $group
+            ORDER BY MAX(e.aired_episode) DESC
+        """.trimIndent()
+    }
 
     internal fun buildAnimeBucketsRawSql(
         tab: AnimeViewTab,

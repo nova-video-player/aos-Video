@@ -14,6 +14,8 @@
 package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
+import android.text.format.DateFormat
+import androidx.core.os.ConfigurationCompat
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries
 import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
@@ -22,12 +24,16 @@ import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
 import com.archos.mediacenter.video.ui.data.query.TvShowQueries
 import com.archos.mediacenter.video.ui.data.query.VideoQuerySpec
+import com.archos.mediacenter.video.ui.model.EpisodePeriod
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.LibraryBucket
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediascraper.GenreUtils
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -66,16 +72,29 @@ class TvShowsRepository(context: Context) {
         queryTvShows(spec)
     }
 
-    suspend fun loadTvShowBuckets(tab: TvShowViewTab): List<LibraryBucket> = withContext(Dispatchers.IO) {
+    suspend fun loadTvShowBuckets(
+        tab: TvShowViewTab,
+        period: EpisodePeriod = EpisodePeriod.WEEK
+    ): List<LibraryBucket> = withContext(Dispatchers.IO) {
         val alphaCol = if (tab == TvShowViewTab.BY_ALPHA) {
             SortUtils.getAlphaBucketColumn(appContext, SortUtils.SortScope.SHOW)
         } else {
             "s_name"
         }
         val hide = hideWatched()
-        appContext.contentResolver.queryBuckets(isRatingTab = tab == TvShowViewTab.BY_RATING) { indexed ->
-            BucketQueries.buildTvShowBucketsRawSql(tab, hide, alphaCol, indexed)
+        val episodes = tab == TvShowViewTab.EPISODES_BY_DATE
+        val separateAnime = episodes && prefs.getBoolean(
+            VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW,
+            VideoPreferencesCommon.SEPARATE_ANIME_MOVIE_SHOW_DEFAULT
+        )
+        val showFilter = if (separateAnime) GenreUtils.getAnimeSelection(appContext, true, false) else null
+        val groups = appContext.contentResolver.queryBuckets(isRatingTab = tab == TvShowViewTab.BY_RATING) { indexed ->
+            BucketQueries.buildTvShowBucketsRawSql(tab, hide, alphaCol, indexed, period, showFilter)
         }
+        if (!episodes || period != EpisodePeriod.MONTH || groups.isEmpty()) return@withContext groups
+        val locale = ConfigurationCompat.getLocales(appContext.resources.configuration)[0] ?: Locale.getDefault()
+        val formatter = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "yMMMM"), locale)
+        groups.map { it.copy(label = formatter.format(Date(it.id))) }
     }
 
     suspend fun loadTvShowsForBucket(showIdsCsv: String): List<HomeVideoItem> = withContext(Dispatchers.IO) {

@@ -15,6 +15,13 @@ package com.archos.mediacenter.video.ui.model
 
 import androidx.compose.runtime.Immutable
 
+enum class LibrarySort {
+    DEFAULT, TITLE_ASC, TITLE_DESC, ADDED, RELEASE_DESC, RELEASE_ASC, RATING, DURATION,
+    PREMIERE_DESC, PREMIERE_ASC, EPISODE_COUNT, LAST_YEAR, FIRST_YEAR, MOVIE_COUNT
+}
+
+enum class EpisodePeriod { WEEK, MONTH, YEAR }
+
 @Immutable
 enum class TvShowViewTab {
     ALL,
@@ -53,6 +60,8 @@ data class LibraryPaneUiState<T>(
     val isLoadingItems: Boolean = true,
     /** Last complete total for this direct tab. Null until its first successful load. */
     val confirmedItemCount: Int? = null,
+    val appliedSort: LibrarySort? = null,
+    val episodePeriod: EpisodePeriod = EpisodePeriod.WEEK,
     val hasError: Boolean = false
 ) {
     val selectedBucket: LibraryBucket?
