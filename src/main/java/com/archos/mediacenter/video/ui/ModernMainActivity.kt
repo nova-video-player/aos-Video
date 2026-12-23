@@ -73,6 +73,7 @@ import com.archos.mediacenter.video.ui.navigation.NovaNavigation
 import com.archos.mediacenter.video.ui.data.internalStorage
 import com.archos.mediacenter.video.ui.navigation.browse
 import com.archos.mediacenter.video.ui.navigation.ROUTE_NETWORK
+import com.archos.mediacenter.video.ui.navigation.ROUTE_NON_SCRAPED
 import com.archos.mediacenter.video.ui.navigation.ROUTE_SETTINGS
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
@@ -450,7 +451,8 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             HomeDestination.VIDEO_LISTS ->
                 startActivity(Intent(this, VideosByListActivity::class.java))
             HomeDestination.NON_SCRAPED ->
-                startActivity(Intent(this, NonScrapedVideosActivity::class.java))
+                if (isTvMode) navController.navigate(ROUTE_NON_SCRAPED) { launchSingleTop = true }
+                else startActivity(Intent(this, NonScrapedVideosActivity::class.java))
             HomeDestination.SEARCH -> openSearch()
             HomeDestination.SETTINGS -> {
                 if (isTvMode) navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }

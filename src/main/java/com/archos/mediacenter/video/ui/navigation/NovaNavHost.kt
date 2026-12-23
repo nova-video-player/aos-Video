@@ -102,6 +102,9 @@ internal fun NovaNavigation.NovaNavHost() {
                     composable(ROUTE_NETWORK) { entry ->
                         TvNetworkRootRoute(viewModel<NetworkRootViewModel>(entry), navController::browse)
                     }
+                    composable(ROUTE_NON_SCRAPED) { entry ->
+                        TvNonScrapedRoute(viewModel(entry), navController)
+                    }
                     composable(ROUTE_FILES) { entry ->
                         TvFileBrowserRoute(entry, navController, openItem)
                     }
