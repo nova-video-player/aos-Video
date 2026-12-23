@@ -122,6 +122,23 @@ On modern TV, Home → Internal storage and the Network dashboard open the same 
 - Retry identification has library-wide scope, even under a filter. Explain this before invoking the existing service. A scraper ID of -2 means no match and -1 can mean a removed description or a miss from an older library.
 - Both the preview and Video Details navigate to `identify/{videoId}`. `VideoIdentificationRepository` uses the existing search preprocessor, scraper and optional NFO reader. Fetch full details only for the confirmed online result, including the requested season and episode. Recheck the file ID, path and unmatched state before saving, then refresh Home and return to the caller.
 
+## TV duplicates
+
+- The Files row subscribes to `HomeViewModel.duplicateCount` while composed. `DuplicateQueries` counts groups with at least two distinct active files. A movie needs a positive online movie ID. Episodes need a positive online show ID plus matching season and episode numbers. Include watched files and exclude hidden files, inactive shares and unidentified videos.
+- The badge counts titles or episodes. The comparison screen also counts extra copies within the current filter. Three files for one episode add one to the badge and two to the extra file count.
+- `DuplicatesRepository` loads indexed metadata only for matching file IDs, in batches of 400. Reuse the version order from Video Details. Counting and loading the title list never opens a video.
+- OK or Right on a title enters its copies. OK on a copy toggles its selection for deletion. Hold OK for Video Details with that file ID. Left or Back from a copy returns to the title. Mirror horizontal navigation in RTL. Follow the Home library revision to remove resolved groups and restore focus by group and file ID.
+
+### Per-title cleanup
+
+- Populate the comparison pane immediately from indexed files. After 400 ms on a title with the screen resumed, `DuplicatesViewModel` probes that title through `DuplicateAnalysisRepository`. Leaving the title cancels the loop. Allow 12 seconds per copy, limit outstanding probes to two and ignore late results. Keep the known file size, badges and measured tracks visible when a later step fails.
+- Publish each completed copy in place. Wait for every copy to finish or time out before enabling checkboxes or preselecting any removals. Show the selected bytes or review status beside the title. Keep the actions below the file list and reserve the deletion dialog for final confirmation.
+- `CleanupSession` caches measurements and manual selections for up to 64 titles in this browser session. Resume incomplete groups when revisited. A retry clears the current title. A library refresh invalidates cached reviews. A policy change recomputes suggestions from the existing measurements and resets selections.
+- `DuplicateCleanupAdvisor` distinguishes **Keep**, **Suggested removal**, **Review** and **Undecided**. Unknown size, duration, resolution, codecs, channels, track languages or an incomplete probe make a copy undecided. It cannot be selected or count as the surviving file. Other fully measured files can still be compared. A custom policy with no verified match leaves the whole group undecided.
+- Balanced keeps one UHD and the best available lower tier, normally FHD. Other policies prefer the highest tier, FHD HEVC for space savings, one per tier or custom tiers. Persist the policy and recompute suggestions from the current measurements when it changes. Within a tier, favor audio languages and track count, playback's audio quality ranking, HDR and video codec before using size as a tiebreaker.
+- Matching scraper IDs can group different editions. Check for edition markers, running time, progress, audio, subtitles, HDR, 3D and resolution trade-offs before preselecting a removal. Review indicates a known difference or restriction. Show the reason, filenames, folders and selected bytes. A viewer can override recommendations for writable, fully analyzed files.
+- Confirmation applies only to the reviewed title and starts on Cancel. Before removing each file, recheck library identity, URI, size, modification time and a separate readable survivor. Stop on failure. Use the individual FileCore editor and Android's consent result where required, leave sidecars in place and refresh the library after cleanup. Never use cleanup suggestions as the playback order.
+
 ## TV poster caching
 
 Home uses Compose `LazyRow` and the library uses `RecyclerView` for poster grids. Both clip the card and request the same 240 × 360 image through `posterRequest`. This lets Coil reuse a decoded poster when the same artwork appears in both places.
