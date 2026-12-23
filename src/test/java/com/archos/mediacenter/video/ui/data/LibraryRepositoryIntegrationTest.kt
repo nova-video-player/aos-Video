@@ -20,6 +20,7 @@ import android.os.Looper
 import android.os.OperationCanceledException
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
+import com.archos.filecorelibrary.localstorage.JavaFile2
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.data.query.CollectionQueries
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
@@ -104,6 +105,38 @@ class LibraryRepositoryIntegrationTest {
             (42,14,'Dune','Dune',2021,502,'tt2'),
             (43,15,'Dune','Dune',1984,501,'tt1')
         """)
+    }
+
+    @Test
+    fun explorerMatchesPathsWithoutGroupingVersions() = runBlocking {
+        val repo = FileBrowserRepository(app)
+        val paths = listOf("Dune1984.mkv", "Dune1984copy.mkv", "Ep1.mkv", "100% #2.mkv", "Clip.mp4")
+        val dir = java.io.File(app.cacheDir, "local files").apply { mkdirs() }
+        val files = paths.map { java.io.File(dir, it).apply { createNewFile() } }
+        files.zip(listOf(13, 15, 10, 14)).forEach { (file, id) ->
+            db.execSQL("UPDATE files SET _data=? WHERE _id=?", arrayOf(file.absolutePath, id))
+        }
+        val raw = repo.mapFiles(files.map { JavaFile2(it) }, false)
+        assertEquals(5, raw.size)
+        assertTrue(raw.all { it.video != null && !it.matched })
+        db.execSQL("UPDATE show SET backdrop_show='/series.jpg' WHERE _id=3")
+        db.execSQL("UPDATE episode SET picture_episode='/ep1.jpg' WHERE video_id=10")
+        db.execSQL("UPDATE movie SET backdrop_movie='/dune.jpg' WHERE video_id=13")
+        val matched = repo.matchLibrary(raw)
+        assertEquals(listOf(13L, 15L, 10L, 14L, null), matched.map { it.card?.id })
+        assertEquals(paths, matched.map { it.name })
+        assertEquals("Dune", matched.first().displayTitle)
+        assertEquals("1984", matched.first().rowSubtitle())
+        assertEquals("2021", matched[3].rowSubtitle())
+        assertEquals(java.io.File("/dune.jpg"), matched.first().thumbnailModels().first())
+        assertEquals("Show", matched[2].displayTitle)
+        assertEquals("S01E01 · First", matched[2].rowSubtitle())
+        assertEquals(listOf(java.io.File("/ep1.jpg"), java.io.File("/series.jpg")), matched[2].thumbnailModels())
+        assertEquals("Clip.mp4", matched.last().displayTitle)
+        assertEquals("MP4", matched.last().rowSubtitle())
+        assertTrue(matched.last().thumbnailModels().isEmpty())
+        assertTrue(matched[2].watched)
+        assertEquals(files.last().absolutePath, matched.last().video?.fileUri?.path)
     }
 
     @Test

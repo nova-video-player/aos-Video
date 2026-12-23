@@ -84,7 +84,7 @@ internal suspend fun parseVideosCursor(
     } to rawCount
 }
 
-private fun mapVideoToItem(
+internal fun mapVideoToItem(
     video: Video,
     backdropModel: Any?,
     profile: VideoQualityProfile,
