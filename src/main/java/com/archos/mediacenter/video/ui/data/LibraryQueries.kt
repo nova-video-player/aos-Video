@@ -70,11 +70,13 @@ internal suspend fun ContentResolver.queryGrid(sql: (indexed: Boolean) -> String
     }
 }
 
-private suspend fun ContentResolver.queryFirstWindow(sql: String, requiredRows: Int? = null): Cursor? {
+internal suspend fun ContentResolver.queryFirstWindow(
+    sql: String, requiredRows: Int? = null, args: Array<String>? = null
+): Cursor? {
     // Some providers defer SQLite errors (including an unusable partial index)
     // until the first window is read. Keep that read inside the optional query.
     return queryOrNull {
-        val result = queryRaw(sql) ?: return@queryOrNull null
+        val result = queryRaw(sql, args) ?: return@queryOrNull null
         var complete = false
         try {
             val count = result.count

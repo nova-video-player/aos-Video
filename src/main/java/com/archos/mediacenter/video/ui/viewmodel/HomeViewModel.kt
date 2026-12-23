@@ -25,6 +25,7 @@ import com.archos.mediacenter.video.ui.data.TvShowsRepository
 import com.archos.mediacenter.video.ui.model.HomeUiState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -44,9 +45,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val animes = animePane(viewModelScope, films, series, sorts)
 
     // The first event starts Home. Later subscriptions also invalidate data missed while stopped.
+    private val revision = MutableStateFlow(0L)
+    internal val libraryRevision: StateFlow<Long> = revision
     private var started = false
     private val changes = LibraryChangeObserver(application).changes(refreshTriggers).onEach {
         if (started) {
+            revision.value++
             movies.invalidate()
             tvShows.invalidate()
             animes.invalidate()

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unmatched_all">Toutes les vidéos</string>
+    <string name="unmatched_source">Source</string>
+    <string name="unmatched_status">État de l’identification</string>
+    <string name="unmatched_pending">Pas encore identifiées</string>
+    <string name="unmatched_not_found">Aucun résultat</string>
+    <string name="unmatched_removed">Description retirée ou introuvable auparavant</string>
+    <string name="unmatched_retry">Relancer l’identification</string>
+    <string name="unmatched_retry_message">Relancer la recherche dans toute la bibliothèque pour les vidéos sans résultat et celles dont vous avez retiré la description ? Les filtres actuels ne s’appliquent pas.</string>
+    <string name="unmatched_remove">Retirer ces vidéos (%1$d) de la bibliothèque ? Les fichiers resteront sur l’appareil.</string>
+    <string name="unmatched_search">Rechercher un fichier ou un dossier</string>
+</resources>

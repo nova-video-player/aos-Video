@@ -39,7 +39,9 @@ import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import com.archos.mediacenter.video.ui.navigation.detailsSource
 import com.archos.mediacenter.video.ui.navigation.fileVideo
 import com.archos.mediacenter.video.ui.viewmodel.ExplorerState
+import com.archos.mediacenter.video.ui.viewmodel.MissingFilter
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
+import com.archos.mediacenter.video.ui.viewmodel.missingRows
 import com.archos.mediacenter.video.ui.viewmodel.moviePane
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.VideoDb
@@ -112,6 +114,49 @@ class LibraryRepositoryIntegrationTest {
             (42,14,'Dune','Dune',2021,502,'tt2'),
             (43,15,'Dune','Dune',1984,501,'tt1')
         """)
+    }
+
+    @Test
+    fun nonScrapedRowsFollowHomeVisibilityWithoutMergingFiles() = runBlocking {
+        db.execSQL("""
+            INSERT INTO files(_id,remote_id,_data,title,media_type,ArchosMediaScraper_id,duration,date_added) VALUES
+            (100,100,'/A/Clip #1.mkv','Clip',3,0,70000,30),
+            (101,101,'smb://user:pass@nas/share/B/Clip%20%231.mkv?token=test','Clip',3,-2,50000,40),
+            (102,102,'/A/Private.mp4','Private',3,-1,0,20),
+            (103,103,'/A/Hidden.mkv','Hidden',3,0,0,10)
+        """)
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=103")
+        db.execSQL("UPDATE files SET Archos_traktSeen=1 WHERE _id=102")
+        db.execSQL("INSERT INTO videothumbnails(video_id,_data) VALUES(100,'/small.jpg'),(100,'/large.jpg')")
+        val repo = NonScrapedRepository(app)
+        val all = repo.load()
+        assertEquals(app.contentResolver.queryNonScrapedCount(false), all.size)
+        val fallback = VideoQuerySpec.nonScrapedVideosSql(false, indexed = false)
+        checkNotNull(app.contentResolver.queryRaw(fallback, VideoQuerySpec.nonScrapedCount(false).selectionArgs)).use {
+            assertEquals(all.size, it.count)
+        }
+        val rows = all.filter { it.id in 100L..103L }
+        assertEquals(listOf(100L, 101L, 102L), rows.map { it.id })
+        assertEquals(listOf("Clip #1.mkv", "Clip #1.mkv"), rows.take(2).map { it.name })
+        assertEquals("smb://nas/share/B", rows[1].folder)
+        assertTrue(rows.first().video.posterUri != null)
+        val filter = MissingFilter(MissingSort.DURATION)
+        assertEquals(listOf("101", "100", "102"), missingRows(rows, filter) { "" }.map { it.key })
+        assertEquals(listOf("101"), missingRows(rows, filter.copy(search = "SHARE")) { "" }.map { it.key })
+        val groups = missingRows(rows, filter.copy(group = MissingGroup.FOLDER)) { "" }
+        assertEquals(2, groups.single { it.key == "/A" }.count)
+        assertEquals(3, missingRows(rows, filter.copy(group = MissingGroup.STATUS)) { it.toString() }.size)
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        prefs.edit().putBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, true).apply()
+        try {
+            val visible = repo.load()
+            assertEquals(app.contentResolver.queryNonScrapedCount(true), visible.size)
+            assertFalse(visible.any { it.id == 102L })
+        } finally {
+            // The thumbnail DELETE trigger uses a native filesystem function absent in Robolectric.
+            db.execSQL("UPDATE videothumbnails SET video_id=-1 WHERE video_id=100")
+            prefs.edit().remove(VideoPreferencesCommon.KEY_HIDE_WATCHED).apply()
+        }
     }
 
     @Test

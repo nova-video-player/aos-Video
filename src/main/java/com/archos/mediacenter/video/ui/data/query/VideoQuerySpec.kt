@@ -279,21 +279,35 @@ data class VideoQuerySpec(
             )
         }
 
-        internal fun nonScrapedCountSql(hideWatched: Boolean, indexed: Boolean = true): String {
+        internal fun nonScrapedCountSql(hideWatched: Boolean, indexed: Boolean = true) =
+            "SELECT COUNT(*) " + nonScrapedFiles(hideWatched, indexed)
+
+        // The Home badge and the browser must agree, including never-attempted files.
+        private fun nonScrapedFiles(hideWatched: Boolean, indexed: Boolean): String {
             val index = if (indexed) " INDEXED BY files_scraper_idx" else ""
-            val hideWatchedClause = if (hideWatched) {
-                " AND (${LoaderUtils.HIDE_WATCHED_FILTER})"
-            } else {
-                ""
-            }
             return """
-                SELECT COUNT(*)
                 FROM files f$index
-                WHERE $ACTIVE_FILE_FILTER
+                WHERE ${activeFiles(hideWatched)}
                   AND (f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} IS NULL OR f.${VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_ID} <= 0)
-                  AND f.${VideoStore.MediaColumns.DATA} NOT LIKE ?$hideWatchedClause
+                  AND f.${VideoStore.MediaColumns.DATA} NOT LIKE ?
             """.trimIndent()
         }
+
+        // Supply the plain Video branch of VideoCursorMapper without joining movie, show
+        // or artwork tables. Pick one stored thumbnail even if several sizes exist.
+        internal fun nonScrapedVideosSql(hideWatched: Boolean, indexed: Boolean): String = """
+            SELECT f._id, f._data, COALESCE(f.archos_title, f.title) AS name,
+                   f.date_added, f._size, f.duration, f.bookmark, f.Archos_lastTimePlayed,
+                   f.Archos_traktSeen, f.Archos_traktLibrary, f.credits_start_ms,
+                   f.Archos_hiddenByUser, f.subtitle_count_ext, f.Archos_videoStereo,
+                   f.Archos_videoDefinition, f.width, f.height, f.Archos_bestAudiotrackFormat,
+                   f.Archos_calculatedVideoFormat, f.Archos_guessedAudioFormat, f.Archos_guessedVideoFormat,
+                   f.ArchosMediaScraper_id, 0 AS ArchosMediaScraper_type,
+                   (SELECT t._data FROM videothumbnails t WHERE t.video_id = f._id
+                    AND t._data LIKE '/%' LIMIT 1) AS cover
+            ${nonScrapedFiles(hideWatched, indexed)}
+            ORDER BY name COLLATE LOCALIZED, f._id
+        """.trimIndent()
 
         fun nonScrapedCount(
             hideWatched: Boolean,

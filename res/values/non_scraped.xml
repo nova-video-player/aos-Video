@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unmatched_all">All videos</string>
+    <string name="unmatched_source">Source</string>
+    <string name="unmatched_status">Identification status</string>
+    <string name="unmatched_pending">Not yet identified</string>
+    <string name="unmatched_not_found">No match found</string>
+    <string name="unmatched_removed">Removed or previously unmatched</string>
+    <string name="unmatched_retry">Retry identification</string>
+    <string name="unmatched_retry_message">Retry unsuccessful matches across the library, including videos whose descriptions you removed? This also applies to files outside the current filter.</string>
+    <string name="unmatched_remove">Remove these videos (%1$d) from the library? The files will stay on the device.</string>
+    <string name="unmatched_search">Search filenames and folders</string>
+</resources>
