@@ -57,6 +57,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +66,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -73,8 +76,10 @@ import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.data.VideoBadgeFormatter
+import com.archos.mediacenter.video.ui.model.EpisodePeriod
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieBadgeInput
+import com.archos.mediacenter.video.ui.model.LibrarySort
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.viewmodel.LIBRARY_FOCUS_DEBOUNCE_MS
 import com.archos.mediacenter.video.ui.viewmodel.LibraryPaneController
@@ -102,6 +107,8 @@ fun <T> TvLibraryPane(
     val activeTab = state.activeTab
     val nativeGrid = nativePosterGridAvailable()
     val buckets = state.buckets
+    // A week and a year may share the same latest episode ID. Reset scroll and focus on regroup.
+    val groupKey = if (controller.groupsEpisodes(activeTab)) state.episodePeriod else activeTab
     val selectedBucketId = state.selectedBucketId
     val items = state.items
     val isLoadingItems = state.isLoadingItems
@@ -115,11 +122,11 @@ fun <T> TvLibraryPane(
     }
 
     val colors = NovaTheme.colors
-    val gridState = rememberLazyListState()
-    val nativeScrolling = remember(activeTab, selectedBucketId, items.isEmpty()) { mutableStateOf(false) }
+    val gridState = key(state.episodePeriod) { rememberLazyListState() }
+    val nativeScrolling = remember(groupKey, selectedBucketId, items.isEmpty()) { mutableStateOf(false) }
     val gridTargetFocusRequester = remember { FocusRequester() }
-    var focusedRowKey by remember(title, activeTab, selectedBucketId) { mutableStateOf<String?>(null) }
-    val focusedItemIdState = remember(title, activeTab, selectedBucketId) { mutableStateOf(savedItemId) }
+    var focusedRowKey by remember(title, groupKey, selectedBucketId) { mutableStateOf<String?>(null) }
+    val focusedItemIdState = remember(title, groupKey, selectedBucketId) { mutableStateOf(savedItemId) }
     // Keep the focus outline, click target and Back bookmark live. Only the hero waits.
     // A new focus cancels both the timer and any wait for the grid to finish scrolling.
     val heroItemId = remember(focusedItemIdState) { mutableStateOf(savedItemId) }
@@ -135,7 +142,7 @@ fun <T> TvLibraryPane(
     // Read this only in the hero and the click handler. Badge completion must never
     // replace the grid or move focus while the user is holding a direction key.
     val readyBadges = remember(controller) { mutableStateOf<ReadyBadges?>(null) }
-    val markPosterFocus = remember(controller, activeTab, selectedBucketId) {
+    val markPosterFocus = remember(controller, groupKey, selectedBucketId) {
         LauncherPerfTracer.firstPosterFocusTimer()
     }
     val focusPoster: (Int, HomeVideoItem) -> Unit = { index, item ->
@@ -167,7 +174,8 @@ fun <T> TvLibraryPane(
 
     // The grid and bucket cache keep the same lightweight objects. Only the hero
     // and click handler observe the focused movie's optional synopsis and artwork.
-    val readyHero = remember(items, isLoadingItems) { mutableStateOf<HomeVideoItem?>(null) }
+    val readyHero = remember(heroItemId, isLoadingItems) { mutableStateOf<HomeVideoItem?>(null) }
+    val readySource = remember(heroItemId, isLoadingItems) { mutableStateOf<HomeVideoItem?>(null) }
     val hero = remember(heroItemId, itemsById, defaultHeroItem, readyHero) {
         derivedStateOf {
             val item = itemsById[heroItemId.value] ?: defaultHeroItem
@@ -179,7 +187,11 @@ fun <T> TvLibraryPane(
         if (isLoadingItems) return@LaunchedEffect
         snapshotFlow { heroItemId.value }.collectLatest { id ->
             val item = itemsById[id] ?: defaultHeroItem
-            if (item?.deferredMovieHero == true) readyHero.value = load(item)
+            if (item?.deferredMovieHero == true && readySource.value !== item) {
+                val resolved = load(item)
+                readySource.value = item
+                readyHero.value = resolved
+            }
         }
     }
     val openPoster: (Int, HomeVideoItem) -> Unit = { index, item ->
@@ -272,20 +284,54 @@ fun <T> TvLibraryPane(
                 if (index == 0 && leftRailFocusRequester != null) {
                     chipModifier = chipModifier.focusProperties { left = leftRailFocusRequester }
                 }
-                TvLibraryChip(
-                    label = tabLabel,
-                    isSelected = isSelected,
-                    modifier = chipModifier.onFocusChanged { state ->
-                        if (state.isFocused) {
-                            onSaveGridFocus(savedItemId, savedItemIndex, false)
-                            controller.selectTab(tab, false)
+                val grouping = isSelected && controller.groupsEpisodes(tab)
+                val hasMenu = grouping || (isSelected && controller.sortFor(tab) != null)
+                Box(if (hasMenu) Modifier.toolbarChoiceAnchor() else Modifier) {
+                    var expanded by remember { mutableStateOf(false) }
+                    TvLibraryChip(
+                        label = tabLabel,
+                        isSelected = isSelected,
+                        menuIcon = when {
+                            !hasMenu || isRailExpanded -> null
+                            grouping -> R.drawable.orb_list
+                            else -> R.drawable.orb_sort
+                        },
+                        modifier = chipModifier.onFocusChanged { focus ->
+                            if (focus.isFocused) {
+                                controller.savedFocusInGrid = false
+                                controller.selectTab(tab, false)
+                            }
+                        },
+                        onClick = {
+                            controller.savedFocusInGrid = false
+                            if (hasMenu && !state.hasError) expanded = true
+                            else controller.selectTab(tab, true)
                         }
-                    },
-                    onClick = {
-                        onSaveGridFocus(savedItemId, savedItemIndex, false)
-                        controller.selectTab(tab, true)
-                    }
-                )
+                    )
+                    if (expanded && grouping) TvToolbarChoiceMenu(
+                        title = stringResource(R.string.episode_group_by),
+                        choices = EpisodePeriod.entries,
+                        compact = true,
+                        current = state.episodePeriod,
+                        label = { stringResource(it.label) },
+                        dismiss = { expanded = false },
+                        choose = {
+                            expanded = false
+                            controller.selectEpisodePeriod(it)
+                        }
+                    ) else if (expanded && hasMenu) TvToolbarChoiceMenu(
+                        title = stringResource(R.string.sort_mode),
+                        choices = controller.sortChoices(tab),
+                        compact = true,
+                        current = checkNotNull(controller.sortFor(tab)),
+                        label = { stringResource(it.label) },
+                        dismiss = { expanded = false },
+                        choose = {
+                            expanded = false
+                            controller.selectSort(it)
+                        }
+                    )
+                }
             }
         }
 
@@ -295,7 +341,7 @@ fun <T> TvLibraryPane(
         if (buckets.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
             // Cached tabs can switch without removing this row. Start each at its own selection.
-            val bucketState = key(activeTab) {
+            val bucketState = key(groupKey) {
                 rememberLazyListState(
                     initialFirstVisibleItemIndex = buckets.indexOfFirst { it.id == selectedBucketId }.coerceAtLeast(0)
                 )
@@ -308,7 +354,7 @@ fun <T> TvLibraryPane(
             ) {
                 itemsIndexed(
                     items = buckets,
-                    key = { _, bucket -> "${activeTab}_${bucket.id}" }
+                    key = { _, bucket -> "${groupKey}_${bucket.id}" }
                 ) { index, bucket ->
                     val isSelected = (selectedBucketId ?: buckets.firstOrNull()?.id) == bucket.id
                     var bucketModifier: Modifier = Modifier.focusProperties { up = entryFocusRequester }
@@ -322,12 +368,12 @@ fun <T> TvLibraryPane(
                         compact = true,
                         modifier = bucketModifier.onFocusChanged { state ->
                             if (state.isFocused) {
-                                onSaveGridFocus(savedItemId, savedItemIndex, false)
+                                controller.savedFocusInGrid = false
                                 controller.selectBucket(bucket, false)
                             }
                         },
                         onClick = {
-                            onSaveGridFocus(savedItemId, savedItemIndex, false)
+                            controller.savedFocusInGrid = false
                             controller.selectBucket(bucket, true)
                         }
                     )
@@ -379,7 +425,9 @@ fun <T> TvLibraryPane(
             }
             // File, show and collection IDs belong to separate namespaces. Give each
             // selection its own adapter, focus history and pending preload requests.
-            nativeGrid -> key(activeTab, selectedBucketId) {
+            // A whole-grid reorder can move every card. Start the new order with a single
+            // submission instead of diffing thousands of moves. Normal refreshes still diff.
+            nativeGrid -> key(groupKey, selectedBucketId, state.appliedSort) {
                 TvNativePosterGrid(
                     items = items,
                     restoreIndex = targetItemIndex.takeIf { savedFocusInGrid && !isRailExpanded && !isLoadingItems },
@@ -462,6 +510,31 @@ private fun TvLibraryPosterRow(
     }
 }
 
+private val EpisodePeriod.label: Int
+    get() = when (this) {
+        EpisodePeriod.WEEK -> R.string.date_view_week
+        EpisodePeriod.MONTH -> R.string.date_view_month
+        EpisodePeriod.YEAR -> R.string.date_view_year
+    }
+
+private val LibrarySort.label: Int
+    get() = when (this) {
+        LibrarySort.TITLE_ASC -> R.string.library_sort_title_asc
+        LibrarySort.TITLE_DESC -> R.string.library_sort_title_desc
+        LibrarySort.ADDED -> R.string.library_sort_added
+        LibrarySort.RELEASE_DESC -> R.string.library_sort_release_desc
+        LibrarySort.RELEASE_ASC -> R.string.library_sort_release_asc
+        LibrarySort.RATING -> R.string.library_sort_rating
+        LibrarySort.DURATION -> R.string.library_sort_duration
+        LibrarySort.PREMIERE_DESC -> R.string.library_sort_premiere_desc
+        LibrarySort.PREMIERE_ASC -> R.string.library_sort_premiere_asc
+        LibrarySort.EPISODE_COUNT -> R.string.library_sort_episode_count
+        LibrarySort.DEFAULT -> R.string.library_sort_default
+        LibrarySort.LAST_YEAR -> R.string.library_sort_last_year
+        LibrarySort.FIRST_YEAR -> R.string.library_sort_first_year
+        LibrarySort.MOVIE_COUNT -> R.string.library_sort_movie_count
+    }
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvLibraryChip(
@@ -469,9 +542,11 @@ private fun TvLibraryChip(
     isSelected: Boolean,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    menuIcon: Int? = null,
     onClick: () -> Unit
 ) {
     val colors = NovaTheme.colors
+    var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(18.dp)),
@@ -490,19 +565,35 @@ private fun TvLibraryChip(
             focusedContentColor = colors.onSecondary
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-        modifier = modifier
+        // Focus arrives before the rail collapses and makes the icon visible.
+        modifier = modifier.onFocusChanged { focused = it.isFocused }
     ) {
-        Text(
-            text = label,
-            fontSize = if (compact) 12.sp else 13.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
             modifier = Modifier.padding(
                 horizontal = if (compact) 12.dp else 14.dp,
                 vertical = if (compact) 6.dp else 8.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = if (compact) 12.sp else 13.sp,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-        )
+            if (menuIcon != null) {
+                Icon(
+                    painter = painterResource(menuIcon),
+                    contentDescription = stringResource(
+                        if (menuIcon == R.drawable.orb_list) R.string.episode_group_by else R.string.sort_mode
+                    ),
+                    modifier = Modifier.size(16.dp),
+                    tint = LocalContentColor.current.copy(alpha = if (focused) 1f else .7f)
+                )
+            }
+        }
     }
 }
 

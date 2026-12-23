@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="episode_group_by">Regrouper par</string>
+    <string name="library_sort_title_asc">Titre · A → Z</string>
+    <string name="library_sort_title_desc">Titre · Z → A</string>
+    <string name="library_sort_added">@string/recently_added</string>
+    <string name="library_sort_release_desc">Récent → Ancien</string>
+    <string name="library_sort_release_asc">Ancien → Récent</string>
+    <string name="library_sort_rating">Meilleures notes</string>
+    <string name="library_sort_duration">Durée croissante</string>
+    <string name="library_sort_premiere_desc">@string/library_sort_release_desc</string>
+    <string name="library_sort_premiere_asc">@string/library_sort_release_asc</string>
+    <string name="library_sort_episode_count">Plus grand nombre d’épisodes</string>
+    <string name="library_sort_default">Ordre par défaut</string>
+    <string name="library_sort_last_year">@string/library_sort_release_desc</string>
+    <string name="library_sort_first_year">@string/library_sort_release_asc</string>
+    <string name="library_sort_movie_count">Plus grand nombre de films</string>
+</resources>

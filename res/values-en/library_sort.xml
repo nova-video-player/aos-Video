@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="episode_group_by">Group by</string>
+    <string name="library_sort_title_asc">Title · A → Z</string>
+    <string name="library_sort_title_desc">Title · Z → A</string>
+    <string name="library_sort_added">@string/recently_added</string>
+    <string name="library_sort_release_desc">Newest first</string>
+    <string name="library_sort_release_asc">Oldest first</string>
+    <string name="library_sort_rating">Highest rated</string>
+    <string name="library_sort_duration">Shortest first</string>
+    <string name="library_sort_premiere_desc">@string/library_sort_release_desc</string>
+    <string name="library_sort_premiere_asc">@string/library_sort_release_asc</string>
+    <string name="library_sort_episode_count">Most episodes first</string>
+    <string name="library_sort_default">Default order</string>
+    <string name="library_sort_last_year">@string/library_sort_release_desc</string>
+    <string name="library_sort_first_year">@string/library_sort_release_asc</string>
+    <string name="library_sort_movie_count">Most movies first</string>
+</resources>
