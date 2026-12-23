@@ -125,8 +125,33 @@ After 180 ms of idle time, preload off-screen posters in the direction of travel
    Poster navigation uses a separate delay from tab selection. Save the focused card and its index immediately. Use that card for clicks and Back restoration, even if the hero still shows the previous movie. After 180 ms on the same poster and once grid scrolling stops, update the title, badges and backdrop from the same ID. Cancel the wait on another focus change. The library bypasses the extra 150 ms backdrop delay used on Home. Composite the static grid backdrop and gradients together inside the cropped image bounds. Keep the hero text outside this layer. Grid posters use card clipping, so they skip Coil’s bitmap rounding transformation.
 3. `LibraryPanes.kt` maps each tab to its content type and decides whether to load a direct grid or a list of buckets. Sagas are direct grids in both Movies and Animations. The dedicated mobile collection route uses the same controllers.
 4. A new request cancels the last one. A blocking provider call can still return. Check coroutine activity before publishing a preview, filling a cache, setting an error or replacing state. Propagate cancellation. The main thread owns controller state and repository callbacks return to it.
-5. The movie preview reads up to 48 **files**. Count raw rows before merging versions to decide whether another query is needed. For default title order, limit eligible IDs before joining artwork. When the full cursor has more than 288 files, publish a second preview from its first 144 rows. Cache only the complete grid. The series preview uses an indexed `EXISTS` check with provisional counts. The full query supplies totals and watched progress. Date-added ordering requires aggregation and skips the preview. Where the repository provides a fallback, use the provider spec when the raw query fails. Keep an existing grid mounted while refreshing so a focused card past the first page remains available. Pass a null preview callback during that refresh to skip the provisional SQL read.
+5. The movie grid reads the complete indexed result and resolves versions before publishing a confirmed count. Keep the plot and backdrop out of that scan. Load them only for the settled hero. The series preview uses an indexed `EXISTS` check with provisional counts. The full query supplies totals and watched progress. Date-added ordering requires aggregation and skips the preview. Where the repository provides a fallback, use the provider spec when the raw query fails. Keep an existing grid mounted while refreshing so a focused card past the first page remains available. Pass a null preview callback during that refresh to skip the provisional SQL read.
 6. A valid cursor with zero rows means the library is empty. A missing cursor or exception after the last available query is a failure. `LibraryPaneController` keeps the current selection’s usable rows and bookmark on a failed refresh. Clear them when changing the tab or bucket. Show Refresh in `TvLibraryPane` and `MobileCollectionsScreen`. `retry()` invalidates the pane caches and requests the selection again. A cancelled request must never show an error.
+
+### TV library sorting and episode grouping
+
+Movies, TV Shows and Animations share a choice menu. Episodes by date offers grouping. The other tabs offer sorting. The icon shares the selected tab’s focus target and stays hidden while the sidebar has focus. OK opens the menu on the current choice. In both the library and file browser, Back, Escape, Left, Right or a fresh Up on the first choice returns to the trigger without applying a change. Left and Right dismiss on release so a held direction cannot move to another tab. Held vertical directions stop at the ends of the list.
+
+Focused controls and popup windows handle Escape first. When a plain Escape reaches `ModernMainActivity`, it dispatches Back once on release through the same callbacks as the system Back button.
+
+[LibrarySortPreferences](../src/main/java/com/archos/mediacenter/video/ui/data/LibrarySortPreferences.kt) saves one choice per TV tab. Classic and mobile keep their existing order. On grouped tabs the choice applies to posters within each group. Preserve the selected bucket and the sequence of years, initials, ratings or genres.
+
+| Grid | Default | Other choices |
+| --- | --- | --- |
+| Movies | Localized title A–Z | Z–A, recently added, release date in either direction, highest rating, shortest duration |
+| Shows | Localized title A–Z | Z–A, most recently added episode, premiere in either direction, highest rating, most episodes |
+| Episodes by date | Week or the saved Classic period | Group by week, month or year. Episodes stay newest first. |
+| Sagas | Localized title A–Z | Z–A, newest or oldest movie, most movies |
+
+`LibraryContent.choicesFor(tab)` supplies the menu and validates both saved and newly selected orders. Year tabs omit release dates, rating tabs omit rating and alphabetical tabs replace title with **Default order** to restore localized A–Z within a letter. Ignore unavailable saved choices and use the first option. Genre and direct grids keep the full set of choices for their content.
+
+Episodes by date uses the Classic list icon and translated Week, Month and Year labels. Read the Classic `EpisodesByDateFragment` view preference until a period is saved in the modern UI. Changing the period cancels the previous request, discards only the episode groups and their poster cache, and selects the newest group. Include the period in the grid and focus keys because groups in different periods can have the same latest broadcast ID. Re-selecting the active period does no work.
+
+[LibraryGridOrder](../src/main/java/com/archos/mediacenter/video/ui/viewmodel/LibraryGridOrder.kt) sorts references off the main thread. Keep the localized, version-resolved source for filtering and ties. Cache one derived list per direct grid and reuse the active group’s source even if the full library was never opened. A choice made during a request applies to that result. Skip provisional title pages for non-default show orders.
+
+Use the selected file’s duration and date added. Keep exact movie release dates out of the default covering index scan. The first release sort in a pane reads movie IDs and ISO dates. Reuse those dates until invalidation and fall back to the year when needed. Missing release years, premieres and durations sort last. Use the existing show and collection aggregates for counts and year ranges.
+
+Key the native grid by tab, bucket and applied order. A whole-grid reorder submits the new list once and restores focus by stable ID. Ordinary library updates retain the same key and still use incremental updates.
 
 ### IDs, copies and visibility
 
@@ -151,7 +176,7 @@ Keep the active-file predicate in `VideoQuerySpec` consistent with the provider.
 Use `queryRaw` or `querySpec` in the repository’s I/O context. Both use `cancellableCursor` to connect request cancellation to the provider’s Android `CancellationSignal`. Close every returned cursor with `use`. Check coroutine activity while binding large results. Reserve `queryOrNull` for optional reads where the caller has a recovery path. Cancellation must propagate through both paths.
 
 - Movie, show and animation buckets use base tables. For a show bucket, one eligible episode proves membership. For a grid with counts, restrict the episode aggregate to matching show IDs before counting. Preserve each bucket’s ID type and count semantics.
-- Weekly episode buckets group by local Monday and format the range once per bucket. The selected IDs use the narrow episode projection in descending air date order. Test Sunday and Monday across a year boundary.
+- Episode buckets use local Monday–Sunday weeks, calendar months or calendar years. Format each month in the app locale. Apply animation separation to the eligible show IDs before grouping. The selected IDs use the narrow episode projection in descending air date order. Test week, month and year boundaries in local time.
 - Last Added selects up to 50 IDs before fetching wide card rows through `video`. Smart mode groups eligible unplayed rows by IMDb key first. Reapply the date, release and group ordering after the ID lookup. Keep Last Played on its provider spec. A forced cross join against the full view can materialize it on Android.
 - Episode versions resolve every matching local show ID before looking up season and episode. Reuse a completed next-episode lookup, including an empty result, during scraper enrichment. Retry a failed lookup or a changed show ID.
 
