@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.leanback.search;
 
 import androidx.fragment.app.Fragment;
 import android.content.Intent;
+import android.app.SearchManager;
 import android.database.Cursor;
 import android.os.Bundle;
 import androidx.leanback.app.SearchSupportFragment;
@@ -25,6 +26,8 @@ import android.view.KeyEvent;
 
 import com.archos.filecorelibrary.FileUtils;
 import com.archos.mediacenter.video.R;
+import com.archos.mediacenter.video.UiChoiceDialog;
+import com.archos.mediacenter.video.ui.ModernMainActivity;
 import com.archos.mediacenter.video.leanback.overlay.Overlay;
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
@@ -52,14 +55,27 @@ public class VideoSearchActivity extends FragmentActivity {
 
         Intent intent = getIntent();
         String action = intent != null ? intent.getAction() : null;
+        boolean modernTv = UiChoiceDialog.applicationUsesModernUi(this) && UiChoiceDialog.applicationIsInLeanbackMode(this);
+        if (modernTv && Intent.ACTION_SEARCH.equals(action)) {
+            startActivity(new Intent(this, ModernMainActivity.class).setAction(Intent.ACTION_SEARCH)
+                    .putExtra(SearchManager.QUERY, intent.getStringExtra(SearchManager.QUERY)));
+            finish();
+            return;
+        }
         if (Intent.ACTION_VIEW.equals(action)) {
             // this is something we got from the global search bar
             Cursor cursor = null;
             try {
+                if (intent.getData() == null) return;
                 int videoId = Integer.parseInt(FileUtils.getName(intent.getData()));
                 SingleVideoLoader loader = new SingleVideoLoader(this, videoId);
                 cursor = getContentResolver().query(loader.getUri(), loader.getProjection(), loader.getSelection(), loader.getSelectionArgs(), loader.getSortOrder());
-                if (cursor.getCount() > 0) {
+                if (cursor != null && cursor.getCount() > 0) {
+                    if (modernTv) {
+                        startActivity(new Intent(this, ModernMainActivity.class).setAction(Intent.ACTION_VIEW)
+                                .putExtra(ModernMainActivity.EXTRA_SEARCH_VIDEO_ID, (long) videoId));
+                        return;
+                    }
                     VideoCursorMapper cursorMapper = new VideoCursorMapper();
                     cursorMapper.publicBindColumns(cursor);
                     cursor.moveToFirst();
@@ -69,12 +85,14 @@ public class VideoSearchActivity extends FragmentActivity {
                     activityIntent.putExtra(VideoDetailsFragment.EXTRA_VIDEO, video);
                     startActivity(activityIntent);
                 }
+            } catch (NumberFormatException invalidId) {
+                log.warn("Invalid video ID in search result");
             } finally {
+                finish();
                 if (cursor != null) {
                     cursor.close();
                 }
             }
-            finish();
             return;
         }
 

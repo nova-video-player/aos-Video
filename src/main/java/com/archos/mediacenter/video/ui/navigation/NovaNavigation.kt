@@ -41,6 +41,7 @@ internal class NovaNavigation(
     val downloadSubtitles: (Video) -> Unit,
     val chooseSubtitles: (Video) -> Unit
 ) {
+    val searchRequests = kotlinx.coroutines.channels.Channel<SearchRequest>(kotlinx.coroutines.channels.Channel.CONFLATED)
     var pendingCollectionSeed: CollectionPreviewSeed? = null
     var pendingTvShowSeed: TvShowPreviewSeed? = null
     var pendingVideoSeed: VideoPreviewSeed? = null

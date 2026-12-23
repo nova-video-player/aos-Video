@@ -89,6 +89,7 @@ internal fun NovaNavigation.NovaNavHost() {
             }
         }
     }
+    if (isTvMode) BindSearchRequests(navController)
     SharedTransitionLayout {
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this,
@@ -103,6 +104,11 @@ internal fun NovaNavigation.NovaNavHost() {
                 popExitTransition = { fadeOut(animationSpec = tween(350)) }
             ) {
                 if (isTvMode) {
+                    composable(ROUTE_SEARCH) { entry ->
+                        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                            TvSearchRoute(entry, viewModel(entry), homeState.value, openItem)
+                        }
+                    }
                     composable(ROUTE_NETWORK) { entry ->
                         TvNetworkRootRoute(viewModel<NetworkRootViewModel>(entry), navController::browse)
                     }

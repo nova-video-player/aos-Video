@@ -73,6 +73,8 @@ import com.archos.mediacenter.video.ui.navigation.NovaNavigation
 import com.archos.mediacenter.video.ui.data.internalStorage
 import com.archos.mediacenter.video.ui.navigation.browse
 import com.archos.mediacenter.video.ui.navigation.ROUTE_NETWORK
+import com.archos.mediacenter.video.ui.navigation.ROUTE_SEARCH
+import com.archos.mediacenter.video.ui.navigation.SearchRequest
 import com.archos.mediacenter.video.ui.navigation.ROUTE_DUPLICATES
 import com.archos.mediacenter.video.ui.navigation.ROUTE_NON_SCRAPED
 import com.archos.mediacenter.video.ui.navigation.ROUTE_SETTINGS
@@ -240,6 +242,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             downloadSubtitles = ::downloadSubtitles,
             chooseSubtitles = ::chooseSubtitles
         )
+        if (savedInstanceState == null) handleTvSearch(intent)
         setContent {
             if (isTvMode) {
                 NovaTvTheme {
@@ -248,6 +251,22 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             } else {
                 NovaMobileTheme { navigation.NovaNavHost() }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleTvSearch(intent)
+    }
+
+    private fun handleTvSearch(intent: Intent) {
+        if (!isTvMode) return
+        when (intent.action) {
+            Intent.ACTION_VIEW -> intent.getLongExtra(EXTRA_SEARCH_VIDEO_ID, -1).takeIf { it > 0 }?.let {
+                navigation.searchRequests.trySend(SearchRequest.Video(it))
+            }
+            Intent.ACTION_SEARCH -> navigation.searchRequests.trySend(
+                SearchRequest.Query(intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty()))
         }
     }
 
@@ -286,7 +305,10 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_SEARCH) {
-            openSearch()
+            if (event?.repeatCount == 0) {
+                if (isTvMode) navigation.searchRequests.trySend(SearchRequest.Key)
+                else openSearch()
+            }
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -482,7 +504,9 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                 else startActivity(Intent(this, NonScrapedVideosActivity::class.java))
             HomeDestination.DUPLICATES ->
                 navController.navigate(ROUTE_DUPLICATES) { launchSingleTop = true }
-            HomeDestination.SEARCH -> openSearch()
+            HomeDestination.SEARCH ->
+                if (isTvMode) navController.navigate(ROUTE_SEARCH) { launchSingleTop = true }
+                else openSearch()
             HomeDestination.SETTINGS -> {
                 if (isTvMode) navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
                 else openPreferences(null)
@@ -526,6 +550,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
     }
 
     companion object {
+        const val EXTRA_SEARCH_VIDEO_ID = "nova.search.videoId"
         private const val PLAY_ACTIVITY_REQUEST_CODE = 1
     }
 }
