@@ -60,6 +60,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+// A mixed search can contain a file, series and collection with the same database ID.
+// Reserve separate high bits for aggregate posters. Keep navigation IDs untouched.
+internal val HomeVideoItem.gridId: Long
+    get() = when {
+        isCollection -> id or (1L shl 62)
+        isTvShow -> id or (1L shl 61)
+        else -> id
+    }
+
 /** Only the scrolling surface is native. The pane still owns focus bookmarks, hero and navigation. */
 @Composable
 internal fun TvNativePosterGrid(
@@ -70,7 +79,8 @@ internal fun TvNativePosterGrid(
     onScroll: (Boolean) -> Unit,
     onFocus: (Int, HomeVideoItem) -> Unit,
     onClick: (Int, HomeVideoItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enterFirst: Boolean = false
 ) {
     val colors = NovaTheme.colors
     val currentFocus by rememberUpdatedState(onFocus)
@@ -133,7 +143,8 @@ internal fun TvNativePosterGrid(
                 onRelease = { it.adapter = null },
                 update = { grid ->
                     adapter.show(grid, items, restoreIndex)
-                    adapter.hideFlyingPoster(grid, flying?.id)
+                    if (enterFirst && !grid.hasFocus() && adapter.itemCount > 0) grid.focusPoster(0)
+                    adapter.hideFlyingPoster(grid, flying?.gridId)
                 }
             )
         }
@@ -243,7 +254,7 @@ internal class PosterGridAdapter(
         setHasStableIds(true)
     }
 
-    override fun getItemId(position: Int) = getItem(position).id
+    override fun getItemId(position: Int) = getItem(position).gridId
 
     fun onVerticalScroll(grid: RecyclerView, dy: Int) {
         // A D-pad scroll can finish with a small alignment correction in
@@ -305,7 +316,7 @@ internal class PosterGridAdapter(
                 // A refresh can insert or remove titles before the focused card while a diff runs.
                 val holder = grid.focusedChild?.let(grid::getChildViewHolder)
                 val position = holder?.layoutPosition ?: 0
-                val target = libraryGridTarget(items, holder?.itemId, position)
+                val target = libraryGridTarget(items, holder?.itemId, position) { it.gridId }
                 if (target != position) grid.focusPoster(target)
                 onFocus(target, items[target])
             }
@@ -346,7 +357,7 @@ internal class PosterGridAdapter(
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = getItem(position)
-        holder.card.hidePoster = item.id == flyingId
+        holder.card.hidePoster = item.gridId == flyingId
         holder.card.firstArtwork = firstArtwork?.bind()
         holder.card.bind(item)
     }
@@ -359,7 +370,7 @@ internal class PosterGridAdapter(
     override fun onViewRecycled(holder: Holder) = holder.card.recycle()
 
     private object PosterDiff : DiffUtil.ItemCallback<HomeVideoItem>() {
-        override fun areItemsTheSame(oldItem: HomeVideoItem, newItem: HomeVideoItem) = oldItem.id == newItem.id
+        override fun areItemsTheSame(oldItem: HomeVideoItem, newItem: HomeVideoItem) = oldItem.gridId == newItem.gridId
         override fun areContentsTheSame(oldItem: HomeVideoItem, newItem: HomeVideoItem) = oldItem == newItem
     }
 }

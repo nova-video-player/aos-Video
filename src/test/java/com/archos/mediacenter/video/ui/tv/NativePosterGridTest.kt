@@ -39,6 +39,13 @@ class NativePosterGridTest {
     private val movie = HomeVideoItem(1L, "Film", "2020", "", 2020, 0f, null, null, 0.4f, false, "HD")
 
     @Test
+    fun mixedResultsWithEqualSourceIdsHaveIndependentPosters() {
+        val mixed = listOf(movie, movie.copy(isTvShow = true), movie.copy(isCollection = true))
+        assertEquals(3, mixed.map { it.gridId }.distinct().size)
+        assertEquals(2, libraryGridTarget(mixed, mixed.last().gridId, 0) { it.gridId })
+    }
+
+    @Test
     fun firstArtworkTracksTheDrawnCardEvenWhenAnotherLoadedFirst() {
         val trace = LauncherPerfTracer.FirstArtwork()
         val offscreen = requireNotNull(trace.bind())

@@ -725,10 +725,12 @@ private fun nativePosterGridAvailable(): Boolean {
 }
 
 /** Preserve a file across a re-sort. If it disappeared, use the closest remaining slot. */
-internal fun libraryGridTarget(items: List<HomeVideoItem>, id: Long?, fallback: Int): Int {
+internal fun libraryGridTarget(
+    items: List<HomeVideoItem>, id: Long?, fallback: Int, key: (HomeVideoItem) -> Long = { it.id }
+): Int {
     if (items.isEmpty()) return 0
-    if (id != null && items.getOrNull(fallback)?.id != id) {
-        val index = items.indexOfFirst { it.id == id }
+    if (id != null && items.getOrNull(fallback)?.let(key) != id) {
+        val index = items.indexOfFirst { key(it) == id }
         if (index >= 0) return index
     }
     return fallback.coerceIn(0, items.lastIndex)
