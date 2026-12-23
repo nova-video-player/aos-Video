@@ -19,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,8 @@ import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.TvShowPreviewSeed
 import com.archos.mediacenter.video.ui.model.VideoPreviewSeed
 import com.archos.mediacenter.video.ui.viewmodel.NetworkRootViewModel
+import com.archos.mediacenter.video.ui.tv.TvVideoIdentificationScreen
+import com.archos.mediacenter.video.ui.viewmodel.VideoIdentificationViewModel
 import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
 
 internal const val ROUTE_HOME = "home"
@@ -49,6 +52,7 @@ internal const val ROUTE_DETAILS = "details/{$ARG_VIDEO_ID}"
 internal const val ARG_SHOW_ID = "showId"
 internal const val ROUTE_TVSHOW = "tvshow/{$ARG_SHOW_ID}"
 
+internal fun identifyRoute(videoId: Long) = "identify/$videoId"
 internal fun detailsRoute(videoId: Long): String = "details/$videoId"
 internal fun tvShowRoute(showId: Long): String = "tvshow/$showId"
 
@@ -104,6 +108,19 @@ internal fun NovaNavigation.NovaNavHost() {
                     }
                     composable(ROUTE_NON_SCRAPED) { entry ->
                         TvNonScrapedRoute(viewModel(entry), navController)
+                    }
+                    composable("identify/{$ARG_VIDEO_ID}",
+                        arguments = listOf(navArgument(ARG_VIDEO_ID) { type = NavType.LongType })
+                    ) { entry ->
+                        val model: VideoIdentificationViewModel = viewModel(entry)
+                        val state by model.state.collectAsStateWithLifecycle()
+                        TvVideoIdentificationScreen(state, model::find, model::save)
+                        LaunchedEffect(state.saved) {
+                            if (state.saved && navController.currentBackStackEntry === entry) {
+                                homeViewModel.refresh()
+                                navController.popBackStack()
+                            }
+                        }
                     }
                     composable(ROUTE_FILES) { entry ->
                         TvFileBrowserRoute(entry, navController, openItem)

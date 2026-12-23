@@ -462,6 +462,10 @@ class VideoDetailsRepository(context: Context) {
         }
     }
 
+    internal suspend fun indexedVideo(id: Long): Video? = withContext(Dispatchers.IO) {
+        reloadVideoById(id)?.first
+    }
+
     private suspend fun reloadVideoById(videoId: Long): Triple<Video, Any?, Long>? {
         if (videoId < 0L) return null
         val spec = VideoQuerySpec.videoById(videoId)

@@ -85,7 +85,8 @@ internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navContr
             }
             when (action) {
                 VideoManagementAction.ADD_TO_LIST -> openAddToList(video)
-                VideoManagementAction.SCRAP -> openManualScrape(video)
+                VideoManagementAction.SCRAP -> if (isTvMode) navController.navigate(identifyRoute(video.id))
+                    else openManualScrape(video)
                 VideoManagementAction.UNSCRAP -> detailsViewModel.unscrap()
                 VideoManagementAction.INDEX -> detailsViewModel.indexVideo()
                 VideoManagementAction.UNINDEX -> detailsViewModel.unindexVideo(finishRemoval)

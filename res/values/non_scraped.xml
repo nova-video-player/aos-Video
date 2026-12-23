@@ -10,4 +10,5 @@
     <string name="unmatched_retry_message">Retry unsuccessful matches across the library, including videos whose descriptions you removed? This also applies to files outside the current filter.</string>
     <string name="unmatched_remove">Remove these videos (%1$d) from the library? The files will stay on the device.</string>
     <string name="unmatched_search">Search filenames and folders</string>
+    <string name="unmatched_lookup_failed">Could not retrieve matches. Select the search text to try again.</string>
 </resources>

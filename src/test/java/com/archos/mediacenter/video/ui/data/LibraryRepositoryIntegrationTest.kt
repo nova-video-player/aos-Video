@@ -46,8 +46,11 @@ import com.archos.mediacenter.video.ui.viewmodel.moviePane
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediaprovider.VideoDb
 import com.archos.mediaprovider.video.LoaderUtils
+import com.archos.mediaprovider.video.ScraperStore
 import com.archos.mediaprovider.video.VideoProvider
 import com.archos.mediaprovider.video.VideoStore
+import com.archos.mediascraper.MovieTags
+import com.archos.mediascraper.SearchResult
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -157,6 +160,33 @@ class LibraryRepositoryIntegrationTest {
             db.execSQL("UPDATE videothumbnails SET video_id=-1 WHERE video_id=100")
             prefs.edit().remove(VideoPreferencesCommon.KEY_HIDE_WATCHED).apply()
         }
+    }
+
+    @Test
+    fun manualIdentificationKeepsEpisodeNumbersAndOnlyUpdatesTheChosenFile() = runBlocking {
+        // applyBatch uses the second authority of VideoProvider. Initialize it on the main thread.
+        Robolectric.setupContentProvider(VideoProvider::class.java, ScraperStore.AUTHORITY)
+        val episode = VideoMatch.online(SearchResult().apply {
+            setTvShow()
+            setTitle("Series")
+            setYear("2020")
+            setOriginSearchSeason(2)
+            setOriginSearchEpisode(3)
+        })
+        assertEquals("S02E03 · 2020", episode.subtitle)
+        db.execSQL("""
+            INSERT INTO files(_id,remote_id,_data,title,media_type,ArchosMediaScraper_id) VALUES
+            (100,100,'/A/Clip.mkv','Clip',3,-2),
+            (101,101,'/B/Clip.mkv','Clip',3,-2)
+        """)
+        val unmatched = NonScrapedRepository(app)
+        val file = unmatched.load().single { it.id == 100L }.video
+        val match = VideoMatch.local(MovieTags().apply { setTitle("Identified"); setOnlineId(1234L) })
+        assertEquals("NFO", match.subtitle)
+        val repository = VideoIdentificationRepository(app)
+        repository.apply(file, match)
+        assertEquals(listOf(101L), unmatched.load().map { it.id }.filter { it in 100L..101L })
+        assertTrue(runCatching { repository.apply(file, match) }.exceptionOrNull() is IllegalStateException)
     }
 
     @Test

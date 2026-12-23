@@ -39,7 +39,7 @@ internal fun NovaNavigation.TvNonScrapedRoute(model: NonScrapedViewModel, nav: N
     TvNonScrapedScreen(
         state, model, exit = { nav.popBackStack() },
         details = { nav.navigate(detailsRoute(it.id)) },
-        identify = { openManualScrape(it.video) },
+        identify = { nav.navigate(identifyRoute(it.id)) },
         retry = { model.refresh(revision, force = true) },
         refreshHome = homeViewModel::refresh,
         retryIdentification = {

@@ -10,4 +10,5 @@
     <string name="unmatched_retry_message">Relancer la recherche dans toute la bibliothèque pour les vidéos sans résultat et celles dont vous avez retiré la description ? Les filtres actuels ne s’appliquent pas.</string>
     <string name="unmatched_remove">Retirer ces vidéos (%1$d) de la bibliothèque ? Les fichiers resteront sur l’appareil.</string>
     <string name="unmatched_search">Rechercher un fichier ou un dossier</string>
+    <string name="unmatched_lookup_failed">Recherche impossible. Sélectionnez le texte de la recherche pour réessayer.</string>
 </resources>
