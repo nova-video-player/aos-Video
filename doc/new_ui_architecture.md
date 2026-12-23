@@ -82,7 +82,7 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 | File grouping, aggregate watched state, automatic playback and source order | `data/VideoVersionResolver` |
 | Playback choices, management ordering and labels | `model/VideoActions` and `common/VideoActionLabels` |
 | Home focus, rail, hero and rows | `tv/TvHomeScreen` owns focus and scrolling. `TvNavigationRail`, `TvHomeHero` and `TvHomeRows` render its sections. `TvLibraryPane` owns the library grid. |
-| TV network browser | `navigation/TvNetworkRootRoute` opens existing connection, listing, shortcut and rescan flows. `tv/TvNetworkRootScreen` shares the Home card and tracks focus by entry key. |
+| TV network browser | `navigation/TvNetworkRootRoute` opens Explorer for servers and folders and reuses the connection and rescan dialogs. `tv/TvNetworkRootScreen` shares the Home card and tracks focus by entry key. |
 | TV poster loading | `tv/TvPosterPreload` shares the cache budget and Coil workers between Home rows and library grids. |
 | Shared TV details components | `tv/TvDetailsSharedComponents`, `TvDetailsCards` and `TvArtworkChooser` |
 | Touch layouts and shared mobile cast and artwork | `mobile/` and `MobileDetailsSharedComponents` |
@@ -92,11 +92,24 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 
 Home → Network opens the Compose `network` route on TV. Phone and Classic keep their existing entry points. [NetworkRootViewModel](../src/main/java/com/archos/mediacenter/video/ui/viewmodel/NetworkRootViewModel.kt) keeps the last snapshot for the lifetime of the navigation entry. [NetworkRootRepository](../src/main/java/com/archos/mediacenter/video/ui/data/NetworkRootRepository.kt) reads indexed folders and saved network shortcuts from separate databases on the I/O dispatcher. Refresh both on resume because browsing or editing a shortcut can change either list.
 
-Keep configured destinations above discovery results. **My folders** combines indexed folders and saved shortcuts. Preserve their distinct keys and shortcut types even if both databases contain the same URI or numeric ID. **Available servers** combines SMB and UPnP with protocol badges. A folder opens its existing details and management actions.
+Keep configured destinations above discovery results. **My folders** combines indexed folders and saved shortcuts. Preserve their distinct keys and shortcut types even if both databases contain the same URI or numeric ID. **Available servers** combines SMB and UPnP with protocol badges. Opening a folder shows its contents. Folder options provides access to shortcut management.
 
 **Rescan & settings** opens the existing rescan menu without starting a scan. Show how many indexed folders are selected for automatic rescans using the existing cursor's `KEY_RESCAN` flag. Refresh that count, the schedule and the startup setting on resume. **Rescan now** on Home remains a direct action and points users to Network for configuration. Both TV icons follow the network scanner service while visible. Server discovery and metadata scraping leave them still.
 
 Run discovery while the route is started. Abort its SMB pass and detach both listeners on stop. Other screens share the UPnP service. Keep SMB cards keyed by address when a friendly name arrives, and wait for a full pass before removing missing servers. Keep manual connection available even when both databases are empty and discovery returns no devices.
+
+## TV file browser
+
+On modern TV, Home → Internal storage and the Network dashboard open the same `files` destination. [TvFileBrowserRoute](../src/main/java/com/archos/mediacenter/video/ui/navigation/TvFileBrowserRoute.kt) owns navigation, credential prompts, copy service binding and deletion callbacks. Classic, phone and specialized pickers retain their own entry points.
+
+- [FileBrowserRepository](../src/main/java/com/archos/mediacenter/video/ui/data/FileBrowserRepository.kt) adapts FileCore directory snapshots into a cancellable flow. Display filenames immediately. Enrich them with exact MediaLib paths in batches of 400 bound values to stay within older SQLite limits. Keep distinct files for different versions of the same movie.
+- [FileBrowserViewModel](../src/main/java/com/archos/mediacenter/video/ui/viewmodel/FileBrowserViewModel.kt) tracks folder history, focus and selection by URI. Keep up to three parent listings of at most 3,000 entries each in memory. Persist only navigation bookmarks. Reconcile selected keys when files disappear. [FileBrowserActions](../src/main/java/com/archos/mediacenter/video/ui/data/FileBrowserActions.kt) determines eligibility across the entire selection.
+- [TvFileBrowserScreen](../src/main/java/com/archos/mediacenter/video/ui/tv/TvFileBrowserScreen.kt) renders a list with a preview or a grid. Wait 180 ms when the artwork changes. Key the delay and Coil request by artwork so moving through episodes that share a backdrop keeps it visible. Show the poster only when the backdrop is absent or fails to load. Keep names and available file attributes useful without artwork. During selection, show batch actions in place of the preview.
+- Use [TvToolbarChoiceMenu](../src/main/java/com/archos/mediacenter/video/ui/tv/TvToolbarChoiceMenu.kt) for single-choice toolbar popups. Put it in the same box as its trigger. Focus the current choice on entry and keep the checkmark independent of focus. Only a changed selection updates the saved sort preference and refreshes the directory. Restore focus by URI once the reordered listing arrives.
+- FileCore owns the list order. Use scraped titles as display labels only. Movies show year and available technical badges. Episodes use the shared show title and episode code. Keep the actual filename in the preview and use it in the list for files without scraper data. Use the same row height before and after the batch lookup.
+- For visible rows, load a 16:9 thumbnail at 160 × 90 pixels with Coil network access disabled. Try the episode still, then the movie or show backdrop, then a fitted poster or thumbnail. Keep a file-type icon when these are absent or fail. The browser projection includes MediaLib’s `bd_file` so older libraries can use original backdrops. Never query per row or probe the video for artwork.
+- OK on a video, the Video details button and the Play key all open the existing Details destination. Only Details starts playback. Use the normal library ID and preview seed when present. Keep the source URI and stream URI separate on the destination entry because UPnP can use different addresses for each.
+- If OK precedes enrichment, Details checks the source path again using the same library visibility rule. A file without a match uses a `NonIndexedVideo`. A negative ID alone cannot enable playback. Require a ready source with a real file path. Opening Details never indexes a file.
 
 ## TV poster caching
 
