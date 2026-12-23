@@ -106,7 +106,11 @@ internal fun Modifier.rescanIcon(): Modifier {
     }
     if (!running) return this
 
-    val status = stringResource(R.string.scan_running)
+    return spinningIcon(stringResource(R.string.scan_running))
+}
+
+@Composable
+internal fun Modifier.spinningIcon(status: String): Modifier {
     val angle = rememberInfiniteTransition(label = "Network rescan").animateFloat(
         initialValue = 0f, targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),

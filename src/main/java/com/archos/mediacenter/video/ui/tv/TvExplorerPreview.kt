@@ -176,6 +176,16 @@ internal fun ColumnScope.ExplorerPreview(file: BrowserFile, showFallback: Boolea
     }
     if (metadata.isNotBlank()) Text(metadata, color = colors.textSecondary, fontSize = 13.sp, maxLines = 1)
     val badges = card?.technicalBadges.orEmpty().ifEmpty { listOfNotNull(card?.resolutionBadge) }
+    BrowserBadges(badges)
+    if (!card?.plot.isNullOrBlank()) {
+        Text(card.plot, color = colors.onBackground, fontSize = 14.sp, lineHeight = 18.sp,
+            maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun BrowserBadges(badges: List<String>) {
+    val colors = NovaTheme.colors
     if (badges.isNotEmpty()) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             badges.take(4).forEach {
@@ -184,9 +194,5 @@ internal fun ColumnScope.ExplorerPreview(file: BrowserFile, showFallback: Boolea
                         .padding(horizontal = 7.dp, vertical = 3.dp))
             }
         }
-    }
-    if (!card?.plot.isNullOrBlank()) {
-        Text(card.plot, color = colors.onBackground, fontSize = 14.sp, lineHeight = 18.sp,
-            maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }

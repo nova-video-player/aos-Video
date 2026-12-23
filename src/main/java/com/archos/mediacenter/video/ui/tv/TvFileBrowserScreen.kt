@@ -169,8 +169,7 @@ internal fun TvFileBrowserScreen(
                     color = colors.onBackground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+            BrowserToolbar {
                 if (selecting) {
                     Text(selectedTitle, color = colors.onBackground, fontSize = 16.sp)
                     ExplorerButton(stringResource(R.string.explorer_all), toolbar) {
@@ -337,6 +336,29 @@ internal fun TvFileBrowserScreen(
 @Composable
 private fun ExplorerCell(file: BrowserFile, grid: Boolean, checked: Boolean?, modifier: Modifier,
                          onFocus: () -> Unit, open: () -> Unit, actions: () -> Unit) {
+    BrowserCell(
+        title = if (grid) file.name else file.displayTitle,
+        subtitle = remember(file) { file.rowSubtitle() }, size = file.size,
+        watched = file.watched, progress = file.card?.progressFraction ?: 0f,
+        grid = grid, checked = checked.takeUnless { file.directory }, modifier = modifier,
+        onFocus = onFocus, open = open, actions = actions
+    ) {
+        if (!grid) ExplorerThumbnail(file)
+        else {
+            val poster = file.card?.posterModel
+            if (poster != null) AsyncImage(poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else ExplorerIcon(file, Modifier.align(Alignment.TopCenter).padding(top = 20.dp).size(58.dp))
+        }
+    }
+}
+
+/** Common focus, long-press and selection behavior for FileCore and indexed library rows. */
+@Composable
+internal fun BrowserCell(
+    title: String, subtitle: String, size: Long, watched: Boolean, progress: Float,
+    grid: Boolean, checked: Boolean?, modifier: Modifier, onFocus: () -> Unit,
+    open: () -> Unit, actions: () -> Unit, artwork: @Composable BoxScope.() -> Unit
+) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
     var focused by remember { mutableStateOf(false) }
@@ -355,59 +377,62 @@ private fun ExplorerCell(file: BrowserFile, grid: Boolean, checked: Boolean?, mo
             if (focused) onFocus()
         }.semantics { if (checked != null) selected = checked }
         .combinedClickable(onClick = open, onLongClick = actions)) {
-        if (grid) {
-            val poster = file.card?.posterModel
-            if (poster != null) AsyncImage(poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else ExplorerIcon(file, Modifier.align(Alignment.TopCenter).padding(top = 20.dp).size(58.dp))
-        }
+        if (grid) artwork()
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth()
             .then(if (grid) Modifier.background(colors.background.copy(alpha = .85f)) else Modifier)
             .padding(horizontal = if (grid) 12.dp else 8.dp, vertical = if (grid) 7.dp else 0.dp)
             .then(if (grid) Modifier.height(35.dp) else Modifier.fillMaxHeight()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (checked != null && !file.directory) {
+            if (checked != null) {
                 Text(if (checked) "☑" else "☐", fontSize = 18.sp, color = colors.onSurface)
             }
-            if (!grid) ExplorerThumbnail(file)
+            if (!grid) Box(content = artwork)
             Column(Modifier.weight(1f)) {
-                Text(if (grid) file.name else file.displayTitle,
+                Text(title,
                     color = colors.onSurface, fontSize = if (grid) 13.sp else 15.sp,
                     fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium,
                     maxLines = if (grid) 2 else 1, lineHeight = 17.sp, overflow = TextOverflow.Ellipsis)
                 if (!grid) {
-                    val subtitle = remember(file) { file.rowSubtitle() }
                     if (subtitle.isNotBlank()) Text(subtitle, color = colors.textSecondary,
                         fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (file.watched) Text("✓", color = colors.primary, fontSize = 16.sp)
-            if (!grid && file.size >= 0) Text(remember(file.size, context) {
-                Formatter.formatShortFileSize(context, file.size)
+            if (watched) Text("✓", color = colors.primary, fontSize = 16.sp)
+            if (!grid && size >= 0) Text(remember(size, context) {
+                Formatter.formatShortFileSize(context, size)
             }, color = colors.textSecondary, fontSize = 12.sp)
         }
-        val progress = file.card?.progressFraction ?: 0f
         if (progress > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress)
             .height(3.dp).background(colors.primary))
     }
 }
 
 @Composable
-private fun ExplorerButton(
+internal fun BrowserToolbar(content: @Composable RowScope.() -> Unit) {
+    // The focus scale extends past the button bounds. Leave room inside the scroll clip.
+    Row(Modifier.padding(vertical = 10.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically,
+        content = content)
+}
+
+@Composable
+internal fun ExplorerButton(
     label: String,
     focus: FocusRequester? = null,
     accent: Boolean = false,
     trailingIcon: Int? = null,
+    iconModifier: Modifier = Modifier,
     click: () -> Unit
 ) {
     val colors = NovaTheme.colors
     TvFocusableCard(Modifier.height(38.dp), focus, {}, click, scale = 1.02f) {
         val foreground = if (accent) colors.onPrimary else colors.onSurface
-        Row(Modifier.fillMaxHeight().background(if (accent) colors.primary else colors.surfaceVariant)
+        Row(Modifier.fillMaxHeight().widthIn(max = 320.dp).background(if (accent) colors.primary else colors.surfaceVariant)
             .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, modifier = Modifier.weight(1f, fill = false), color = foreground,
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (trailingIcon != null) Image(painterResource(trailingIcon), null, Modifier.size(16.dp),
+            if (trailingIcon != null) Image(painterResource(trailingIcon), null, iconModifier.size(16.dp),
                 colorFilter = ColorFilter.tint(foreground))
         }
     }
