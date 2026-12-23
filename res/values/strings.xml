@@ -77,6 +77,25 @@
     <string name="external_storage" tools:ignore="UnusedResources">External</string>
     <string name="internal_storage">Internal</string>
     <string name="network_storage">Network</string>
+    <string name="explorer_details">Video details</string>
+    <string name="explorer_explorer">Explorer</string>
+    <string name="explorer_options">Folder options</string>
+    <string name="explorer_actions">Actions</string>
+    <string name="explorer_select">Select</string>
+    <string name="explorer_all">Select all</string>
+    <string name="explorer_clear">Clear</string>
+    <string name="explorer_done">Exit selection</string>
+    <string name="explorer_selected">Selected (%1$d)</string>
+    <string name="explorer_counts">Folders (%1$d) · Files (%2$d)</string>
+    <string name="explorer_empty">This folder is empty</string>
+    <string name="explorer_connection">Connection settings</string>
+    <string name="explorer_manage">Manage this folder</string>
+    <string name="explorer_hint">Hold OK for actions</string>
+    <string name="explorer_confirm">Permanently delete the selected videos (%1$d) and associated files from %2$s?</string>
+    <string name="explorer_unknown">Some sizes unavailable</string>
+    <string name="explorer_excluded">Remove this folder from the library? Files will stay on the device.</string>
+    <string name="explorer_ineligible">Choose files with compatible actions</string>
+    <string name="explorer_storage">Storage</string>
     <string name="tv_network_folders">My folders</string>
     <string name="tv_network_servers">Available servers</string>
     <string name="tv_network_indexed">Indexed</string>

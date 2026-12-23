@@ -33,6 +33,7 @@ import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
+import com.archos.mediacenter.video.ui.viewmodel.ExplorerState
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
 import com.archos.mediacenter.video.ui.viewmodel.moviePane
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
@@ -108,7 +109,7 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
-    fun explorerMatchesPathsWithoutGroupingVersions() = runBlocking {
+    fun explorerMatchesPathsWithoutGroupingVersionsOrLosingSelection() = runBlocking {
         val repo = FileBrowserRepository(app)
         val paths = listOf("Dune1984.mkv", "Dune1984copy.mkv", "Ep1.mkv", "100% #2.mkv", "Clip.mp4")
         val dir = java.io.File(app.cacheDir, "local files").apply { mkdirs() }
@@ -119,6 +120,7 @@ class LibraryRepositoryIntegrationTest {
         val raw = repo.mapFiles(files.map { JavaFile2(it) }, false)
         assertEquals(5, raw.size)
         assertTrue(raw.all { it.video != null && !it.matched })
+        assertFalse(FileAction.INDEX in fileActions(raw, true))
         db.execSQL("UPDATE show SET backdrop_show='/series.jpg' WHERE _id=3")
         db.execSQL("UPDATE episode SET picture_episode='/ep1.jpg' WHERE video_id=10")
         db.execSQL("UPDATE movie SET backdrop_movie='/dune.jpg' WHERE video_id=13")
@@ -137,6 +139,16 @@ class LibraryRepositoryIntegrationTest {
         assertTrue(matched.last().thumbnailModels().isEmpty())
         assertTrue(matched[2].watched)
         assertEquals(files.last().absolutePath, matched.last().video?.fileUri?.path)
+        assertTrue(FileAction.INDEX in fileActions(matched.takeLast(1), true))
+        assertFalse(FileAction.INDEX in fileActions(matched, true))
+        assertTrue(FileAction.UNINDEX in fileActions(matched.take(2), true))
+        assertFalse(FileAction.DELETE in fileActions(matched + BrowserFile(JavaFile2(dir)), true))
+
+        val state = ExplorerState(emptyList(), FileSort.NAME_ASC, false, raw,
+            selection = setOf(raw[0].key, raw.last().key))
+        val sorted = state.withFiles(matched.reversed())
+        assertEquals(listOf("Clip.mp4", "Dune1984.mkv"), sorted.selectedFiles().map { it.name })
+        assertEquals(listOf("Clip.mp4"), sorted.withFiles(matched.drop(1)).selectedFiles().map { it.name })
     }
 
     @Test

@@ -65,6 +65,25 @@
     <string name="external_storage" tools:ignore="UnusedResources">Externe</string>
     <string name="internal_storage">Interne</string>
     <string name="network_storage">Réseau</string>
+    <string name="explorer_details">Fiche vidéo</string>
+    <string name="explorer_explorer">Explorateur</string>
+    <string name="explorer_options">Options du dossier</string>
+    <string name="explorer_actions">Actions</string>
+    <string name="explorer_select">Sélectionner</string>
+    <string name="explorer_all">Tout sélectionner</string>
+    <string name="explorer_clear">Effacer</string>
+    <string name="explorer_done">Quitter la sélection</string>
+    <string name="explorer_selected">Sélection (%1$d)</string>
+    <string name="explorer_counts">Dossiers (%1$d) · Fichiers (%2$d)</string>
+    <string name="explorer_empty">Ce dossier est vide</string>
+    <string name="explorer_connection">Paramètres de connexion</string>
+    <string name="explorer_manage">Gérer ce dossier</string>
+    <string name="explorer_hint">Appui long sur OK pour les actions</string>
+    <string name="explorer_confirm">Supprimer %1$d vidéo(s) et les fichiers associés de %2$s ? Cette action est irréversible.</string>
+    <string name="explorer_unknown">Certaines tailles sont inconnues</string>
+    <string name="explorer_excluded">Retirer ce dossier de la bibliothèque ? Les fichiers resteront sur l’appareil.</string>
+    <string name="explorer_ineligible">Sélectionnez des fichiers avec des actions compatibles</string>
+    <string name="explorer_storage">Stockage</string>
     <string name="tv_network_folders">Mes dossiers</string>
     <string name="tv_network_servers">Serveurs disponibles</string>
     <string name="tv_network_indexed">Indexé</string>
