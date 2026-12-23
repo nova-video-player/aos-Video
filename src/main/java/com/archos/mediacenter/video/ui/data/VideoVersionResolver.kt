@@ -53,13 +53,8 @@ internal object VideoVersionResolver {
         if (a.resolutionRank != b.resolutionRank) {
             return a.resolutionRank.compareTo(b.resolutionRank)
         }
-        val aCh = a.bestAudio?.channelsRank ?: 0
-        val bCh = b.bestAudio?.channelsRank ?: 0
-        if (aCh != bCh) return aCh.compareTo(bCh)
-
-        val aAudio = a.bestAudio?.codecTier ?: 0
-        val bAudio = b.bestAudio?.codecTier ?: 0
-        if (aAudio != bAudio) return aAudio.compareTo(bAudio)
+        val audio = compareAudio(a, b)
+        if (audio != 0) return audio
 
         if (a.videoCodecRank != b.videoCodecRank) {
             return a.videoCodecRank.compareTo(b.videoCodecRank)
@@ -68,6 +63,16 @@ internal object VideoVersionResolver {
             return a.fileSize.compareTo(b.fileSize)
         }
         return a.localityRank.compareTo(b.localityRank)
+    }
+
+    internal fun compareAudio(a: VideoQualityProfile, b: VideoQualityProfile): Int {
+        val aCh = a.bestAudio?.channelsRank ?: 0
+        val bCh = b.bestAudio?.channelsRank ?: 0
+        if (aCh != bCh) return aCh.compareTo(bCh)
+
+        val aAudio = a.bestAudio?.codecTier ?: 0
+        val bAudio = b.bestAudio?.codecTier ?: 0
+        return aAudio.compareTo(bAudio)
     }
 
     fun posterGroupKey(video: Video): String = when (video) {

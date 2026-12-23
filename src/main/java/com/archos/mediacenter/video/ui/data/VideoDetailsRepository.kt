@@ -462,6 +462,14 @@ class VideoDetailsRepository(context: Context) {
         }
     }
 
+    /** A cleanup review requires a fresh measurement, even when the path and size are unchanged.
+     * Warm the normal Details cache without publishing per-copy library changes during review. */
+    internal suspend fun measureCopy(video: Video): VideoMetadata? = withContext(Dispatchers.IO) {
+        if (isTorrentFile(video.fileUri)) return@withContext null
+        VideoInfoCommonClass.retrieveMetadata(video, appContext)?.takeUnless { isEmptyMetadata(it) }
+            ?.also { metadataCache.put(cacheKeyFor(video), it) }
+    }
+
     internal suspend fun indexedVideo(id: Long): Video? = withContext(Dispatchers.IO) {
         reloadVideoById(id)?.first
     }
