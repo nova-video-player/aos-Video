@@ -41,6 +41,7 @@ internal object TvShowQueries {
         VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL,
         VideoStore.Video.VideoColumns.SCRAPER_S_PLOT,
         VideoStore.Video.VideoColumns.SCRAPER_S_RATING,
+        VideoStore.Video.VideoColumns.SCRAPER_S_PREMIERED,
         "max(${VideoStore.Video.VideoColumns.DATE_ADDED}) AS ${AllTvshowsLoader.SORT_COUMN_LAST_ADDED}",
         "COUNT(DISTINCT ${VideoStore.Video.VideoColumns.SCRAPER_E_SEASON}) AS ${AllTvshowsLoader.COLUMN_SEASON_COUNT}",
         "COUNT(DISTINCT $viewKey) AS ${AllTvshowsLoader.COLUMN_EPISODE_COUNT}",
@@ -133,6 +134,7 @@ internal object TvShowQueries {
                 sb.s_bd_large_url AS ${VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL},
                 s.plot_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_PLOT},
                 s.rating_show AS ${VideoStore.Video.VideoColumns.SCRAPER_S_RATING},
+                agg.max_date_added AS ${AllTvshowsLoader.SORT_COUMN_LAST_ADDED},
                 agg.season_count AS ${AllTvshowsLoader.COLUMN_SEASON_COUNT},
                 agg.episode_count AS ${AllTvshowsLoader.COLUMN_EPISODE_COUNT},
                 agg.episode_watched_count AS ${AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT}

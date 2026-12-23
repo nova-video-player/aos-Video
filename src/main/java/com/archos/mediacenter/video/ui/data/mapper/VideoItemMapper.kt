@@ -28,7 +28,7 @@ import java.util.Locale
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-private class VideoRow(val video: Video, val backdrop: Any?)
+private class VideoRow(val video: Video, val backdrop: Any?, val dateAdded: Long)
 
 /** Only raw rows indicate a full page. Several files may collapse into one poster. */
 internal suspend fun parseVideosCursor(
@@ -41,6 +41,7 @@ internal suspend fun parseVideosCursor(
     cursor.use { c ->
         val mapper = VideoCursorMapper()
         mapper.bindColumns(c)
+        val added = c.getColumnIndex(VideoStore.MediaColumns.DATE_ADDED)
         val fileCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_FILE)
         val urlCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
         LauncherPerfTracer.trace("Nova.bind.videos") {
@@ -52,7 +53,7 @@ internal suspend fun parseVideosCursor(
                     filePath = if (fileCol >= 0) c.getString(fileCol) else null,
                     urlOrUri = if (urlCol >= 0) c.getString(urlCol) else null
                 )
-                rows.add(VideoRow(video, backdrop))
+                rows.add(VideoRow(video, backdrop, if (added >= 0 && video is Movie) c.getLong(added) else 0L))
             }
         }
     }
@@ -78,7 +79,8 @@ internal suspend fun parseVideosCursor(
                 profile = candidate.profile,
                 watched = candidate.isWatched,
                 versionCount = candidate.versionCount,
-                ratings = ratings
+                ratings = ratings,
+                dateAdded = candidate.payload.dateAdded
             )
         }
     } to rawCount
@@ -90,7 +92,8 @@ internal fun mapVideoToItem(
     profile: VideoQualityProfile,
     watched: Boolean,
     versionCount: Int,
-    ratings: MutableMap<Float, String>
+    ratings: MutableMap<Float, String>,
+    dateAdded: Long = 0
 ): HomeVideoItem {
     val title: String
     val subtitle: String
@@ -131,7 +134,9 @@ internal fun mapVideoToItem(
         resolutionBadge = profile.resolutionBadge,
         technicalBadges = profile.toTechnicalBadges(versionCount),
         isTvShow = false,
-        scraperId = if (video is Movie) video.movieId else -1L
+        scraperId = if (video is Movie) video.movieId else -1L,
+        dateAdded = dateAdded,
+        durationMs = if (video is Movie) video.durationMs else 0
     )
 }
 

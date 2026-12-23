@@ -33,6 +33,8 @@ internal suspend fun parseTvShowCursor(cursor: android.database.Cursor): List<Ho
         val backdropUrlCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_BACKDROP_LARGE_URL)
         val plotCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_PLOT)
         val ratingCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_RATING)
+        val premiereCol = c.getColumnIndex(VideoStore.Video.VideoColumns.SCRAPER_S_PREMIERED)
+        val addedCol = c.getColumnIndex(AllTvshowsLoader.SORT_COUMN_LAST_ADDED)
         val seasonCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_SEASON_COUNT)
         val episodeCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_EPISODE_COUNT)
         val watchedCountCol = c.getColumnIndex(AllTvshowsLoader.COLUMN_EPISODE_WATCHED_COUNT)
@@ -79,7 +81,10 @@ internal suspend fun parseTvShowCursor(cursor: android.database.Cursor): List<Ho
                     isWatched = episodes > 0 && watched >= episodes,
                     resolutionBadge = null,
                     isTvShow = true,
-                    scraperId = id
+                    scraperId = id,
+                    dateAdded = if (addedCol >= 0) c.getLong(addedCol) else 0L,
+                    premiereMs = if (premiereCol >= 0 && !c.isNull(premiereCol)) c.getLong(premiereCol) else null,
+                    itemCount = episodes
                 )
             )
         } while (c.moveToNext())

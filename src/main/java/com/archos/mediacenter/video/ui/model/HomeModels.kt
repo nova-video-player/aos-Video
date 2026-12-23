@@ -46,7 +46,12 @@ data class HomeVideoItem(
     val isCollection: Boolean = false,
     val scraperId: Long = -1L,
     val deferredBadges: MovieBadgeInput? = null,
-    val deferredMovieHero: Boolean = false
+    val deferredMovieHero: Boolean = false,
+    val dateAdded: Long = 0,
+    val durationMs: Int = 0,
+    val premiereMs: Long? = null,
+    val itemCount: Int = 0,
+    val lastYear: Int = 0
 ) {
     val posterKey: String
         get() = when {

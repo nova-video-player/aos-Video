@@ -31,12 +31,30 @@ import com.archos.mediacenter.video.utils.SortUtils
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediascraper.GenreUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 class MoviesRepository(context: Context) {
 
     private val appContext = context.applicationContext
     private val prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
+
+    internal suspend fun releaseDates(): Map<Long, Int> = withContext(Dispatchers.IO) {
+        queryOrNull {
+            appContext.contentResolver.queryRaw(MovieQueries.RELEASE_DATES)?.use { c ->
+                val result = HashMap<Long, Int>(c.count)
+                val context = currentCoroutineContext()
+                while (c.moveToNext()) {
+                    context.ensureActive()
+                    val date = c.getString(1)?.take(10)?.replace("-", "")?.toIntOrNull() ?: continue
+                    if (date in 10000101..99991231) result[c.getLong(0)] = date
+                }
+                result
+            }
+        }.orEmpty()
+    }
+
     private val collectionsRepository = CollectionDetailsRepository(appContext)
 
     private fun hideWatched(): Boolean =

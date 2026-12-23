@@ -91,7 +91,9 @@ internal suspend fun parseCollectionCursor(
                     technicalBadges = emptyList(),
                     isTvShow = false,
                     isCollection = true,
-                    scraperId = id
+                    scraperId = id,
+                    itemCount = movieCount,
+                    lastYear = maxYear
                 )
             )
         } while (c.moveToNext())

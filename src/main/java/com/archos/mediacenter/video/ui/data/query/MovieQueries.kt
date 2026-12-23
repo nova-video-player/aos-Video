@@ -125,6 +125,10 @@ internal object MovieQueries {
         "FROM movie AS m LEFT JOIN movie_backdrops AS mb ON mb._id = m.m_backdrop_id " +
         "WHERE m._id = ? AND m.video_id = ?"
 
+    // Keep release_date_movie out of the hot grid projection. The existing release date
+    // index can answer this narrow, on-demand read without touching the poster or plot.
+    const val RELEASE_DATES = "SELECT _id, release_date_movie FROM movie WHERE release_date_movie IS NOT NULL"
+
     internal fun buildAllMoviesSpec(
         hideWatched: Boolean,
         sortOrder: String = MoviesLoader.DEFAULT_SORT
@@ -133,7 +137,7 @@ internal object MovieQueries {
         val movieFilter = "${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IS NOT NULL"
         val selection = if (base.isEmpty()) movieFilter else "$base AND $movieFilter"
         return VideoQuerySpec(
-            projection = VideoQuerySpec.BADGE_PROJECTION,
+            projection = VideoQuerySpec.BADGE_PROJECTION + VideoStore.MediaColumns.DATE_ADDED,
             selection = selection,
             sortOrder = sortOrder
         )
@@ -148,7 +152,7 @@ internal object MovieQueries {
         val filter = "${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IS NOT NULL AND $animeSelection"
         val selection = if (base.isEmpty()) filter else "$base AND $filter"
         return VideoQuerySpec(
-            projection = VideoQuerySpec.BADGE_PROJECTION,
+            projection = VideoQuerySpec.BADGE_PROJECTION + VideoStore.MediaColumns.DATE_ADDED,
             selection = selection,
             sortOrder = sortOrder
         )
@@ -163,7 +167,7 @@ internal object MovieQueries {
         val idsFilter = "${VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID} IN ($movieIdsCsv)"
         val selection = if (base.isEmpty()) idsFilter else "$base AND $idsFilter"
         return VideoQuerySpec(
-            projection = VideoQuerySpec.BADGE_PROJECTION,
+            projection = VideoQuerySpec.BADGE_PROJECTION + VideoStore.MediaColumns.DATE_ADDED,
             selection = selection,
             sortOrder = sortOrder
         )

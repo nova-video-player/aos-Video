@@ -96,7 +96,9 @@ internal suspend fun parseMovieGridCursor(cursor: Cursor): List<HomeVideoItem> {
                     else -> row.badges.copy(versionCount = count)
                 },
                 deferredMovieHero = true,
-                scraperId = row.movieId
+                scraperId = row.movieId,
+                durationMs = row.duration,
+                dateAdded = row.dateAdded
             )
         }
     }
@@ -112,7 +114,7 @@ private fun posterModel(path: String?): Any? = when {
 private class GridMovie(
     val id: Long, val movieId: Long, val onlineId: Long,
     val title: String, val year: Int, val rating: Float, val cover: String?,
-    val duration: Int, val resume: Int, val seen: Boolean, val lastPlayed: Long,
+    val duration: Int, val resume: Int, val seen: Boolean, val lastPlayed: Long, val dateAdded: Long,
     val badges: MovieBadgeInput, val size: Long, val path: String?
 ) {
     fun profile() = VideoBadgeFormatter.profileOf(
@@ -131,6 +133,7 @@ private class MovieGridColumns(c: Cursor) {
     private val duration = c.getColumnIndexOrThrow(VideoColumns.DURATION)
     private val resume = c.getColumnIndexOrThrow(VideoColumns.BOOKMARK)
     private val seen = c.getColumnIndexOrThrow(VideoColumns.ARCHOS_TRAKT_SEEN)
+    private val dateAdded = c.getColumnIndexOrThrow(VideoStore.MediaColumns.DATE_ADDED)
     private val lastPlayed = c.getColumnIndexOrThrow(VideoColumns.ARCHOS_LAST_TIME_PLAYED)
     private val size = c.getColumnIndexOrThrow(VideoColumns.SIZE)
     private val path = c.getColumnIndexOrThrow(VideoStore.MediaColumns.DATA)
@@ -158,7 +161,7 @@ private class MovieGridColumns(c: Cursor) {
             c.getLong(id), c.getLong(movieId), c.getLong(onlineId),
             c.getString(title).orEmpty(), c.getInt(year), c.getFloat(rating), c.getString(cover),
             c.getInt(duration), c.getInt(resume), c.getInt(seen) == Trakt.TRAKT_DB_MARKED,
-            c.getLong(lastPlayed), badges, c.getLong(size), filePath
+            c.getLong(lastPlayed), c.getLong(dateAdded), badges, c.getLong(size), filePath
         )
     }
 }
