@@ -13,15 +13,20 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.viewmodel
 
+import com.archos.mediacenter.video.ui.data.LibrarySortPreferences
 import com.archos.mediacenter.video.ui.data.MoviesRepository
 import com.archos.mediacenter.video.ui.data.TvShowsRepository
 import com.archos.mediacenter.video.ui.model.AnimeViewTab
+import com.archos.mediacenter.video.ui.model.EpisodePeriod
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
 import kotlinx.coroutines.CoroutineScope
 
-internal fun moviePane(scope: CoroutineScope, repo: MoviesRepository) = LibraryPaneController(
+internal fun moviePane(
+    scope: CoroutineScope, repo: MoviesRepository, sorts: LibrarySortPreferences? = null
+) = LibraryPaneController(
     scope, MovieViewTab.ALL,
+    gridOrder = sorts?.let { LibraryGridOrder<MovieViewTab>(it::read, it::save, repo::releaseDates) },
     content = { if (it == MovieViewTab.COLLECTIONS) LibraryContent.COLLECTIONS else LibraryContent.MOVIES },
     isDirect = { it == MovieViewTab.ALL || it == MovieViewTab.COLLECTIONS },
     loadAll = { tab, _ ->
@@ -29,15 +34,20 @@ internal fun moviePane(scope: CoroutineScope, repo: MoviesRepository) = LibraryP
         else repo.loadAllMovies()
     },
     loadMovieHero = repo::loadMovieHero,
-    loadBuckets = repo::loadBuckets,
+    loadBuckets = { tab, _ -> repo.loadBuckets(tab) },
     loadBucket = { _, ids -> repo.loadMoviesForBucket(ids) }
 )
 
-internal fun showPane(scope: CoroutineScope, repo: TvShowsRepository) = LibraryPaneController(
+internal fun showPane(
+    scope: CoroutineScope, repo: TvShowsRepository, sorts: LibrarySortPreferences? = null
+) = LibraryPaneController(
     scope, TvShowViewTab.ALL,
+    gridOrder = sorts?.let { LibraryGridOrder<TvShowViewTab>(it::read, it::save) },
     content = { if (it == TvShowViewTab.EPISODES_BY_DATE) LibraryContent.EPISODES else LibraryContent.SHOWS },
     isDirect = { it == TvShowViewTab.ALL },
     loadAll = { _, preview -> repo.loadAllTvShows(onInitialBatch = preview) },
+    initialEpisodePeriod = sorts?.episodePeriod ?: EpisodePeriod.WEEK,
+    saveEpisodePeriod = { sorts?.episodePeriod = it },
     loadBuckets = repo::loadTvShowBuckets,
     loadBucket = { tab, ids ->
         if (tab == TvShowViewTab.EPISODES_BY_DATE) repo.loadEpisodesForBucket(ids)
@@ -48,9 +58,11 @@ internal fun showPane(scope: CoroutineScope, repo: TvShowsRepository) = LibraryP
 internal fun animePane(
     scope: CoroutineScope,
     movies: MoviesRepository,
-    shows: TvShowsRepository
+    shows: TvShowsRepository,
+    sorts: LibrarySortPreferences? = null
 ) = LibraryPaneController(
     scope, AnimeViewTab.ALL_MOVIES,
+    gridOrder = sorts?.let { LibraryGridOrder<AnimeViewTab>(it::read, it::save, movies::releaseDates) },
     content = {
         when (it) {
             AnimeViewTab.ALL_SHOWS -> LibraryContent.SHOWS
@@ -68,6 +80,6 @@ internal fun animePane(
         }
     },
     loadMovieHero = movies::loadMovieHero,
-    loadBuckets = movies::loadAnimeBuckets,
+    loadBuckets = { tab, _ -> movies.loadAnimeBuckets(tab) },
     loadBucket = { _, ids -> movies.loadMoviesForBucket(ids, animeOnly = true) }
 )

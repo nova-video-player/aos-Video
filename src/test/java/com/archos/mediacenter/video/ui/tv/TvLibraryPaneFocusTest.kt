@@ -51,7 +51,7 @@ class TvLibraryPaneFocusTest {
                 content = { LibraryContent.MOVIES },
                 isDirect = { it == MovieViewTab.ALL },
                 loadAll = { _, _ -> emptyList() },
-                loadBuckets = { List(30) { LibraryBucket(2026L - it, (2026 - it).toString(), "1", 1) } },
+                loadBuckets = { _, _ -> List(30) { LibraryBucket(2026L - it, (2026 - it).toString(), "1", 1) } },
                 loadBucket = { _, _ -> emptyList() }
             )
             val tabs = listOf(

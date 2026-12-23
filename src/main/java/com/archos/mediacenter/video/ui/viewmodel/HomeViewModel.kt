@@ -16,8 +16,10 @@ package com.archos.mediacenter.video.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.archos.mediacenter.video.UiChoiceDialog
 import com.archos.mediacenter.video.ui.data.HomeRepository
 import com.archos.mediacenter.video.ui.data.LibraryChangeObserver
+import com.archos.mediacenter.video.ui.data.LibrarySortPreferences
 import com.archos.mediacenter.video.ui.data.MoviesRepository
 import com.archos.mediacenter.video.ui.data.TvShowsRepository
 import com.archos.mediacenter.video.ui.model.HomeUiState
@@ -34,9 +36,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val films = MoviesRepository(application)
     private val series = TvShowsRepository(application)
-    val movies = moviePane(viewModelScope, films)
-    val tvShows = showPane(viewModelScope, series)
-    val animes = animePane(viewModelScope, films, series)
+    private val sorts = if (UiChoiceDialog.applicationIsInLeanbackMode(application)) {
+        LibrarySortPreferences(application)
+    } else null
+    val movies = moviePane(viewModelScope, films, sorts)
+    val tvShows = showPane(viewModelScope, series, sorts)
+    val animes = animePane(viewModelScope, films, series, sorts)
 
     // The first event starts Home. Later subscriptions also invalidate data missed while stopped.
     private var started = false
