@@ -88,6 +88,14 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 | Touch layouts and shared mobile cast and artwork | `mobile/` and `MobileDetailsSharedComponents` |
 | Cross-platform artwork, cast text and transitions | `common/` |
 
+## TV library search
+
+- The TV rail and the Search key enter the Compose `search` route. A second Search key or the microphone button launches Android speech recognition. Keyboard input uses the device IME. Classic and mobile keep their existing search screens. Android TV search suggestions still use the existing provider. In modern TV mode, a selected suggestion forwards its validated file ID to Compose Details.
+- `LibrarySearchViewModel` cancels the previous search on each edit. Search from the first character after 250 ms of inactivity. Clearing the field, submitting and voice input take effect immediately. Only submissions and opening results add to the ten most recent searches. Hold OK on a history entry to remove it. Private mode suppresses history reads and writes.
+- `LibrarySearchRepository` builds a search snapshot on the first query for a library revision. Normalize case, accents and separators in searchable strings. Include movies, series, sagas, episodes and unidentified files, with year and SxxEyy support. Match remote files by their decoded final path segment. Keep user text out of raw SQL. Load cards for matching file IDs through the Home projection and version resolver.
+- Keep keyboard focus while results arrive. Floating TV keyboards can cover the bottom half of the screen even with a zero IME inset. Show the top four matches above the keyboard and restore the full grid when it closes. Use the existing hero in full-screen mode, with a delayed backdrop during rapid navigation.
+- The native grid gives files, series and collections separate stable ID ranges. Navigation and shared transitions still use the original database IDs and poster keys. Down from the filters enters the first poster. Return from Details restores the query, filter and focused result.
+
 ## TV network discovery
 
 Home → Network opens the Compose `network` route on TV. Phone and Classic keep their existing entry points. [NetworkRootViewModel](../src/main/java/com/archos/mediacenter/video/ui/viewmodel/NetworkRootViewModel.kt) keeps the last snapshot for the lifetime of the navigation entry. [NetworkRootRepository](../src/main/java/com/archos/mediacenter/video/ui/data/NetworkRootRepository.kt) reads indexed folders and saved network shortcuts from separate databases on the I/O dispatcher. Refresh both on resume because browsing or editing a shortcut can change either list.
