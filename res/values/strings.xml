@@ -77,6 +77,15 @@
     <string name="external_storage" tools:ignore="UnusedResources">External</string>
     <string name="internal_storage">Internal</string>
     <string name="network_storage">Network</string>
+    <string name="tv_network_folders">My folders</string>
+    <string name="tv_network_servers">Available servers</string>
+    <string name="tv_network_indexed">Indexed</string>
+    <string name="tv_network_shortcut">Shortcut</string>
+    <string name="tv_network_rescan_settings">Rescan &amp; settings</string>
+    <string name="tv_network_rescan_hint">Settings in Network</string>
+    <string name="tv_network_rescan_summary">Folders %1$s   ·   Schedule: %2$s   ·   At startup: %3$s</string>
+    <string name="tv_network_connect">Connect to a server</string>
+    <string name="tv_network_manual">Enter a server address</string>
     <string name="tv_network_no_servers">No SMB or UPnP servers found yet. You can connect by entering a server address.</string>
     <string name="sd_card_storage">SD card</string>
     <string name="usb_host_storage">External drive</string>

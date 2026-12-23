@@ -24,6 +24,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.archos.mediacenter.video.leanback.adapter.`object`.GenericNetworkShortcut
+import com.archos.mediacenter.video.leanback.adapter.`object`.NetworkShortcut
 import com.archos.mediacenter.video.ui.data.NetworkEntry
 import com.archos.mediacenter.video.ui.data.NetworkFolders
 import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
@@ -45,7 +47,11 @@ import org.robolectric.annotation.GraphicsMode
 class TvNetworkRootScreenTest {
     @Test
     fun newRowsNeverStealFocusAndRemovingTheFocusedServerSelectsItsNeighbor() {
-        var state by mutableStateOf(NetworkRootState(NetworkFolders()))
+        val folders = NetworkFolders(
+            indexed = listOf(NetworkEntry.Saved(NetworkShortcut(1, "smb://nas/Films/", "Movies", null), true)),
+            shortcuts = listOf(NetworkEntry.Saved(GenericNetworkShortcut(1, "ftp://nas/", "Archive", null), false))
+        )
+        var state by mutableStateOf(NetworkRootState(folders))
         val selected = mutableListOf<String>()
         val first = NetworkEntry.Server("a", Uri.parse("smb://a/"), "First", null)
         val second = NetworkEntry.Server("b", Uri.parse("smb://b/"), "Second", null)
@@ -82,13 +88,25 @@ class TvNetworkRootScreenTest {
                 assertEquals(listOf(key), selected)
                 selected.clear()
             }
+            expect("indexed:1")
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            expect("saved:1")
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            expect("rescan")
+            state = state.copy(smb = listOf(first, second), folders = folders.copy(scanAtStartup = true))
+            expect("rescan")
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
             expect("connect")
-            state = state.copy(
-                folders = NetworkFolders(indexed = listOf(NetworkEntry.Rescan)),
-                smb = listOf(first, second)
-            )
-            expect("connect")
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            expect("rescan")
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            expect("a")
             press(KeyEvent.KEYCODE_DPAD_UP)
+            expect("rescan")
+            press(KeyEvent.KEYCODE_DPAD_UP)
+            expect("saved:1")
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
             expect("a")
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
             expect("b")
@@ -96,8 +114,20 @@ class TvNetworkRootScreenTest {
             expect("b")
             state = state.copy(smb = listOf(first))
             expect("a")
+            // If multiple hosts vanish, keep the same column even across protocols.
+            val media = NetworkEntry.Server("upnp://1/0", Uri.parse("upnp://1/0"), "UPnP", null)
+            state = state.copy(smb = listOf(first, second), upnp = listOf(media))
+            settle()
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            expect("b")
+            state = state.copy(smb = listOf(first.copy(address = "c")))
+            expect(media.key)
             state = NetworkRootState(NetworkFolders())
             expect("connect")
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            expect("rescan")
+            state = state.copy(folders = folders)
+            expect("rescan")
         }
     }
 }

@@ -117,7 +117,8 @@ data class CategoryTile(
 fun CategoryTileArtwork(
     tile: CategoryTile,
     modifier: Modifier = Modifier,
-    clipCorners: Boolean = false
+    clipCorners: Boolean = false,
+    iconModifier: Modifier = Modifier
 ) {
     val colors = NovaTheme.colors
     val baseModifier = if (clipCorners) {
@@ -170,6 +171,7 @@ fun CategoryTileArtwork(
                     .align(Alignment.TopStart)
                     .padding(12.dp)
                     .size(30.dp)
+                    .then(iconModifier)
             )
         }
 

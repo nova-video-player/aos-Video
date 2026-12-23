@@ -92,6 +92,10 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 
 Home → Network opens the Compose `network` route on TV. Phone and Classic keep their existing entry points. [NetworkRootViewModel](../src/main/java/com/archos/mediacenter/video/ui/viewmodel/NetworkRootViewModel.kt) keeps the last snapshot for the lifetime of the navigation entry. [NetworkRootRepository](../src/main/java/com/archos/mediacenter/video/ui/data/NetworkRootRepository.kt) reads indexed folders and saved network shortcuts from separate databases on the I/O dispatcher. Refresh both on resume because browsing or editing a shortcut can change either list.
 
+Keep configured destinations above discovery results. **My folders** combines indexed folders and saved shortcuts. Preserve their distinct keys and shortcut types even if both databases contain the same URI or numeric ID. **Available servers** combines SMB and UPnP with protocol badges. A folder opens its existing details and management actions.
+
+**Rescan & settings** opens the existing rescan menu without starting a scan. Show how many indexed folders are selected for automatic rescans using the existing cursor's `KEY_RESCAN` flag. Refresh that count, the schedule and the startup setting on resume. **Rescan now** on Home remains a direct action and points users to Network for configuration. Both TV icons follow the network scanner service while visible. Server discovery and metadata scraping leave them still.
+
 Run discovery while the route is started. Abort its SMB pass and detach both listeners on stop. Other screens share the UPnP service. Keep SMB cards keyed by address when a friendly name arrives, and wait for a full pass before removing missing servers. Keep manual connection available even when both databases are empty and discovery returns no devices.
 
 ## TV poster caching

@@ -25,6 +25,8 @@ import com.archos.mediacenter.video.browser.ShortcutDb
 import com.archos.mediacenter.video.leanback.adapter.GenericNetworkShortcutMapper
 import com.archos.mediacenter.video.leanback.adapter.NetworkShortcutMapper
 import com.archos.mediacenter.video.leanback.adapter.`object`.Shortcut
+import com.archos.mediacenter.video.leanback.network.rescan.ScheduledRescanPeriod
+import com.archos.mediaprovider.video.NetworkAutoRefresh
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -39,15 +41,17 @@ import org.slf4j.LoggerFactory
 internal sealed class NetworkEntry(val key: String) {
     object Connect : NetworkEntry("connect")
     object Rescan : NetworkEntry("rescan")
-    class Saved(val shortcut: Shortcut, indexed: Boolean) :
+    class Saved(val shortcut: Shortcut, val indexed: Boolean, val rescan: Boolean = false) :
         NetworkEntry((if (indexed) "indexed:" else "saved:") + shortcut.id)
     data class Server(val address: String, val uri: Uri, val name: String, val detail: String?) :
         NetworkEntry(address)
 }
 
 internal data class NetworkFolders(
-    val indexed: List<NetworkEntry> = emptyList(),
-    val shortcuts: List<NetworkEntry> = listOf(NetworkEntry.Connect)
+    val indexed: List<NetworkEntry.Saved> = emptyList(),
+    val shortcuts: List<NetworkEntry.Saved> = emptyList(),
+    val schedule: String? = null,
+    val scanAtStartup: Boolean = false
 )
 
 private fun Collection<NetworkEntry.Server>.sortedServers() =
@@ -81,8 +85,10 @@ internal class NetworkRootRepository(context: Context) {
         val indexed = readShortcuts(true) { ShortcutDbAdapter.VIDEO.queryAllShortcuts(app) }
         val saved = readShortcuts(false) { ShortcutDb.STATIC.getCursorAllShortcuts(app) }
         NetworkFolders(
-            if (indexed.isEmpty()) emptyList() else listOf(NetworkEntry.Rescan) + indexed,
-            listOf(NetworkEntry.Connect) + saved
+            indexed, saved,
+            // Share the menu's localized period labels, including its rounding of old values.
+            if (NetworkAutoRefresh.getRescanPeriod(app) > 0) ScheduledRescanPeriod.getStringForCurrentValue(app) else null,
+            NetworkAutoRefresh.autoRescanAtStart(app)
         )
     }
 
@@ -94,8 +100,11 @@ internal class NetworkRootRepository(context: Context) {
             } else {
                 GenericNetworkShortcutMapper().apply { bindColumns(cursor) }::bind
             }
+            val rescan = if (indexed) cursor.getColumnIndex(ShortcutDbAdapter.KEY_RESCAN) else -1
             buildList {
-                while (cursor.moveToNext()) add(NetworkEntry.Saved(bind(cursor) as Shortcut, indexed))
+                while (cursor.moveToNext()) {
+                    add(NetworkEntry.Saved(bind(cursor) as Shortcut, indexed, rescan >= 0 && cursor.getInt(rescan) == 1))
+                }
             }
         }.orEmpty()
     } catch (e: RuntimeException) {

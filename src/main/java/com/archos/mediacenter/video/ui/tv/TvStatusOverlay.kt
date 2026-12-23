@@ -21,6 +21,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -41,13 +46,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
@@ -78,6 +87,33 @@ internal fun TvStatusLayout(content: @Composable () -> Unit) {
         content()
         TvStatusOverlay(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 20.dp))
     }
+}
+
+/** Match Classic's RescanBoxItemPresenter. Discovery and metadata scraping are independent. */
+@Composable
+internal fun Modifier.rescanIcon(): Modifier {
+    var running by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        val listener = NetworkScannerServiceVideo.ScannerListener {
+            running = NetworkScannerServiceVideo.isScannerAlive()
+        }
+        NetworkScannerServiceVideo.addListener(listener)
+        listener.onScannerStateChanged()
+        onPauseOrDispose {
+            NetworkScannerServiceVideo.removeListener(listener)
+            running = false
+        }
+    }
+    if (!running) return this
+
+    val status = stringResource(R.string.scan_running)
+    val angle = rememberInfiniteTransition(label = "Network rescan").animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
+        label = "Rescan icon"
+    )
+    // Read the angle in the layer so only the icon updates on each frame.
+    return semantics { stateDescription = status }.graphicsLayer { rotationZ = angle.value }
 }
 
 private data class ScanProgressState(

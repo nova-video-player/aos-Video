@@ -185,7 +185,8 @@ fun TvHomeScreen(
 
     val toolTiles = listOf(
         CategoryTile(HomeDestination.SETTINGS, stringResource(R.string.preferences), R.drawable.ic_cog_outline),
-        CategoryTile(HomeDestination.RESCAN, stringResource(R.string.rescan), R.drawable.filetype_new_rescan),
+        CategoryTile(HomeDestination.RESCAN, stringResource(R.string.rescan_now),
+            R.drawable.filetype_new_rescan, subtitle = stringResource(R.string.tv_network_rescan_hint)),
         CategoryTile(
             destination = HomeDestination.PRIVATE_MODE,
             title = if (uiState.isPrivateMode) {

@@ -204,11 +204,26 @@ internal fun TvCategoryCard(
     onFocus: () -> Unit,
     onClick: () -> Unit
 ) {
+    TvFocusableCard(Modifier.width(172.dp).height(102.dp), rowFocusRequester, onFocus, onClick,
+        leftFocusRequester = leftFocusRequester) {
+        val icon = if (tile.destination == HomeDestination.RESCAN) Modifier.rescanIcon() else Modifier
+        CategoryTileArtwork(tile, Modifier.fillMaxSize(), iconModifier = icon)
+    }
+}
+
+@Composable
+internal fun TvFocusableCard(
+    modifier: Modifier,
+    rowFocusRequester: FocusRequester?,
+    onFocus: () -> Unit,
+    onClick: () -> Unit,
+    leftFocusRequester: FocusRequester? = null,
+    scale: Float = 1.05f,
+    content: @Composable () -> Unit
+) {
     val colors = NovaTheme.colors
     var isFocused by remember { mutableStateOf(false) }
-    var cardModifier: Modifier = Modifier
-        .width(172.dp)
-        .height(102.dp)
+    var cardModifier = modifier
     if (rowFocusRequester != null) {
         cardModifier = cardModifier.focusRequester(rowFocusRequester)
     }
@@ -218,8 +233,8 @@ internal fun TvCategoryCard(
     if (isFocused) {
         cardModifier = cardModifier
             .graphicsLayer {
-                scaleX = 1.05f
-                scaleY = 1.05f
+                scaleX = scale
+                scaleY = scale
             }
             .border(2.dp, colors.focusBorder, RoundedCornerShape(10.dp))
     }
@@ -234,10 +249,7 @@ internal fun TvCategoryCard(
             }
             .clickable { onClick() }
     ) {
-        CategoryTileArtwork(
-            tile = tile,
-            modifier = Modifier.fillMaxSize()
-        )
+        content()
     }
 }
 

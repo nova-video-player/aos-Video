@@ -16,15 +16,18 @@ package com.archos.mediacenter.video.ui.data
 import android.app.Application
 import android.net.Uri
 import androidx.core.content.IntentCompat
+import androidx.preference.PreferenceManager
 import com.archos.filecorelibrary.samba.Share
 import com.archos.mediacenter.filecoreextension.UriUtils
 import com.archos.mediacenter.utils.ShortcutDbAdapter
+import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.ShortcutDb
 import com.archos.mediacenter.video.leanback.adapter.`object`.GenericNetworkShortcut
 import com.archos.mediacenter.video.leanback.adapter.`object`.NetworkShortcut
 import com.archos.mediacenter.video.leanback.filebrowsing.ListingActivity
 import com.archos.mediacenter.video.ui.navigation.manualListing
 import com.archos.mediacenter.video.ui.navigation.networkListing
+import com.archos.mediaprovider.video.NetworkAutoRefresh
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,15 +70,31 @@ class NetworkRootTest {
         assertTrue(indexed.addShortcut(app, ShortcutDbAdapter.Shortcut("Films", uri.toString())))
         assertTrue(saved.insertShortcut(app, uri, "Archive", null))
         val rows = repo.folders()
-        assertEquals(NetworkEntry.Rescan, rows.indexed.first())
-        assertEquals(NetworkEntry.Connect, rows.shortcuts.first())
-        val movie = rows.indexed.last() as NetworkEntry.Saved
-        val archive = rows.shortcuts.last() as NetworkEntry.Saved
+        val movie = rows.indexed.single()
+        val archive = rows.shortcuts.single()
+        assertTrue(movie.indexed)
+        assertTrue(movie.rescan)
+        assertFalse(archive.indexed)
+        assertFalse(archive.rescan)
         assertTrue(movie.shortcut is NetworkShortcut)
         assertTrue(archive.shortcut is GenericNetworkShortcut)
         assertEquals("Films", movie.shortcut.name)
         assertEquals("Archive", archive.shortcut.name)
         assertFalse(movie.key == archive.key)
+        // Change the three options in the same database session as the menu.
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        try {
+            indexed.setRescanShortcut(app, false, "Films")
+            prefs.edit().putInt(NetworkAutoRefresh.AUTO_RESCAN_PERIOD, 6 * 60 * 60 * 1000).apply()
+            NetworkAutoRefresh.setAutoRescanAtStart(app, true)
+            val refreshed = repo.folders()
+            assertFalse(refreshed.indexed.single().rescan)
+            assertTrue(refreshed.scanAtStartup)
+            assertEquals(app.getString(R.string.scheduled_rescan_period_every_six_hours), refreshed.schedule)
+        } finally {
+            prefs.edit().remove(NetworkAutoRefresh.AUTO_RESCAN_PERIOD).apply()
+            NetworkAutoRefresh.setAutoRescanAtStart(app, false)
+        }
         assertTrue(indexed.deleteShortcut(app, movie.shortcut.id))
         assertTrue(repo.folders().indexed.isEmpty())
         assertTrue(saved.removeShortcut(app, archive.shortcut.id))
