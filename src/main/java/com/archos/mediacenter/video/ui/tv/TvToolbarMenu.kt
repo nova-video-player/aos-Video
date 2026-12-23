@@ -126,7 +126,7 @@ private fun TvToolbarMenu(
             MenuHeading(title)
             if (actions.isEmpty() && emptyLabel != null) {
                 Text(emptyLabel, color = colors.onSurface, fontSize = 15.sp,
-                    modifier = Modifier.menuKeys(first = true, last = true, dismiss = dismiss)
+                    modifier = Modifier.toolbarMenuKeys(first = true, last = true, dismiss = dismiss)
                         .focusRequester(initial).focusable().padding(12.dp))
             }
             actions.forEachIndexed { index, action ->
@@ -134,7 +134,7 @@ private fun TvToolbarMenu(
                 action.section?.let { MenuHeading(it) }
                 val row = Modifier.fillMaxWidth().semantics {
                     if (selectedIndex != null) selected = checked
-                }.menuKeys(index == 0, index == actions.lastIndex, dismiss)
+                }.toolbarMenuKeys(index == 0, index == actions.lastIndex, dismiss)
                 val focus = initial.takeIf { index == (selectedIndex ?: 0).coerceAtLeast(0) }
                 TvFocusableCard(row, focus, {}, action.onClick, scale = 1f) {
                     Row(Modifier.fillMaxWidth()
@@ -163,7 +163,7 @@ private fun MenuHeading(title: String) {
         modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 6.dp))
 }
 
-private fun Modifier.menuKeys(first: Boolean, last: Boolean, dismiss: () -> Unit) =
+internal fun Modifier.toolbarMenuKeys(first: Boolean, last: Boolean, dismiss: () -> Unit) =
     onPreviewKeyEvent { event ->
         // Keep the entire press in the popup so repeats cannot switch tabs behind it.
         if (event.key == Key.DirectionLeft || event.key == Key.DirectionRight) {
@@ -172,6 +172,10 @@ private fun Modifier.menuKeys(first: Boolean, last: Boolean, dismiss: () -> Unit
         }
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (event.key) {
+            // A long press can open this popup while the key is still held. Only a fresh
+            // down may arm the focused row's clickable for the matching release.
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar ->
+                event.nativeKeyEvent.repeatCount > 0
             Key.DirectionUp -> {
                 if (!first) return@onPreviewKeyEvent false
                 // Holding Up through the list stops at the first row, like the poster grid.
