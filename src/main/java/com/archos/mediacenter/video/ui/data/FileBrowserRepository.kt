@@ -51,12 +51,12 @@ import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 
 internal enum class FileSort(val label: Int, val order: SortOrder) {
-    NAME_ASC(R.string.sort_by_name_asc, SortOrder.SORT_BY_NAME_ASC),
-    NAME_DESC(R.string.sort_by_name_desc, SortOrder.SORT_BY_NAME_DESC),
-    DATE_DESC(R.string.sort_by_date_desc, SortOrder.SORT_BY_DATE_DESC),
-    DATE_ASC(R.string.sort_by_date_asc, SortOrder.SORT_BY_DATE_ASC),
-    SIZE_DESC(R.string.sort_by_size_desc, SortOrder.SORT_BY_SIZE_DESC),
-    SIZE_ASC(R.string.sort_by_size_asc, SortOrder.SORT_BY_SIZE_ASC)
+    NAME_ASC(R.string.explorer_sort_name_asc, SortOrder.SORT_BY_NAME_ASC),
+    NAME_DESC(R.string.explorer_sort_name_desc, SortOrder.SORT_BY_NAME_DESC),
+    DATE_DESC(R.string.explorer_sort_date_desc, SortOrder.SORT_BY_DATE_DESC),
+    DATE_ASC(R.string.explorer_sort_date_asc, SortOrder.SORT_BY_DATE_ASC),
+    SIZE_DESC(R.string.explorer_sort_size_desc, SortOrder.SORT_BY_SIZE_DESC),
+    SIZE_ASC(R.string.explorer_sort_size_asc, SortOrder.SORT_BY_SIZE_ASC)
 }
 
 internal data class BrowserFolder(val uri: Uri, val name: String) {

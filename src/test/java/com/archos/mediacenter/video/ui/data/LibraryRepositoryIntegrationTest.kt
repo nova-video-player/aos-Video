@@ -21,6 +21,7 @@ import android.os.OperationCanceledException
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
 import com.archos.filecorelibrary.localstorage.JavaFile2
+import com.archos.mediacenter.video.leanback.filebrowsing.ListingFragment
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.data.query.CollectionQueries
 import com.archos.mediacenter.video.ui.data.query.EpisodeQueries
@@ -108,6 +109,20 @@ class LibraryRepositoryIntegrationTest {
             (42,14,'Dune','Dune',2021,502,'tt2'),
             (43,15,'Dune','Dune',1984,501,'tt1')
         """)
+    }
+
+    @Test
+    fun explorerSortMenuKeepsClassicPreferenceValuesRegardlessOfMenuPosition() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        val repo = FileBrowserRepository(app)
+        val values = listOf("name_asc", "name_desc", "date_desc", "date_asc", "size_desc", "size_asc")
+        assertEquals(values.size, FileSort.entries.size)
+        assertEquals(values.size, FileSort.entries.map { app.getString(it.label) }.distinct().size)
+        for ((key, choice) in values.zip(FileSort.entries)) {
+            repo.sort = choice
+            assertEquals(key, prefs.getString(ListingFragment.SORT_PARAM_KEY, null))
+            assertEquals(choice, FileBrowserRepository(app).sort)
+        }
     }
 
     @Test

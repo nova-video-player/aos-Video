@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explorer_sort_name_asc">Name · A → Z</string>
+    <string name="explorer_sort_name_desc">Name · Z → A</string>
+    <string name="explorer_sort_date_desc">Date · Newest first</string>
+    <string name="explorer_sort_date_asc">Date · Oldest first</string>
+    <string name="explorer_sort_size_desc">Size · Largest first</string>
+    <string name="explorer_sort_size_asc">Size · Smallest first</string>
+</resources>

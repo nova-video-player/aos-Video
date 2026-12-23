@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Reuse the translated sort labels wherever compact labels are unavailable. -->
+    <string name="explorer_sort_name_asc">@string/sort_by_name_asc</string>
+    <string name="explorer_sort_name_desc">@string/sort_by_name_desc</string>
+    <string name="explorer_sort_date_desc">@string/sort_by_date_desc</string>
+    <string name="explorer_sort_date_asc">@string/sort_by_date_asc</string>
+    <string name="explorer_sort_size_desc">@string/sort_by_size_desc</string>
+    <string name="explorer_sort_size_asc">@string/sort_by_size_asc</string>
+</resources>
