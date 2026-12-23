@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="duplicates_title">Duplicates</string>
+    <string name="duplicates_episodes">Episodes</string>
+    <string name="duplicates_hint">OK toggles deletion. Hold OK for Video Details. Undecided copies are protected.</string>
+    <string name="duplicates_empty">No movies or episodes with multiple copies</string>
+    <plurals name="duplicates_extra">
+        <item quantity="one">%1$d extra file</item>
+        <item quantity="other">%1$d extra files</item>
+    </plurals>
+    <plurals name="duplicates_copies">
+        <item quantity="one">%1$d copy</item>
+        <item quantity="other">%1$d copies</item>
+    </plurals>
+</resources>

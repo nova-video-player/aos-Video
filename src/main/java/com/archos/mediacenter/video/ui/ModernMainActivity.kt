@@ -73,6 +73,7 @@ import com.archos.mediacenter.video.ui.navigation.NovaNavigation
 import com.archos.mediacenter.video.ui.data.internalStorage
 import com.archos.mediacenter.video.ui.navigation.browse
 import com.archos.mediacenter.video.ui.navigation.ROUTE_NETWORK
+import com.archos.mediacenter.video.ui.navigation.ROUTE_DUPLICATES
 import com.archos.mediacenter.video.ui.navigation.ROUTE_NON_SCRAPED
 import com.archos.mediacenter.video.ui.navigation.ROUTE_SETTINGS
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
@@ -88,6 +89,7 @@ import com.archos.mediacenter.video.utils.VideoPreferencesActivity
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
 import com.archos.mediacenter.video.utils.WebUtils
 import com.archos.mediaprovider.video.NetworkAutoRefresh
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -105,10 +107,35 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
     private var activeDeleteFileSize: Long = 0L
     private var activeDeleteCompleteCallback: (() -> Unit)? = null
 
+    private var cleanupResults: Channel<Boolean>? = null
+
+    /** FileCore can defer a single local deletion to Android. Await its answer before the next file. */
+    internal suspend fun removeCopies(work: suspend (suspend () -> Boolean) -> Boolean): Boolean {
+        if (activeDeleteCompleteCallback != null || cleanupResults != null) return false
+        val results = Channel<Boolean>(Channel.BUFFERED)
+        cleanupResults = results
+        return try {
+            work { results.receive() }
+        } finally {
+            results.close()
+            cleanupResults = null
+            WatchNextManager.refreshWatchNext(this)
+        }
+    }
+
+    override fun onDestroy() {
+        cleanupResults?.close()
+        super.onDestroy()
+    }
+
     private val deleteLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         val isSuccess = result.resultCode == RESULT_OK
+        cleanupResults?.let {
+            it.trySend(isSuccess)
+            return@registerForActivityResult
+        }
         activeDelete?.completeSystemDelete(
             activeDeleteUris,
             isSuccess,
@@ -453,6 +480,8 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             HomeDestination.NON_SCRAPED ->
                 if (isTvMode) navController.navigate(ROUTE_NON_SCRAPED) { launchSingleTop = true }
                 else startActivity(Intent(this, NonScrapedVideosActivity::class.java))
+            HomeDestination.DUPLICATES ->
+                navController.navigate(ROUTE_DUPLICATES) { launchSingleTop = true }
             HomeDestination.SEARCH -> openSearch()
             HomeDestination.SETTINGS -> {
                 if (isTvMode) navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }

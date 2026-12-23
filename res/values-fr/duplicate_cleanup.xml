@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cleanup_progress">Analyse de la copie %1$d sur %2$d…</string>
+    <string name="cleanup_policy">Copies à conserver</string>
+    <string name="cleanup_balanced">Équilibré · UHD + FHD</string>
+    <string name="cleanup_highest">Qualité maximale</string>
+    <string name="cleanup_storage">Gain de place · FHD HEVC</string>
+    <string name="cleanup_each">Une par résolution</string>
+    <string name="cleanup_custom">Résolutions au choix</string>
+    <string name="cleanup_keep">Conserver</string>
+    <string name="cleanup_remove">Suppression suggérée</string>
+    <string name="cleanup_review">À vérifier</string>
+    <string name="cleanup_unknown">Indécis</string>
+    <string name="cleanup_preferred">Copie privilégiée selon le réglage choisi</string>
+    <string name="cleanup_lower">Résolution supérieure disponible</string>
+    <string name="cleanup_alternative">Autre copie mieux classée à résolution égale</string>
+    <string name="cleanup_resume">Lecture en cours</string>
+    <string name="cleanup_edition">Édition potentiellement différente</string>
+    <string name="cleanup_runtime">Durées différentes</string>
+    <string name="cleanup_audio">Autres langues, pistes supplémentaires ou meilleur son</string>
+    <string name="cleanup_subtitles">Sous-titres différents ou externes</string>
+    <string name="cleanup_hdr">Format HDR différent</string>
+    <string name="cleanup_higher">Résolution supérieure à la copie privilégiée</string>
+    <string name="cleanup_3d">Format 3D différent</string>
+    <string name="cleanup_offline">Fichier inaccessible</string>
+    <string name="cleanup_partial">Informations incomplètes sur le fichier ou les pistes</string>
+    <string name="cleanup_languages">Langues des pistes inconnues</string>
+    <string name="cleanup_no_match">Aucune copie vérifiée dans la résolution demandée</string>
+    <string name="cleanup_read_only">Source en lecture seule</string>
+    <string name="cleanup_changed">Fichier modifié depuis l’analyse</string>
+    <string name="cleanup_summary">Sélection pour suppression (%1$d) · %2$s</string>
+    <string name="cleanup_retry">Analyser à nouveau</string>
+    <string name="cleanup_confirm">Supprimer définitivement les fichiers cochés ?</string>
+    <string name="cleanup_confirm_note">Vérifiez les fichiers et les éditions. Les sous-titres et les fichiers associés seront conservés.</string>
+    <string name="cleanup_delete">Supprimer définitivement (%1$d)</string>
+    <string name="cleanup_deleting">Suppression des fichiers sélectionnés…</string>
+    <string name="cleanup_stopped">Nettoyage interrompu. Vérifiez les fichiers restants et relancez l’analyse.</string>
+    <string name="cleanup_tracks">Audio %1$s · Sous-titres %2$s</string>
+    <string name="cleanup_last">Gardez au moins une copie entièrement analysée.</string>
+    <string name="cleanup_measured">Analysé</string>
+    <string name="cleanup_wait">Attendez la fin de l’analyse</string>
+    <string name="cleanup_selection">Supprimer (%1$d) · %2$s</string>
+</resources>

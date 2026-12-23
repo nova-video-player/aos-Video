@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -167,6 +168,7 @@ fun TvHomeScreen(
         TvHomeSection.entries.associateWith { FocusRequester() }
     }
 
+    var returnTile by rememberSaveable { mutableStateOf<HomeDestination?>(null) }
     val fileTiles = buildList {
         add(CategoryTile(HomeDestination.NETWORK, stringResource(R.string.network_storage), R.drawable.filetype_new_server))
         add(CategoryTile(HomeDestination.FILES, stringResource(R.string.internal_storage), R.drawable.filetype_new_folder))
@@ -634,16 +636,27 @@ fun TvHomeScreen(
                 }
 
                 item(key = "files_row") {
+                    val count = focusStore?.duplicateCount?.collectAsStateWithLifecycle()?.value
+                    val duplicates = CategoryTile(HomeDestination.DUPLICATES,
+                        stringResource(R.string.duplicates_title), R.drawable.ic_duplicate_videos,
+                        badge = count?.toString())
                     TvCategoryRow(
                         title = stringResource(R.string.leanback_browsing),
-                        tiles = fileTiles,
+                        tiles = fileTiles + duplicates,
+                        entryTile = returnTile,
                         rowFocusRequester = rowFocusRequesters[TvHomeSection.FILES],
                         leftFocusRequester = railFocusRequesters[TvHomeSection.FILES],
                         onFocus = {
                             activeSection = TvHomeSection.FILES
+                            focusStore?.savedTvSectionName = TvHomeSection.FILES.name
+                            focusStore?.savedTvFocusedInContent = true
+                            returnTile = null
                             isVideoRowFocused = false
                         },
-                        onClick = onNavigate
+                        onClick = { destination ->
+                            returnTile = destination
+                            onNavigate(destination)
+                        }
                     )
                 }
 

@@ -95,6 +95,7 @@ enum class HomeDestination {
     FILES,
     VIDEO_LISTS,
     NON_SCRAPED,
+    DUPLICATES,
     SEARCH,
     SETTINGS,
     RESCAN,

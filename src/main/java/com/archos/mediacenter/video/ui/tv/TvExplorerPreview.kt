@@ -184,13 +184,13 @@ internal fun ColumnScope.ExplorerPreview(file: BrowserFile, showFallback: Boolea
 }
 
 @Composable
-internal fun BrowserBadges(badges: List<String>) {
+internal fun BrowserBadges(badges: List<String>, background: Color = NovaTheme.colors.surfaceVariant) {
     val colors = NovaTheme.colors
     if (badges.isNotEmpty()) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             badges.take(4).forEach {
                 Text(it, color = colors.onSurface, maxLines = 1, fontSize = 12.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(colors.surfaceVariant)
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(background)
                         .padding(horizontal = 7.dp, vertical = 3.dp))
             }
         }

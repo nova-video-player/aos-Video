@@ -15,6 +15,7 @@ package com.archos.mediacenter.video.ui.tv
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -168,6 +169,7 @@ private fun LazyListState.keepPosterVisible(target: Int, forward: Boolean) {
 internal fun TvCategoryRow(
     title: String,
     tiles: List<CategoryTile>,
+    entryTile: HomeDestination? = null,
     rowFocusRequester: FocusRequester?,
     leftFocusRequester: FocusRequester?,
     onFocus: () -> Unit,
@@ -187,9 +189,10 @@ internal fun TvCategoryRow(
             contentPadding = PaddingValues(horizontal = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val entry = tiles.indexOfFirst { it.destination == entryTile }.coerceAtLeast(0)
             itemsIndexed(items = tiles, key = { _, tile -> tile.destination.name }) { index, tile ->
-                TvCategoryCard(tile, rowFocusRequester.takeIf { index == 0 },
-                    leftFocusRequester.takeIf { index == 0 }, onFocus) { onClick(tile.destination) }
+                TvCategoryCard(tile, rowFocusRequester.takeIf { index == entry },
+                    leftFocusRequester.takeIf { index == 0 }, onFocus, compact = tiles.size > 4) { onClick(tile.destination) }
             }
         }
     }
@@ -202,9 +205,10 @@ internal fun TvCategoryCard(
     rowFocusRequester: FocusRequester?,
     leftFocusRequester: FocusRequester? = null,
     onFocus: () -> Unit,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
-    TvFocusableCard(Modifier.width(172.dp).height(102.dp), rowFocusRequester, onFocus, onClick,
+    TvFocusableCard(Modifier.width(if (compact) 156.dp else 172.dp).height(102.dp), rowFocusRequester, onFocus, onClick,
         leftFocusRequester = leftFocusRequester) {
         val icon = if (tile.destination == HomeDestination.RESCAN) Modifier.rescanIcon() else Modifier
         CategoryTileArtwork(tile, Modifier.fillMaxSize(), iconModifier = icon)
@@ -219,6 +223,7 @@ internal fun TvFocusableCard(
     onClick: () -> Unit,
     leftFocusRequester: FocusRequester? = null,
     scale: Float = 1.05f,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -247,7 +252,8 @@ internal fun TvFocusableCard(
                 isFocused = state.isFocused
                 if (state.isFocused) onFocus()
             }
-            .clickable { onClick() }
+            .then(if (onLongClick == null) Modifier.clickable(onClick = onClick)
+                else Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick))
     ) {
         content()
     }

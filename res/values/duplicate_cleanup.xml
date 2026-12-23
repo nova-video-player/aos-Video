@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cleanup_progress">Analyzing copy %1$d of %2$d…</string>
+    <string name="cleanup_policy">Copies to keep</string>
+    <string name="cleanup_balanced">Balanced · UHD + FHD</string>
+    <string name="cleanup_highest">Highest quality</string>
+    <string name="cleanup_storage">Save space · FHD HEVC</string>
+    <string name="cleanup_each">One per resolution</string>
+    <string name="cleanup_custom">Custom resolutions</string>
+    <string name="cleanup_keep">Keep</string>
+    <string name="cleanup_remove">Suggested removal</string>
+    <string name="cleanup_review">Review</string>
+    <string name="cleanup_unknown">Undecided</string>
+    <string name="cleanup_preferred">Preferred copy for this policy</string>
+    <string name="cleanup_lower">Higher resolution available</string>
+    <string name="cleanup_alternative">Another copy ranks higher at this resolution</string>
+    <string name="cleanup_resume">Playback in progress</string>
+    <string name="cleanup_edition">Possible different edition</string>
+    <string name="cleanup_runtime">Running times differ</string>
+    <string name="cleanup_audio">Different languages, extra tracks or better audio</string>
+    <string name="cleanup_subtitles">Different or external subtitles</string>
+    <string name="cleanup_hdr">Different HDR format</string>
+    <string name="cleanup_higher">Higher resolution than the preferred copy</string>
+    <string name="cleanup_3d">Different 3D format</string>
+    <string name="cleanup_offline">Could not reach this file</string>
+    <string name="cleanup_partial">Incomplete file or track information</string>
+    <string name="cleanup_languages">Track languages unknown</string>
+    <string name="cleanup_no_match">No verified copy at the requested resolution</string>
+    <string name="cleanup_read_only">Read-only source</string>
+    <string name="cleanup_changed">File changed since analysis</string>
+    <string name="cleanup_summary">Selected for deletion (%1$d) · %2$s</string>
+    <string name="cleanup_retry">Analyze again</string>
+    <string name="cleanup_confirm">Permanently delete the checked files?</string>
+    <string name="cleanup_confirm_note">Check the exact files and editions. Subtitles and sidecar files will stay in place.</string>
+    <string name="cleanup_delete">Delete permanently (%1$d)</string>
+    <string name="cleanup_deleting">Deleting selected files…</string>
+    <string name="cleanup_stopped">Cleanup stopped. Check the remaining files and analyze again.</string>
+    <string name="cleanup_tracks">Audio %1$s · Subtitles %2$s</string>
+    <string name="cleanup_last">Keep at least one fully analyzed copy.</string>
+    <string name="cleanup_measured">Analyzed</string>
+    <string name="cleanup_wait">Wait for the analysis to finish</string>
+    <string name="cleanup_selection">Delete (%1$d) · %2$s</string>
+</resources>
