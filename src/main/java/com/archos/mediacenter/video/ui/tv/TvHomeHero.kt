@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -73,7 +74,8 @@ internal fun TvHeroBackdropLayer(
     backdropModel: Any?,
     modifier: Modifier = Modifier,
     isRailExpanded: Boolean = false,
-    isLibraryGrid: Boolean = false
+    isLibraryGrid: Boolean = false,
+    fullScreen: Boolean = false
 ) {
     val background = NovaTheme.colors.background
     val context = LocalContext.current
@@ -105,8 +107,13 @@ internal fun TvHeroBackdropLayer(
                 .build()
         }
     }
-    val horizontalFadeBrush = remember(background) {
-        Brush.horizontalGradient(
+    val horizontalFadeBrush = remember(background, fullScreen) {
+        if (fullScreen) Brush.horizontalGradient(
+            0f to background.copy(alpha = .92f),
+            .32f to background.copy(alpha = .78f),
+            .56f to background.copy(alpha = .56f),
+            .9f to background.copy(alpha = .10f)
+        ) else Brush.horizontalGradient(
             colorStops = arrayOf(
                 0.00f to background,
                 0.16f to background.copy(alpha = 0.78f),
@@ -116,8 +123,13 @@ internal fun TvHeroBackdropLayer(
             )
         )
     }
-    val verticalFadeBrush = remember(background) {
-        Brush.verticalGradient(
+    val verticalFadeBrush = remember(background, fullScreen) {
+        if (fullScreen) Brush.verticalGradient(
+            0f to background.copy(alpha = .52f),
+            .25f to background.copy(alpha = .08f),
+            .58f to background.copy(alpha = .35f),
+            1f to background.copy(alpha = .92f)
+        ) else Brush.verticalGradient(
             colorStops = arrayOf(
                 0.00f to Color.Transparent,
                 0.46f to Color.Transparent,
@@ -133,8 +145,8 @@ internal fun TvHeroBackdropLayer(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .fillMaxWidth(0.74f)
-                    .fillMaxHeight(0.68f)
+                    .then(if (fullScreen) Modifier.fillMaxSize()
+                        else Modifier.fillMaxWidth(0.74f).fillMaxHeight(0.68f))
                     .graphicsLayer {
                         clip = true
                         // The grid holds this artwork still during a scroll. Reuse the
@@ -174,16 +186,16 @@ internal fun TvHeroBackdropLayer(
 @Composable
 internal fun TvHeroHeader(
     item: HomeVideoItem?,
-    compact: Boolean = false
+    compact: Boolean = false,
+    height: Dp = if (compact) 174.dp else 210.dp
 ) {
     val colors = NovaTheme.colors
     // Keep the rows below the logo at the same height as focus moves between videos.
-    val heroHeight = if (compact) 174.dp else 210.dp
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(heroHeight)
+            .height(height)
     ) {
         Column(
             modifier = Modifier

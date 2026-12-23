@@ -717,18 +717,20 @@ fun TvHomeScreen(
         )
 
         // Layer 4: Fixed top-left Nova wordmark anchored in place as the rail collapses underneath it
-        Image(
-            painter = painterResource(id = R.drawable.leanback_title),
-            contentDescription = "Nova Video Player",
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.CenterStart,
-            colorFilter = ColorFilter.tint(NovaTheme.colors.onSurface),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 18.dp, top = 12.dp)
-                .width(208.dp)
-                .height(46.dp)
-                .graphicsLayer { alpha = logoAlphaState.value }
-        )
+        TvNovaWordmark(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp)
+            .graphicsLayer { alpha = logoAlphaState.value })
     }
+}
+
+/** Keep the brand at the same size when navigating between Home and Search. */
+@Composable
+internal fun TvNovaWordmark(modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(id = R.drawable.leanback_title),
+        contentDescription = "Nova Video Player",
+        contentScale = ContentScale.Fit,
+        alignment = Alignment.CenterStart,
+        colorFilter = ColorFilter.tint(NovaTheme.colors.onSurface),
+        modifier = modifier.width(208.dp).height(46.dp)
+    )
 }
