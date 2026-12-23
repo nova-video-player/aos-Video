@@ -70,6 +70,8 @@ import com.archos.mediacenter.video.ui.common.LauncherPerfTracer
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.navigation.NovaNavHost
 import com.archos.mediacenter.video.ui.navigation.NovaNavigation
+import com.archos.mediacenter.video.ui.data.internalStorage
+import com.archos.mediacenter.video.ui.navigation.browse
 import com.archos.mediacenter.video.ui.navigation.ROUTE_NETWORK
 import com.archos.mediacenter.video.ui.navigation.ROUTE_SETTINGS
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
@@ -109,7 +111,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         activeDelete?.completeSystemDelete(
             activeDeleteUris,
             isSuccess,
-            Delete.OP_SINGLE_FILE,
+            if (activeDeleteUris.size > 1) Delete.OP_MULTIPLE_FILES else Delete.OP_SINGLE_FILE,
             activeDeleteFileSize
         )
     }
@@ -319,6 +321,17 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         startActivity(intent)
     }
 
+    internal fun deleteBrowserFiles(uris: List<Uri>, onFinished: () -> Unit) {
+        if (uris.isEmpty() || activeDeleteCompleteCallback != null) return
+        activeDeleteUris = uris
+        activeDeleteFileSize = 0L
+        activeDeleteCompleteCallback = onFinished
+        val deleter = Delete(this, this)
+        activeDelete = deleter
+        if (uris.size == 1) deleter.startDeleteProcess(uris.first())
+        else deleter.startMultipleDeleteProcess(uris)
+    }
+
     private fun startDeleteVideo(video: Video, onDeleted: () -> Unit) {
         val uri = video.fileUri ?: return
         val deleter = Delete(this, this)
@@ -351,7 +364,12 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
     }
 
     override fun onDeleteSuccess() {
-        // Handled per-file via onVideoFileRemoved
+        // A system-confirmed batch reports only completion, without per-file callbacks.
+        if (activeDeleteUris.size > 1 && activeDeleteCompleteCallback != null) {
+            WatchNextManager.refreshWatchNext(this)
+            activeDeleteCompleteCallback?.invoke()
+            activeDeleteCompleteCallback = null
+        }
     }
 
     private fun openTrailer(url: String) {
@@ -413,7 +431,8 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                 else startActivity(Intent(this, NetworkRootActivity::class.java))
             }
             HomeDestination.FILES ->
-                startActivity(Intent(this, LocalListingActivity::class.java))
+                if (isTvMode) navController.browse(internalStorage(this))
+                else startActivity(Intent(this, LocalListingActivity::class.java))
             HomeDestination.VIDEO_LISTS ->
                 startActivity(Intent(this, VideosByListActivity::class.java))
             HomeDestination.NON_SCRAPED ->

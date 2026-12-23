@@ -15,7 +15,6 @@ package com.archos.mediacenter.video.ui.data
 
 import android.app.Application
 import android.net.Uri
-import androidx.core.content.IntentCompat
 import androidx.preference.PreferenceManager
 import com.archos.filecorelibrary.samba.Share
 import com.archos.mediacenter.filecoreextension.UriUtils
@@ -24,9 +23,7 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.ShortcutDb
 import com.archos.mediacenter.video.leanback.adapter.`object`.GenericNetworkShortcut
 import com.archos.mediacenter.video.leanback.adapter.`object`.NetworkShortcut
-import com.archos.mediacenter.video.leanback.filebrowsing.ListingActivity
-import com.archos.mediacenter.video.ui.navigation.manualListing
-import com.archos.mediacenter.video.ui.navigation.networkListing
+import com.archos.mediacenter.video.ui.navigation.manualFolder
 import com.archos.mediaprovider.video.NetworkAutoRefresh
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -106,14 +103,9 @@ class NetworkRootTest {
         val schemes = listOf("ftp", "sftp", "ftps", "sshj", "smb", "smbj", "webdav", "webdavs")
         for (scheme in schemes) {
             val root = Uri.parse("$scheme://[2001:db8::4]:1234/Films%232/")
-            val intent = manualListing(app, UriUtils.getUriType(root), "2001:db8::4", 1234, "Films#2/")
-            assertEquals(root, IntentCompat.getParcelableExtra(intent, ListingActivity.EXTRA_ROOT_URI, Uri::class.java))
-            assertEquals("Films#2", intent.getStringExtra(ListingActivity.EXTRA_ROOT_NAME))
-            assertEquals(ListingActivity.getActivityForUri(root).name, intent.component?.className)
-            assertTrue(intent.getBooleanExtra(ListingActivity.EXTRA_CREDENTIALS_JUST_PROVIDED, false))
+            val folder = manualFolder(UriUtils.getUriType(root), "2001:db8::4", 1234, "Films#2/")
+            assertEquals(root, folder.uri)
+            assertEquals("Films#2", folder.name)
         }
-        val server = networkListing(app, Uri.parse("upnp://42/0"), "Home")
-        assertFalse(server.hasExtra(ListingActivity.EXTRA_CREDENTIALS_JUST_PROVIDED))
-        assertEquals("Home", server.getStringExtra(ListingActivity.EXTRA_ROOT_NAME))
     }
 }

@@ -100,7 +100,10 @@ internal fun NovaNavigation.NovaNavHost() {
             ) {
                 if (isTvMode) {
                     composable(ROUTE_NETWORK) { entry ->
-                        TvNetworkRootRoute(viewModel<NetworkRootViewModel>(entry))
+                        TvNetworkRootRoute(viewModel<NetworkRootViewModel>(entry), navController::browse)
+                    }
+                    composable(ROUTE_FILES) { entry ->
+                        TvFileBrowserRoute(entry, navController, openItem)
                     }
                     composable(ROUTE_SETTINGS) { entry ->
                         val model: SettingsViewModel = viewModel(entry)
