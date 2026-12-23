@@ -26,6 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -42,12 +47,18 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
-/** Place inside the same Box as the toolbar button. Browsing choices never commits a change. */
+/** Keep a held Up from moving past the trigger when the popup window closes. */
+internal fun Modifier.toolbarChoiceAnchor() = onPreviewKeyEvent { event ->
+    event.key == Key.DirectionUp && event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount > 0
+}
+
+/** Place inside the same toolbarChoiceAnchor box as the button. Browsing never commits a change. */
 @Composable
 internal fun <T> TvToolbarChoiceMenu(
     title: String,
     choices: List<T>,
     current: T,
+    compact: Boolean = false,
     label: @Composable (T) -> String,
     dismiss: () -> Unit,
     choose: (T) -> Unit
@@ -61,8 +72,10 @@ internal fun <T> TvToolbarChoiceMenu(
             ): IntOffset {
                 val start = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.left
                     else anchorBounds.right - popupContentSize.width
+                val available = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                val margin = minOf(gap * 2, available / 2)
                 return IntOffset(
-                    start.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+                    start.coerceIn(margin, available - margin),
                     anchorBounds.bottom + gap
                 )
             }
@@ -73,19 +86,37 @@ internal fun <T> TvToolbarChoiceMenu(
         val colors = NovaTheme.colors
         val initial = remember { FocusRequester() }
         val shape = RoundedCornerShape(14.dp)
-        Column(Modifier.width(300.dp).heightIn(max = 350.dp).clip(shape).background(colors.surface)
+        Column(Modifier.width(300.dp).heightIn(max = if (compact) 294.dp else 350.dp).clip(shape).background(colors.surface)
             .border(1.dp, colors.onSurface.copy(alpha = .18f), shape)
             .verticalScroll(rememberScrollState()).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, color = colors.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 6.dp))
-            choices.forEach { choice ->
+            choices.forEachIndexed { index, choice ->
                 val checked = choice == current
-                TvFocusableCard(Modifier.fillMaxWidth().semantics { selected = checked },
+                val row = Modifier.fillMaxWidth().semantics { selected = checked }.onPreviewKeyEvent { event ->
+                    // Keep the entire press in the popup so repeats cannot switch tabs behind it.
+                    if (event.key == Key.DirectionLeft || event.key == Key.DirectionRight) {
+                        if (event.type == KeyEventType.KeyUp && !event.nativeKeyEvent.isCanceled) dismiss()
+                        return@onPreviewKeyEvent true
+                    }
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionUp -> {
+                            if (index != 0) return@onPreviewKeyEvent false
+                            // Holding Up through the list stops at the first choice, like the poster grid.
+                            if (event.nativeKeyEvent.repeatCount == 0) dismiss()
+                            true
+                        }
+                        Key.DirectionDown -> index == choices.lastIndex
+                        else -> false
+                    }
+                }
+                TvFocusableCard(row,
                     initial.takeIf { checked }, {}, { choose(choice) }, scale = 1f) {
                     Row(Modifier.fillMaxWidth()
                         .then(if (checked) Modifier.background(colors.surfaceVariant) else Modifier)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = if (compact) 5.dp else 10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(if (checked) "✓" else "", Modifier.width(26.dp),
                             color = colors.primary, fontSize = 17.sp, fontWeight = FontWeight.Bold)

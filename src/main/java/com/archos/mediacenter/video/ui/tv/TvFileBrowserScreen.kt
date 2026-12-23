@@ -145,7 +145,7 @@ internal fun TvFileBrowserScreen(
                     ExplorerButton(stringResource(R.string.explorer_actions)) { panel = Panel.BATCH }
                     ExplorerButton(stringResource(R.string.explorer_done)) { model.select(null) }
                 } else {
-                    Box {
+                    Box(Modifier.toolbarChoiceAnchor()) {
                         var sorting by remember(directory) { mutableStateOf(false) }
                         ExplorerButton(stringResource(state.sort.label), toolbar, icon = R.drawable.orb_sort) {
                             sorting = true
