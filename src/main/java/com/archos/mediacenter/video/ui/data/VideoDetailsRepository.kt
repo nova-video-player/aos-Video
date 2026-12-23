@@ -24,6 +24,7 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Movie
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.browser.adapters.`object`.NonIndexedVideo
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
 import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager
 import com.archos.mediacenter.video.info.VideoInfoCommonClass
@@ -45,6 +46,7 @@ import com.archos.mediacenter.video.ui.model.WebLinkItem
 import com.archos.mediacenter.video.utils.DbUtils
 import com.archos.mediacenter.video.utils.VideoMetadata
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
+import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.VideoStore
 import com.archos.mediascraper.BaseTags
 import com.archos.mediascraper.EpisodeTags
@@ -102,9 +104,17 @@ class VideoDetailsRepository(context: Context) {
 
     suspend fun loadBaseDetails(
         videoId: Long,
-        frozenVersionOrderIds: List<Long> = emptyList()
+        frozenVersionOrderIds: List<Long> = emptyList(),
+        source: NonIndexedVideo? = null,
+        sourceWritable: Boolean = true
     ): VideoDetailsBaseResult = withContext(Dispatchers.IO) {
-        val loaded = reloadVideoById(videoId)
+        // A quick OK can beat the directory's batched lookup. Resolve that one file
+        // before falling back to an unindexed source. Never index it just to show Details.
+        val resolvedId = if (videoId < 0 && source != null) {
+            queryOrNull { findVideoIdByPath(source.filePath, visibleOnly = true) } ?: videoId
+        } else videoId
+        val loaded = reloadVideoById(resolvedId)
+            ?: source?.takeIf { videoId < 0 }?.let { Triple(it, null, -1L) }
             ?: return@withContext VideoDetailsBaseResult(
                 uiState = VideoDetailsUiState(isLoading = false, isMissing = true, videoId = videoId),
                 playbackVideo = null,
@@ -114,7 +124,9 @@ class VideoDetailsRepository(context: Context) {
             )
 
         val (video, cursorBackdrop, showId) = loaded
-        val siblings = querySiblingVersions(videoId, video)
+        val sameFile = source != null && video.filePath == source.filePath
+        if (sameFile) video.setStreamingUri(source.streamingUri)
+        val siblings = querySiblingVersions(video.id, video)
         val orderedSiblings = VideoVersionResolver.orderSiblingVersions(siblings, frozenVersionOrderIds)
         val orderIds = orderedSiblings.map { it.id }
 
@@ -152,7 +164,7 @@ class VideoDetailsRepository(context: Context) {
         )
 
         VideoDetailsBaseResult(
-            uiState = uiState,
+            uiState = if (sameFile && !sourceWritable) uiState.copy(canDelete = false) else uiState,
             playbackVideo = video,
             versionOrderIds = orderIds,
             hasCachedMetadata = cachedMetadata != null,
@@ -429,12 +441,17 @@ class VideoDetailsRepository(context: Context) {
     }
 
     suspend fun findVideoIdByUri(uri: Uri): Long? = withContext(Dispatchers.IO) {
-        val path = FileUtils.getMediaDbPath(uri) ?: uri.toString()
+        findVideoIdByPath(FileUtils.getMediaDbPath(uri) ?: uri.toString(), visibleOnly = false)
+    }
+
+    // Early Explorer clicks use exactly the same path and visibility rules as the batch query.
+    private suspend fun findVideoIdByPath(path: String, visibleOnly: Boolean): Long? = withContext(Dispatchers.IO) {
+        val filter = if (visibleOnly) LoaderUtils.HIDE_USER_HIDDEN_FILTER + " AND " else ""
         val cursor = cancellableCursor { signal ->
             appContext.contentResolver.query(
                 VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
                 arrayOf(VideoStore.MediaColumns._ID),
-                "${VideoStore.MediaColumns.DATA}=?",
+                filter + "${VideoStore.MediaColumns.DATA}=?",
                 arrayOf(path),
                 null,
                 signal

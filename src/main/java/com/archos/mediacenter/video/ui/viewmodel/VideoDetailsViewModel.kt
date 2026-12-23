@@ -20,6 +20,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
+import com.archos.mediacenter.video.browser.adapters.`object`.NonIndexedVideo
 import com.archos.mediacenter.video.player.PlaybackExitInfoCache
 import com.archos.mediacenter.video.ui.data.ArtworkRepository
 import com.archos.mediacenter.video.ui.data.VideoDetailsRepository
@@ -83,8 +84,14 @@ class VideoDetailsViewModel internal constructor(
      * Entry point from the NavHost route. Preserves an in-place switched version or
      * next episode if the composable re-enters with the same initial route argument.
      */
-    fun loadFromRoute(routeVideoId: Long, seed: VideoPreviewSeed? = null) {
-        if (routeVideoId < 0L) return
+    private var explorerSource: NonIndexedVideo? = null
+    private var sourceWritable = true
+
+    fun loadFromRoute(routeVideoId: Long, seed: VideoPreviewSeed? = null,
+                      source: NonIndexedVideo? = null, writable: Boolean = true) {
+        if (routeVideoId < 0L && source == null) return
+        explorerSource = source
+        sourceWritable = writable
         val targetId = if (initialRouteVideoId == routeVideoId && currentVideoId >= 0L) {
             currentVideoId
         } else {
@@ -127,7 +134,7 @@ class VideoDetailsViewModel internal constructor(
 
     fun refresh() {
         val videoId = currentVideoId
-        if (videoId < 0L) return
+        if (videoId < 0L && explorerSource == null) return
         loadInternal(videoId = videoId, keepVersionOrder = true, forceReprobe = false)
     }
 
@@ -184,7 +191,11 @@ class VideoDetailsViewModel internal constructor(
      */
     fun reconcilePlaybackReturn() {
         val currentId = currentVideoId
-        if (currentId < 0L) return
+        if (currentId < 0L) {
+            awaitingPlaybackReturn = false
+            refresh()
+            return
+        }
         if (!awaitingPlaybackReturn) {
             loadInternal(videoId = currentId, keepVersionOrder = true, forceReprobe = false)
             return
@@ -269,11 +280,16 @@ class VideoDetailsViewModel internal constructor(
         baseJob = viewModelScope.launch {
             val baseResult = repository.loadBaseDetails(
                 videoId = videoId,
-                frozenVersionOrderIds = if (keepVersionOrder) frozenVersionOrderIds else emptyList()
+                frozenVersionOrderIds = if (keepVersionOrder) frozenVersionOrderIds else emptyList(),
+                source = explorerSource, sourceWritable = sourceWritable
             )
             if (requestGeneration.get() != generation) return@launch
 
             playbackVideo = baseResult.playbackVideo
+            if (videoId < 0L && baseResult.uiState.videoId >= 0L) {
+                currentVideoId = baseResult.uiState.videoId
+                savedStateHandle[KEY_ACTIVE_VIDEO_ID] = currentVideoId
+            }
             if (!keepVersionOrder || frozenVersionOrderIds.isEmpty()) {
                 frozenVersionOrderIds = baseResult.versionOrderIds
             }

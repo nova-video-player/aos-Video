@@ -13,21 +13,42 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.navigation
 
+import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
+import androidx.core.os.bundleOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import com.archos.mediacenter.video.browser.adapters.`object`.NonIndexedVideo
+import com.archos.mediacenter.video.ui.data.BrowserFile
 import com.archos.mediacenter.video.ui.mobile.MobileVideoDetailsScreen
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.VideoManagementAction
 import com.archos.mediacenter.video.ui.tv.TvVideoDetailsScreen
 import com.archos.mediacenter.video.ui.viewmodel.VideoDetailsViewModel
 import com.archos.mediacenter.video.utils.WebUtils
+
+internal const val EXPLORER_SOURCE = "explorer_source"
+
+internal fun BrowserFile.detailsSource() = bundleOf(
+    "uri" to uri.toString(), "stream" to (video?.streamingUri ?: uri).toString(), "name" to name,
+    "thumbnail" to (file as? com.archos.mediacenter.filecoreextension.upnp2.UpnpFile2)?.thumbnailUri?.toString(),
+    "resume" to video?.resumeMs, "duration" to video?.durationMs, "writable" to writable
+)
+
+internal fun Bundle.fileVideo(): NonIndexedVideo = NonIndexedVideo(
+    requireNotNull(getString("stream")).toUri(), requireNotNull(getString("uri")).toUri(),
+    getString("name"), getString("thumbnail")?.toUri()
+).apply {
+    setResumeMs(getInt("resume", -1))
+    setDuration(getInt("duration", -1))
+}
 
 @Composable
 internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navController: NavController) {
@@ -46,7 +67,8 @@ internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navContr
     val detailsRevision by detailsViewModel.dataRevision.collectAsStateWithLifecycle()
 
     LaunchedEffect(videoId) {
-        detailsViewModel.loadFromRoute(videoId, videoSeed)
+        val source = entry.savedStateHandle.get<Bundle>(EXPLORER_SOURCE)
+        detailsViewModel.loadFromRoute(videoId, videoSeed, source?.fileVideo(), source?.getBoolean("writable") != false)
     }
     LaunchedEffect(detailsRevision) {
         if (detailsRevision > 0) homeViewModel.refresh()

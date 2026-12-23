@@ -33,7 +33,7 @@ data class VideoActions(
 
         /** A preview or a previous source can supply artwork while the actual file is loading. */
         internal fun forSource(state: VideoDetailsUiState): VideoActions = with(state) {
-            if (!isSourceReady || isLoading || isMissing || videoId < 0) return unavailable
+            if (!isSourceReady || isLoading || isMissing || (videoId < 0 && filePath.isBlank())) return unavailable
             val modes = buildList {
                 when {
                     canResumeLocal && canResumeRemote && hasDistinctResumePositions -> {

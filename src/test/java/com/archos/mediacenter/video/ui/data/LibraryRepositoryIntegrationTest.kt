@@ -33,6 +33,8 @@ import com.archos.mediacenter.video.ui.model.AnimeViewTab
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
 import com.archos.mediacenter.video.ui.model.MovieViewTab
 import com.archos.mediacenter.video.ui.model.TvShowViewTab
+import com.archos.mediacenter.video.ui.navigation.detailsSource
+import com.archos.mediacenter.video.ui.navigation.fileVideo
 import com.archos.mediacenter.video.ui.viewmodel.ExplorerState
 import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
 import com.archos.mediacenter.video.ui.viewmodel.moviePane
@@ -143,6 +145,23 @@ class LibraryRepositoryIntegrationTest {
         assertFalse(FileAction.INDEX in fileActions(matched, true))
         assertTrue(FileAction.UNINDEX in fileActions(matched.take(2), true))
         assertFalse(FileAction.DELETE in fileActions(matched + BrowserFile(JavaFile2(dir)), true))
+
+        // OK must work even when pressed before the batched lookup returns.
+        assertEquals(FileAction.DETAILS, fileActions(raw.takeLast(1), false).first())
+        val details = VideoDetailsRepository(app)
+        val early = details.loadBaseDetails(-1L, source = raw.first().detailsSource().fileVideo())
+        assertEquals(13L, early.uiState.videoId)
+        assertEquals("Dune", early.uiState.title)
+        assertEquals(14L, details.loadBaseDetails(-1L,
+            source = raw[3].detailsSource().fileVideo()).uiState.videoId)
+        val unindexed = details.loadBaseDetails(-1L,
+            source = raw.last().detailsSource().fileVideo(), sourceWritable = false)
+        assertFalse(unindexed.uiState.isIndexed)
+        assertTrue(unindexed.uiState.isSourceReady)
+        assertTrue(unindexed.uiState.title.contains("Clip"))
+        assertEquals(files.last().absolutePath, unindexed.playbackVideo?.fileUri?.path)
+        assertFalse(unindexed.uiState.canDelete)
+        assertTrue(unindexed.uiState.actions.playback.isNotEmpty())
 
         val state = ExplorerState(emptyList(), FileSort.NAME_ASC, false, raw,
             selection = setOf(raw[0].key, raw.last().key))

@@ -130,8 +130,8 @@ fun TvVideoDetailsScreen(
 
     LaunchedEffect(uiState.videoId, uiState.isLoading, uiState.focusNextEpisodeByDefault) {
         pendingDeleteConfirm = false
-        if (!uiState.isLoading && !uiState.isMissing && uiState.videoId >= 0L) {
-            if (lastVersionSwitchId == uiState.videoId) {
+        if (!uiState.isLoading && !uiState.isMissing && (uiState.videoId >= 0L || uiState.isSourceReady)) {
+            if (lastVersionSwitchId >= 0 && lastVersionSwitchId == uiState.videoId) {
                 lastVersionSwitchId = -1L
             } else {
                 showMoreActions = false
@@ -414,7 +414,7 @@ fun TvVideoDetailsScreen(
                                     onClick = { onAllEpisodes(showId) }
                                 )
                             }
-                            TvDetailsActionButton(
+                            if (uiState.isIndexed) TvDetailsActionButton(
                                 label = stringResource(
                                     if (uiState.isWatched) R.string.mark_as_not_watched else R.string.mark_as_watched
                                 ),
