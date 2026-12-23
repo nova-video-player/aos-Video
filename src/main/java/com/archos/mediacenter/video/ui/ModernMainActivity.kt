@@ -251,11 +251,25 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        // Focused controls and popup windows get first refusal. Track only a plain Escape
+        // that reaches the activity, so a held key or an orphan release cannot pop twice.
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && event?.hasNoModifiers() == true) {
+            if (event.repeatCount == 0) event.startTracking()
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_SEARCH) {
             openSearch()
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && event?.isTracking == true) {
+            if (!event.isCanceled && event.hasNoModifiers()) onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun startActivityWithResultListener(intent: Intent) {
