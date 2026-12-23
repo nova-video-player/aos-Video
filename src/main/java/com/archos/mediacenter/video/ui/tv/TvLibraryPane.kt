@@ -286,7 +286,7 @@ fun <T> TvLibraryPane(
                 }
                 val grouping = isSelected && controller.groupsEpisodes(tab)
                 val hasMenu = grouping || (isSelected && controller.sortFor(tab) != null)
-                Box(if (hasMenu) Modifier.toolbarChoiceAnchor() else Modifier) {
+                Box(if (hasMenu) Modifier.toolbarMenuAnchor() else Modifier) {
                     var expanded by remember { mutableStateOf(false) }
                     TvLibraryChip(
                         label = tabLabel,
