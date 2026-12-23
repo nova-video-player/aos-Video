@@ -402,8 +402,13 @@ internal fun BrowserCell(
                 Formatter.formatShortFileSize(context, size)
             }, color = colors.textSecondary, fontSize = 12.sp)
         }
-        if (progress > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress)
-            .height(3.dp).background(colors.primary))
+        // Leave the same clearance for the focus outline before and after focus moves.
+        if (progress > 0) Box(Modifier.align(Alignment.BottomStart)
+            .padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
+            .fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))
+            .background(colors.progressTrack)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(colors.primary))
+        }
     }
 }
 
