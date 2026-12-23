@@ -102,6 +102,41 @@ internal fun TvFileBrowserScreen(
         }
     }
 
+    @Composable
+    fun ActionMenuButton(mode: Panel) {
+        Box(Modifier.toolbarMenuAnchor()) {
+            val folder = mode == Panel.FOLDER
+            ExplorerButton(stringResource(if (folder) R.string.explorer_options else R.string.explorer_actions),
+                trailingIcon = R.drawable.orb_list) {
+                if (folder) model.loadOptions()
+                panel = mode
+            }
+            if (panel != mode) return@Box
+            val options = state.options
+            val actions = if (folder) options?.actions.orEmpty() else commands
+            val entries = actions.map { command ->
+                TvToolbarAction(stringResource(command.label)) {
+                    run(command, if (folder) emptyList() else items)
+                }
+            } + if (folder) options?.volumes.orEmpty().mapIndexed { i, volume ->
+                TvToolbarAction(volume.name, if (i == 0) stringResource(R.string.explorer_storage) else null) {
+                    panel = null
+                    model.enter(volume)
+                }
+            } else emptyList()
+            TvToolbarActionMenu(
+                title = when (mode) {
+                    Panel.FOLDER -> directory.name
+                    Panel.ITEM -> active?.name.orEmpty()
+                    Panel.BATCH -> selectedTitle
+                },
+                actions = entries,
+                emptyLabel = stringResource(if (folder) R.string.loading else R.string.explorer_ineligible),
+                dismiss = { panel = null }
+            )
+        }
+    }
+
     BackHandler {
         if (paneFocused && active != null) anchor.requestFocus()
         else if (!model.back()) exit()
@@ -142,12 +177,12 @@ internal fun TvFileBrowserScreen(
                         model.select(files.filterNot { it.directory }.mapTo(linkedSetOf()) { it.key })
                     }
                     ExplorerButton(stringResource(R.string.explorer_clear)) { model.select(emptySet()) }
-                    ExplorerButton(stringResource(R.string.explorer_actions)) { panel = Panel.BATCH }
+                    ActionMenuButton(Panel.BATCH)
                     ExplorerButton(stringResource(R.string.explorer_done)) { model.select(null) }
                 } else {
                     Box(Modifier.toolbarMenuAnchor()) {
                         var sorting by remember(directory) { mutableStateOf(false) }
-                        ExplorerButton(stringResource(state.sort.label), toolbar, icon = R.drawable.orb_sort) {
+                        ExplorerButton(stringResource(state.sort.label), toolbar, trailingIcon = R.drawable.orb_sort) {
                             sorting = true
                         }
                         if (sorting) TvToolbarChoiceMenu(
@@ -167,12 +202,9 @@ internal fun TvFileBrowserScreen(
                     }
                     if (files.isNotEmpty()) {
                         ExplorerButton(stringResource(R.string.explorer_select)) { model.select(emptySet()) }
-                        if (grid) ExplorerButton(stringResource(R.string.explorer_actions)) { panel = Panel.ITEM }
+                        if (grid) ActionMenuButton(Panel.ITEM)
                     }
-                    ExplorerButton(stringResource(R.string.explorer_options)) {
-                        model.loadOptions()
-                        panel = Panel.FOLDER
-                    }
+                    ActionMenuButton(Panel.FOLDER)
                 }
             }
             if (state.error != null || state.working) {
@@ -268,7 +300,7 @@ internal fun TvFileBrowserScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 val first = commands.first()
                                 ExplorerButton(stringResource(first.label), primary, accent = true) { run(first) }
-                                ExplorerButton(stringResource(R.string.explorer_actions)) { panel = Panel.ITEM }
+                                ActionMenuButton(Panel.ITEM)
                             }
                         }
                     }
@@ -284,36 +316,6 @@ internal fun TvFileBrowserScreen(
         }
     }
 
-    panel?.let { mode ->
-        val title = when (mode) {
-            Panel.FOLDER -> directory.name
-            Panel.ITEM -> active?.name.orEmpty()
-            Panel.BATCH -> selectedTitle
-        }
-        ExplorerDialog(title, dismiss = { panel = null }) {
-            when (mode) {
-                Panel.FOLDER -> {
-                    val options = state.options
-                    if (options == null) Text(stringResource(R.string.loading), color = colors.onSurface)
-                    options?.actions?.forEach { command ->
-                        ExplorerButton(stringResource(command.label)) { run(command, emptyList()) }
-                    }
-                    if (!options?.volumes.isNullOrEmpty()) {
-                        Text(stringResource(R.string.explorer_storage), color = colors.textSecondary)
-                        options.volumes.forEach { volume ->
-                            ExplorerButton(volume.name) { panel = null; model.enter(volume) }
-                        }
-                    }
-                }
-                else -> {
-                    if (commands.isEmpty()) Text(stringResource(R.string.explorer_ineligible), color = colors.textSecondary)
-                    commands.forEach { command ->
-                        ExplorerButton(stringResource(command.label)) { run(command) }
-                    }
-                }
-            }
-        }
-    }
     confirm?.let { (action, targets) ->
         val message = when (action) {
             FileAction.DELETE -> stringResource(R.string.explorer_confirm, targets.size, directory.name)
@@ -394,7 +396,7 @@ private fun ExplorerButton(
     label: String,
     focus: FocusRequester? = null,
     accent: Boolean = false,
-    icon: Int? = null,
+    trailingIcon: Int? = null,
     click: () -> Unit
 ) {
     val colors = NovaTheme.colors
@@ -402,11 +404,11 @@ private fun ExplorerButton(
         val foreground = if (accent) colors.onPrimary else colors.onSurface
         Row(Modifier.fillMaxHeight().background(if (accent) colors.primary else colors.surfaceVariant)
             .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icon != null) Image(painterResource(icon), null, Modifier.size(16.dp),
-                colorFilter = ColorFilter.tint(foreground))
-            Text(label, color = foreground,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, modifier = Modifier.weight(1f, fill = false), color = foreground,
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (trailingIcon != null) Image(painterResource(trailingIcon), null, Modifier.size(16.dp),
+                colorFilter = ColorFilter.tint(foreground))
         }
     }
 }
