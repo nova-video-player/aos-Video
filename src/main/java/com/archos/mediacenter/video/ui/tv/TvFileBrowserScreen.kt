@@ -32,12 +32,14 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -246,13 +248,20 @@ internal fun TvFileBrowserScreen(
                         }
                     }
                     LazyVerticalGrid(columns = GridCells.Fixed(if (grid) 5 else 1), state = list,
-                        modifier = Modifier.fillMaxHeight().fillMaxWidth(if (grid) 1f else .51f),
+                        modifier = Modifier.fillMaxHeight().fillMaxWidth(if (grid) 1f else .51f)
+                            .onBrowserStart(enabled = !grid) {
+                                restore = true
+                                lastIndex = 0
+                                activeKey = files.first().key
+                                model.anchor = activeKey
+                                list.requestScrollToItem(0)
+                            },
                         contentPadding = PaddingValues(vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(if (grid) 12.dp else 3.dp)) {
                         itemsIndexed(files, key = { _, file -> file.key }) { i, file ->
                             var modifier = Modifier.focusProperties {
-                                if (!grid && (!selecting || commands.isNotEmpty())) right = primary
+                                if (!grid && (!selecting || commands.isNotEmpty())) end = primary
                                 if (i < (if (grid) 5 else 1)) up = toolbar
                             }
                             if (i == index) modifier = modifier.focusRequester(anchor)
@@ -276,12 +285,7 @@ internal fun TvFileBrowserScreen(
                     }
                     if (!grid) Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = 8.dp)
                         .onFocusChanged { paneFocused = it.hasFocus }
-                        .onPreviewKeyEvent {
-                            if (it.key != Key.DirectionLeft) false else {
-                                if (it.type == KeyEventType.KeyDown) anchor.requestFocus()
-                                true
-                            }
-                        }.focusGroup(),
+                        .onBrowserStart { anchor.requestFocus() }.focusGroup(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (selecting) {
                             Text(selectedTitle, color = colors.onBackground, fontSize = 23.sp, fontWeight = FontWeight.Bold)
@@ -418,6 +422,18 @@ internal fun BrowserToolbar(content: @Composable RowScope.() -> Unit) {
     Row(Modifier.padding(vertical = 10.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically,
         content = content)
+}
+
+/** A held key returning from the preview must not also jump to the first file. */
+@Composable
+internal fun Modifier.onBrowserStart(enabled: Boolean = true, action: () -> Unit): Modifier {
+    if (!enabled) return this
+    val start = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Key.DirectionRight else Key.DirectionLeft
+    return onPreviewKeyEvent { event ->
+        if (event.key != start) return@onPreviewKeyEvent false
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) action()
+        true
+    }
 }
 
 @Composable

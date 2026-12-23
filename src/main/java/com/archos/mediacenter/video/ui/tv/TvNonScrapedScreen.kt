@@ -213,6 +213,13 @@ internal fun TvNonScrapedScreen(
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                 LazyVerticalGrid(GridCells.Fixed(columns), state = list,
                     modifier = Modifier.fillMaxHeight().fillMaxWidth(if (split) .54f else 1f)
+                        .onBrowserStart(enabled = !grid) {
+                            restoring = true
+                            index = 0
+                            model.index = 0
+                            model.anchor = rows.first().key
+                            list.requestScrollToItem(0)
+                        }
                         .onFocusChanged { inList = it.hasFocus }.focusGroup(),
                     contentPadding = PaddingValues(vertical = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -220,7 +227,7 @@ internal fun TvNonScrapedScreen(
                     itemsIndexed(rows, key = { _, row -> row.key }) { i, row ->
                         val item = row.item
                         var modifier = Modifier.focusProperties {
-                            if (split) right = primary
+                            if (split) end = primary
                             if (i < columns) up = toolbar
                         }
                         if (i == index) modifier = modifier.focusRequester(anchor)
@@ -246,12 +253,7 @@ internal fun TvNonScrapedScreen(
                 if (split && active != null) Column(Modifier.weight(1f).fillMaxHeight()
                     .padding(vertical = 5.dp).clip(RoundedCornerShape(14.dp)).background(colors.surface)
                     .padding(16.dp).onFocusChanged { previewFocused = it.hasFocus }
-                    .onPreviewKeyEvent {
-                        if (it.key != Key.DirectionLeft) false else {
-                            if (it.type == KeyEventType.KeyDown) anchor.requestFocus()
-                            true
-                        }
-                    }.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    .onBrowserStart { anchor.requestFocus() }.focusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     MissingPreview(active)
                     ExplorerButton(stringResource(R.string.leanback_scrap), primary, accent = true) { identify(active) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

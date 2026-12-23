@@ -19,8 +19,11 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
@@ -36,6 +39,39 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class, qualifiers = "w960dp-h540dp-land")
 class TvToolbarMenuTest {
+    @Test
+    fun browserStartFollowsLayoutDirectionAndIgnoresHeldKeysAndGrids() {
+        fun checkStart(direction: LayoutDirection, grid: Boolean, expected: List<Int>) {
+            Robolectric.buildActivity(ComponentActivity::class.java).use { controller ->
+                val activity = controller.setup().get()
+                val focus = FocusRequester()
+                var jumps = 0
+                activity.setContent {
+                    NovaTvTheme(NovaColorPalettes.novaBlack()) {
+                        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                            TvFocusableCard(Modifier.size(80.dp).onBrowserStart(enabled = !grid) { jumps++ },
+                                focus, {}, {}, scale = 1f) {}
+                        }
+                    }
+                }
+                shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+                focus.requestFocus()
+                val counts = listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT).map { key ->
+                    val before = jumps
+                    for (repeat in 0..2) {
+                        activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, key, repeat))
+                    }
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+                    jumps - before
+                }
+                assertEquals(expected, counts)
+            }
+        }
+        checkStart(LayoutDirection.Ltr, false, listOf(1, 0))
+        checkStart(LayoutDirection.Rtl, false, listOf(0, 1))
+        checkStart(LayoutDirection.Ltr, true, listOf(0, 0))
+    }
+
     @Test
     fun openingPressCannotActivateFirstActionButNextPressWorksImmediately() {
         Robolectric.buildActivity(ComponentActivity::class.java).use { controller ->
