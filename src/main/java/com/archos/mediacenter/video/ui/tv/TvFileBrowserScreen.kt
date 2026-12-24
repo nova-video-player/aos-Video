@@ -162,15 +162,11 @@ internal fun TvFileBrowserScreen(
         }
     }) {
         val showFallback = explorerBackground(active.takeUnless { selecting || grid }, grid)
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 14.dp)) {
-            Row(Modifier.fillMaxWidth(.77f).height(36.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Image(painterResource(R.drawable.leanback_title), null, Modifier.width(136.dp),
-                    colorFilter = ColorFilter.tint(colors.onBackground))
-                Text(state.path.takeLast(3).joinToString("   ›   ") { it.name },
-                    color = colors.onBackground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        TvBrowserLayout(header = {
+            Text(state.path.takeLast(3).joinToString("   ›   ") { it.name },
+                color = colors.onBackground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }) {
             BrowserToolbar {
                 if (selecting) {
                     Text(selectedTitle, color = colors.onBackground, fontSize = 16.sp)

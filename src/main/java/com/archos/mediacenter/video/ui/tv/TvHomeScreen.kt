@@ -23,7 +23,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -33,10 +32,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -57,12 +54,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -717,20 +711,7 @@ fun TvHomeScreen(
         )
 
         // Layer 4: Fixed top-left Nova wordmark anchored in place as the rail collapses underneath it
-        TvNovaWordmark(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 12.dp)
+        TvNovaHeader(Modifier.align(Alignment.TopStart)
             .graphicsLayer { alpha = logoAlphaState.value })
     }
-}
-
-/** Keep the brand at the same size when navigating between Home and Search. */
-@Composable
-internal fun TvNovaWordmark(modifier: Modifier = Modifier) {
-    Image(
-        painter = painterResource(id = R.drawable.leanback_title),
-        contentDescription = "Nova Video Player",
-        contentScale = ContentScale.Fit,
-        alignment = Alignment.CenterStart,
-        colorFilter = ColorFilter.tint(NovaTheme.colors.onSurface),
-        modifier = modifier.width(208.dp).height(46.dp)
-    )
 }

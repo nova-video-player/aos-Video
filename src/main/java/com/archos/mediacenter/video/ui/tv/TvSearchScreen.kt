@@ -271,9 +271,7 @@ private fun SearchBar(
     val end = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Key.DirectionLeft else Key.DirectionRight
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
-    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 108.dp, top = 12.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        TvNovaWordmark()
+    TvNovaHeader(Modifier.fillMaxWidth().padding(end = 108.dp, bottom = 8.dp), spacing = 10.dp) {
         Spacer(Modifier.width(6.dp))
         BasicTextField(text, { edit(it) }, singleLine = true,
             modifier = Modifier.weight(1f).height(44.dp).background(colors.surfaceVariant, shape)

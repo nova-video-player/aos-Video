@@ -204,7 +204,6 @@ internal fun TvSettingsScreen(
 
     Column(
         Modifier.fillMaxSize().background(colors.background)
-            .padding(horizontal = 32.dp)
             .onPreviewKeyEvent { event ->
                 val key = event.nativeKeyEvent
                 if (key.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
@@ -223,13 +222,10 @@ internal fun TvSettingsScreen(
                 }
             }
     ) {
-        Image(
-            painterResource(R.drawable.leanback_title), contentDescription = null,
-            colorFilter = ColorFilter.tint(colors.onSurface),
-            modifier = Modifier.width(178.dp).height(54.dp)
-        )
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.surfaceVariant))
-        Row(Modifier.weight(1f).padding(vertical = 12.dp)) {
+        TvNovaHeader()
+        val inset = Modifier.padding(horizontal = 32.dp)
+        Spacer(inset.fillMaxWidth().height(1.dp).background(colors.surfaceVariant))
+        Row(inset.weight(1f).padding(vertical = 12.dp)) {
             Column(Modifier.fillMaxWidth(.30f).padding(end = 16.dp)) {
                 SettingsTitle(stringResource(R.string.menu_player_settings))
                 Column(Modifier.settingsPane()) {
@@ -365,8 +361,8 @@ internal fun TvSettingsScreen(
                 }
             }
         }
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.surfaceVariant))
-        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Spacer(inset.fillMaxWidth().height(1.dp).background(colors.surfaceVariant))
+        Row(inset.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Hint("↕", stringResource(R.string.tv_settings_move))
             Hint("OK", stringResource(if (pane == Pane.DOWNLOADS || (pane == Pane.ITEMS && target is SettingsRow.Toggle))
                 R.string.tv_settings_toggle else R.string.tv_settings_select))

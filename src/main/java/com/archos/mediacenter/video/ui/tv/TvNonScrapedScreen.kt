@@ -130,7 +130,7 @@ internal fun TvNonScrapedScreen(
         if (previewFocused && active != null) anchor.requestFocus()
         else if (!model.back()) exit()
     }
-    Column(Modifier.fillMaxSize().background(colors.background).onPreviewKeyEvent {
+    TvBrowserLayout(Modifier.background(colors.background).onPreviewKeyEvent {
         when {
             state.working -> true
             it.key == Key.Menu && active != null -> {
@@ -143,18 +143,15 @@ internal fun TvNonScrapedScreen(
             }
             else -> false
         }
-    }.padding(horizontal = 28.dp, vertical = 14.dp)) {
-        Row(Modifier.fillMaxWidth(.8f).height(36.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Image(painterResource(R.drawable.leanback_title), null, Modifier.width(136.dp),
-                colorFilter = ColorFilter.tint(colors.onBackground))
-            val title = stringResource(R.string.non_scraped_videos)
-            Text(if (state.loading && rows.isEmpty()) title else "$title (${state.count})",
-                color = colors.onBackground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            val subtitle = listOfNotNull(filter.bucket, filter.search.takeIf { it.isNotBlank() }).joinToString("  ›  ")
-            if (subtitle.isNotEmpty()) Text(subtitle, color = colors.textSecondary, maxLines = 1,
-                fontSize = 14.sp, overflow = TextOverflow.Ellipsis)
-        }
+    }, header = {
+        val title = stringResource(R.string.non_scraped_videos)
+        Text(if (state.loading && rows.isEmpty()) title else "$title (${state.count})",
+            color = colors.onBackground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val subtitle = listOfNotNull(filter.bucket, filter.search.takeIf { it.isNotBlank() }).joinToString("  ›  ")
+        if (subtitle.isNotEmpty()) Text(subtitle, color = colors.textSecondary, maxLines = 1,
+            fontSize = 14.sp, overflow = TextOverflow.Ellipsis)
+    }) {
         BrowserToolbar {
             if (selection != null) {
                 Text(selectedTitle, color = colors.onBackground, fontSize = 16.sp)

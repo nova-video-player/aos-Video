@@ -24,6 +24,7 @@ The design follows three principles.
 
 **Visual consistency.** Use `NovaTvTheme` or `NovaMobileTheme` and read semantic colors from `NovaTheme.colors`. TV and mobile default to Black. A saved modern palette takes precedence, including the option to follow the app theme. Use the focus border, surface, scrim, secondary text and badge colors from the palette. Keep labels in Android string resources. Check long translated titles, missing posters, bright backdrops and the contrast of focused and unfocused controls.
 
+- Use `TvNovaHeader` wherever the TV wordmark appears. It owns the 208 × 46 dp logo and the 18 dp start and 12 dp top insets. Use `TvBrowserLayout` for a title or path alongside the logo, with room for the status overlay and separate content margins.
 - Use `PosterArtwork` for the shared poster treatment, fallback, badges and progress. Keep the focus outline visible as the card scales.
 - Use `TvDetailsPlotAndCast` for the show and saga hero. It gives the cast up to four lines beneath the plot. Keep the full cast available farther down the screen.
 - Reuse the TV artwork rows and the mobile cast and artwork components. Keep platform-specific focus and touch behavior in their respective packages. Put shared text styling in `common/`.

@@ -14,7 +14,6 @@
 package com.archos.mediacenter.video.ui.tv
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
@@ -28,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -62,17 +60,14 @@ internal fun TvDuplicatesScreen(
     var episodes by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val rows = remember(groups, episodes) { groups.filter { episodes == null || it.episode == episodes } }
     val extra = remember(rows) { rows.sumOf { it.files.size - 1 } }
-    Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 28.dp, vertical = 14.dp)) {
-        Row(Modifier.height(36.dp).fillMaxWidth(.8f), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Image(painterResource(R.drawable.leanback_title), null, Modifier.width(136.dp),
-                colorFilter = ColorFilter.tint(colors.onBackground))
-            val title = stringResource(R.string.duplicates_title)
-            Text(if (groups.isEmpty()) title else "$title (${rows.size})",
-                color = colors.onBackground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            if (extra > 0) Text(pluralStringResource(R.plurals.duplicates_extra, extra, extra),
-                color = colors.textSecondary, fontSize = 15.sp)
-        }
+    TvBrowserLayout(Modifier.background(colors.background), header = {
+        val title = stringResource(R.string.duplicates_title)
+        Text(if (groups.isEmpty()) title else "$title (${rows.size})",
+            color = colors.onBackground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (extra > 0) Text(pluralStringResource(R.plurals.duplicates_extra, extra, extra),
+            color = colors.textSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }) {
         if (groups.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (state.failed) {
@@ -81,11 +76,11 @@ internal fun TvDuplicatesScreen(
                 } else Text(stringResource(if (state.loading) R.string.loading else R.string.duplicates_empty),
                     color = colors.onBackground, fontSize = 19.sp)
             }
-            return@Column
+            return@TvBrowserLayout
         }
         if (rows.isEmpty()) {
             LaunchedEffect(Unit) { episodes = null }
-            return@Column
+            return@TvBrowserLayout
         }
         val shows = remember(groups) { groups.count { it.episode } }
         BrowserToolbar {
