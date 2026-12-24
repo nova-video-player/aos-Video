@@ -177,9 +177,16 @@ internal fun TvFileBrowserScreen(
                     ActionMenuButton(Panel.BATCH)
                     ExplorerButton(stringResource(R.string.explorer_done)) { model.select(null) }
                 } else {
+                    if (state.canRescan) {
+                        ExplorerButton(stringResource(FileAction.SCAN.label), toolbar,
+                            trailingIcon = R.drawable.orb_rescan, iconModifier = Modifier.rescanIcon()) {
+                            run(FileAction.SCAN, emptyList())
+                        }
+                    }
                     Box(Modifier.toolbarMenuAnchor()) {
                         var sorting by remember(directory) { mutableStateOf(false) }
-                        ExplorerButton(stringResource(state.sort.label), toolbar, trailingIcon = R.drawable.orb_sort) {
+                        ExplorerButton(stringResource(state.sort.label), if (state.canRescan) null else toolbar,
+                            trailingIcon = R.drawable.orb_sort) {
                             sorting = true
                         }
                         if (sorting) TvToolbarChoiceMenu(

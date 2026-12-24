@@ -81,8 +81,15 @@ internal class NetworkRootRepository(context: Context) {
     private val app = context.applicationContext
     private val log = LoggerFactory.getLogger(javaClass)
 
+    private fun indexedFolders() =
+        readShortcuts(true) { ShortcutDbAdapter.VIDEO.queryAllShortcuts(app) }
+
+    suspend fun indexedRootPaths() = withContext(Dispatchers.IO) {
+        indexedFolders().mapTo(hashSetOf()) { it.shortcut.uri.toString().trimEnd('/') }
+    }
+
     suspend fun folders() = withContext(Dispatchers.IO) {
-        val indexed = readShortcuts(true) { ShortcutDbAdapter.VIDEO.queryAllShortcuts(app) }
+        val indexed = indexedFolders()
         val saved = readShortcuts(false) { ShortcutDb.STATIC.getCursorAllShortcuts(app) }
         NetworkFolders(
             indexed, saved,

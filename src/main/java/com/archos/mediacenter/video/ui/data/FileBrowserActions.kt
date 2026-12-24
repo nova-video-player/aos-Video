@@ -93,7 +93,7 @@ internal class FileBrowserActions(private val app: Context) {
         }
     }
 
-    // Only inspect mounted storage and shortcut databases when opening Folder options.
+    // Only inspect mounted storage and non-indexed shortcuts when opening Folder options.
     suspend fun options(folder: BrowserFolder, hasContent: Boolean) = withContext(Dispatchers.IO) {
         val actions = mutableListOf(FileAction.REFRESH)
         val path = folder.uri.toString().trimEnd('/')
@@ -119,7 +119,6 @@ internal class FileBrowserActions(private val app: Context) {
         val nested = known.any { path.startsWith(it.shortcut.uri.toString().trimEnd('/') + "/") }
         if (saved != null) {
             actions.add(FileAction.MANAGE)
-            if (saved.indexed) actions.add(FileAction.SCAN)
         } else if (!nested && hasContent && (!upnp || folder.uri.pathSegments.size > 1)) {
             actions.add(FileAction.SHORTCUT)
             actions.add(FileAction.INCLUDE)

@@ -27,6 +27,7 @@ import com.archos.mediacenter.video.ui.data.FileBrowserRepository
 import com.archos.mediacenter.video.ui.data.FileSort
 import com.archos.mediacenter.video.ui.data.FolderOptions
 import com.archos.mediacenter.video.ui.data.ListingFailure
+import com.archos.mediacenter.video.ui.data.NetworkRootRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,9 +45,11 @@ internal data class ExplorerState(
     val options: FolderOptions? = null,
     val selection: Set<String>? = null,
     val working: Boolean = false,
-    val failure: Boolean = false
+    val failure: Boolean = false,
+    val indexedRoots: Set<String> = emptySet()
 ) {
     val folder get() = path.last()
+    val canRescan get() = !folder.local && folder.uri.toString().trimEnd('/') in indexedRoots
     val selecting get() = selection != null
     fun selectedFiles(): List<BrowserFile> = selection?.let { keys -> files.filter { it.key in keys } }.orEmpty()
     fun withFiles(next: List<BrowserFile>) = copy(files = next, loading = false, error = null,
@@ -60,6 +63,7 @@ internal class FileBrowserViewModel(app: Application, private val saved: SavedSt
     val state = current.asStateFlow()
     private var listing: Job? = null
     private var options: Job? = null
+    private var roots: Job? = null
     private var resumed = false
 
     // Keep only the nearest parents in memory. Persist small navigation bookmarks,
@@ -84,8 +88,20 @@ internal class FileBrowserViewModel(app: Application, private val saved: SavedSt
     }
 
     fun resume() {
+        reloadIndexedRoots()
         if (resumed && !current.value.working && listing?.isActive != true) refresh()
         resumed = true
+    }
+
+    // Shortcut management can change the index while we're away. Keep one snapshot
+    // across directory changes so browsing never waits for a shortcut lookup.
+    private fun reloadIndexedRoots() {
+        if (current.value.folder.local) return
+        roots?.cancel()
+        roots = viewModelScope.launch {
+            val paths = NetworkRootRepository(getApplication()).indexedRootPaths()
+            current.update { it.copy(indexedRoots = paths) }
+        }
     }
 
     fun enter(folder: BrowserFolder) {
@@ -115,7 +131,9 @@ internal class FileBrowserViewModel(app: Application, private val saved: SavedSt
         saved["path"] = ArrayList(path.map { it.uri })
         saved["labels"] = ArrayList(path.map { it.name })
         saved["anchor"] = bookmarks[folder.uri]
-        current.update { ExplorerState(path, it.sort, it.grid, parents.remove(folder.uri).orEmpty()) }
+        current.update {
+            ExplorerState(path, it.sort, it.grid, parents.remove(folder.uri).orEmpty(), indexedRoots = it.indexedRoots)
+        }
         refresh()
     }
 
@@ -185,6 +203,7 @@ internal class FileBrowserViewModel(app: Application, private val saved: SavedSt
             val failed = mutableSetOf<String>()
             try {
                 if (files.isEmpty()) actions.changeFolder(state.folder, action)
+                if (action == FileAction.INCLUDE) reloadIndexedRoots()
                 for (file in files) {
                     try {
                         actions.apply(action, file)

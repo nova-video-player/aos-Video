@@ -16,11 +16,13 @@ package com.archos.mediacenter.video.ui.data
 import android.app.Application
 import android.database.MatrixCursor
 import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
 import android.os.Looper
 import android.os.OperationCanceledException
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosUtils
 import com.archos.filecorelibrary.localstorage.JavaFile2
+import com.archos.mediacenter.utils.ShortcutDbAdapter
 import com.archos.mediacenter.video.leanback.filebrowsing.ListingFragment
 import com.archos.mediacenter.video.ui.data.query.BucketQueries
 import com.archos.mediacenter.video.ui.data.query.CollectionQueries
@@ -46,6 +48,7 @@ import com.archos.mediacenter.video.ui.viewmodel.filterItemsByScraperIdsCsv
 import com.archos.mediacenter.video.ui.viewmodel.missingRows
 import com.archos.mediacenter.video.ui.viewmodel.moviePane
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon
+import com.archos.mediaprovider.ArchosMediaIntent
 import com.archos.mediaprovider.VideoDb
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediaprovider.video.ScraperStore
@@ -299,6 +302,36 @@ class LibraryRepositoryIntegrationTest {
             repo.sort = choice
             assertEquals(key, prefs.getString(ListingFragment.SORT_PARAM_KEY, null))
             assertEquals(choice, FileBrowserRepository(app).sort)
+        }
+    }
+
+    @Test
+    fun explorerRescansOnlyTheIndexedNetworkRoot() = runBlocking {
+        val uri = Uri.parse("smb://server/download/")
+        val folder = BrowserFolder(uri, "download")
+        val db = ShortcutDbAdapter.VIDEO
+        val shortcut = ShortcutDbAdapter.Shortcut(folder.name, uri.toString().trimEnd('/'))
+        assertTrue(db.addShortcut(app, shortcut))
+        try {
+            db.setRescanShortcut(app, false, folder.name)
+            val state = ExplorerState(listOf(folder), FileSort.NAME_ASC, false,
+                indexedRoots = NetworkRootRepository(app).indexedRootPaths())
+            assertTrue(state.canRescan)
+            for (other in listOf("smb://server/download/sub/", "ftp://server/download/", "file:///download/")) {
+                assertFalse(state.copy(path = listOf(BrowserFolder(Uri.parse(other), folder.name))).canRescan)
+            }
+
+            val actions = FileBrowserActions(app)
+            val options = actions.options(folder, true)
+            assertTrue(FileAction.REFRESH in options.actions)
+            assertFalse(FileAction.SCAN in options.actions)
+            val before = shadowOf(app).broadcastIntents.size
+            actions.changeFolder(folder, FileAction.SCAN)
+            val scans = shadowOf(app).broadcastIntents.drop(before)
+                .filter { it.action == ArchosMediaIntent.ACTION_VIDEO_SCANNER_SCAN_FILE }
+            assertEquals(listOf(uri), scans.map { it.data })
+        } finally {
+            db.deleteShortcut(app, shortcut.id)
         }
     }
 
