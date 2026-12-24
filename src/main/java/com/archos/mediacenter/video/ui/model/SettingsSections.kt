@@ -51,7 +51,7 @@ internal enum class SettingsSection(
 }
 
 internal enum class SettingsDestination {
-    SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES, NUMBER, BLOCKLIST, CONFIRM
+    SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES, NUMBER, BLOCKLIST, CREDENTIALS, CONFIRM
 }
 
 /** Stable XML keys double as focus bookmarks. */
@@ -69,7 +69,7 @@ internal sealed class SettingsRow(
             is Downloads -> SettingsDestination.DOWNLOADS
             is Licenses -> SettingsDestination.LICENSES
             is Network -> when (action) {
-                NetworkAction.CREDENTIALS -> null
+                NetworkAction.CREDENTIALS -> SettingsDestination.CREDENTIALS
                 NetworkAction.BLOCKLIST -> SettingsDestination.BLOCKLIST
                 NetworkAction.RESCAN -> SettingsDestination.CONFIRM
                 NetworkAction.FOLDER -> null

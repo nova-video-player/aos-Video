@@ -237,6 +237,7 @@ class TvSettingsScreenTest {
         assertEquals(11, rows.count { it.destination == SettingsDestination.CONFIRM })
         assertEquals(listOf(SettingsChoice.BUFFER.key, SettingsChoice.IFRAME.key),
             rows.filter { it.destination == SettingsDestination.NUMBER }.map { it.id })
+        assertEquals(Classic.KEY_SHARED_FOLDERS, rows.single { it.destination == SettingsDestination.CREDENTIALS }.id)
         assertEquals(Classic.KEY_TORRENT_BLOCKLIST, rows.single { it.destination == SettingsDestination.BLOCKLIST }.id)
     }
 
@@ -320,7 +321,6 @@ class TvSettingsScreenTest {
                         state = state.copy(values = state.values + (choice to value))
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
                         openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = { metadataJobs.add(it.name) },
-                        openNetworkCredentials = {},
                         rescanStorage = {}, chooseTorrentFolder = {}, updateBlocklist = { R.string.blocklist_success },
                         onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
                         openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) },

@@ -68,7 +68,6 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: () -> Unit) 
         onOpenTrakt = model::openTrakt,
         runTrakt = { action -> TraktPreferences.perform(activity, action, state.trakt) },
         onOpenNetwork = model::refreshBlocklist,
-        openNetworkCredentials = { activity.startActivity(NetworkPreferences.credentialsIntent(activity)) },
         rescanStorage = { NetworkPreferences.rescan(activity) },
         chooseTorrentFolder = { torrentFolder.launch(NetworkPreferences.folderIntent(activity)) },
         updateBlocklist = model::updateBlocklist,

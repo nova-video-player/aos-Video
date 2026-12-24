@@ -100,7 +100,6 @@ internal fun TvSettingsScreen(
     chooseFontsFolder: () -> Unit,
     onOpenSubtitles: () -> Unit,
     runMetadata: (Action) -> Unit,
-    openNetworkCredentials: () -> Unit,
     rescanStorage: () -> Unit,
     chooseTorrentFolder: () -> Unit,
     updateBlocklist: suspend (String) -> Int,
@@ -255,6 +254,8 @@ internal fun TvSettingsScreen(
                             else -> Unit
                         }
                     }
+                } else if (pane == Pane.CREDENTIALS) {
+                    TvCredentialsPane(onExit = ::back)
                 } else if (pane == Pane.BLOCKLIST) {
                     TvBlocklistEditor(state.torrent.blocklistUrl, ::back, updateBlocklist)
                 } else if (pane == Pane.NUMBER && choice != null) {
@@ -332,8 +333,7 @@ internal fun TvSettingsScreen(
                                             } else when (row) {
                                                 is SettingsRow.Toggle -> setEnabled(row.setting, row.setting !in state.enabled)
                                                 is SettingsRow.Metadata -> runMetadata(row.action)
-                                                is SettingsRow.Network -> if (row.action == NetworkAction.CREDENTIALS)
-                                                    openNetworkCredentials() else chooseTorrentFolder()
+                                                is SettingsRow.Network -> chooseTorrentFolder()
                                                 is SettingsRow.Trakt -> {
                                                     linking = !state.trakt.signedIn
                                                     runTrakt(row.action)
