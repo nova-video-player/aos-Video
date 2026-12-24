@@ -25,7 +25,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
-import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import com.archos.environment.NetworkState
 import com.archos.filecorelibrary.FileUtils
@@ -509,7 +508,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                 else openSearch()
             HomeDestination.SETTINGS -> {
                 if (isTvMode) navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
-                else openPreferences(null)
+                else openPreferences()
             }
             HomeDestination.RESCAN ->
                 NetworkAutoRefresh.forceRescan(this)
@@ -524,13 +523,11 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         }
     }
 
-    private fun openPreferences(rootKey: String?) {
+    private fun openPreferences() {
         currentUiModeLeanback = PreferenceManager.getDefaultSharedPreferences(this)
             .getString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, "-")
         val activity = if (isTvMode) VideoSettingsActivity::class.java else VideoPreferencesActivity::class.java
-        val intent = Intent(this, activity)
-        if (rootKey != null) intent.putExtra(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, rootKey)
-        preferencesLauncher.launch(intent)
+        preferencesLauncher.launch(Intent(this, activity))
     }
 
     private fun switchToClassicUi() {

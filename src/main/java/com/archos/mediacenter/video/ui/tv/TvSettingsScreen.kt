@@ -104,7 +104,7 @@ internal fun TvSettingsScreen(
     runTrakt: (TraktAction) -> Unit,
     openStore: () -> Unit,
     openLink: (String) -> Unit,
-    openClassic: (String?) -> Unit
+    openClassic: () -> Unit
 ) {
     val colors = NovaTheme.colors
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -350,7 +350,7 @@ internal fun TvSettingsScreen(
                                                 is SettingsRow.Account -> openAccount()
                                                 is SettingsRow.FontsFolder -> chooseFontsFolder()
                                                 is SettingsRow.LeaveAdvanced -> leaveAdvanced()
-                                                is SettingsRow.Link -> openClassic(row.root)
+                                                SettingsRow.ClassicSettings -> openClassic()
                                             }
                                         }
                                     )

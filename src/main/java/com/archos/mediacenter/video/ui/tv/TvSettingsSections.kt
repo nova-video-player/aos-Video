@@ -50,7 +50,7 @@ internal enum class SettingsSection(
         if (heading != 0) heading else definitions[requireNotNull(root)].title
 }
 
-/** Stable XML keys double as focus bookmarks. A null link opens the full Classic menu. */
+/** Stable XML keys double as focus bookmarks. */
 internal sealed class SettingsRow(
     val id: String,
     @StringRes val title: Int,
@@ -60,12 +60,7 @@ internal sealed class SettingsRow(
     class Toggle(val setting: SettingsToggle, spec: SettingDefinition, @StringRes group: Int) :
         SettingsRow(spec.key, spec.title, spec.summary, group)
 
-    class Link(spec: SettingDefinition?, @StringRes hint: Int, @StringRes group: Int) : SettingsRow(
-        spec?.key ?: "classic", spec?.title ?: R.string.tv_settings_classic,
-        spec?.summary?.takeIf { it != 0 } ?: hint, group
-    ) {
-        val root = spec?.key
-    }
+    object ClassicSettings : SettingsRow("classic", R.string.tv_settings_classic, R.string.tv_settings_classic_hint)
 
     class Choice(val choice: SettingsChoice, spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class Metadata(val action: MetadataPreferences.Action, spec: SettingDefinition) :
@@ -96,10 +91,6 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
     fun network(action: NetworkAction, category: String? = null) {
         add(SettingsRow.Network(action, definitions[action.key], category?.let { definitions[it].title } ?: 0))
     }
-    fun link(key: String?, @StringRes hint: Int = 0) {
-        val group = if (lastOrNull() is SettingsRow.Link) 0 else R.string.tv_settings_classic_group
-        add(SettingsRow.Link(key?.let { definitions[it] }, hint, group))
-    }
 
     when (this@rows) {
         SettingsSection.HOME -> {
@@ -110,12 +101,9 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             toggle(SettingsToggle.HIDE_WATCHED)
             toggle(SettingsToggle.IGNORE_ARTICLES)
             if (state.supportsWatchNext) toggle(SettingsToggle.WATCH_NEXT, R.string.tv_settings_launcher)
-            link(Classic.KEY_LEANBACK_UI_CATEGORY, R.string.tv_settings_tv_hint)
         }
         SettingsSection.APPEARANCE -> {
             choice(SettingsChoice.PALETTE)
-            link(Classic.KEY_USER_INTERFACE_CATEGORY, R.string.tv_settings_interface_hint)
-            link(null, R.string.tv_settings_classic_hint)
         }
         SettingsSection.VIDEO -> {
             choice(SettingsChoice.REFRESH)
@@ -131,7 +119,6 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             }
             toggle(SettingsToggle.THIRD_PARTY)
             if (state.advanced) add(SettingsRow.LeaveAdvanced(definitions[Classic.KEY_ADVANCED_VIDEO_QUIT]))
-            link(root, R.string.tv_settings_video_hint)
         }
         SettingsSection.AUDIO -> {
             choice(SettingsChoice.AUDIO_LANGUAGE)
@@ -146,7 +133,6 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             if (state.advanced) choice(SettingsChoice.AUDIO_INTERFACE)
             choice(SettingsChoice.AUDIO_DECODER)
             if (state.advanced) choice(SettingsChoice.PARSER_SYNC)
-            link(root, R.string.tv_settings_audio_hint)
         }
         SettingsSection.SUBTITLES -> {
             toggle(SettingsToggle.HIDE_SUBTITLES)
@@ -158,7 +144,6 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             toggle(SettingsToggle.SUBTITLE_MARGINS)
             add(SettingsRow.FontsFolder(definitions[Classic.KEY_SUBTITLE_FONTS_FOLDER_URI]))
             choice(SettingsChoice.FONT)
-            link(root, R.string.tv_settings_subtitles_hint)
         }
         SettingsSection.METADATA -> {
             choice(SettingsChoice.SCRAPER_LANGUAGE)
@@ -170,7 +155,6 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             for (action in MetadataPreferences.Action.entries) {
                 if (action.visible(state.advanced)) add(SettingsRow.Metadata(action, definitions[action.keyRes]))
             }
-            link(root, R.string.tv_settings_metadata_hint)
         }
         SettingsSection.NETWORK -> {
             network(NetworkAction.CREDENTIALS, Classic.KEY_NETSHARE_CATEGORY)
@@ -189,9 +173,6 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             toggle(SettingsToggle.ALL_FILES)
             network(NetworkAction.FOLDER, Classic.KEY_TORRENT_CATEGORY)
             network(NetworkAction.BLOCKLIST)
-            link(Classic.KEY_NETSHARE_CATEGORY)
-            link(Classic.KEY_STORAGE_CATEGORY)
-            link(Classic.KEY_TORRENT_CATEGORY)
         }
         SettingsSection.TRAKT -> {
             fun action(item: TraktAction) = add(SettingsRow.Trakt(item, definitions[item.key]))
@@ -201,7 +182,6 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             action(TraktAction.PUSH)
             action(TraktAction.PULL)
             action(TraktAction.SIGN_OUT)
-            link(root, R.string.tv_settings_trakt_hint)
         }
         SettingsSection.ABOUT -> {
             add(SettingsRow.Version(definitions[AboutPreferences.VERSION_ROW]))
@@ -211,8 +191,7 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             add(SettingsRow.Credit(definitions[Classic.KEY_TMDB], R.drawable.tmdb_banner, "TMDB"))
             add(SettingsRow.Credit(definitions[Classic.KEY_TRAKT], R.drawable.trakt_banner, "Trakt"))
             add(SettingsRow.Licenses(definitions[Classic.KEY_LICENCES]))
-            link(root, R.string.tv_settings_about_hint)
-            link(null, R.string.tv_settings_classic_hint)
+            add(SettingsRow.ClassicSettings)
         }
     }
 }

@@ -62,7 +62,7 @@ class TvSettingsScreenTest {
     private val palettes = mutableListOf<NovaThemePreset>()
     private val traktEntries = mutableListOf<Boolean>()
     private val aboutActions = mutableListOf<String>()
-    private val roots = mutableListOf<String?>()
+    private var classicOpens = 0
 
     @Test
     fun switchesAndPaletteKeepTheirFocusAndOnlyCommitOnSelect() = onScreen {
@@ -94,22 +94,22 @@ class TvSettingsScreenTest {
         press(OK)
         assertEquals(SettingsToggle.LAST_PLAYED, changes.last())
         assertEquals(setOf(SettingsToggle.SMART_RECENTS), state.enabled)
-        assertTrue(roots.isEmpty())
+        assertEquals(0, classicOpens)
 
         // Reach a row below the fold, leave and return with the same bookmark.
-        repeat(5) { press(DOWN) }
+        repeat(4) { press(DOWN) }
         press(LEFT)
         press(RIGHT)
         press(OK)
-        assertEquals(listOf(Classic.KEY_LEANBACK_UI_CATEGORY), roots)
+        assertEquals(SettingsToggle.IGNORE_ARTICLES, changes.last())
 
         // A disabled first control or bookmark must never receive the next OK.
         press(LEFT)
-        state = state.copy(disabledKeys = setOf(Classic.KEY_LEANBACK_UI_CATEGORY, SettingsToggle.SMART_RECENTS.key))
+        state = state.copy(disabledKeys = setOf(SettingsToggle.IGNORE_ARTICLES.key, SettingsToggle.SMART_RECENTS.key))
         settle()
         press(RIGHT)
         press(OK)
-        assertEquals(4, changes.size)
+        assertEquals(5, changes.size)
         assertEquals(SettingsToggle.LAST_PLAYED, changes.last())
     }
 
@@ -123,17 +123,17 @@ class TvSettingsScreenTest {
         press(OK)
         assertEquals("1", state.values[SettingsChoice.REFRESH])
         repeat(SettingsSection.VIDEO.rows(state).size) { press(DOWN) }
-        assertTrue(roots.isEmpty())
-        press(OK)
-        assertEquals(listOf(Classic.KEY_VIDEO_CATEGORY), roots)
+        assertEquals(0, classicOpens)
         press(LEFT)
         repeat(4) { press(DOWN) }
         press(RIGHT)
         repeat(SettingsSection.NETWORK.rows(state).size) { press(DOWN) }
-        press(OK)
-        assertEquals(listOf(Classic.KEY_VIDEO_CATEGORY, Classic.KEY_TORRENT_CATEGORY), roots)
+        assertEquals(0, classicOpens)
         press(LEFT)
-        state = state.copy(trakt = state.trakt.copy(signedIn = true, canSignIn = false))
+        state = state.copy(
+            trakt = state.trakt.copy(signedIn = true, canSignIn = false),
+            disabledKeys = state.disabledKeys - SettingsToggle.TRAKT_LIVE.key - Classic.KEY_TRAKT_WIPE
+        )
         press(DOWN)
         assertTrue(traktEntries.isEmpty())
         press(RIGHT)
@@ -162,7 +162,7 @@ class TvSettingsScreenTest {
         press(LEFT)
         press(DOWN)
         press(OK)
-        assertEquals(Classic.KEY_ABOUT_CATEGORY, roots.last())
+        assertEquals(1, classicOpens)
     }
 
     @Test
@@ -202,7 +202,7 @@ class TvSettingsScreenTest {
         }
         val debug = resources.getString(R.string.db_export_manual_prefkey)
         fun keys(advanced: Boolean) = SettingsSection.METADATA.rows(state.copy(advanced = advanced))
-            .filterNot { it is SettingsRow.Link }.map { it.id }
+            .map { it.id }
         assertEquals(expected - debug - Classic.KEY_ADULT_SCRAPE, keys(false))
         val adult = com.archos.mediacenter.video.BuildConfig.ADULT_SCRAPE
         assertEquals(if (adult) expected else expected - Classic.KEY_ADULT_SCRAPE, keys(true))
@@ -223,7 +223,7 @@ class TvSettingsScreenTest {
                 val row = rows[key] ?: continue
                 assertEquals(key, xml.getAttributeResourceValue(namespace, "title", 0), row.title)
                 val summary = xml.getAttributeResourceValue(namespace, "summary", 0)
-                if (row !is SettingsRow.Link || summary != 0) assertEquals(key, summary, row.summary)
+                assertEquals(key, summary, row.summary)
                 matched.add(key)
             }
         }
@@ -232,16 +232,8 @@ class TvSettingsScreenTest {
     }
 
     @Test
-    fun shortcutsCoverTheClassicScreensAndPaletteOptions() {
+    fun onlyAboutOffersClassicSettingsAndHomeAndPaletteKeepTheirOptions() {
         val resources = RuntimeEnvironment.getApplication().resources
-        val screens = mutableSetOf<String>()
-        resources.getXml(R.xml.preferences_video).use { xml ->
-            while (xml.next() != XmlPullParser.END_DOCUMENT) {
-                if (xml.eventType == XmlPullParser.START_TAG && xml.depth == 2 && xml.name == "PreferenceScreen") {
-                    screens.add(xml.getAttributeValue("http://schemas.android.com/apk/res/android", "key"))
-                }
-            }
-        }
         fun switches(watchNext: Boolean) = SettingsSection.HOME.rows(state.copy(supportsWatchNext = watchNext))
             .filterIsInstance<SettingsRow.Toggle>().map { it.setting }
         val home = listOf(SettingsToggle.SMART_RECENTS, SettingsToggle.LAST_PLAYED, SettingsToggle.LAST_ADDED,
@@ -249,9 +241,10 @@ class TvSettingsScreenTest {
         assertEquals(home, switches(false))
         assertEquals(home + SettingsToggle.WATCH_NEXT, switches(true))
 
-        val links = SettingsSection.entries.flatMap { it.rows(state) }.filterIsInstance<SettingsRow.Link>()
-        assertEquals(screens, links.mapNotNull { it.root }.toSet())
-        assertTrue(links.any { it.root == null })
+        assertEquals(listOf(SettingsSection.ABOUT), SettingsSection.entries.flatMap { section ->
+            section.rows(state).filter { it == SettingsRow.ClassicSettings }.map { section }
+        })
+        assertEquals(SettingsRow.ClassicSettings, SettingsSection.ABOUT.rows(state).last())
         assertEquals(NovaThemePreset.entries.map { it.key },
             resources.getStringArray(R.array.modern_ui_theme_entryvalues).toList())
         assertEquals(NovaThemePreset.entries.size, resources.getStringArray(R.array.modern_ui_theme_entries).size)
@@ -273,7 +266,7 @@ class TvSettingsScreenTest {
                         openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = {},
                         runNetwork = {}, onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
                         openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) },
-                        openClassic = { roots.add(it) })
+                        openClassic = { classicOpens++ })
                 }
             }
             controller.windowFocusChanged(true)

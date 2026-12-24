@@ -20,7 +20,6 @@ import com.archos.filecorelibrary.samba.SambaDiscovery
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.TorrentObserverService
-import com.archos.mediacenter.video.ui.tv.SettingsRow
 import com.archos.mediacenter.video.ui.tv.SettingsSection
 import com.archos.mediacenter.video.ui.tv.rows
 import com.archos.mediacenter.video.utils.FolderPicker
@@ -75,7 +74,7 @@ class NetworkPreferencesTest {
                 assertTrue(prefs.getBoolean(Classic.KEY_SMB_DISABLE_UDP_DISCOVERY, false))
                 null
             }.`when`(discovery).notifyPrefChange()
-            fun keys() = SettingsSection.NETWORK.rows(repo.snapshot()).filterNot { it is SettingsRow.Link }.map { it.id }
+            fun keys() = SettingsSection.NETWORK.rows(repo.snapshot()).map { it.id }
             val advanced = listOf(SettingsToggle.DISABLE_TCP, SettingsToggle.DISABLE_MDNS)
             assertEquals(14, keys().size)
             for (setting in advanced) {

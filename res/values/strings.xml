@@ -1210,17 +1210,8 @@
     <string name="tv_settings_network">Network &amp; storage</string>
     <string name="tv_settings_nova_home">Nova home screen</string>
     <string name="tv_settings_launcher">Android TV home screen</string>
-    <string name="tv_settings_classic_group">Classic settings</string>
     <string name="tv_settings_classic">All Classic settings</string>
     <string name="tv_settings_classic_hint">Open the complete settings menu, including interface language and advanced options.</string>
-    <string name="tv_settings_video_hint">Refresh rate, Dolby Vision, projector mode and decoding</string>
-    <string name="tv_settings_audio_hint">Languages, passthrough, spatial audio and downmix</string>
-    <string name="tv_settings_subtitles_hint">Languages, downloads, encoding and fonts</string>
-    <string name="tv_settings_metadata_hint">Automatic scraping, NFO files, import and export</string>
-    <string name="tv_settings_trakt_hint">Account, playback history and synchronization</string>
-    <string name="tv_settings_about_hint">Credits, sponsorship and licenses</string>
-    <string name="tv_settings_tv_hint">TV startup, sort order and history</string>
-    <string name="tv_settings_interface_hint">App theme, player controls and interface mode</string>
     <string name="tv_settings_move">Move</string>
     <string name="tv_settings_select">Select</string>
     <string name="tv_settings_toggle">Toggle</string>

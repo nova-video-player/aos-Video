@@ -46,7 +46,7 @@ import com.archos.mediacenter.video.utils.WebUtils
 
 /** Keep activity results and credential entry outside the reusable preference model. */
 @Composable
-internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: (String?) -> Unit) {
+internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: () -> Unit) {
     val activity = LocalActivity.current as FragmentActivity
     val state by model.state.collectAsStateWithLifecycle()
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

@@ -23,7 +23,6 @@ import com.archos.mediacenter.video.ui.tv.rows
 import com.archos.mediacenter.video.utils.TraktDeviceAuthActivity
 import com.archos.mediacenter.video.utils.TraktPreferences
 import com.archos.mediacenter.video.utils.TraktPreferences.Action
-import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -60,8 +59,8 @@ class TraktPreferencesTest {
         val state = repo.snapshot()
         val rows = SettingsSection.TRAKT.rows(state)
         assertEquals(listOf(Action.SIGN_IN.key, live.key, resume.key, Action.PUSH.key, Action.PULL.key,
-            Action.SIGN_OUT.key, Classic.KEY_TRAKT_CATEGORY), rows.map { it.id })
-        assertEquals(listOf(Action.SIGN_IN.key, Classic.KEY_TRAKT_CATEGORY),
+            Action.SIGN_OUT.key), rows.map { it.id })
+        assertEquals(listOf(Action.SIGN_IN.key),
             rows.map { it.id }.filterNot { it in state.disabledKeys })
         assertEquals(TraktDeviceAuthActivity::class.java.name, TraktPreferences.signInIntent(app).component?.className)
         repo.setEnabled(live, false)
