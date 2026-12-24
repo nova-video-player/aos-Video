@@ -65,6 +65,8 @@ public class OpenSubtitlesApiHelper {
     public static final int RESULT_CODE_SERVER_ISSUE = 500;
 
     // Shared prefs file (same as OpenSubtitlesCredentialsDialog)
+    public static final String OPENSUBTITLES_USERNAME = "OPENSUBTITLES_USERNAME";
+    public static final String OPENSUBTITLES_PASSWORD = "OPENSUBTITLES_PASSWORD";
     public static final String OS_PREFS_NAME = "opensubtitles_credentials";
     // Persisted last-use status keys
     public static final String PREF_LAST_STATUS = "os_last_status";
@@ -175,6 +177,68 @@ public class OpenSubtitlesApiHelper {
         authTokenValid = false;
     }
 
+    // Sign-in requests contain the password and token. Never use the BODY trace interceptor here.
+    private static final OkHttpClient loginClient = new OkHttpClient();
+
+    public interface VerifiedLogin {
+        void activate();
+    }
+
+    private static Call loginCall(String key, String user, String secret) throws IOException {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("username", user);
+            body.put("password", secret);
+        } catch (JSONException e) {
+            throw new IOException("Cannot encode login request", e);
+        }
+        Request request = new Request.Builder()
+                .url(baseUrl + "login")
+                .post(RequestBody.create(body.toString(), MediaType.get("application/json; charset=utf-8")))
+                .addHeader("Accept", "application/json")
+                .addHeader(USER_AGENT, USER_AGENT_VALUE)
+                .addHeader(API_KEY, key)
+                .build();
+        return loginClient.newCall(request);
+    }
+
+    // Parse before returning to the UI. Do not change the active downloader session until accepted.
+    private static VerifiedLogin readLogin(Response response, String key, String user, String secret) throws IOException {
+        try {
+            JSONObject result = new JSONObject(response.body().string());
+            String token = result.optString("token", "");
+            if (result.isNull("token") || token.isEmpty()) throw new IOException("Missing login token");
+            JSONObject profile = result.optJSONObject("user");
+            return () -> {
+                username = user;
+                password = secret;
+                apiKey = key;
+                if (profile != null) {
+                    allowedDownloads = profile.optInt("allowed_downloads", allowedDownloads);
+                    allowedTranslations = profile.optInt("allowed_translations", allowedTranslations);
+                    level = profile.optString("level", "Sub leecher");
+                    vip = profile.optBoolean("vip", false);
+                    userId = profile.optInt("user_id", 0);
+                    extInstalled = profile.optBoolean("ext_installed", false);
+                }
+                setAuthToken(token);
+                authenticated = true;
+            };
+        } catch (JSONException e) {
+            throw new IOException("Invalid login response", e);
+        }
+    }
+
+    /** Settings can discard this result on cancellation. Only a 401 means invalid credentials. */
+    public static VerifiedLogin verifyLogin(String key, String user, String secret) throws IOException {
+        getInstance();
+        try (Response response = loginCall(key, user, secret).execute()) {
+            if (response.code() == RESULT_CODE_BAD_CREDENTIALS) return null;
+            if (!response.isSuccessful()) throw new IOException("Login HTTP " + response.code());
+            return readLogin(response, key, user, secret);
+        }
+    }
+
     public static boolean login(String openSubtitlesApiKey, String u, String p) throws IOException {
         username = u;
         password = p;
@@ -184,63 +248,16 @@ public class OpenSubtitlesApiHelper {
             invalidToken();
             return false;
         }
-        try {
-            JSONObject authRequest = new JSONObject();
-            authRequest.put("username", username);
-            authRequest.put("password", password);
-            MediaType JSON = MediaType.get("application/json; charset=utf-8");
-            RequestBody requestBody = RequestBody.create(authRequest.toString(), JSON);
-            Request.Builder requestBuilder = new Request.Builder()
-                    .url(baseUrl + "login")
-                    .post(requestBody)
-                    .addHeader("Accept", "application/json")
-                    .addHeader("Content-Type", "application/json")
-                    .addHeader(USER_AGENT, USER_AGENT_VALUE)
-                    .addHeader(API_KEY, apiKey);
-            Request request = requestBuilder.build();
-            try (Response response = httpClient.newCall(request).execute()) {
-                parseResponse(response);
-                if (! response.isSuccessful()) {
-                    log.error("logout: response is not successful, error code={}, error message={}", LAST_QUERY_RESULT, LAST_QUERY_MESSAGE);
-                    invalidToken();
-                    return false;
-                } else {
-                    if (log.isDebugEnabled()) log.debug("login: response successful, error code={}, error message={}", LAST_QUERY_RESULT, LAST_QUERY_MESSAGE);
-                    // Authentication successful
-                    String responseBody = response.body().string();
-                    JSONObject jsonResponse = new JSONObject(responseBody);
-                    String authToken = jsonResponse.optString("token", "");
-                    if (authToken.isEmpty()) {
-                        log.warn("login: no token in response");
-                        invalidToken();
-                        return false;
-                    }
-                    if (log.isDebugEnabled()) log.debug("login: token = {}", authToken);
-                    // Check if "base_url" is present in the response
-                    setBaseUrl(jsonResponse.optString("https://"+"base_url", API_BASE_URL));
-                    // Check if "user" object is present in the response
-                    if (jsonResponse.has("user")) {
-                        JSONObject userObject = jsonResponse.getJSONObject("user");
-                        allowedDownloads = userObject.optInt("allowed_downloads", allowedDownloads);
-                        allowedTranslations = userObject.optInt("allowed_translations", allowedTranslations);
-                        level = userObject.optString("level", "Sub leecher");
-                        vip = userObject.optBoolean("vip", false);
-                        userId = userObject.optInt("user_id", 0);
-                        extInstalled = userObject.optBoolean("ext_installed", false);
-                        if (log.isDebugEnabled()) log.debug("auth: allowed_downloads={}, level={}, vip={}", allowedDownloads, level, vip);
-                    }
-                    if (authToken != null) {
-                        if (log.isDebugEnabled()) log.debug("auth: authentication successful token={}", authToken);
-                        setAuthToken(authToken);
-                        authenticated = true;
-                        return true;
-                    } else {
-                        log.warn("auth: authentication unsuccessful!");
-                    }
+        try (Response response = loginCall(openSubtitlesApiKey, u, p).execute()) {
+            parseResponse(response);
+            if (response.isSuccessful()) {
+                try {
+                    readLogin(response, openSubtitlesApiKey, u, p).activate();
+                    return true;
+                } catch (IOException e) {
+                    log.warn("login: unable to read login response");
                 }
             }
-        } catch (JSONException e) {
-            log.error("login: caught JSONException", e);
         }
         invalidToken();
         return false;
@@ -584,13 +601,23 @@ public class OpenSubtitlesApiHelper {
     public static void persistStatus(Context ctx, int status, int remaining, int allowed, String resetUtc) {
         SharedPreferences prefs = ctx.getApplicationContext()
                 .getSharedPreferences(OS_PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit()
-                .putInt(PREF_LAST_STATUS, status)
+        writeStatus(prefs.edit(), status, remaining, allowed, resetUtc).apply();
+    }
+
+    public static void saveVerifiedAccount(SharedPreferences prefs, String user, String secret) {
+        writeStatus(prefs.edit(), OS_STATUS_OK, -1, -1, "")
+                .putString(OPENSUBTITLES_USERNAME, user)
+                .putString(OPENSUBTITLES_PASSWORD, secret)
+                .apply();
+    }
+
+    private static SharedPreferences.Editor writeStatus(SharedPreferences.Editor editor, int status,
+                                                         int remaining, int allowed, String resetUtc) {
+        return editor.putInt(PREF_LAST_STATUS, status)
                 .putLong(PREF_LAST_STATUS_TIME, System.currentTimeMillis())
                 .putInt(PREF_LAST_REMAINING_DOWNLOADS, remaining)
                 .putInt(PREF_LAST_ALLOWED_DOWNLOADS, allowed)
-                .putString(PREF_LAST_RESET_TIME_UTC, resetUtc != null ? resetUtc : "")
-                .apply();
+                .putString(PREF_LAST_RESET_TIME_UTC, resetUtc != null ? resetUtc : "");
     }
 
     public static boolean isCurrentTimeAfterResetTime() {

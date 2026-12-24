@@ -176,7 +176,11 @@ class TvSettingsScreenTest {
     fun downloadLanguagesRequireConfirmationAndBackDiscardsTheDraft() = onScreen {
         repeat(4) { press(DOWN) }
         press(RIGHT)
-        repeat(4) { press(DOWN) }
+        repeat(3) { press(DOWN) }
+        press(OK) // OpenSubtitles editor. An empty password disables Save.
+        repeat(3) { press(DOWN) }
+        press(OK) // Cancel must return to the account row.
+        press(DOWN)
         val original = state.downloads
         press(OK)
         press(DOWN)
@@ -237,6 +241,7 @@ class TvSettingsScreenTest {
         assertEquals(11, rows.count { it.destination == SettingsDestination.CONFIRM })
         assertEquals(listOf(SettingsChoice.BUFFER.key, SettingsChoice.IFRAME.key),
             rows.filter { it.destination == SettingsDestination.NUMBER }.map { it.id })
+        assertEquals(Classic.KEY_SUBTITILES_CREDENTIALS, rows.single { it.destination == SettingsDestination.OPENSUBTITLES }.id)
         assertEquals(Classic.KEY_SHARED_FOLDERS, rows.single { it.destination == SettingsDestination.CREDENTIALS }.id)
         assertEquals(Classic.KEY_TORRENT_BLOCKLIST, rows.single { it.destination == SettingsDestination.BLOCKLIST }.id)
     }
@@ -320,7 +325,7 @@ class TvSettingsScreenTest {
                         if (choice == SettingsChoice.PALETTE) palettes.add(NovaThemePreset.fromKey(value))
                         state = state.copy(values = state.values + (choice to value))
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
-                        openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = { metadataJobs.add(it.name) },
+                        saveAccount = { _, _ -> error("Unexpected sign-in") }, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = { metadataJobs.add(it.name) },
                         rescanStorage = {}, chooseTorrentFolder = {}, updateBlocklist = { R.string.blocklist_success },
                         onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
                         openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) },

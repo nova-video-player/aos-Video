@@ -45,7 +45,7 @@ public final class SubtitlePreferences {
 
     public static String accountSummary(Resources res, SharedPreferences prefs) {
         String username = prefs.getString(
-                OpenSubtitlesCredentialsDialog.OPENSUBTITLES_USERNAME, "");
+                OpenSubtitlesApiHelper.OPENSUBTITLES_USERNAME, "");
         String identity = username.isEmpty()
                 ? res.getString(R.string.opensubtitles_summary_anonymous)
                 : res.getString(R.string.opensubtitles_summary_user_account);

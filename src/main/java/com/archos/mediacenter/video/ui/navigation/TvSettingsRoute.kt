@@ -32,7 +32,6 @@ import com.archos.mediacenter.video.utils.AboutPreferences
 import com.archos.mediacenter.video.utils.FontsFolderSafPreference
 import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.utils.NetworkPreferences
-import com.archos.mediacenter.video.utils.OpenSubtitlesCredentialsDialog
 import com.archos.mediacenter.video.utils.SubtitlePreferences
 import com.archos.mediacenter.video.utils.TraktPreferences
 import com.archos.mediacenter.video.utils.WebUtils
@@ -71,13 +70,7 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: () -> Unit) 
         rescanStorage = { NetworkPreferences.rescan(activity) },
         chooseTorrentFolder = { torrentFolder.launch(NetworkPreferences.folderIntent(activity)) },
         updateBlocklist = model::updateBlocklist,
-        openAccount = {
-            val fragments = activity.supportFragmentManager
-            val tag = OpenSubtitlesCredentialsDialog::class.java.name
-            if (!fragments.isStateSaved && fragments.findFragmentByTag(tag) == null) {
-                OpenSubtitlesCredentialsDialog().show(fragments, tag)
-            }
-        },
+        saveAccount = model::saveAccount,
         chooseFontsFolder = {
             val intent = FontsFolderSafPreference.createPickerIntent(activity)
             val launched = try {

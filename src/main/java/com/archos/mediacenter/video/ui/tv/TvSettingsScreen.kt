@@ -96,7 +96,7 @@ internal fun TvSettingsScreen(
     select: (SettingsChoice, String) -> Unit,
     leaveAdvanced: () -> Unit,
     setDownloads: (Set<String>) -> Unit,
-    openAccount: () -> Unit,
+    saveAccount: suspend (String, String) -> Int,
     chooseFontsFolder: () -> Unit,
     onOpenSubtitles: () -> Unit,
     runMetadata: (Action) -> Unit,
@@ -254,6 +254,8 @@ internal fun TvSettingsScreen(
                             else -> Unit
                         }
                     }
+                } else if (pane == Pane.OPENSUBTITLES) {
+                    TvOpenSubtitlesPane(state.accountUsername, ::back, saveAccount)
                 } else if (pane == Pane.CREDENTIALS) {
                     TvCredentialsPane(onExit = ::back)
                 } else if (pane == Pane.BLOCKLIST) {
@@ -341,8 +343,7 @@ internal fun TvSettingsScreen(
                                                 is SettingsRow.Version -> openStore()
                                                 SettingsRow.Sponsor -> openLink(resources.getString(R.string.sponsor_url))
                                                 is SettingsRow.Credit, is SettingsRow.Licenses, is SettingsRow.Choice,
-                                                is SettingsRow.Downloads -> Unit
-                                                is SettingsRow.Account -> openAccount()
+                                                is SettingsRow.Downloads, is SettingsRow.Account -> Unit
                                                 is SettingsRow.FontsFolder -> chooseFontsFolder()
                                                 is SettingsRow.LeaveAdvanced -> leaveAdvanced()
                                                 SettingsRow.ClassicSettings -> openClassic()

@@ -51,7 +51,7 @@ internal enum class SettingsSection(
 }
 
 internal enum class SettingsDestination {
-    SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES, NUMBER, BLOCKLIST, CREDENTIALS, CONFIRM
+    SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES, NUMBER, BLOCKLIST, CREDENTIALS, OPENSUBTITLES, CONFIRM
 }
 
 /** Stable XML keys double as focus bookmarks. */
@@ -66,6 +66,7 @@ internal sealed class SettingsRow(
     val destination: SettingsDestination?
         get() = when (this) {
             is Choice -> if (choice.numeric) SettingsDestination.NUMBER else SettingsDestination.CHOICES
+            is Account -> SettingsDestination.OPENSUBTITLES
             is Downloads -> SettingsDestination.DOWNLOADS
             is Licenses -> SettingsDestination.LICENSES
             is Network -> when (action) {

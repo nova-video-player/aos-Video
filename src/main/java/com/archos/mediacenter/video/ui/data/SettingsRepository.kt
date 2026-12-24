@@ -21,6 +21,7 @@ import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosFeatures
 import com.archos.mediacenter.utils.trakt.Trakt
 import com.archos.mediacenter.video.CustomApplication
+import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.utils.AboutPreferences
@@ -108,6 +109,7 @@ internal data class SettingsState(
     val values: Map<SettingsChoice, String>,
     val downloads: Set<String>,
     val accountSummary: String,
+    val accountUsername: String,
     val fonts: SubtitleFonts,
     val torrent: TorrentSettings,
     val version: String,
@@ -169,6 +171,7 @@ internal class SettingsRepository(
             values = SettingsChoice.entries.associateWith(::readValue),
             downloads = prefs.getStringSet(DOWNLOAD_LANGUAGES, null)?.toSet().orEmpty()
                 .ifEmpty { setOf(Locale.getDefault().language) },
+            accountUsername = account.getString(OpenSubtitlesApiHelper.OPENSUBTITLES_USERNAME, "").orEmpty(),
             accountSummary = SubtitlePreferences.accountSummary(app.resources, account),
             fonts = catalog,
             torrent = TorrentSettings(NetworkPreferences.downloadDirectory(prefs).absolutePath,
@@ -241,6 +244,24 @@ internal class SettingsRepository(
         if (saved == prefs.getString(Classic.KEY_SUBTITLE_FONTS_FOLDER_URI, null)) {
             fonts.value = SubtitleFonts(available, saved?.let(FontsFolderSafPreference::folderLabel), choices)
         }
+    }
+
+    suspend fun saveAccount(
+        username: String,
+        password: String,
+        verify: (String, String, String) -> OpenSubtitlesApiHelper.VerifiedLogin? = OpenSubtitlesApiHelper::verifyLogin
+    ): Int {
+        val user = username.trim()
+        if (user.isEmpty() || password.isBlank()) return R.string.dialog_subloader_credentials_empty
+        // Returning from IO is cancellable. Never publish a result to a pane the user left.
+        val verified = try {
+            withContext(Dispatchers.IO) { verify(app.getString(R.string.opensubtitles_api_key), user, password) }
+        } catch (_: java.io.IOException) {
+            return R.string.opensubtitles_summary_service_unavailable
+        } ?: return R.string.opensubtitles_summary_login_failed
+        verified.activate()
+        OpenSubtitlesApiHelper.saveVerifiedAccount(account, user, password)
+        return R.string.opensubtitles_summary_credentials_verified
     }
 
     fun setDownloads(values: Set<String>) {

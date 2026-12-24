@@ -45,8 +45,8 @@ public class OpenSubtitlesCredentialsDialog extends DialogFragment {
 
     private static final Logger log = LoggerFactory.getLogger(OpenSubtitlesCredentialsDialog.class);
 
-    final public static String OPENSUBTITLES_USERNAME = "OPENSUBTITLES_USERNAME";
-    final public static String OPENSUBTITLES_PASSWORD = "OPENSUBTITLES_PASSWORD";
+    final public static String OPENSUBTITLES_USERNAME = OpenSubtitlesApiHelper.OPENSUBTITLES_USERNAME;
+    final public static String OPENSUBTITLES_PASSWORD = OpenSubtitlesApiHelper.OPENSUBTITLES_PASSWORD;
 
     final private static String USERNAME = "username";
     final private static String PASSWORD = "password";

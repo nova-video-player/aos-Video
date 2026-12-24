@@ -142,3 +142,35 @@ private fun LoginFields(
     }
     SettingsButton(stringResource(R.string.samba_show_password), show, checked = reveal) { reveal = !reveal }
 }
+
+@Composable
+internal fun TvOpenSubtitlesPane(initial: String, onExit: () -> Unit, save: suspend (String, String) -> Int) {
+    // Pre-fill only the name. The password draft lives only while the pane is open.
+    var username by remember { mutableStateOf(initial) }
+    var password by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    val name = remember { FocusRequester() }
+    val cancel = remember { FocusRequester() }
+    Column(Modifier.settingsPane(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (running) {
+            SettingsMessage(stringResource(R.string.loading))
+        } else {
+            error?.let { SettingsMessage(stringResource(it)) }
+            LoginFields(name, username, password, { username = it; error = null }, { password = it; error = null })
+            SettingsButton(stringResource(R.string.save_password), null,
+                enabled = username.isNotBlank() && password.isNotBlank()) { running = true }
+        }
+        SettingsButton(stringResource(android.R.string.cancel), cancel, onClick = onExit)
+    }
+    LaunchedEffect(running) {
+        if (running) {
+            cancel.requestFocus()
+            val result = save(username, password)
+            if (result == R.string.opensubtitles_summary_credentials_verified) onExit() else {
+                error = result
+                running = false
+            }
+        } else name.requestFocus()
+    }
+}
