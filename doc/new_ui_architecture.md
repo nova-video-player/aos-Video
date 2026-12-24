@@ -89,6 +89,15 @@ All source paths below start in [the UI package](../src/main/java/com/archos/med
 | Touch layouts and shared mobile cast and artwork | `mobile/` and `MobileDetailsSharedComponents` |
 | Cross-platform artwork, cast text and transitions | `common/` |
 
+## Settings across interfaces
+
+[SettingsSections.kt](../src/main/java/com/archos/mediacenter/video/ui/model/SettingsSections.kt) defines the section order, row identities, visibility rules and destinations. Use the existing XML keys, translations and dependency rules through `SettingsDefinitions` and `SettingsRepository`. A row can open an editor, picker or confirmation. Keep its presentation in the interface layer. TV replaces the right pane. A compact phone layout can push a page for the same row. The current phone and Classic entry points still use their preference hosts. Keep the single full Classic menu at the end of About while Classic-only controls remain.
+
+- [TvSettingsScreen](../src/main/java/com/archos/mediacenter/video/ui/tv/TvSettingsScreen.kt) restores the calling row by key and remembers each section's scroll position. Give nested editors first use of cursor keys. Mirror pane navigation in RTL. On Back, discard drafts and return one level. A bulk action requires an explicit move away from Cancel. Invalidate pending Trakt confirmations when the linked account changes.
+- Keep workflow data outside the main settings ViewModel. [CredentialsViewModel](../src/main/java/com/archos/mediacenter/video/ui/viewmodel/CredentialsViewModel.kt) and [CredentialsRepository](../src/main/java/com/archos/mediacenter/video/ui/data/CredentialsRepository.kt) use the same FileCore store as Classic. Show persistent entries only. Never put passwords in a navigation argument, saved state or a list label. Edit a draft, check that the original login is still current, then save a replacement. Ask before deleting.
+- OpenSubtitles and network credentials share [TV login fields](../src/main/java/com/archos/mediacenter/video/ui/tv/TvCredentialsPane.kt). The OpenSubtitles editor preloads only the username. Verify a replacement on the I/O dispatcher with [OpenSubtitlesApiHelper.verifyLogin](../src/main/java/com/archos/mediacenter/video/utils/OpenSubtitlesApiHelper.java). Only activate the result after returning to the live editor. Persist credentials and status in one preference edit. A rejected or cancelled login must leave both the old session and the stored account intact.
+- The torrent blocklist editor owns its cancellable download. It uses the shared staged installer on the I/O dispatcher. Keep the previous file and URL on failure, and report errors in the editor. The directory picker and Android document-tree picker have different result contracts.
+
 ## TV library search
 
 - The TV rail and the Search key enter the Compose `search` route. A second Search key or the microphone button launches Android speech recognition. Keyboard input uses the device IME. Classic and mobile keep their existing search screens. Android TV search suggestions still use the existing provider. In modern TV mode, a selected suggestion forwards its validated file ID to Compose Details.
