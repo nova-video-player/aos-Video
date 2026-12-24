@@ -221,6 +221,10 @@ internal class SettingsRepository(
 
     val changes = combine(preferenceChanges, fonts, blocklistLoaded) { _, _, _ -> snapshot() }
 
+    suspend fun updateBlocklist(url: String) = withContext(Dispatchers.IO) {
+        TorrentBlocklist.download(app, url.trim()).also { blocklistLoaded.value = TorrentBlocklist.loaded(app) }
+    }
+
     suspend fun refreshBlocklist() = withContext(Dispatchers.IO) {
         blocklistLoaded.value = TorrentBlocklist.loaded(app)
     }

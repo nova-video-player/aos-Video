@@ -20,8 +20,8 @@ import com.archos.filecorelibrary.samba.SambaDiscovery
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.browser.TorrentObserverService
-import com.archos.mediacenter.video.ui.tv.SettingsSection
-import com.archos.mediacenter.video.ui.tv.rows
+import com.archos.mediacenter.video.ui.model.SettingsSection
+import com.archos.mediacenter.video.ui.model.rows
 import com.archos.mediacenter.video.utils.FolderPicker
 import com.archos.mediacenter.video.utils.NetworkPreferences
 import com.archos.mediacenter.video.utils.TorrentBlocklist

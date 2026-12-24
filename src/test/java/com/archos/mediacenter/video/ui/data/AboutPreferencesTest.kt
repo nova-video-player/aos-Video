@@ -20,9 +20,9 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.R
-import com.archos.mediacenter.video.ui.tv.SettingsRow
-import com.archos.mediacenter.video.ui.tv.SettingsSection
-import com.archos.mediacenter.video.ui.tv.rows
+import com.archos.mediacenter.video.ui.model.SettingsRow
+import com.archos.mediacenter.video.ui.model.SettingsSection
+import com.archos.mediacenter.video.ui.model.rows
 import com.archos.mediacenter.video.utils.AboutPreferences
 import com.archos.mediacenter.video.utils.AboutPreferences.Sponsorship
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic

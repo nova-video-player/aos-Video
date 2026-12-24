@@ -30,9 +30,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.archos.mediacenter.video.R
-import com.archos.mediacenter.video.ui.data.SettingsRepository
 import com.archos.mediacenter.video.ui.data.SettingsChoice
+import com.archos.mediacenter.video.ui.data.SettingsRepository
 import com.archos.mediacenter.video.ui.data.SettingsToggle
+import com.archos.mediacenter.video.ui.model.SettingsDestination
+import com.archos.mediacenter.video.ui.model.SettingsRow
+import com.archos.mediacenter.video.ui.model.SettingsSection
+import com.archos.mediacenter.video.ui.model.rows
 import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
@@ -61,6 +65,8 @@ class TvSettingsScreenTest {
     private val changes = mutableListOf<SettingsToggle>()
     private val palettes = mutableListOf<NovaThemePreset>()
     private val traktEntries = mutableListOf<Boolean>()
+    private val numbers = mutableListOf<SettingsChoice>()
+    private val metadataJobs = mutableListOf<String>()
     private val aboutActions = mutableListOf<String>()
     private var classicOpens = 0
 
@@ -186,6 +192,55 @@ class TvSettingsScreenTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television")
+    fun bulkConfirmationStartsOnCancelAndRestoresTheTrigger() = onScreen {
+        repeat(SettingsSection.METADATA.ordinal) { press(DOWN) }
+        press(RIGHT)
+        val enabled = SettingsSection.METADATA.rows(state).filterNot { it.id in state.disabledKeys }
+        repeat(enabled.indexOfFirst { it is SettingsRow.Metadata }) { press(DOWN) }
+        press(OK, repeats = 3)
+        press(OK)
+        assertTrue(metadataJobs.isEmpty())
+        press(OK)
+        press(LEFT)
+        assertTrue(metadataJobs.isEmpty())
+        press(OK)
+        press(DOWN)
+        press(OK, repeats = 2)
+        assertEquals(listOf("EXPORT_NFO"), metadataJobs)
+    }
+
+    @Test
+    @Config(sdk = [30], qualifiers = "w960dp-h540dp-land-television")
+    fun numericEditorOnlyCommitsFromItsSaveButton() = onScreen {
+        state = state.copy(advanced = true)
+        settle()
+        repeat(SettingsSection.VIDEO.ordinal) { press(DOWN) }
+        press(RIGHT)
+        val rows = SettingsSection.VIDEO.rows(state).filterNot { it.id in state.disabledKeys }
+        repeat(rows.indexOfFirst { it.id == SettingsChoice.BUFFER.key }) { press(DOWN) }
+        press(OK)
+        press(DOWN)
+        press(DOWN)
+        press(OK)
+        assertTrue(numbers.isEmpty())
+        press(OK)
+        press(DOWN)
+        press(OK)
+        assertEquals(listOf(SettingsChoice.BUFFER), numbers)
+    }
+
+    @Test
+    fun sharedDestinationsCoverAdvancedNumbersAndAllConfirmedActions() {
+        val advanced = state.copy(advanced = true, trakt = state.trakt.copy(signedIn = true, canSignIn = false))
+        val rows = SettingsSection.entries.flatMap { it.rows(advanced) }
+        assertEquals(11, rows.count { it.destination == SettingsDestination.CONFIRM })
+        assertEquals(listOf(SettingsChoice.BUFFER.key, SettingsChoice.IFRAME.key),
+            rows.filter { it.destination == SettingsDestination.NUMBER }.map { it.id })
+        assertEquals(Classic.KEY_TORRENT_BLOCKLIST, rows.single { it.destination == SettingsDestination.BLOCKLIST }.id)
+    }
+
+    @Test
     fun metadataFollowsXmlOrderAndGuardsAdvancedRows() {
         val resources = RuntimeEnvironment.getApplication().resources
         val expected = mutableListOf<String>()
@@ -260,11 +315,14 @@ class TvSettingsScreenTest {
                         changes.add(setting)
                         state = state.copy(enabled = if (enabled) state.enabled + setting else state.enabled - setting)
                     }, select = { choice, value ->
+                        if (choice.numeric) numbers.add(choice)
                         if (choice == SettingsChoice.PALETTE) palettes.add(NovaThemePreset.fromKey(value))
                         state = state.copy(values = state.values + (choice to value))
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
-                        openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = {},
-                        runNetwork = {}, onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
+                        openAccount = {}, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = { metadataJobs.add(it.name) },
+                        openNetworkCredentials = {},
+                        rescanStorage = {}, chooseTorrentFolder = {}, updateBlocklist = { R.string.blocklist_success },
+                        onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
                         openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) },
                         openClassic = { classicOpens++ })
                 }

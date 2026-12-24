@@ -11,7 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-package com.archos.mediacenter.video.ui.tv
+package com.archos.mediacenter.video.ui.model
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -29,7 +29,7 @@ import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAc
 import com.archos.mediacenter.video.utils.TraktPreferences.Action as TraktAction
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 
-/** TV owns presentation and grouping. Single-screen sections inherit the Classic title. */
+/** Shared section order and XML titles. Each interface owns layout and navigation. */
 internal enum class SettingsSection(
     @DrawableRes val icon: Int,
     val root: String? = null,
@@ -50,6 +50,10 @@ internal enum class SettingsSection(
         if (heading != 0) heading else definitions[requireNotNull(root)].title
 }
 
+internal enum class SettingsDestination {
+    SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES, NUMBER, BLOCKLIST, CONFIRM
+}
+
 /** Stable XML keys double as focus bookmarks. */
 internal sealed class SettingsRow(
     val id: String,
@@ -57,6 +61,24 @@ internal sealed class SettingsRow(
     @StringRes val summary: Int = 0,
     @StringRes val group: Int = 0
 ) {
+    // A destination describes what to open. TV renders it in the detail pane and a
+    // compact layout can push the same destination onto its own navigation stack.
+    val destination: SettingsDestination?
+        get() = when (this) {
+            is Choice -> if (choice.numeric) SettingsDestination.NUMBER else SettingsDestination.CHOICES
+            is Downloads -> SettingsDestination.DOWNLOADS
+            is Licenses -> SettingsDestination.LICENSES
+            is Network -> when (action) {
+                NetworkAction.CREDENTIALS -> null
+                NetworkAction.BLOCKLIST -> SettingsDestination.BLOCKLIST
+                NetworkAction.RESCAN -> SettingsDestination.CONFIRM
+                NetworkAction.FOLDER -> null
+            }
+            is Metadata -> if (action == MetadataPreferences.Action.IMPORT_LIBRARY) null else SettingsDestination.CONFIRM
+            is Trakt -> if (action == TraktAction.SIGN_IN) null else SettingsDestination.CONFIRM
+            else -> null
+        }
+
     class Toggle(val setting: SettingsToggle, spec: SettingDefinition, @StringRes group: Int) :
         SettingsRow(spec.key, spec.title, spec.summary, group)
 

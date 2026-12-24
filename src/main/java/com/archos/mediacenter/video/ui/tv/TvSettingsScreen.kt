@@ -59,6 +59,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -75,17 +76,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
-import com.archos.mediacenter.video.ui.data.DOWNLOAD_LANGUAGES
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.data.options
+import com.archos.mediacenter.video.ui.model.SettingsDestination as Pane
+import com.archos.mediacenter.video.ui.model.SettingsRow
+import com.archos.mediacenter.video.ui.model.SettingsSection
+import com.archos.mediacenter.video.ui.model.rows
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.utils.MetadataPreferences.Action
 import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
 import com.archos.mediacenter.video.utils.TraktPreferences.Action as TraktAction
-
-private enum class Pane { SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES }
 
 @Composable
 internal fun TvSettingsScreen(
@@ -98,7 +100,10 @@ internal fun TvSettingsScreen(
     chooseFontsFolder: () -> Unit,
     onOpenSubtitles: () -> Unit,
     runMetadata: (Action) -> Unit,
-    runNetwork: (NetworkAction) -> Unit,
+    openNetworkCredentials: () -> Unit,
+    rescanStorage: () -> Unit,
+    chooseTorrentFolder: () -> Unit,
+    updateBlocklist: suspend (String) -> Int,
     onOpenNetwork: () -> Unit,
     onOpenTrakt: (Boolean) -> Unit,
     runTrakt: (TraktAction) -> Unit,
@@ -126,7 +131,7 @@ internal fun TvSettingsScreen(
     val rows = remember(section, state) { section.rows(state) }
     // Only entering the right pane starts work. The auth activity is singleTask, so rely on
     // observed sign-in changes rather than its result code. Token rotation is not a new login.
-    val inTrakt = section == SettingsSection.TRAKT && pane == Pane.ITEMS
+    val inTrakt = section == SettingsSection.TRAKT && pane != Pane.SECTIONS
     var linking by rememberSaveable(inTrakt) { mutableStateOf(false) }
     if (inTrakt) {
         var synced by rememberSaveable { mutableStateOf(false) }
@@ -136,31 +141,18 @@ internal fun TvSettingsScreen(
             if (synced) linking = false
         }
     }
-    // Account changes invalidate Trakt confirmations only.
-    val account = state.trakt.takeIf { inTrakt }
-    var pending by remember(account?.signedIn, account?.link) { mutableStateOf<String?>(null) }
-    rows.find { it.id == pending && it.id !in state.disabledKeys }?.let { spec ->
-        TvConfirmSetting(
-            title = stringResource(spec.title),
-            summary = spec.summary.takeIf { it != 0 }?.let { stringResource(it) },
-            onDismiss = { pending = null },
-            onConfirm = {
-                pending = null
-                when (spec) {
-                    is SettingsRow.Metadata -> runMetadata(spec.action)
-                    is SettingsRow.Network -> runNetwork(spec.action)
-                    is SettingsRow.Trakt -> runTrakt(spec.action)
-                    else -> Unit
-                }
-            }
-        )
-    }
     val context = LocalContext.current
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
-    var editor by rememberSaveable { mutableStateOf<SettingsChoice?>(null) }
-    val choice = editor
-    val picking = pane == Pane.CHOICES && choice != null
+    // A transfer must be confirmed for the same account. Never restore a pending
+    // confirmation after process death or silently retarget it to another row.
+    val account = state.trakt.takeIf { inTrakt }
+    var pending by remember(account?.signedIn, account?.link) { mutableStateOf<String?>(null) }
+    val detail = rows.find {
+        it.id == (if (pane == Pane.CONFIRM) pending else bookmarks[section.name]) &&
+            it.destination == pane && it.id !in state.disabledKeys
+    }
+    val choice = (detail as? SettingsRow.Choice)?.choice
     // The advanced gesture replaces the focused software switch with a decoder list.
     val bookmark = when (val saved = bookmarks[section.name]) {
         SettingsToggle.SOFTWARE.key -> if (state.advanced) SettingsChoice.VIDEO_DECODER.key else saved
@@ -172,33 +164,26 @@ internal fun TvSettingsScreen(
     val sectionFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
     fun back() {
-        editor = null
+        pending = null
         pane = if (pane == Pane.ITEMS) Pane.SECTIONS else Pane.ITEMS
-    }
-    if (choice != null && choice.numeric && state.advanced) {
-        TvTextSetting(stringResource(definitions[choice.key].title), state.values.getValue(choice),
-            onDismiss = { editor = null }, onSave = {
-                select(choice, it)
-                editor = null
-            })
     }
     BackHandler(enabled = pane != Pane.SECTIONS) { back() }
 
     // Each pane is short enough to compose in full. Explicit entry avoids geometric
     // focus search landing on the row closest to the section instead of its bookmark.
-    LaunchedEffect(pane, state.disabledKeys, state.advanced) {
+    LaunchedEffect(pane, detail?.id, state.disabledKeys, state.advanced) {
         if (pane != Pane.SECTIONS && target == null) {
             pane = Pane.SECTIONS
             return@LaunchedEffect
         }
-        if (pane == Pane.CHOICES && (choice == null || choice.key in state.disabledKeys)) {
+        if (pane != Pane.SECTIONS && pane != Pane.ITEMS && detail == null) {
             pane = Pane.ITEMS
             return@LaunchedEffect
         }
         when (pane) {
             Pane.SECTIONS -> sectionFocus
             Pane.ITEMS -> rowFocus
-            Pane.CHOICES, Pane.DOWNLOADS, Pane.LICENSES -> return@LaunchedEffect
+            else -> return@LaunchedEffect
         }.requestFocus()
     }
 
@@ -208,18 +193,23 @@ internal fun TvSettingsScreen(
                 val key = event.nativeKeyEvent
                 if (key.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
                 when (key.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (key.repeatCount == 0) {
-                            val forward = (key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl
-                            if (forward && pane == Pane.DOWNLOADS) return@onPreviewKeyEvent false
-                            if (!forward) back() else if (pane == Pane.SECTIONS && target != null) pane = Pane.ITEMS
-                        }
-                        true
-                    }
                     KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_NUMPAD_ENTER -> key.repeatCount > 0
                     else -> false
                 }
+            }
+            // Let text fields move their cursor and nested panes handle Back first.
+            .onKeyEvent { event ->
+                val key = event.nativeKeyEvent
+                if (key.keyCode != KeyEvent.KEYCODE_DPAD_LEFT && key.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    return@onKeyEvent false
+                }
+                if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                    val forward = (key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl
+                    if (!forward && pane != Pane.SECTIONS) back()
+                    else if (forward && pane == Pane.SECTIONS && target != null) pane = Pane.ITEMS
+                }
+                true
             }
     ) {
         TvNovaHeader()
@@ -249,25 +239,37 @@ internal fun TvSettingsScreen(
             }
             Spacer(Modifier.fillMaxHeight().width(1.dp).background(colors.surfaceVariant))
             Column(Modifier.weight(1f).padding(start = 24.dp)) {
-                val title = when {
-                    pane == Pane.LICENSES -> R.string.preferences_video_licenses
-                    picking -> definitions[choice.key].title
-                    pane == Pane.DOWNLOADS -> definitions[DOWNLOAD_LANGUAGES].title
-                    else -> section.title(definitions)
-                }
+                val title = detail?.title ?: section.title(definitions)
                 SettingsTitle(stringResource(title))
-                if (section == SettingsSection.TRAKT && !state.trakt.canSignIn) {
+                if (section == SettingsSection.TRAKT && pane != Pane.CONFIRM && !state.trakt.canSignIn) {
                     Text(state.trakt.summary, color = colors.onSurface, fontSize = 15.sp, lineHeight = 19.sp,
                         modifier = Modifier.padding(start = 5.dp, bottom = 10.dp))
                 }
-                if (pane == Pane.LICENSES) {
+                if (pane == Pane.CONFIRM && detail != null) {
+                    TvSettingConfirmation(detail.summaryText(state), stringResource(detail.title), ::back) {
+                        back()
+                        when (detail) {
+                            is SettingsRow.Metadata -> runMetadata(detail.action)
+                            is SettingsRow.Network -> rescanStorage()
+                            is SettingsRow.Trakt -> runTrakt(detail.action)
+                            else -> Unit
+                        }
+                    }
+                } else if (pane == Pane.BLOCKLIST) {
+                    TvBlocklistEditor(state.torrent.blocklistUrl, ::back, updateBlocklist)
+                } else if (pane == Pane.NUMBER && choice != null) {
+                    TvNumberEditor(state.values.getValue(choice), detail.summaryText(state), ::back) {
+                        select(choice, it)
+                        back()
+                    }
+                } else if (pane == Pane.LICENSES) {
                     TvSettingsPicker(definitions.licenses, onSelect = openLink)
                 } else if (pane == Pane.DOWNLOADS) {
                     TvDownloadLanguages(definitions.languages(context), state.downloads, rtl) {
                         setDownloads(it)
                         back()
                     }
-                } else if (picking) {
+                } else if (pane == Pane.CHOICES && choice != null) {
                     val options = remember(state, choice, context, configuration) { state.options(context, choice) }
                     TvSettingsPicker(options, state.values.getValue(choice)) {
                         select(choice, it)
@@ -313,6 +315,7 @@ internal fun TvSettingsScreen(
                                         summary = row.summaryText(state),
                                         checked = toggle?.let { it in state.enabled },
                                         value = value,
+                                        showArrow = toggle == null,
                                         enabled = row.id !in state.disabledKeys,
                                         requester = rowFocus.takeIf { row.id == target?.id },
                                         onFocus = {
@@ -321,32 +324,24 @@ internal fun TvSettingsScreen(
                                             }
                                         },
                                         onClick = {
-                                            when (row) {
+                                            val destination = row.destination
+                                            if (destination != null) {
+                                                bookmarks = bookmarks + (section.name to row.id)
+                                                if (destination == Pane.CONFIRM) pending = row.id
+                                                pane = destination
+                                            } else when (row) {
                                                 is SettingsRow.Toggle -> setEnabled(row.setting, row.setting !in state.enabled)
-                                                is SettingsRow.Choice -> {
-                                                    editor = row.choice
-                                                    if (!row.choice.numeric) pane = Pane.CHOICES
-                                                }
-                                                is SettingsRow.Metadata -> {
-                                                    // Import already has two confirmation steps with backup details.
-                                                    if (row.action == Action.IMPORT_LIBRARY) runMetadata(row.action)
-                                                    else pending = row.id
-                                                }
-                                                is SettingsRow.Network -> {
-                                                    if (row.action == NetworkAction.RESCAN) pending = row.id
-                                                    else runNetwork(row.action)
-                                                }
+                                                is SettingsRow.Metadata -> runMetadata(row.action)
+                                                is SettingsRow.Network -> if (row.action == NetworkAction.CREDENTIALS)
+                                                    openNetworkCredentials() else chooseTorrentFolder()
                                                 is SettingsRow.Trakt -> {
-                                                    if (row.action == TraktAction.SIGN_IN) {
-                                                        linking = !state.trakt.signedIn
-                                                        runTrakt(row.action)
-                                                    } else pending = row.id
+                                                    linking = !state.trakt.signedIn
+                                                    runTrakt(row.action)
                                                 }
                                                 is SettingsRow.Version -> openStore()
-                                                is SettingsRow.Licenses -> pane = Pane.LICENSES
                                                 SettingsRow.Sponsor -> openLink(resources.getString(R.string.sponsor_url))
-                                                is SettingsRow.Credit -> Unit
-                                                is SettingsRow.Downloads -> pane = Pane.DOWNLOADS
+                                                is SettingsRow.Credit, is SettingsRow.Licenses, is SettingsRow.Choice,
+                                                is SettingsRow.Downloads -> Unit
                                                 is SettingsRow.Account -> openAccount()
                                                 is SettingsRow.FontsFolder -> chooseFontsFolder()
                                                 is SettingsRow.LeaveAdvanced -> leaveAdvanced()
@@ -404,7 +399,7 @@ private fun SettingsRow.summaryText(state: SettingsState): String? {
 
 // Vertical focus search must stay in the current pane, even when the other one is taller.
 @Composable
-private fun Modifier.settingsPane() = verticalScroll(rememberScrollState()).settingsFocusGroup()
+internal fun Modifier.settingsPane() = verticalScroll(rememberScrollState()).settingsFocusGroup()
 
 internal fun Modifier.settingsFocusGroup() = this
     .focusProperties {
@@ -461,6 +456,7 @@ internal fun SettingsButton(
     checked: Boolean? = null,
     radio: Boolean? = null,
     value: String? = null,
+    showArrow: Boolean = false,
     onFocus: () -> Unit = {},
     onClick: () -> Unit
 ) {
@@ -532,7 +528,7 @@ internal fun SettingsButton(
         } else if (radio == true) {
             Text(stringResource(R.string.tv_settings_current), color = colors.textSecondary, fontSize = 14.sp)
         }
-        if (checked == null && radio == null && !isSection) {
+        if (showArrow) {
             Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "‹" else "›",
                 color = colors.textSecondary, fontSize = 20.sp)
         }

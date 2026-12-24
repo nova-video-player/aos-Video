@@ -18,8 +18,8 @@ import androidx.preference.PreferenceManager
 import com.archos.mediacenter.utils.trakt.Trakt
 import com.archos.mediacenter.utils.trakt.TraktService
 import com.archos.mediacenter.video.R
-import com.archos.mediacenter.video.ui.tv.SettingsSection
-import com.archos.mediacenter.video.ui.tv.rows
+import com.archos.mediacenter.video.ui.model.SettingsSection
+import com.archos.mediacenter.video.ui.model.rows
 import com.archos.mediacenter.video.utils.TraktDeviceAuthActivity
 import com.archos.mediacenter.video.utils.TraktPreferences
 import com.archos.mediacenter.video.utils.TraktPreferences.Action
