@@ -47,7 +47,8 @@ import com.archos.mediacenter.video.ui.theme.NovaTheme
 /** A saved choice gets a radio indicator. A list of links opens on the first enabled entry. */
 @Composable
 internal fun TvSettingsPicker(options: List<SettingOption>, selected: String? = null, onSelect: (String) -> Unit) {
-    val index = options.indexOfFirst { it.value == selected && it.disabledReason == null }
+    var lastLink by rememberSaveable { mutableStateOf<String?>(null) }
+    val index = options.indexOfFirst { it.value == (selected ?: lastLink) && it.disabledReason == null }
         .takeIf { it >= 0 } ?: options.indexOfFirst { it.disabledReason == null }
     val focus = remember { FocusRequester() }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = index.coerceAtLeast(0))
@@ -61,7 +62,10 @@ internal fun TvSettingsPicker(options: List<SettingOption>, selected: String? = 
                 title = option.label, radio = selected?.let { option.value == it },
                 summary = option.disabledReason ?: option.summary, showArrow = selected == null,
                 enabled = option.disabledReason == null, requester = focus.takeIf { i == index },
-                onClick = { onSelect(option.value) }
+                onClick = {
+                    if (selected == null) lastLink = option.value
+                    onSelect(option.value)
+                }
             )
             // A long list may compose its saved row only after the first layout pass.
             if (i == index && !entered) {

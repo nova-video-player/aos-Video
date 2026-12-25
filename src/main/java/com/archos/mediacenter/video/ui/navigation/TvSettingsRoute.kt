@@ -15,6 +15,7 @@ package com.archos.mediacenter.video.ui.navigation
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,21 +23,26 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsChoice
-import com.archos.mediacenter.video.ui.data.SettingsToggle
+import com.archos.mediacenter.video.ui.data.SettingsFiles
+import com.archos.mediacenter.video.ui.tv.TvWebViewer
 import com.archos.mediacenter.video.ui.tv.TvSettingsScreen
 import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
 import com.archos.mediacenter.video.utils.AboutPreferences
 import com.archos.mediacenter.video.utils.FontsFolderSafPreference
-import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.utils.NetworkPreferences
 import com.archos.mediacenter.video.utils.SubtitlePreferences
 import com.archos.mediacenter.video.utils.TraktPreferences
-import com.archos.mediacenter.video.utils.WebUtils
+import java.io.File
 
 /** Keep activity results and credential entry outside the reusable preference model. */
 @Composable
@@ -51,47 +57,71 @@ internal fun TvSettingsRoute(model: SettingsViewModel) {
             model.refreshFonts(force = true)
         }
     }
-    val torrentFolder = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK && !NetworkPreferences.saveDirectory(activity, result.data)) {
-            Toast.makeText(activity, R.string.file_access_error, Toast.LENGTH_SHORT).show()
-        }
+    val screens = rememberSaveableStateHolder()
+    var link by rememberSaveable { mutableStateOf<String?>(null) }
+    val page = link
+    if (page != null) {
+        TvWebViewer(page) { link = null }
+        return
     }
-    val debugClicks = remember { MetadataPreferences.DebugClicks() }
-    TvSettingsScreen(
-        state = state,
-        setEnabled = { setting, enabled ->
-            model.setEnabled(setting, enabled)
-            if (setting == SettingsToggle.EXPORT_NFO) debugClicks.onClick(activity)
-        },
-        select = { choice, value ->
-            val saved = model.select(choice, value)
-            if (saved && choice == SettingsChoice.UI_LANGUAGE) activity.recreate()
-        },
-        leaveAdvanced = model::leaveAdvanced,
-        setDownloads = model::setDownloads,
-        runMetadata = { it.perform(activity) },
-        openStore = { AboutPreferences.openStore(activity) },
-        openLink = { WebUtils.openWebLink(activity, it) },
-        onOpenTrakt = model::openTrakt,
-        traktLogin = model.traktLogin,
-        runTrakt = { action -> TraktPreferences.perform(activity, action, state.trakt) },
-        onOpenNetwork = model::refreshBlocklist,
-        rescanStorage = { NetworkPreferences.rescan(activity) },
-        chooseTorrentFolder = { torrentFolder.launch(NetworkPreferences.folderIntent(activity)) },
-        updateBlocklist = model::updateBlocklist,
-        saveAccount = model::saveAccount,
-        chooseFontsFolder = {
-            val intent = FontsFolderSafPreference.createPickerIntent(activity)
-            val launched = try {
-                intent?.let { folderPicker.launch(it) } != null
-            } catch (_: ActivityNotFoundException) {
-                false
-            }
-            if (!launched) {
-                Toast.makeText(activity, R.string.no_folder_picker_available, Toast.LENGTH_LONG).show()
-                model.refreshFonts()
-            }
-        },
-        onOpenSubtitles = { model.refreshFonts() }
-    )
+    screens.SaveableStateProvider("preferences") {
+        TvSettingsScreen(
+            state = state,
+            setEnabled = model::setEnabled,
+            select = { choice, value ->
+                val saved = model.select(choice, value)
+                if (saved && choice == SettingsChoice.UI_LANGUAGE) activity.recreate()
+            },
+            leaveAdvanced = model::leaveAdvanced,
+            setDownloads = model::setDownloads,
+            runMetadata = { it.perform(activity) },
+            openStore = { AboutPreferences.openStore(activity) },
+            openLink = { link = it },
+            onOpenTrakt = model::openTrakt,
+            traktLogin = model.traktLogin,
+            runTrakt = { action -> TraktPreferences.perform(activity, action, state.trakt) },
+            onOpenNetwork = model::refreshBlocklist,
+            rescanStorage = { NetworkPreferences.rescan(activity) },
+            files = remember(activity) { SettingsFiles(activity) },
+            shareDiagnostics = { activity.shareDiagnostics(it) },
+            updateBlocklist = model::updateBlocklist,
+            saveAccount = model::saveAccount,
+            chooseFontsFolder = {
+                val intent = FontsFolderSafPreference.createPickerIntent(activity)
+                val launched = try {
+                    intent?.let { folderPicker.launch(it) } != null
+                } catch (_: ActivityNotFoundException) {
+                    false
+                }
+                if (!launched) {
+                    Toast.makeText(activity, R.string.no_folder_picker_available, Toast.LENGTH_LONG).show()
+                    model.refreshFonts()
+                }
+            },
+            onOpenSubtitles = { model.refreshFonts() }
+        )
+    }
+}
+
+internal fun Activity.diagnosticIntent(archive: File): Intent {
+    val uri = FileProvider.getUriForFile(this, "$packageName.provider", archive)
+    return Intent(Intent.ACTION_SEND).apply {
+        type = "application/zip"
+        putExtra(Intent.EXTRA_EMAIL, arrayOf("software+video_db@courville.org"))
+        putExtra(Intent.EXTRA_SUBJECT, getString(R.string.zipped_library_mail_subject))
+        putExtra(Intent.EXTRA_TEXT, getString(R.string.zipped_library_mail_text))
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
+private fun Activity.shareDiagnostics(archive: File): Boolean = try {
+    startActivity(diagnosticIntent(archive))
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+} catch (_: IllegalArgumentException) {
+    false
 }

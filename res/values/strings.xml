@@ -1210,6 +1210,14 @@
     <string name="tv_settings_codec_speed">Select a decoder other than MediaCodec to adjust playback speed.</string>
     <string name="tv_settings_spatial_active">Turn off spatial audio to change the stereo downmix.</string>
     <string name="tv_settings_font_required">Choose a folder containing supported subtitle fonts first.</string>
+    <string name="settings_select_folder">Select this folder</string>
+    <string name="settings_read_only">Read-only folder</string>
+    <string name="settings_restore_warning">Restoring this backup will permanently replace your library, artwork, watch history, network credentials, shortcuts and custom edits. You cannot undo this. Nova will restart after the restore.</string>
+    <string name="settings_prepare_database">Prepare a copy</string>
+    <string name="settings_diagnostics_consent">Prepare a copy of your media database for the Nova team to investigate a problem? It contains file names, paths and viewing history. Video files are excluded. You choose whether to share it in the next step.</string>
+    <string name="settings_diagnostics_ready">Your database is ready. Choose an app to share it with the Nova team.</string>
+    <string name="settings_share_database">Share database</string>
+    <string name="settings_web_error">This page could not be loaded.</string>
     <string name="tv_settings_home">Home &amp; library</string>
     <string name="tv_settings_appearance">Appearance</string>
     <string name="tv_settings_metadata">Metadata &amp; scans</string>

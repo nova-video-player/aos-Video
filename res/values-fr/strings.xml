@@ -1079,6 +1079,14 @@
     <string name="tv_settings_codec_speed">Choisissez un décodeur autre que MediaCodec pour régler la vitesse de lecture.</string>
     <string name="tv_settings_spatial_active">Désactivez la spatialisation audio pour modifier le mixage stéréo.</string>
     <string name="tv_settings_font_required">Choisissez d’abord un dossier contenant des polices de sous-titres compatibles.</string>
+    <string name="settings_select_folder">Sélectionner ce dossier</string>
+    <string name="settings_read_only">Dossier en lecture seule</string>
+    <string name="settings_restore_warning">La restauration remplacera définitivement votre médiathèque, vos illustrations, votre historique de lecture, vos identifiants réseau, vos raccourcis et vos modifications. Cette opération est irréversible. Nova redémarrera après la restauration.</string>
+    <string name="settings_prepare_database">Préparer une copie</string>
+    <string name="settings_diagnostics_consent">Préparer une copie de votre base de données pour aider l’équipe de Nova à résoudre un problème ? Elle contient les noms et chemins des fichiers ainsi que votre historique de lecture. Les vidéos sont exclues. Vous pourrez choisir de partager la copie à l’étape suivante.</string>
+    <string name="settings_diagnostics_ready">La base de données est prête. Choisissez une application pour la partager avec l’équipe de Nova.</string>
+    <string name="settings_share_database">Partager la base de données</string>
+    <string name="settings_web_error">Impossible de charger cette page.</string>
     <string name="tv_settings_home">Accueil et médiathèque</string>
     <string name="tv_settings_appearance">Apparence</string>
     <string name="tv_settings_metadata">Métadonnées et analyse</string>

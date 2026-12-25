@@ -89,7 +89,10 @@ object NetworkPreferences {
     @JvmStatic
     fun saveDirectory(context: Context, data: Intent?): Boolean {
         val path = data?.getStringExtra(FolderPicker.EXTRA_SELECTED_FOLDER) ?: return false
-        val folder = File(path)
+        return saveDownloadFolder(context, File(path))
+    }
+
+    internal fun saveDownloadFolder(context: Context, folder: File): Boolean {
         if (!folder.isAbsolute || !folder.isDirectory) return false
         PreferenceManager.getDefaultSharedPreferences(context).edit {
             putString(Classic.KEY_TORRENT_PATH, folder.absolutePath)
@@ -112,16 +115,18 @@ object NetworkPreferences {
         }
     }.filter { it.startsWith("/") }.distinct()
 
+    internal fun storagePaths(): List<String> {
+        val storage = ExtStorageManager.getExtStorageManager()
+        return scanPaths(listOf(Environment.getExternalStorageDirectory().absolutePath) +
+            storage.extSdcards + storage.extUsbStorages + storage.extOtherStorages)
+    }
+
     @JvmStatic
     fun rescan(activity: FragmentActivity) {
         val app = activity.applicationContext
         activity.lifecycleScope.launch {
             try {
-                val paths = withContext(Dispatchers.IO) {
-                    val storage = ExtStorageManager.getExtStorageManager()
-                    scanPaths(listOf(Environment.getExternalStorageDirectory().absolutePath) +
-                        storage.extSdcards + storage.extUsbStorages + storage.extOtherStorages)
-                }
+                val paths = withContext(Dispatchers.IO) { storagePaths() }
                 MediaScannerConnection.scanFile(app, paths.toTypedArray(), null, null)
                 app.startService(retryUnmatched(app))
                 Toast.makeText(app, R.string.rescanning, Toast.LENGTH_SHORT).show()

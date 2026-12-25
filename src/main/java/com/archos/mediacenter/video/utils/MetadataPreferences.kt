@@ -60,12 +60,17 @@ object MetadataPreferences {
         private var last: Long? = null
         private var count = 0
 
-        fun onClick(activity: FragmentActivity) {
+        fun triggered(): Boolean {
             val now = SystemClock.elapsedRealtime()
             count = if (last?.let { now - it < 1000 } == true) count + 1 else 1
             last = now
-            if (count < 6) return
+            if (count < 6) return false
             count = 0
+            return true
+        }
+
+        fun onClick(activity: FragmentActivity) {
+            if (!triggered()) return
             AlertDialog.Builder(activity)
                 .setMessage(R.string.ask_to_mail_media_DB)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -160,11 +165,19 @@ object MetadataPreferences {
         }
     }
 
+    internal fun backupFile(context: Context): File? =
+        context.getExternalFilesDir(null)?.takeIf { it.isDirectory }
+            ?.let { File(it, MediaLibraryBackupService.BACKUP_FILENAME) }
+
+    internal fun importIntent(context: Context, file: File) =
+        Intent(context, MediaLibraryBackupService::class.java)
+            .setAction(MediaLibraryBackupService.ACTION_IMPORT)
+            .putExtra(MediaLibraryBackupService.EXTRA_IMPORT_FILE, file.absolutePath)
+
     private fun FragmentActivity.showImportDialog() {
         lifecycleScope.launch {
             val (file, size) = withContext(Dispatchers.IO) {
-                val backup = getExternalFilesDir(null)?.takeIf { it.isDirectory }
-                    ?.let { File(it, MediaLibraryBackupService.BACKUP_FILENAME) }
+                val backup = backupFile(this@showImportDialog)
                 backup to backup?.takeIf { it.isFile }?.length()
             }
             if (isFinishing || isDestroyed) return@launch
@@ -190,9 +203,7 @@ object MetadataPreferences {
             .setTitle(R.string.media_library_import_confirm_title)
             .setMessage(R.string.media_library_import_warning)
             .setPositiveButton(R.string.media_library_import_button_confirm) { _, _ ->
-                startJob(Intent(this, MediaLibraryBackupService::class.java)
-                    .setAction(MediaLibraryBackupService.ACTION_IMPORT)
-                    .putExtra(MediaLibraryBackupService.EXTRA_IMPORT_FILE, file.absolutePath),
+                startJob(importIntent(this, file),
                     R.string.media_library_import_in_progress)
             }
             .setNegativeButton(android.R.string.cancel, null)

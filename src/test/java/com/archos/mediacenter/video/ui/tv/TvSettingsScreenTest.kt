@@ -33,6 +33,7 @@ import androidx.lifecycle.lifecycleScope
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.SettingsRepository
+import com.archos.mediacenter.video.ui.data.SettingsFiles
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.data.TraktDeviceSignIn
 import com.archos.mediacenter.video.ui.data.options
@@ -44,6 +45,7 @@ import com.archos.mediacenter.video.ui.theme.NovaColorPalettes
 import com.archos.mediacenter.video.ui.theme.NovaThemePreset
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.utils.AboutPreferences.Sponsorship
+import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -216,6 +218,12 @@ class TvSettingsScreenTest {
         press(RIGHT)
         val enabled = SettingsSection.METADATA.rows(state).filterNot { it.id in state.disabledKeys }
         repeat(enabled.indexOfFirst { it is SettingsRow.Metadata }) { press(DOWN) }
+        // The preceding automatic NFO switch also hosts the hidden diagnostic gesture.
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        repeat(6) { press(OK) }
+        press(OK) // Cancel must return to the switch without toggling it.
+        assertEquals(List(6) { SettingsToggle.EXPORT_NFO }, changes)
+        press(DOWN)
         press(OK, repeats = 3)
         press(OK)
         assertTrue(metadataJobs.isEmpty())
@@ -274,6 +282,9 @@ class TvSettingsScreenTest {
     fun sharedDestinationsCoverAdvancedNumbersAndAllConfirmedActions() {
         val advanced = state.copy(advanced = true, trakt = state.trakt.copy(signedIn = true, canSignIn = false))
         val rows = SettingsSection.entries.flatMap { it.rows(advanced) }
+        assertEquals(Classic.KEY_TORRENT_PATH, rows.single { it.destination == SettingsDestination.TORRENT_FOLDER }.id)
+        assertEquals(MetadataPreferences.Action.IMPORT_LIBRARY,
+            (rows.single { it.destination == SettingsDestination.RESTORE } as SettingsRow.Metadata).action)
         assertEquals(11, rows.count { it.destination == SettingsDestination.CONFIRM })
         assertEquals(listOf(SettingsChoice.BUFFER.key, SettingsChoice.IFRAME.key),
             rows.filter { it.destination == SettingsDestination.NUMBER }.map { it.id })
@@ -359,7 +370,7 @@ class TvSettingsScreenTest {
                         state = state.copy(values = state.values + (choice to value))
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
                         saveAccount = { _, _ -> error("Unexpected sign-in") }, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = { metadataJobs.add(it.name) },
-                        rescanStorage = {}, chooseTorrentFolder = {}, updateBlocklist = { R.string.blocklist_success },
+                        rescanStorage = {}, files = SettingsFiles(activity), shareDiagnostics = { error("Unexpected share") }, updateBlocklist = { R.string.blocklist_success },
                         onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) },
                         traktLogin = signIn, runTrakt = { error("Unexpected external Trakt action") },
                         openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) })

@@ -14,6 +14,7 @@
 package com.archos.mediacenter.video.ui.tv
 
 import android.view.KeyEvent
+import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -78,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsChoice
+import com.archos.mediacenter.video.ui.data.SettingsFiles
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.data.TraktDeviceSignIn
@@ -88,6 +90,7 @@ import com.archos.mediacenter.video.ui.model.SettingsRow
 import com.archos.mediacenter.video.ui.model.SettingsSection
 import com.archos.mediacenter.video.ui.model.rows
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import com.archos.mediacenter.video.utils.MetadataPreferences
 import com.archos.mediacenter.video.utils.MetadataPreferences.Action
 import com.archos.mediacenter.video.utils.NetworkPreferences.Action as NetworkAction
 import com.archos.mediacenter.video.utils.TraktPreferences.Action as TraktAction
@@ -104,7 +107,8 @@ internal fun TvSettingsScreen(
     onOpenSubtitles: () -> Unit,
     runMetadata: (Action) -> Unit,
     rescanStorage: () -> Unit,
-    chooseTorrentFolder: () -> Unit,
+    files: SettingsFiles,
+    shareDiagnostics: (File) -> Boolean,
     updateBlocklist: suspend (String) -> Int,
     onOpenNetwork: () -> Unit,
     onOpenTrakt: (Boolean) -> Unit,
@@ -148,9 +152,11 @@ internal fun TvSettingsScreen(
     // confirmation after process death or silently retarget it to another row.
     val account = state.trakt.takeIf { inTrakt }
     var pending by remember(account?.signedIn, account?.link) { mutableStateOf<String?>(null) }
+    val debugClicks = remember(section) { MetadataPreferences.DebugClicks() }
     val detail = rows.find {
         it.id == (if (pane == Pane.CONFIRM) pending else bookmarks[section.name]) &&
-            it.destination == pane && it.id !in state.disabledKeys
+            (it.destination == pane || (pane == Pane.DIAGNOSTICS && it.id == SettingsToggle.EXPORT_NFO.key)) &&
+            it.id !in state.disabledKeys
     }
     val choice = (detail as? SettingsRow.Choice)?.choice
     // The advanced gesture replaces the focused software switch with a decoder list.
@@ -250,7 +256,11 @@ internal fun TvSettingsScreen(
             }
             Spacer(Modifier.fillMaxHeight().width(1.dp).background(colors.surfaceVariant))
             Column(Modifier.weight(1f).padding(start = 24.dp)) {
-                val title = if (pane == Pane.TRAKT_SIGN_IN) R.string.connect_trakt else detail?.title ?: section.title(definitions)
+                val title = when (pane) {
+                    Pane.TRAKT_SIGN_IN -> R.string.connect_trakt
+                    Pane.DIAGNOSTICS -> R.string.db_export_manual_title
+                    else -> detail?.title ?: section.title(definitions)
+                }
                 SettingsTitle(stringResource(title))
                 if (section == SettingsSection.TRAKT && pane != Pane.CONFIRM && pane != Pane.TRAKT_SIGN_IN && !state.trakt.canSignIn) {
                     Text(state.trakt.summary, color = colors.onSurface, fontSize = 15.sp, lineHeight = 19.sp,
@@ -268,6 +278,12 @@ internal fun TvSettingsScreen(
                             else -> Unit
                         }
                     }
+                } else if (pane == Pane.TORRENT_FOLDER) {
+                    TvTorrentFolderPane(files, state.torrent.path, ::back)
+                } else if (pane == Pane.RESTORE) {
+                    TvRestorePane(files, ::back)
+                } else if (pane == Pane.DIAGNOSTICS) {
+                    TvDiagnosticsPane(files, shareDiagnostics, ::back)
                 } else if (pane == Pane.OPENSUBTITLES) {
                     TvOpenSubtitlesPane(state.accountUsername, ::back, saveAccount)
                 } else if (pane == Pane.CREDENTIALS) {
@@ -348,9 +364,14 @@ internal fun TvSettingsScreen(
                                                 if (destination == Pane.TRAKT_SIGN_IN) traktLogin.start(state.trakt)
                                                 pane = destination
                                             } else when (row) {
-                                                is SettingsRow.Toggle -> setEnabled(row.setting, row.setting !in state.enabled)
-                                                is SettingsRow.Metadata -> runMetadata(row.action)
-                                                is SettingsRow.Network -> chooseTorrentFolder()
+                                                is SettingsRow.Toggle -> {
+                                                    setEnabled(row.setting, row.setting !in state.enabled)
+                                                    if (row.setting == SettingsToggle.EXPORT_NFO && debugClicks.triggered()) {
+                                                        bookmarks = bookmarks + (section.name to row.id)
+                                                        pane = Pane.DIAGNOSTICS
+                                                    }
+                                                }
+                                                is SettingsRow.Metadata, is SettingsRow.Network -> Unit
                                                 is SettingsRow.Version -> openStore()
                                                 SettingsRow.Sponsor -> openLink(resources.getString(R.string.sponsor_url))
                                                 is SettingsRow.Trakt, is SettingsRow.Credit, is SettingsRow.Licenses, is SettingsRow.Choice,
