@@ -56,13 +56,13 @@ import com.archos.filecorelibrary.FileUtils;
 import com.archos.filecorelibrary.NetworkInitialization;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
+import com.archos.mediacenter.video.player.exo.PlayerBackendFactory;
 import com.archos.mediacenter.video.utils.CodecDiscovery;
 import com.archos.mediacenter.video.utils.SubtitleFontsFolderSync;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 import com.archos.medialib.IMediaPlayer;
 import com.archos.medialib.LibAvos;
-import com.archos.medialib.MediaFactory;
 import com.archos.medialib.MediaMetadata;
 import com.archos.mediaprovider.ArchosMediaCommon;
 
@@ -976,7 +976,7 @@ public class Player implements IPlayerControl,
         final Uri uri = mUri;
         final Map<String, String> headers = mExtraMap == null ? null : new HashMap<>(mExtraMap);
         final IMediaPlayer player;
-        try { player = MediaFactory.createPlayer(mContext, mForceSoftwareDecoding); }
+        try { player = PlayerBackendFactory.createPlayer(mContext, mForceSoftwareDecoding); }
         catch (RuntimeException ex) { onError(mMediaPlayer, IMediaPlayer.MEDIA_ERROR_UNKNOWN, 0, ex.getMessage()); return; }
         if (debugTiming && log.isDebugEnabled()) {
             log.debug("openVideo: generation {} player created after {} ms", generation,
@@ -1015,7 +1015,10 @@ public class Player implements IPlayerControl,
                             player.setDisplay(mSurfaceHolder);
                         } else if (mVideoTexture != null) {
                             Surface surface = new Surface(mVideoTexture);
-                            try { player.setSurface(surface); } finally { surface.release(); }
+                            // avos/MediaPlayer take the native window at once; ExoPlayer keeps the
+                            // Surface for its codec and releases it itself.
+                            final boolean surfaceOwnedByPlayer = PlayerBackendFactory.ownsSurface(player);
+                            try { player.setSurface(surface); } finally { if (!surfaceOwnedByPlayer) surface.release(); }
                         } else {
                             suspendForSurface();
                             return;
