@@ -1210,8 +1210,6 @@
     <string name="tv_settings_network">Network &amp; storage</string>
     <string name="tv_settings_nova_home">Nova home screen</string>
     <string name="tv_settings_launcher">Android TV home screen</string>
-    <string name="tv_settings_classic">All Classic settings</string>
-    <string name="tv_settings_classic_hint">Open the complete settings menu, including interface language and advanced options.</string>
     <string name="tv_settings_move">Move</string>
     <string name="tv_settings_select">Select</string>
     <string name="tv_settings_toggle">Toggle</string>

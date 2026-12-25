@@ -83,8 +83,6 @@ internal sealed class SettingsRow(
     class Toggle(val setting: SettingsToggle, spec: SettingDefinition, @StringRes group: Int) :
         SettingsRow(spec.key, spec.title, spec.summary, group)
 
-    object ClassicSettings : SettingsRow("classic", R.string.tv_settings_classic, R.string.tv_settings_classic_hint)
-
     class Choice(val choice: SettingsChoice, spec: SettingDefinition) : SettingsRow(spec.key, spec.title, spec.summary)
     class Metadata(val action: MetadataPreferences.Action, spec: SettingDefinition) :
         SettingsRow(spec.key, spec.title, spec.summary)
@@ -127,6 +125,7 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
         }
         SettingsSection.APPEARANCE -> {
             choice(SettingsChoice.PALETTE)
+            choice(SettingsChoice.UI_LANGUAGE)
         }
         SettingsSection.VIDEO -> {
             choice(SettingsChoice.REFRESH)
@@ -214,7 +213,6 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
             add(SettingsRow.Credit(definitions[Classic.KEY_TMDB], R.drawable.tmdb_banner, "TMDB"))
             add(SettingsRow.Credit(definitions[Classic.KEY_TRAKT], R.drawable.trakt_banner, "Trakt"))
             add(SettingsRow.Licenses(definitions[Classic.KEY_LICENCES]))
-            add(SettingsRow.ClassicSettings)
         }
     }
 }

@@ -33,6 +33,7 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.SettingsRepository
 import com.archos.mediacenter.video.ui.data.SettingsToggle
+import com.archos.mediacenter.video.ui.data.options
 import com.archos.mediacenter.video.ui.model.SettingsDestination
 import com.archos.mediacenter.video.ui.model.SettingsRow
 import com.archos.mediacenter.video.ui.model.SettingsSection
@@ -68,10 +69,9 @@ class TvSettingsScreenTest {
     private val numbers = mutableListOf<SettingsChoice>()
     private val metadataJobs = mutableListOf<String>()
     private val aboutActions = mutableListOf<String>()
-    private var classicOpens = 0
 
     @Test
-    fun switchesAndPaletteKeepTheirFocusAndOnlyCommitOnSelect() = onScreen {
+    fun switchesPaletteAndLanguageKeepTheirFocusAndOnlyCommitOnSelect() = onScreen {
         press(RIGHT)
         assertTrue(changes.isEmpty())
         press(OK, repeats = 3)
@@ -94,13 +94,25 @@ class TvSettingsScreenTest {
         press(OK)
         assertEquals(listOf(NovaThemePreset.YELLOW), palettes)
 
+        val language = SettingsChoice.UI_LANGUAGE
+        val original = state.values.getValue(language)
+        press(DOWN)
+        press(OK)
+        press(DOWN)
+        onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(original, state.values[language])
+        press(OK)
+        press(DOWN)
+        press(OK)
+        assertEquals(state.options(this, language)[1].value, state.values[language])
+
         press(LEFT)
         press(UP)
         press(RIGHT)
         press(OK)
         assertEquals(SettingsToggle.LAST_PLAYED, changes.last())
         assertEquals(setOf(SettingsToggle.SMART_RECENTS), state.enabled)
-        assertEquals(0, classicOpens)
 
         // Reach a row below the fold, leave and return with the same bookmark.
         repeat(4) { press(DOWN) }
@@ -121,7 +133,7 @@ class TvSettingsScreenTest {
 
     @Test
     @Config(sdk = [28], qualifiers = "fr-rFR-w960dp-h540dp-land")
-    fun verticalMovementStaysInThePaneAndClassicOnlyOpensOnSelect() = onScreen {
+    fun verticalMovementStaysInThePaneAndAboutEndsAtLicenses() = onScreen {
         repeat(2) { press(DOWN) }
         press(RIGHT)
         press(OK)
@@ -129,12 +141,10 @@ class TvSettingsScreenTest {
         press(OK)
         assertEquals("1", state.values[SettingsChoice.REFRESH])
         repeat(SettingsSection.VIDEO.rows(state).size) { press(DOWN) }
-        assertEquals(0, classicOpens)
         press(LEFT)
         repeat(4) { press(DOWN) }
         press(RIGHT)
         repeat(SettingsSection.NETWORK.rows(state).size) { press(DOWN) }
-        assertEquals(0, classicOpens)
         press(LEFT)
         state = state.copy(
             trakt = state.trakt.copy(signedIn = true, canSignIn = false),
@@ -168,7 +178,8 @@ class TvSettingsScreenTest {
         press(LEFT)
         press(DOWN)
         press(OK)
-        assertEquals(1, classicOpens)
+        press(OK)
+        assertEquals(state.definitions.licenses.first().value, aboutActions.last())
     }
 
     @Test
@@ -289,11 +300,11 @@ class TvSettingsScreenTest {
             }
         }
         // The sponsor shortcut comes from the launcher and has no XML preference of its own.
-        assertEquals(rows.keys - "classic" - SettingsRow.Sponsor.id, matched)
+        assertEquals(rows.keys - SettingsRow.Sponsor.id, matched)
     }
 
     @Test
-    fun onlyAboutOffersClassicSettingsAndHomeAndPaletteKeepTheirOptions() {
+    fun homeAndPaletteKeepTheirOptions() {
         val resources = RuntimeEnvironment.getApplication().resources
         fun switches(watchNext: Boolean) = SettingsSection.HOME.rows(state.copy(supportsWatchNext = watchNext))
             .filterIsInstance<SettingsRow.Toggle>().map { it.setting }
@@ -302,10 +313,6 @@ class TvSettingsScreenTest {
         assertEquals(home, switches(false))
         assertEquals(home + SettingsToggle.WATCH_NEXT, switches(true))
 
-        assertEquals(listOf(SettingsSection.ABOUT), SettingsSection.entries.flatMap { section ->
-            section.rows(state).filter { it == SettingsRow.ClassicSettings }.map { section }
-        })
-        assertEquals(SettingsRow.ClassicSettings, SettingsSection.ABOUT.rows(state).last())
         assertEquals(NovaThemePreset.entries.map { it.key },
             resources.getStringArray(R.array.modern_ui_theme_entryvalues).toList())
         assertEquals(NovaThemePreset.entries.size, resources.getStringArray(R.array.modern_ui_theme_entries).size)
@@ -328,8 +335,7 @@ class TvSettingsScreenTest {
                         saveAccount = { _, _ -> error("Unexpected sign-in") }, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = { metadataJobs.add(it.name) },
                         rescanStorage = {}, chooseTorrentFolder = {}, updateBlocklist = { R.string.blocklist_success },
                         onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
-                        openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) },
-                        openClassic = { classicOpens++ })
+                        openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) })
                 }
             }
             controller.windowFocusChanged(true)

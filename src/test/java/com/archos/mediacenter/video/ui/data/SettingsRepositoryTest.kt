@@ -23,6 +23,7 @@ import com.archos.mediacenter.video.ui.theme.PREF_MODERN_UI_THEME
 import com.archos.mediacenter.video.utils.AudioSettings
 import com.archos.mediacenter.video.utils.MediaLibraryBackupService
 import com.archos.mediacenter.video.utils.MetadataPreferences.Action
+import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import com.archos.mediaprovider.video.LoaderUtils
 import com.archos.mediascraper.AllCollectionScrapeService
 import com.archos.mediascraper.AutoScrapeService
@@ -59,6 +60,28 @@ class SettingsRepositoryTest {
             SettingsToggle.DYNAMIC_DELAY, SettingsToggle.SUBTITLE_MARGINS, SettingsToggle.AUTO_SCRAPE,
             SettingsToggle.NETWORK_BOOKMARKS, SettingsToggle.SMB2, SettingsToggle.TRAKT_LIVE), state.enabled)
         assertEquals(before, prefs.all)
+    }
+
+    @Test
+    fun interfaceLanguageUsesClassicCodesAndKeepsSystemDistinctFromExplicitLocales() {
+        val repo = SettingsRepository(app)
+        val choice = SettingsChoice.UI_LANGUAGE
+        val state = repo.snapshot()
+        val options = state.options(app, choice)
+        assertEquals(Classic.KEY_UI_LANG_SYSTEM, state.values[choice])
+        assertEquals(SettingOption(Classic.KEY_UI_LANG_SYSTEM, app.getString(R.string.system)), options.first())
+        assertEquals(Classic.UI_LANGUAGES.split('|').toSet(), options.drop(1).map { it.value }.toSet())
+        assertFalse(repo.select(choice, Classic.KEY_UI_LANG_SYSTEM))
+        assertFalse(prefs.contains(Classic.KEY_UI_LANG))
+        assertTrue(repo.select(choice, "pt-BR"))
+        assertFalse(repo.select(choice, "unsupported"))
+        assertEquals("pt-BR", prefs.getString(Classic.KEY_UI_LANG, null))
+        assertEquals("pt-BR", SettingsRepository(app).snapshot().values[choice])
+        assertTrue(repo.select(choice, Classic.KEY_UI_LANG_SYSTEM))
+        assertEquals(Classic.KEY_UI_LANG_SYSTEM, prefs.getString(Classic.KEY_UI_LANG, null))
+        assertFalse(prefs.contains(SettingsChoice.SCRAPER_LANGUAGE.key))
+        assertFalse(prefs.contains(SettingsChoice.SUBTITLE_LANGUAGE.key))
+        assertFalse(prefs.contains(SettingsChoice.AUDIO_LANGUAGE.key))
     }
 
     @Test

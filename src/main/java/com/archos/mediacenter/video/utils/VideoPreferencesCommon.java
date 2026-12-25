@@ -623,7 +623,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         if (mUiLang != null) {
             UiLanguageListEntries.clear();
             UiLanguageListEntryValues.clear();
-            buildUILanguageList(UI_LANGUAGES, UiLanguageListEntries, UiLanguageListEntryValues);
+            buildUILanguageList(getResources(), UiLanguageListEntries, UiLanguageListEntryValues);
             mUiLang.setEntries(UiLanguageListEntries.toArray(new CharSequence[0]));
             mUiLang.setEntryValues(UiLanguageListEntryValues.toArray(new CharSequence[0]));
 
@@ -1220,11 +1220,11 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         return -1;
     }
 
-    private void buildUILanguageList(String languages, List<String> languageEntries, List<String> languageEntryValues) {
-        String[] languageCodeArray = languages.split("\\|");
+    public static void buildUILanguageList(Resources resources, List<String> languageEntries, List<String> languageEntryValues) {
+        String[] languageCodeArray = UI_LANGUAGES.split("\\|");
 
         // Add "System" entry first
-        languageEntries.add(getResources().getString(R.string.system));
+        languageEntries.add(resources.getString(R.string.system));
         languageEntryValues.add(KEY_UI_LANG_SYSTEM);
 
         // Use a TreeMap to keep the languages sorted as they are added

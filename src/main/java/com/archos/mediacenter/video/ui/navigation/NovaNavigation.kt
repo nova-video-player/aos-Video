@@ -32,7 +32,6 @@ internal class NovaNavigation(
     val homeViewModel: HomeViewModel,
     val isTvMode: Boolean,
     val handleNavigation: (HomeDestination, NavController) -> Unit,
-    val openPreferences: () -> Unit,
     val startPlayback: (Video, PlaybackMode) -> Unit,
     val openAddToList: (Video) -> Unit,
     val openManualScrape: (Video) -> Unit,

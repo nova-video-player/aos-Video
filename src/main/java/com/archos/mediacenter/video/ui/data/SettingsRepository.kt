@@ -193,6 +193,7 @@ internal class SettingsRepository(
         return when (choice) {
             SettingsChoice.PASSTHROUGH -> AudioSettings.savedMode(prefs)
             SettingsChoice.FONT -> stored.orEmpty()
+            SettingsChoice.UI_LANGUAGE -> stored ?: Classic.KEY_UI_LANG_SYSTEM
             SettingsChoice.SCRAPER_LANGUAGE, SettingsChoice.SUBTITLE_LANGUAGE,
             SettingsChoice.AUDIO_LANGUAGE -> stored ?: Locale.getDefault().language
             SettingsChoice.DOLBY_VISION -> stored ?: Classic.getDolbyVisionModeValue(
@@ -308,15 +309,17 @@ internal class SettingsRepository(
         }
     }
 
-    fun select(choice: SettingsChoice, value: String) {
+    fun select(choice: SettingsChoice, value: String): Boolean {
         val state = snapshot()
-        if (choice.key in state.disabledKeys) return
-        if (choice.advanced && !state.advanced) return
+        if (choice == SettingsChoice.UI_LANGUAGE && value == state.values[choice]) return false
+        if (choice.key in state.disabledKeys) return false
+        if (choice.advanced && !state.advanced) return false
         if (choice.numeric) {
-            if (!state.advanced || value.toIntOrNull() == null || value.any { !it.isDigit() }) return
-        } else if (state.options(app, choice).none { it.value == value && it.disabledReason == null }) return
+            if (!state.advanced || value.toIntOrNull() == null || value.any { !it.isDigit() }) return false
+        } else if (state.options(app, choice).none { it.value == value && it.disabledReason == null }) return false
         prefs.edit { putString(choice.key, value) }
         if (choice == SettingsChoice.PASSTHROUGH) Classic.resetPassthroughPref(prefs)
+        return true
     }
 
     fun leaveAdvanced() = PlaybackPreferences.leaveAdvanced(prefs)

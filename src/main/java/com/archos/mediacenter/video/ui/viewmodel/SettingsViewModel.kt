@@ -30,7 +30,7 @@ internal class SettingsViewModel(application: Application) : AndroidViewModel(ap
     val state = repository.changes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), repository.snapshot())
 
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) = repository.setEnabled(toggle, enabled)
-    fun select(choice: SettingsChoice, value: String) = repository.select(choice, value)
+    fun select(choice: SettingsChoice, value: String): Boolean = repository.select(choice, value)
     fun openTrakt(newLogin: Boolean) = repository.openTrakt(newLogin)
     fun leaveAdvanced() = repository.leaveAdvanced()
     fun setDownloads(values: Set<String>) = repository.setDownloads(values)

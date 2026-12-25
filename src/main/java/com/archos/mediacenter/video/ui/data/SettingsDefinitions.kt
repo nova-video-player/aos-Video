@@ -22,6 +22,7 @@ import androidx.core.content.res.use
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.R.styleable as Attr
 import com.archos.mediacenter.video.utils.PlaybackPreferences
+import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import java.util.Locale
 import org.xmlpull.v1.XmlPullParser
 
@@ -97,7 +98,7 @@ internal class SettingsDefinitions(private val resources: Resources) {
         }
     }
 
-    // TMDb and OpenSubtitles use different code lists. Cache each only when its rows are displayed.
+    // Keep interface, TMDb and OpenSubtitles options separate and build each on demand.
     private val languageLists = mutableMapOf<String, List<SettingOption>>()
     private var languagesLocale: Locale? = null
 
@@ -110,7 +111,11 @@ internal class SettingsDefinitions(private val resources: Resources) {
         return languageLists.getOrPut(codes) {
             val labels = mutableListOf<String>()
             val values = mutableListOf<String>()
-            PlaybackPreferences.buildLanguageList(context, codes, labels, values)
+            if (codes == Classic.UI_LANGUAGES) {
+                Classic.buildUILanguageList(context.resources, labels, values)
+            } else {
+                PlaybackPreferences.buildLanguageList(context, codes, labels, values)
+            }
             values.zip(labels) { value, label -> SettingOption(value, label) }.distinctBy { it.value }
         }
     }

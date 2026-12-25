@@ -23,6 +23,7 @@ import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 /** Only these string preferences can be written by the modern editor. */
 internal enum class SettingsChoice(val key: String) {
     PALETTE(PREF_MODERN_UI_THEME),
+    UI_LANGUAGE(Classic.KEY_UI_LANG),
     REFRESH(Classic.KEY_ACTIVATE_REFRESHRATE_SWITCH),
     DOLBY_VISION(Classic.KEY_DOLBY_VISION_MODE),
     VIDEO_DECODER(Classic.KEY_DEC_CHOICE),
@@ -53,6 +54,7 @@ internal data class SettingOption(
 /** Both the picker and the write path use the same device-filtered choices. */
 internal fun SettingsState.options(context: Context, choice: SettingsChoice): List<SettingOption> {
     if (choice.numeric) return emptyList()
+    if (choice == SettingsChoice.UI_LANGUAGE) return definitions.languages(context, Classic.UI_LANGUAGES)
     if (choice == SettingsChoice.FONT) return fonts.choices
     if (choice == SettingsChoice.AUDIO_LANGUAGE || choice == SettingsChoice.SUBTITLE_LANGUAGE) {
         return definitions.languages(context)

@@ -54,7 +54,6 @@ import com.archos.mediacenter.video.leanback.network.NetworkRootActivity
 import com.archos.mediacenter.video.leanback.nonscraped.NonScrapedVideosActivity
 import com.archos.mediacenter.video.leanback.scrapping.ManualVideoScrappingActivity
 import com.archos.mediacenter.video.leanback.search.VideoSearchActivity
-import com.archos.mediacenter.video.leanback.settings.VideoSettingsActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllAnimeShowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.AllTvshowsGridActivity
 import com.archos.mediacenter.video.leanback.tvshow.EpisodesByDateActivity
@@ -223,6 +222,8 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             FileUtils.hasManageExternalStoragePermission(applicationContext)
         )
         if (isTvMode) {
+            // The activity can have different Resources from the application on a cold launch.
+            CustomApplication.setLocale(CustomApplication.getUiLocale(this), resources)
             scheduleTvRecommendations()
             DensityTweak(this).applyUserDensity().showDensityChoiceIfNeeded()
             CustomApplication.showChangelogDialog(CustomApplication.getChangelog(applicationContext), this)
@@ -232,7 +233,6 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
             homeViewModel = homeViewModel,
             isTvMode = isTvMode,
             handleNavigation = ::handleNavigation,
-            openPreferences = ::openPreferences,
             startPlayback = ::startPlayback,
             openAddToList = ::openAddToList,
             openManualScrape = ::openManualScrape,
@@ -508,7 +508,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
                 else openSearch()
             HomeDestination.SETTINGS -> {
                 if (isTvMode) navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
-                else openPreferences()
+                else openMobilePreferences()
             }
             HomeDestination.RESCAN ->
                 NetworkAutoRefresh.forceRescan(this)
@@ -523,11 +523,10 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         }
     }
 
-    private fun openPreferences() {
+    private fun openMobilePreferences() {
         currentUiModeLeanback = PreferenceManager.getDefaultSharedPreferences(this)
             .getString(UiChoiceDialog.UI_CHOICE_LEANBACK_KEY, "-")
-        val activity = if (isTvMode) VideoSettingsActivity::class.java else VideoPreferencesActivity::class.java
-        preferencesLauncher.launch(Intent(this, activity))
+        preferencesLauncher.launch(Intent(this, VideoPreferencesActivity::class.java))
     }
 
     private fun switchToClassicUi() {

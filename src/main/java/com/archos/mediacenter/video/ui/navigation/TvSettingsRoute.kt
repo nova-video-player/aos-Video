@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.archos.mediacenter.video.R
+import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.tv.TvSettingsScreen
 import com.archos.mediacenter.video.ui.viewmodel.SettingsViewModel
@@ -38,7 +39,7 @@ import com.archos.mediacenter.video.utils.WebUtils
 
 /** Keep activity results and credential entry outside the reusable preference model. */
 @Composable
-internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: () -> Unit) {
+internal fun TvSettingsRoute(model: SettingsViewModel) {
     val activity = LocalActivity.current as FragmentActivity
     val state by model.state.collectAsStateWithLifecycle()
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -58,7 +59,10 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: () -> Unit) 
             model.setEnabled(setting, enabled)
             if (setting == SettingsToggle.EXPORT_NFO) debugClicks.onClick(activity)
         },
-        select = model::select,
+        select = { choice, value ->
+            val saved = model.select(choice, value)
+            if (saved && choice == SettingsChoice.UI_LANGUAGE) activity.recreate()
+        },
         leaveAdvanced = model::leaveAdvanced,
         setDownloads = model::setDownloads,
         runMetadata = { it.perform(activity) },
@@ -83,7 +87,6 @@ internal fun TvSettingsRoute(model: SettingsViewModel, openClassic: () -> Unit) 
                 model.refreshFonts()
             }
         },
-        onOpenSubtitles = { model.refreshFonts() },
-        openClassic = openClassic
+        onOpenSubtitles = { model.refreshFonts() }
     )
 }

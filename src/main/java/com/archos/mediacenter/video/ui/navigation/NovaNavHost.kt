@@ -136,7 +136,7 @@ internal fun NovaNavigation.NovaNavHost() {
                     }
                     composable(ROUTE_SETTINGS) { entry ->
                         val model: SettingsViewModel = viewModel(entry)
-                        TvSettingsRoute(model, openPreferences)
+                        TvSettingsRoute(model)
                     }
                 }
                 composable(ROUTE_HOME) {

@@ -1079,8 +1079,6 @@
     <string name="tv_settings_network">Réseau et stockage</string>
     <string name="tv_settings_nova_home">Accueil de Nova</string>
     <string name="tv_settings_launcher">Accueil Android TV</string>
-    <string name="tv_settings_classic">Tous les réglages classiques</string>
-    <string name="tv_settings_classic_hint">Ouvrir tous les réglages, dont la langue de l’interface et les options avancées.</string>
     <string name="tv_settings_move">Naviguer</string>
     <string name="tv_settings_select">Choisir</string>
     <string name="tv_settings_toggle">Activer ou désactiver</string>

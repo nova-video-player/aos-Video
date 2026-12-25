@@ -52,7 +52,7 @@ class AboutPreferencesTest {
         assertEquals("Nova v1.2.3", state.version)
         val rows = SettingsSection.ABOUT.rows(state)
         assertEquals(listOf(AboutPreferences.VERSION_ROW, Classic.KEY_VIDEO_OS, Classic.KEY_TMDB, Classic.KEY_TRAKT,
-            Classic.KEY_LICENCES, "classic"), rows.map { it.id })
+            Classic.KEY_LICENCES), rows.map { it.id })
         assertEquals(R.string.version_open_store_summary, rows.first().summary)
         assertEquals(listOf(R.drawable.os_banner, R.drawable.tmdb_banner, R.drawable.trakt_banner),
             rows.filterIsInstance<SettingsRow.Credit>().map { it.logo })
