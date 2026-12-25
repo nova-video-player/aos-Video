@@ -829,6 +829,12 @@
     <string name="trakt_toast_syncing">Synchronisation avec Trakt&#8230;</string>
     <string name="trakt_device_auth_step1">1. Sur votre téléphone ou votre ordinateur, accédez à:</string>
     <string name="trakt_device_auth_step2">2. Entrez ce code :</string>
+    <string name="trakt_device_auth_scan">Scannez avec votre téléphone ou ouvrez</string>
+    <string name="trakt_device_auth_enter">Entrez ce code</string>
+    <string name="trakt_device_auth_expires">Le code expire dans %1$s</string>
+    <string name="trakt_device_auth_retry">Réessayer</string>
+    <string name="trakt_device_auth_denied">Autorisation refusée.</string>
+    <string name="trakt_device_auth_unavailable">Trakt est indisponible. Réessayez plus tard.</string>
     <string name="trakt_device_auth_waiting">En attente d\'autorisation…</string>
     <string name="trakt_device_auth_success">Connexion réussie !</string>
     <string name="trakt_device_auth_error">Échec d\'authentification. Veuillez réessayer.</string>

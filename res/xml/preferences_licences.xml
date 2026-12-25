@@ -289,4 +289,12 @@
             android:action="android.intent.action.VIEW"
             android:data="https://github.com/getsentry/sentry-java/blob/main/LICENSE" />
     </Preference>
+    <Preference
+        android:summary="MIT"
+        android:title="QR Code generator (Nayuki)"
+        app:iconSpaceReserved="false">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://github.com/nayuki/QR-Code-generator/blob/v1.8.0/Readme.markdown#license" />
+    </Preference>
 </PreferenceScreen>

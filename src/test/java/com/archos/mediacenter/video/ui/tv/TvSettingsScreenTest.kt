@@ -29,10 +29,12 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.SettingsRepository
 import com.archos.mediacenter.video.ui.data.SettingsToggle
+import com.archos.mediacenter.video.ui.data.TraktDeviceSignIn
 import com.archos.mediacenter.video.ui.data.options
 import com.archos.mediacenter.video.ui.model.SettingsDestination
 import com.archos.mediacenter.video.ui.model.SettingsRow
@@ -65,6 +67,7 @@ class TvSettingsScreenTest {
     )
     private val changes = mutableListOf<SettingsToggle>()
     private val palettes = mutableListOf<NovaThemePreset>()
+    private var codeRequests = 0
     private val traktEntries = mutableListOf<Boolean>()
     private val numbers = mutableListOf<SettingsChoice>()
     private val metadataJobs = mutableListOf<String>()
@@ -246,6 +249,28 @@ class TvSettingsScreenTest {
     }
 
     @Test
+    @Config(sdk = [29], qualifiers = "w960dp-h540dp-land-television")
+    fun traktSignInStartsOnlyOnSelectAndBackReturnsToTheSameRow() = onScreen {
+        repeat(SettingsSection.TRAKT.ordinal) { press(DOWN) }
+        press(RIGHT)
+        assertEquals(0, codeRequests)
+        press(OK, repeats = 3)
+        assertEquals(1, codeRequests)
+        press(OK) // Retry after a failed request.
+        assertEquals(2, codeRequests)
+        onBackPressedDispatcher.onBackPressed()
+        settle()
+        press(OK)
+        assertEquals(3, codeRequests)
+        press(DOWN)
+        press(OK) // Cancel
+        assertEquals(3, codeRequests)
+        press(OK)
+        assertEquals(4, codeRequests)
+        assertTrue(traktEntries.isEmpty())
+    }
+
+    @Test
     fun sharedDestinationsCoverAdvancedNumbersAndAllConfirmedActions() {
         val advanced = state.copy(advanced = true, trakt = state.trakt.copy(signedIn = true, canSignIn = false))
         val rows = SettingsSection.entries.flatMap { it.rows(advanced) }
@@ -322,6 +347,7 @@ class TvSettingsScreenTest {
         Robolectric.buildActivity(ComponentActivity::class.java).use { controller ->
             controller.get().setTheme(android.R.style.Theme_Material_NoActionBar)
             val activity = controller.setup().get()
+            val signIn = TraktDeviceSignIn(activity, activity.lifecycleScope, generate = { codeRequests++; null })
             activity.setContent {
                 NovaTvTheme(NovaColorPalettes.novaBlack()) {
                     TvSettingsScreen(state, setEnabled = { setting, enabled ->
@@ -334,7 +360,8 @@ class TvSettingsScreenTest {
                     }, leaveAdvanced = {}, setDownloads = { state = state.copy(downloads = it) },
                         saveAccount = { _, _ -> error("Unexpected sign-in") }, chooseFontsFolder = {}, onOpenSubtitles = {}, runMetadata = { metadataJobs.add(it.name) },
                         rescanStorage = {}, chooseTorrentFolder = {}, updateBlocklist = { R.string.blocklist_success },
-                        onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) }, runTrakt = {},
+                        onOpenNetwork = {}, onOpenTrakt = { traktEntries.add(it) },
+                        traktLogin = signIn, runTrakt = { error("Unexpected external Trakt action") },
                         openStore = { aboutActions.add("store") }, openLink = { aboutActions.add(it) })
                 }
             }

@@ -20,6 +20,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.fragment.app.FragmentActivity
@@ -42,6 +43,9 @@ import com.archos.mediacenter.video.utils.WebUtils
 internal fun TvSettingsRoute(model: SettingsViewModel) {
     val activity = LocalActivity.current as FragmentActivity
     val state by model.state.collectAsStateWithLifecycle()
+    DisposableEffect(activity, model) {
+        onDispose { if (!activity.isChangingConfigurations) model.traktLogin.cancel() }
+    }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && SubtitlePreferences.persistFolder(activity, result.data) != null) {
             model.refreshFonts(force = true)
@@ -69,6 +73,7 @@ internal fun TvSettingsRoute(model: SettingsViewModel) {
         openStore = { AboutPreferences.openStore(activity) },
         openLink = { WebUtils.openWebLink(activity, it) },
         onOpenTrakt = model::openTrakt,
+        traktLogin = model.traktLogin,
         runTrakt = { action -> TraktPreferences.perform(activity, action, state.trakt) },
         onOpenNetwork = model::refreshBlocklist,
         rescanStorage = { NetworkPreferences.rescan(activity) },

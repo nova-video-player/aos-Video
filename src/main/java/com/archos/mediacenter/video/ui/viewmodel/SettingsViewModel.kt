@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.ui.data.SettingsRepository
 import com.archos.mediacenter.video.ui.data.SettingsToggle
 import com.archos.mediacenter.video.ui.data.SettingsChoice
+import com.archos.mediacenter.video.ui.data.TraktDeviceSignIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 
 internal class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
+    val traktLogin = TraktDeviceSignIn(application, viewModelScope)
     val state = repository.changes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), repository.snapshot())
 
     fun setEnabled(toggle: SettingsToggle, enabled: Boolean) = repository.setEnabled(toggle, enabled)

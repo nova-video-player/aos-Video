@@ -51,7 +51,7 @@ internal enum class SettingsSection(
 }
 
 internal enum class SettingsDestination {
-    SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES, NUMBER, BLOCKLIST, CREDENTIALS, OPENSUBTITLES, CONFIRM
+    SECTIONS, ITEMS, CHOICES, DOWNLOADS, LICENSES, NUMBER, BLOCKLIST, CREDENTIALS, OPENSUBTITLES, TRAKT_SIGN_IN, CONFIRM
 }
 
 /** Stable XML keys double as focus bookmarks. */
@@ -76,7 +76,7 @@ internal sealed class SettingsRow(
                 NetworkAction.FOLDER -> null
             }
             is Metadata -> if (action == MetadataPreferences.Action.IMPORT_LIBRARY) null else SettingsDestination.CONFIRM
-            is Trakt -> if (action == TraktAction.SIGN_IN) null else SettingsDestination.CONFIRM
+            is Trakt -> if (action == TraktAction.SIGN_IN) SettingsDestination.TRAKT_SIGN_IN else SettingsDestination.CONFIRM
             else -> null
         }
 

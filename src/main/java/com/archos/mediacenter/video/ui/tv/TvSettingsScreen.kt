@@ -74,11 +74,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsChoice
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
+import com.archos.mediacenter.video.ui.data.TraktDeviceSignIn
+import com.archos.mediacenter.video.ui.data.TraktLogin
 import com.archos.mediacenter.video.ui.data.options
 import com.archos.mediacenter.video.ui.model.SettingsDestination as Pane
 import com.archos.mediacenter.video.ui.model.SettingsRow
@@ -105,6 +108,7 @@ internal fun TvSettingsScreen(
     updateBlocklist: suspend (String) -> Int,
     onOpenNetwork: () -> Unit,
     onOpenTrakt: (Boolean) -> Unit,
+    traktLogin: TraktDeviceSignIn,
     runTrakt: (TraktAction) -> Unit,
     openStore: () -> Unit,
     openLink: (String) -> Unit
@@ -127,16 +131,14 @@ internal fun TvSettingsScreen(
         }
     }
     val rows = remember(section, state) { section.rows(state) }
-    // Only entering the right pane starts work. The auth activity is singleTask, so rely on
-    // observed sign-in changes rather than its result code. Token rotation is not a new login.
+    // First sign-in needs the initial sync. Trakt.completeSignIn handles replacement accounts.
+    val login by traktLogin.state.collectAsStateWithLifecycle()
     val inTrakt = section == SettingsSection.TRAKT && pane != Pane.SECTIONS
-    var linking by rememberSaveable(inTrakt) { mutableStateOf(false) }
     if (inTrakt) {
         var synced by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(state.trakt.signedIn) {
-            if (state.trakt.signedIn && !synced) onOpenTrakt(linking)
+            if (state.trakt.signedIn && !synced) onOpenTrakt(login == TraktLogin.Connected)
             synced = state.trakt.signedIn
-            if (synced) linking = false
         }
     }
     val context = LocalContext.current
@@ -162,6 +164,7 @@ internal fun TvSettingsScreen(
     val sectionFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
     fun back() {
+        if (pane == Pane.TRAKT_SIGN_IN) traktLogin.cancel()
         pending = null
         pane = if (pane == Pane.ITEMS) Pane.SECTIONS else Pane.ITEMS
     }
@@ -169,7 +172,16 @@ internal fun TvSettingsScreen(
 
     // Each pane is short enough to compose in full. Explicit entry avoids geometric
     // focus search landing on the row closest to the section instead of its bookmark.
-    LaunchedEffect(pane, detail?.id, state.disabledKeys, state.advanced) {
+    LaunchedEffect(pane, detail?.id, state.disabledKeys, state.advanced, login) {
+        // A successful login removes the sign-in row. Show the result before restoring focus.
+        // A restored route without an in-memory request never creates a new code.
+        if (pane == Pane.TRAKT_SIGN_IN) {
+            if (login == TraktLogin.Connected) return@LaunchedEffect
+            if (login == null || detail == null) {
+                back()
+                return@LaunchedEffect
+            }
+        }
         if (pane != Pane.SECTIONS && target == null) {
             pane = Pane.SECTIONS
             return@LaunchedEffect
@@ -228,6 +240,7 @@ internal fun TvSettingsScreen(
                             // replaces the focused row. Only explicit navigation changes panes.
                             onFocus = { if (pane == Pane.SECTIONS) section = item },
                             onClick = {
+                                if (pane == Pane.TRAKT_SIGN_IN) traktLogin.cancel()
                                 section = item
                                 pane = Pane.ITEMS
                             }
@@ -237,13 +250,15 @@ internal fun TvSettingsScreen(
             }
             Spacer(Modifier.fillMaxHeight().width(1.dp).background(colors.surfaceVariant))
             Column(Modifier.weight(1f).padding(start = 24.dp)) {
-                val title = detail?.title ?: section.title(definitions)
+                val title = if (pane == Pane.TRAKT_SIGN_IN) R.string.connect_trakt else detail?.title ?: section.title(definitions)
                 SettingsTitle(stringResource(title))
-                if (section == SettingsSection.TRAKT && pane != Pane.CONFIRM && !state.trakt.canSignIn) {
+                if (section == SettingsSection.TRAKT && pane != Pane.CONFIRM && pane != Pane.TRAKT_SIGN_IN && !state.trakt.canSignIn) {
                     Text(state.trakt.summary, color = colors.onSurface, fontSize = 15.sp, lineHeight = 19.sp,
                         modifier = Modifier.padding(start = 5.dp, bottom = 10.dp))
                 }
-                if (pane == Pane.CONFIRM && detail != null) {
+                if (pane == Pane.TRAKT_SIGN_IN) {
+                    login?.let { TvTraktSignInPane(it, { traktLogin.start(state.trakt) }, ::back) }
+                } else if (pane == Pane.CONFIRM && detail != null) {
                     TvSettingConfirmation(detail.summaryText(state), stringResource(detail.title), ::back) {
                         back()
                         when (detail) {
@@ -330,18 +345,15 @@ internal fun TvSettingsScreen(
                                             if (destination != null) {
                                                 bookmarks = bookmarks + (section.name to row.id)
                                                 if (destination == Pane.CONFIRM) pending = row.id
+                                                if (destination == Pane.TRAKT_SIGN_IN) traktLogin.start(state.trakt)
                                                 pane = destination
                                             } else when (row) {
                                                 is SettingsRow.Toggle -> setEnabled(row.setting, row.setting !in state.enabled)
                                                 is SettingsRow.Metadata -> runMetadata(row.action)
                                                 is SettingsRow.Network -> chooseTorrentFolder()
-                                                is SettingsRow.Trakt -> {
-                                                    linking = !state.trakt.signedIn
-                                                    runTrakt(row.action)
-                                                }
                                                 is SettingsRow.Version -> openStore()
                                                 SettingsRow.Sponsor -> openLink(resources.getString(R.string.sponsor_url))
-                                                is SettingsRow.Credit, is SettingsRow.Licenses, is SettingsRow.Choice,
+                                                is SettingsRow.Trakt, is SettingsRow.Credit, is SettingsRow.Licenses, is SettingsRow.Choice,
                                                 is SettingsRow.Downloads, is SettingsRow.Account -> Unit
                                                 is SettingsRow.FontsFolder -> chooseFontsFolder()
                                                 is SettingsRow.LeaveAdvanced -> leaveAdvanced()
