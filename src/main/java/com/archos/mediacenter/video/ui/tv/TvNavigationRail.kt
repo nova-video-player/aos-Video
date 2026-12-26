@@ -182,7 +182,7 @@ internal fun TvSidebarRail(
             onClick = { onSectionClicked(TvHomeSection.MOVIES) }
         )
         TvRailItem(
-            iconRes = R.drawable.category_video_tvshow,
+            iconRes = R.drawable.ic_nav_tv_shows,
             label = stringResource(R.string.all_tv_shows),
             isExpanded = isExpanded,
             labelAlphaState = labelAlphaState,
