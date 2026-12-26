@@ -127,7 +127,15 @@ internal fun NovaNavigation.NovaNavHost() {
                         LaunchedEffect(state.saved) {
                             if (state.saved && navController.currentBackStackEntry === entry) {
                                 homeViewModel.refresh()
-                                navController.popBackStack()
+                                if (navController.previousBackStackEntry?.destination?.route == ROUTE_NON_SCRAPED) {
+                                    // The preview opened identification directly. Replace it so Back returns to the list.
+                                    val id = requireNotNull(entry.arguments).getLong(ARG_VIDEO_ID)
+                                    navController.navigate(detailsRoute(id)) {
+                                        popUpTo(entry.destination.id) { inclusive = true }
+                                    }
+                                } else {
+                                    navController.popBackStack()
+                                }
                             }
                         }
                     }

@@ -32,9 +32,11 @@ import kotlinx.coroutines.launch
 
 internal data class IdentificationState(
     val file: String = "", val query: String = "", val matches: List<VideoMatch> = emptyList(),
-    val sidecar: VideoMatch? = null, val searching: Boolean = true, val saving: Boolean = false,
+    val sidecar: VideoMatch? = null, val searching: Boolean = true, val savingMatch: VideoMatch? = null,
     val error: Int? = null, val saved: Boolean = false
-)
+) {
+    val saving get() = savingMatch != null
+}
 
 internal class VideoIdentificationViewModel(app: Application, private val handle: SavedStateHandle) :
     AndroidViewModel(app) {
@@ -89,7 +91,7 @@ internal class VideoIdentificationViewModel(app: Application, private val handle
         val source = video ?: return
         val state = current.value
         if (state.saving || state.saved || (match != state.sidecar && match !in state.matches)) return
-        current.update { it.copy(saving = true, error = null) }
+        current.update { it.copy(savingMatch = match, error = null) }
         viewModelScope.launch {
             try {
                 repository.apply(source, match)
@@ -97,7 +99,7 @@ internal class VideoIdentificationViewModel(app: Application, private val handle
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                current.update { it.copy(saving = false, error = R.string.error) }
+                current.update { it.copy(savingMatch = null, error = R.string.error) }
             }
         }
     }

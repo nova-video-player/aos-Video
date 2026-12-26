@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
@@ -42,7 +44,6 @@ internal fun TvVideoIdentificationScreen(
     val colors = NovaTheme.colors
     val edit = remember { FocusRequester() }
     var editing by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf<VideoMatch?>(null) }
     // Append a late NFO so results do not shift under a user's focus.
     val matches = remember(state.matches, state.sidecar) { state.matches + listOfNotNull(state.sidecar) }
     BackHandler(enabled = state.saving) {}
@@ -57,19 +58,36 @@ internal fun TvVideoIdentificationScreen(
             if (!state.saving && state.file.isNotEmpty()) editing = true
         }
         Text(stringResource(R.string.no_results_found_show_helper), color = colors.textSecondary, fontSize = 14.sp)
-        Text(stringResource(when {
-            state.saving -> R.string.scrap_get_title
-            state.searching -> R.string.loading
-            state.error != null -> state.error
-            matches.isEmpty() -> R.string.no_results_found
-            else -> R.string.leanback_scrap_choose_the_description
-        }), fontWeight = FontWeight.SemiBold, color = colors.onBackground, fontSize = 17.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.saving) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = colors.primary, strokeWidth = 2.dp)
+            }
+            Text(stringResource(when {
+                state.saving -> R.string.scrap_get_title
+                state.error != null -> state.error
+                state.searching -> R.string.loading
+                matches.isEmpty() -> R.string.no_results_found
+                else -> R.string.leanback_scrap_choose_the_description
+            }), fontWeight = FontWeight.SemiBold, color = colors.onBackground, fontSize = 17.sp)
+        }
         if (matches.isNotEmpty()) key(state.query) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(5.dp)) {
-                itemsIndexed(matches) { _, match ->
-                    TvFocusableCard(Modifier.width(151.dp), null, {}, {
-                        if (!state.saving) confirm = match
+                // An NFO can be selected before the online results arrive.
+                itemsIndexed(matches, key = { index, match -> if (match === state.sidecar) -1 else index }) { _, match ->
+                    val focus = remember { FocusRequester() }
+                    val selected = !state.saved && state.savingMatch === match
+                    // A fast D-pad move may have arrived before the save state was rendered.
+                    LaunchedEffect(selected) {
+                        if (selected) {
+                            focus.requestFocus()
+                            focus.captureFocus()
+                        } else {
+                            focus.freeFocus()
+                        }
+                    }
+                    TvFocusableCard(Modifier.width(151.dp), focus, {}, {
+                        if (!state.saving) save(match)
                     }, scale = 1.02f) {
                         Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(10.dp))
                             .padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -88,8 +106,4 @@ internal fun TvVideoIdentificationScreen(
     LaunchedEffect(Unit) { edit.requestFocus() }
     if (editing) VideoSearchDialog(stringResource(R.string.leanback_video_info_custom_search_file_hint),
         state.query, { editing = false }) { editing = false; find(it) }
-    confirm?.let { match ->
-        TvConfirmSetting(match.title, listOf(match.subtitle, state.file).filter { it.isNotBlank() }.joinToString("\n"),
-            { confirm = null }) { confirm = null; save(match) }
-    }
 }
