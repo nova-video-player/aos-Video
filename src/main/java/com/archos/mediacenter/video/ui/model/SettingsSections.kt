@@ -41,7 +41,7 @@ internal enum class SettingsSection(
     AUDIO(R.drawable.ic_settings_audio, Classic.KEY_AUDIO_CATEGORY),
     SUBTITLES(R.drawable.ic_settings_subtitles, Classic.KEY_SUBTITLES_CATEGORY),
     METADATA(R.drawable.ic_settings_metadata, Classic.KEY_SCRAPER_CATEGORY, R.string.tv_settings_metadata),
-    NETWORK(R.drawable.ic_settings_network, heading = R.string.tv_settings_network),
+    NETWORK(R.drawable.filetype_new_server, heading = R.string.tv_settings_network),
     TRAKT(R.drawable.ic_settings_trakt, Classic.KEY_TRAKT_CATEGORY),
     ABOUT(R.drawable.ic_settings_about, Classic.KEY_ABOUT_CATEGORY);
 
