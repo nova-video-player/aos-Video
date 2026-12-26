@@ -38,9 +38,10 @@ public final class StreamChoices {
     private static final int QUALITY_BANDWIDTH = 2;
     private static final int QUALITY_CODEC = 3;
     private static final int KEY_AUDIO = 41000;
-    private static final int AUDIO_FIELDS = 2;
+    private static final int AUDIO_FIELDS = 4;
     private static final int AUDIO_LANGUAGE = 0;
     private static final int AUDIO_NAME = 1;
+    private static final int AUDIO_TRACK = 2;
     private static final int MAX_CHOICES = 24;
 
     /** The values of the metadata the engine sent. */
@@ -83,21 +84,27 @@ public final class StreamChoices {
         public final String language;
         /** The text to show. */
         public final String label;
+        /**
+         * The number (from 1) to give the engine as extra_audio_track to play this one. It can
+         * only be played by opening the stream again.
+         */
+        public final int track;
 
-        Audio(String language, String label) {
+        Audio(String language, String label, int track) {
             this.language = language;
             this.label = label;
+            this.track = track;
         }
 
         @Override
         public boolean equals(Object other) {
             return other instanceof Audio && ((Audio) other).language.equals(language)
-                    && ((Audio) other).label.equals(label);
+                    && ((Audio) other).label.equals(label) && ((Audio) other).track == track;
         }
 
         @Override
         public int hashCode() {
-            return language.hashCode() * 31 + label.hashCode();
+            return (language.hashCode() * 31 + label.hashCode()) * 31 + track;
         }
     }
 
@@ -120,7 +127,11 @@ public final class StreamChoices {
         return qualities;
     }
 
-    /** @return the audio languages in the order the engine counts them, or null as {@link #qualities} */
+    /**
+     * @return the audio the engine can only play by opening the stream again (another group or
+     *         codec than the one played), or null as {@link #qualities}. The languages it plays
+     *         with the video are ordinary audio tracks of the engine, switched while playing.
+     */
     public static List<Audio> audio(Metadata data) {
         if (!data.has(KEY_NB_AUDIO)) return null;
         int count = Math.min(data.getInt(KEY_NB_AUDIO), MAX_CHOICES);
@@ -128,8 +139,9 @@ public final class StreamChoices {
         for (int i = 0; i < count; i++) {
             int key = KEY_AUDIO + i * AUDIO_FIELDS;
             String language = orEmpty(data.getString(key + AUDIO_LANGUAGE));
+            int track = data.has(key + AUDIO_TRACK) ? data.getInt(key + AUDIO_TRACK) : i + 1;
             audio.add(new Audio(language, audioLabel(orEmpty(data.getString(key + AUDIO_NAME)),
-                    language, i)));
+                    language, i), track));
         }
         return audio;
     }

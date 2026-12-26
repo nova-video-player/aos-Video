@@ -50,8 +50,16 @@ public class StreamChoicesTest {
             return this;
         }
 
+        Fake audio(int index, String language, String name, int track) {
+            int key = 41000 + index * 4;
+            values.put(key, language);
+            values.put(key + 1, name);
+            values.put(key + 2, track);
+            return this;
+        }
+
         Fake audio(int index, String language, String name) {
-            int key = 41000 + index * 2;
+            int key = 41000 + index * 4;
             values.put(key, language);
             values.put(key + 1, name);
             return this;
@@ -131,6 +139,22 @@ public class StreamChoicesTest {
         assertEquals("English", audio.get(0).label);
         assertEquals("Castellano", audio.get(1).label);
         assertEquals("#3", audio.get(2).label);
+    }
+
+    @Test
+    public void readsTheTrackToAskTheEngineFor() {
+        List<StreamChoices.Audio> audio = StreamChoices.audio(new Fake().audios(2)
+                .audio(0, "en", "English", 2).audio(1, "es", "Castellano", 5));
+        assertEquals(2, audio.get(0).track);
+        assertEquals(5, audio.get(1).track);
+    }
+
+    @Test
+    public void countsFromOneWhenTheEngineGivesNoTrack() {
+        List<StreamChoices.Audio> audio = StreamChoices.audio(new Fake().audios(2)
+                .audio(0, "en", "English").audio(1, "es", "Castellano"));
+        assertEquals(1, audio.get(0).track);
+        assertEquals(2, audio.get(1).track);
     }
 
     @Test

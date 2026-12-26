@@ -46,7 +46,7 @@ public final class StreamQualities {
      * @param headers those sent for the video, or null
      * @param maxHeight the preferred height, 0 for no limit
      * @param picked the quality the user asked for, or null
-     * @param audioTrack the audio language to play, counted from 1 in the list of
+     * @param audioTrack the audio to play, the {@link StreamChoices.Audio#track} of one of
      *                   {@link StreamChoices#audio}, 0 for the default one
      * @return the headers and options to open the video with, the given headers when there is
      *         nothing to add

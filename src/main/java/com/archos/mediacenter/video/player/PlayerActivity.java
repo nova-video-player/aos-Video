@@ -2534,34 +2534,37 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     }
 
     /**
-     * The engine plays one audio language of a stream offering several (HLS renditions, DASH
-     * languages). The audio menu then lists the languages of the manifest instead.
+     * The audio of a stream that the engine cannot play without opening it again (HLS renditions
+     * of another group, DASH audio of another codec). The languages it can switch to while
+     * playing are ordinary audio tracks.
      */
     private List<StreamChoices.Audio> audioAlternatives() {
         PlayerService service = PlayerService.sPlayerService;
-        if (service == null || mPlayer == null || mPlayer.getVideoMetadata() == null
-                || mPlayer.getVideoMetadata().getAudioTrackNb() != 1) {
-            return Collections.emptyList();
-        }
-        return service.getAudioAlternatives();
+        return service != null && mPlayer != null ? service.getAudioAlternatives() : Collections.emptyList();
     }
 
-    /** Lists the audio languages of the manifest in the audio menu, in place of the one the engine plays. */
+    /** @return the number of audio tracks the engine plays, they come first in the audio menu */
+    private int engineAudioTracks() {
+        return mPlayer != null && mPlayer.getVideoMetadata() != null
+                ? mPlayer.getVideoMetadata().getAudioTrackNb() : 0;
+    }
+
+    /** Adds the audio that needs the stream to be opened again after the tracks of the engine. */
     private void showAudioAlternatives() {
         List<StreamChoices.Audio> alternatives = audioAlternatives();
         if (alternatives.isEmpty() || mAudioInfoController == null) return;
-        mAudioInfoController.clear();
+        int engineTracks = engineAudioTracks();
+        if (engineTracks == 0 || mAudioInfoController.getTrackCount() != engineTracks) return;
         for (StreamChoices.Audio track : alternatives) {
             mAudioInfoController.addTrack(track.label, "", false);
         }
-        mAudioInfoController.setTrack(PlayerService.sPlayerService.getAudioAlternative());
         refreshAudioTracksTVMenu();
     }
 
-    /** Opens the stream again, at the same position, with another audio language. */
-    private void switchAudioAlternative(int position) {
+    /** Opens the stream again, at the same position, with another audio of the manifest. */
+    private void switchAudioAlternative(int alternative) {
         PlayerService service = PlayerService.sPlayerService;
-        if (service == null || !service.selectAudioAlternative(position)) return;
+        if (service == null || !service.selectAudioAlternative(alternative)) return;
         stop();
         mResumeFromLast = true;
         start();
@@ -4364,16 +4367,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     }
 
     public void switchAudioTrack() {
-        List<StreamChoices.Audio> alternatives = audioAlternatives();
-        if (!alternatives.isEmpty()) {
-            PlayerService service = PlayerService.sPlayerService;
-            mPlayerController.updateToast(getResources().getText(R.string.player_audio_track_toast) + " "
-                    + alternatives.get((service.getAudioAlternative() + 1) % alternatives.size()).label);
-            switchAudioAlternative((service.getAudioAlternative() + 1) % alternatives.size());
-            return;
-        }
-        if (mAudioInfoController.getTrackCount() > 1) {
-            int newAudioTrack = (mVideoInfo.audioTrack + 1) % mAudioInfoController.getTrackCount();
+        // the audio that needs the stream to be opened again is only picked in the menu
+        int tracks = Math.min(mAudioInfoController.getTrackCount(), engineAudioTracks());
+        if (tracks > 1) {
+            int newAudioTrack = (mVideoInfo.audioTrack + 1) % tracks;
             if (log.isDebugEnabled()) log.debug("switchAudioTrack: circular increment from {} to  {}", mVideoInfo.audioTrack, newAudioTrack);
             if (setPlayerAudioTrack(newAudioTrack)) {
                 mVideoInfo.audioTrack = newAudioTrack;
@@ -4459,8 +4456,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         if (mPlayer.isBusy())
             return false;
         log.info("onTrackSelected(" + position + "): " + name);
-        if (Objects.equals(trackInfoController, mAudioInfoController) && !audioAlternatives().isEmpty()) {
-            switchAudioAlternative(position);
+        if (Objects.equals(trackInfoController, mAudioInfoController)
+                && position >= engineAudioTracks() && !audioAlternatives().isEmpty()) {
+            switchAudioAlternative(position - engineAudioTracks());
             return false;
         }
         if (Objects.equals(trackInfoController, mAudioInfoController)) {

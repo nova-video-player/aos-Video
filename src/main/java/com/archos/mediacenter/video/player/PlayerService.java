@@ -355,7 +355,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private List<StreamChoices.Quality> mStreamQualities = Collections.emptyList();
     private StreamChoices.Quality mStreamQuality; // null: automatic
     private List<StreamChoices.Audio> mAudioAlternatives = Collections.emptyList();
-    private int mAudioChoice; // 0-based in mAudioAlternatives
+    private int mAudioChoice; // extra_audio_track asked for when the stream was opened, 0 for the default
     // subtitle addresses given in the same way, and the file downloaded from the first one
     private List<SubtitleLink> mSubtitleLinks = Collections.emptyList();
     private String mLinkedSubtitleFile;
@@ -1129,7 +1129,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     }
                     if (StreamQualities.isWeb(videoUri)) {
                         extras = StreamQualities.options(extras, preferredStreamHeight(), mStreamQuality,
-                                mAudioChoice > 0 ? mAudioChoice + 1 : 0);
+                                mAudioChoice);
                     }
                     player.setVideoURI(uri, extras);
                 }
@@ -1171,34 +1171,35 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 ? mStreamQualities : Collections.emptyList();
     }
 
-    /** @return the audio languages of the stream, empty when it has no alternatives to choose from */
+    /**
+     * @return the audio the engine can only play by opening the stream again, empty when there is
+     *         none. The other languages of the stream are audio tracks of the engine.
+     */
     public List<StreamChoices.Audio> getAudioAlternatives() {
-        return Objects.equals(mUri, mStreamQualityUri) && mAudioAlternatives.size() > 1
-                ? mAudioAlternatives : Collections.emptyList();
-    }
-
-    /** @return the position in {@link #getAudioAlternatives()} of the language played */
-    public int getAudioAlternative() {
-        return mAudioChoice;
+        return Objects.equals(mUri, mStreamQualityUri) ? mAudioAlternatives : Collections.emptyList();
     }
 
     /**
-     * Picks an audio language. The video must be opened again for it.
+     * Picks one of {@link #getAudioAlternatives()}. The video must be opened again for it.
      *
      * @return true if the caller has to stop its frontend and call {@link #retryPlayback()}
      */
     public boolean selectAudioAlternative(int position) {
-        if (position == mAudioChoice || position < 0 || position >= getAudioAlternatives().size()
-                || mPlayer == null || mVideoInfo == null) {
+        List<StreamChoices.Audio> alternatives = getAudioAlternatives();
+        if (position < 0 || position >= alternatives.size() || mPlayer == null || mVideoInfo == null) {
             return false;
         }
+        int track = alternatives.get(position).track;
+        if (track == mAudioChoice) return false;
         if (mPlayer.getDuration() > 0) {
             prepareRetryFromCurrentPosition();
         } else {
             mPlaybackSession.select(ResumeSource.LIVE, 0);
         }
-        mAudioChoice = position;
-        if (log.isDebugEnabled()) log.debug("selectAudioAlternative: language {} of {}", position + 1, getAudioAlternatives().size());
+        mAudioChoice = track;
+        // the engine reports what it cannot switch to again when it has opened the stream
+        mAudioAlternatives = Collections.emptyList();
+        if (log.isDebugEnabled()) log.debug("selectAudioAlternative: audio track {} of the manifest", track);
         return true;
     }
 
