@@ -19,12 +19,14 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 
 import androidx.preference.PreferenceManager;
 
 import com.archos.environment.ArchosUtils;
+import com.archos.mediacenter.utils.simkl.Simkl;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
@@ -189,6 +191,12 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
                 }
                 TorrentObserverService.staticExitProcess();
                 TorrentObserverService.killProcess();
+                if (isFinished) {
+                    stopSimkl(100);
+                } else {
+                    int progress = getPercentProgress(position);
+                    stopSimkl(progress);
+                }
             } else { // case already treated by return
                 // data = null, could be vlc (not following its spec) or hitting back before selecting external player
                 if (log.isDebugEnabled()) log.debug("onActivityResult: data is null!");
@@ -204,6 +212,14 @@ public class ExternalPlayerResultListener implements ExternalPlayerWithResultSta
         return progress;
     }
 
+    private void stopSimkl(int percentProgress) {
+        if (!PrivateMode.isActive() && mVideoDbInfo != null) {
+            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(mContext);
+            if (Simkl.isLiveScrobblingEnabled(prefs)) {
+                Simkl.scrobbleStop(mVideoDbInfo, percentProgress, prefs);
+            }
+        }
+    }
     @Override
     public void onVideoDb(VideoDbInfo info, VideoDbInfo remoteInfo) {
         mVideoDbInfo = info;
