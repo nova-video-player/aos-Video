@@ -1167,4 +1167,48 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Continue Watching on home screen</string>
     <string name="preferences_enable_watch_next_summary">Show partially watched videos and next episodes in the Android TV / Google TV Continue Watching row</string>
+
+    <!-- Simplified Interface Mode -->
+    <string name="preferences_simplified_interface_title">Simplified Interface Mode</string>
+    <string name="preferences_simplified_interface_summary">Restrict advanced menus and destructive actions to prevent accidental changes</string>
+    <string name="preferences_simplified_interface_enable_title">Enable Simplified Interface Mode</string>
+    <string name="preferences_simplified_interface_enable_summary">Hold OK or press and hold the Settings icon for 4 seconds to temporarily disable for 5 minutes</string>
+    <string name="preferences_simplified_interface_customize_title">Customize Simplified Interface Mode</string>
+    <string name="preferences_simplified_interface_customize_summary">Choose which features are hidden or disabled while active</string>
+    <string name="simple_mode_cat_navigation">Navigation / Home screen</string>
+    <string name="simple_mode_hide_network_title">Hide Network</string>
+    <string name="simple_mode_hide_network_summary">Hide network shares and servers (SMB, UPnP, FTP, etc.)</string>
+    <string name="simple_mode_hide_usb_sd_title">Hide USB / SD external storage</string>
+    <string name="simple_mode_hide_usb_sd_summary">Hide connected USB drives, SD cards, and other external storage</string>
+    <string name="simple_mode_hide_internal_unscraped_title">Hide Internal storage &amp; Unscraped videos</string>
+    <string name="simple_mode_hide_internal_unscraped_summary">Hide local internal folders and unscraped video entries</string>
+    <string name="simple_mode_hide_legacy_ui_title">Hide Legacy UI</string>
+    <string name="simple_mode_hide_legacy_ui_summary">Hide the Legacy UI icon from the home screen</string>
+    <string name="simple_mode_hide_private_mode_title">Hide Private Mode</string>
+    <string name="simple_mode_hide_private_mode_summary">Hide the Private Mode icon from the home screen</string>
+    <string name="simple_mode_hide_lists_title">Hide Lists</string>
+    <string name="simple_mode_hide_lists_summary">Hide video lists and playlist actions</string>
+    <string name="simple_mode_cat_actions">Video &amp; Series Actions</string>
+    <string name="simple_mode_disable_delete_title">Disable Delete file</string>
+    <string name="simple_mode_disable_delete_summary">Prevent deleting video files from storage or network</string>
+    <string name="simple_mode_disable_edit_scrape_title">Disable Edit info / Re-scrape / Search metadata</string>
+    <string name="simple_mode_disable_edit_scrape_summary">Hide scraping, unscraping, indexing, and metadata editing actions</string>
+    <string name="simple_mode_disable_hide_title">Disable Hide item</string>
+    <string name="simple_mode_disable_hide_summary">Prevent hiding videos or shows from the library</string>
+    <string name="simple_mode_disable_mark_show_watched_title">Disable Mark entire series as watched</string>
+    <string name="simple_mode_disable_mark_show_watched_summary">Hide the watched/unwatched action on series pages while keeping it on individual episodes</string>
+    <string name="simple_mode_disable_mark_video_watched_title">Disable Mark as watched on videos / episodes</string>
+    <string name="simple_mode_disable_mark_video_watched_summary">Hide the watched/unwatched action on individual movie and episode pages</string>
+    <string name="simple_mode_hide_subtitle_actions_title">Hide subtitle download / selection</string>
+    <string name="simple_mode_hide_subtitle_actions_summary">Hide "Get subtitles online" and "Select subtitle file" buttons on video detail pages</string>
+    <string name="simple_mode_cat_player">Player / Settings</string>
+    <string name="simple_mode_hide_player_advanced_title">Hide advanced player options</string>
+    <string name="simple_mode_hide_player_advanced_summary">Hide subtitle settings/delay, audio delay/speed/filters, technical info, format, and settings in the player</string>
+    <string name="simple_mode_bypass_dialog_title">Simplified Interface Mode</string>
+    <string name="simple_mode_bypass_dialog_message">Do you want to disable Simplified Interface Mode for 5 minutes?</string>
+    <string name="simple_mode_bypass_confirm">Disable for 5 min</string>
+    <string name="simple_mode_bypass_activated">Simplified Interface Mode disabled for 5 minutes</string>
+    <string name="simple_mode_reactivate_title">Re-enable simplified mode</string>
+    <string name="simple_mode_reactivated">Simplified Interface Mode re-enabled</string>
+    <string name="simple_mode_settings_hold_hint">Hold Settings for 4 seconds to disable Simplified Mode (5 min)</string>
 </resources>

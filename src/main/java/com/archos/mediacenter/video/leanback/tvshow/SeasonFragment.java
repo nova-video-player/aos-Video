@@ -158,6 +158,9 @@ public class SeasonFragment extends BrowseSupportFragment implements LoaderManag
             public void onItemClicked(Presenter.ViewHolder itemViewHolder, Object item, RowPresenter.ViewHolder rowViewHolder, Row row) {
                 if (item == null) {
                     if (mActionId == TvshowActionAdapter.ACTION_MARK_SHOW_AS_WATCHED || mActionId == TvshowActionAdapter.ACTION_MARK_SHOW_AS_NOT_WATCHED) {
+                        if (com.archos.mediacenter.video.utils.SimplifiedModeManager.shouldDisableMarkShowWatched(getActivity())) {
+                            return;
+                        }
                         boolean allEpisodesWatched = true;
     
                         for (int i = 1; i < mSeasonsAdapter.size(); i++) {
@@ -188,6 +191,9 @@ public class SeasonFragment extends BrowseSupportFragment implements LoaderManag
                         getActivity().setResult(Activity.RESULT_OK);
                     }
                     else if (mActionId == TvshowActionAdapter.ACTION_UNINDEX) {
+                        if (com.archos.mediacenter.video.utils.SimplifiedModeManager.shouldDisableHide(getActivity())) {
+                            return;
+                        }
                         for (int i = 1; i < mSeasonsAdapter.size(); i++) {
                             Season season = (Season)mSeasonsAdapter.get(i);
         
@@ -195,6 +201,9 @@ public class SeasonFragment extends BrowseSupportFragment implements LoaderManag
                         }
                     }
                     else if (mActionId == TvshowActionAdapter.ACTION_DELETE) {
+                        if (com.archos.mediacenter.video.utils.SimplifiedModeManager.shouldDisableDelete(getActivity())) {
+                            return;
+                        }
                         SeasonPresenter.VideoViewHolder vh = (SeasonPresenter.VideoViewHolder)itemViewHolder;
 
                         if (!vh.getConfirmDelete()) {
@@ -231,6 +240,9 @@ public class SeasonFragment extends BrowseSupportFragment implements LoaderManag
                 Season season = (Season)item;
                 
                 if (mActionId == TvshowActionAdapter.ACTION_MARK_SHOW_AS_WATCHED || mActionId == TvshowActionAdapter.ACTION_MARK_SHOW_AS_NOT_WATCHED) {
+                    if (com.archos.mediacenter.video.utils.SimplifiedModeManager.shouldDisableMarkShowWatched(getActivity())) {
+                        return;
+                    }
                     if (season.allEpisodesWatched()) {
                         DbUtils.markAsNotRead(getActivity(), season);
                     }
@@ -241,9 +253,15 @@ public class SeasonFragment extends BrowseSupportFragment implements LoaderManag
                     getActivity().setResult(Activity.RESULT_OK);
                 }
                 else if (mActionId == TvshowActionAdapter.ACTION_UNINDEX) {
+                    if (com.archos.mediacenter.video.utils.SimplifiedModeManager.shouldDisableHide(getActivity())) {
+                        return;
+                    }
                     DbUtils.markAsHiddenByUser(getActivity(), season);
                 }
                 else if (mActionId == TvshowActionAdapter.ACTION_DELETE) {
+                    if (com.archos.mediacenter.video.utils.SimplifiedModeManager.shouldDisableDelete(getActivity())) {
+                        return;
+                    }
                     SeasonPresenter.VideoViewHolder vh = (SeasonPresenter.VideoViewHolder)itemViewHolder;
 
                     if (!vh.getConfirmDelete()) {

@@ -1354,6 +1354,18 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             });
         }
 
+        Preference simpleModeCategory = findPreference("category_simplified_interface");
+        if (simpleModeCategory != null) {
+            simpleModeCategory.setVisible(UiChoiceDialog.applicationIsInLeanbackMode(getActivity()));
+        }
+        Preference simpleModePref = findPreference(SimplifiedModeManager.KEY_SIMPLE_MODE_ENABLED);
+        if (simpleModePref != null) {
+            simpleModePref.setOnPreferenceChangeListener((preference, newValue) -> {
+                SimplifiedModeManager.clearTemporaryBypass(getActivity());
+                return true;
+            });
+        }
+
         // FIXME: for now feature watch up next is disabled because makes the interface crash
         if (mWatchingUpNext != null && !MainFragment.FEATURE_WATCH_UP_NEXT) {
             mWatchingUpNext.setVisible(false);

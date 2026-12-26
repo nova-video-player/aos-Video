@@ -22,6 +22,7 @@ import androidx.leanback.widget.SparseArrayObjectAdapter;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.adapters.object.Collection;
 import com.archos.mediacenter.video.browser.adapters.object.Tvshow;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 
 import java.util.ArrayList;
 
@@ -48,26 +49,34 @@ public class TvshowActionAdapter extends SparseArrayObjectAdapter {
         mContext = context;
         set(ACTION_PLAY, new Action(ACTION_PLAY, context.getString(R.string.play_selection)));
         set(ACTION_MORE_DETAILS, new Action(ACTION_MORE_DETAILS, context.getString(R.string.leanback_action_more_details)));
-        if (tvshow.isWatched()) {
+        update(tvshow);
+    }
+
+    public void update(Tvshow tvshow) {
+        if (SimplifiedModeManager.shouldDisableMarkShowWatched(mContext)) {
+            clear(ACTION_MARK_SHOW_AS_WATCHED);
+            clear(ACTION_MARK_SHOW_AS_NOT_WATCHED);
+        } else if (tvshow.isWatched()) {
             clear(ACTION_MARK_SHOW_AS_WATCHED);
             set(ACTION_MARK_SHOW_AS_NOT_WATCHED, new Action(ACTION_MARK_SHOW_AS_WATCHED, mContext.getString(R.string.mark_as_not_watched)));
         } else {
             clear(ACTION_MARK_SHOW_AS_NOT_WATCHED);
             set(ACTION_MARK_SHOW_AS_WATCHED, new Action(ACTION_MARK_SHOW_AS_WATCHED, mContext.getString(R.string.mark_as_watched)));
         }
-        set(ACTION_UNINDEX, new Action(ACTION_UNINDEX, context.getString(R.string.video_browser_unindex_file)));
-        set(ACTION_CHANGE_INFO, new Action(ACTION_CHANGE_INFO, context.getString(R.string.scrap_change)));
-        set(ACTION_DELETE, new Action(ACTION_DELETE, context.getString(R.string.delete)));
-        update(tvshow);
-    }
-
-    public void update(Tvshow tvshow) {
-        if (tvshow.isWatched()) {
-            clear(ACTION_MARK_SHOW_AS_WATCHED);
-            set(ACTION_MARK_SHOW_AS_NOT_WATCHED, new Action(ACTION_MARK_SHOW_AS_WATCHED, mContext.getString(R.string.mark_as_not_watched)));
+        if (SimplifiedModeManager.shouldDisableHide(mContext)) {
+            clear(ACTION_UNINDEX);
         } else {
-            clear(ACTION_MARK_SHOW_AS_NOT_WATCHED);
-            set(ACTION_MARK_SHOW_AS_WATCHED, new Action(ACTION_MARK_SHOW_AS_WATCHED, mContext.getString(R.string.mark_as_watched)));
+            set(ACTION_UNINDEX, new Action(ACTION_UNINDEX, mContext.getString(R.string.video_browser_unindex_file)));
+        }
+        if (SimplifiedModeManager.shouldDisableEditAndScrape(mContext)) {
+            clear(ACTION_CHANGE_INFO);
+        } else {
+            set(ACTION_CHANGE_INFO, new Action(ACTION_CHANGE_INFO, mContext.getString(R.string.scrap_change)));
+        }
+        if (SimplifiedModeManager.shouldDisableDelete(mContext)) {
+            clear(ACTION_DELETE);
+        } else {
+            set(ACTION_DELETE, new Action(ACTION_DELETE, mContext.getString(R.string.delete)));
         }
         notifyChanged();
     }

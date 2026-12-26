@@ -138,6 +138,7 @@ import com.archos.mediacenter.video.utils.DbUtils;
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener;
 import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter;
 import com.archos.mediacenter.video.utils.PlayUtils;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 import com.archos.mediacenter.video.utils.StoreRatingDialogBuilder;
 import com.archos.mediacenter.video.utils.SubtitlesDownloaderActivity2;
 import com.archos.mediacenter.video.utils.VideoMetadata;
@@ -534,6 +535,9 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                     }
                 }
                 else if (item instanceof ScraperImage) {
+                    if (SimplifiedModeManager.shouldDisableEditAndScrape(getActivity())) {
+                        return;
+                    }
                     if (row == mPostersRow) {
                         int season = -1;
                         if (mVideo instanceof Episode) {
@@ -730,6 +734,13 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
             mFirstOnResume = true; // trigger reload of the info
         }
 
+        if (!mFirstOnResume && !mResumeFromPlayer && mVideo != null && mDetailsOverviewRow != null
+                && mDetailsOverviewRow.getActionsAdapter() instanceof VideoActionAdapter) {
+            ((VideoActionAdapter) mDetailsOverviewRow.getActionsAdapter()).update(
+                    mVideo, mLaunchedFromPlayer, mShouldDisplayRemoveFromList,
+                    mShouldDisplayConfirmDelete, mNextEpisode, mIsTvEpisode);
+        }
+
         // Launch the first details task
         if (mFirstOnResume) {
             if (log.isDebugEnabled()) log.debug("onResume: mFirstOnResume");
@@ -923,20 +934,41 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 }
             }
             else if (action.getId() == VideoActionAdapter.ACTION_INDEX) {
+                if (SimplifiedModeManager.shouldDisableEditAndScrape(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 VideoStore.requestIndexing(mVideo.getFileUri(), getActivity());
             }
             else if (action.getId() == VideoActionAdapter.ACTION_UNINDEX) {
+                if (SimplifiedModeManager.shouldDisableHide(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 DbUtils.markAsHiddenByUser(getActivity(), mVideo);
             }
             else if (action.getId() == VideoActionAdapter.ACTION_DELETE) {
+                if (SimplifiedModeManager.shouldDisableDelete(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 mShouldDisplayConfirmDelete = true;
                 
                 ((VideoActionAdapter)mDetailsOverviewRow.getActionsAdapter()).update(mVideo, mLaunchedFromPlayer, mShouldDisplayRemoveFromList, mShouldDisplayConfirmDelete, mNextEpisode, mIsTvEpisode);
             }
             else if (action.getId() == VideoActionAdapter.ACTION_CONFIRM_DELETE) {
+                if (SimplifiedModeManager.shouldDisableDelete(getActivity())) {
+                    mShouldDisplayConfirmDelete = false;
+                    refreshVideoActions();
+                    return;
+                }
                 deleteFile_async(mVideo);
             }
             else if (action.getId() == VideoActionAdapter.ACTION_SCRAP) {
+                if (SimplifiedModeManager.shouldDisableEditAndScrape(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 if (!NetworkState.isNetworkConnected(getActivity())) {
                     Toast.makeText(getActivity(), R.string.scrap_no_network, Toast.LENGTH_SHORT).show();
                 } else {
@@ -945,12 +977,24 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                     mVideoIndexing.getInfo(VideoDetailsFragment.this, mVideo, intent);
                 }
             } else if (action.getId() == VideoActionAdapter.ACTION_UNSCRAP) {
+                if (SimplifiedModeManager.shouldDisableEditAndScrape(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 DbUtils.deleteScraperInfo(getActivity(),mVideo); // TODO should probably be in an async task
             }
             else if (action.getId() == VideoActionAdapter.ACTION_HIDE) {
+                if (SimplifiedModeManager.shouldDisableHide(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 DbUtils.markAsHiddenByUser(getActivity(), mVideo);
             }
             else if (action.getId() == VideoActionAdapter.ACTION_ADD_TO_LIST) {
+                if (SimplifiedModeManager.shouldHideLists(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 Bundle bundle = new Bundle();
                 bundle.putSerializable(ListDialog.EXTRA_VIDEO, mVideo);
                 ListDialog dialog = new ListDialog();
@@ -958,6 +1002,10 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 dialog.show(getParentFragmentManager(), "list_dialog");
             }
             else if (action.getId() == VideoActionAdapter.ACTION_REMOVE_FROM_LIST) {
+                if (SimplifiedModeManager.shouldHideLists(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 BaseTags metadata = mVideo.getFullScraperTags(getActivity());
                 boolean isEpisode = metadata instanceof EpisodeTags;
                 VideoStore.VideoList.VideoItem videoItem  = new VideoStore.VideoList.VideoItem(-1,!isEpisode?(int)metadata.getOnlineId():-1, isEpisode?(int)metadata.getOnlineId():-1, VideoStore.List.SyncStatus.STATUS_DELETED);
@@ -967,6 +1015,10 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 TraktService.sync(ArchosUtils.getGlobalContext(), TraktService.FLAG_SYNC_AUTO);
             }
             else if (action.getId() == VideoActionAdapter.ACTION_UNHIDE) {
+                if (SimplifiedModeManager.shouldDisableHide(getActivity())) {
+                    refreshVideoActions();
+                    return;
+                }
                 DbUtils.markAsNotHiddenByUser(getActivity(), mVideo);
             }
             else if (action.getId() == VideoActionAdapter.ACTION_MARK_AS_WATCHED) {
@@ -2533,6 +2585,15 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         if (log.isDebugEnabled()) log.debug("onDeleteSuccess");
     }
     //---------------------------------------------------
+
+    private void refreshVideoActions() {
+        if (mVideo != null && mDetailsOverviewRow != null
+                && mDetailsOverviewRow.getActionsAdapter() instanceof VideoActionAdapter) {
+            ((VideoActionAdapter) mDetailsOverviewRow.getActionsAdapter()).update(
+                    mVideo, mLaunchedFromPlayer, mShouldDisplayRemoveFromList,
+                    mShouldDisplayConfirmDelete, mNextEpisode, mIsTvEpisode);
+        }
+    }
 
     private void deleteFile_async(Video video) {
         if (log.isDebugEnabled()) log.debug("deleteFile_async: {}", video.getFileUri());

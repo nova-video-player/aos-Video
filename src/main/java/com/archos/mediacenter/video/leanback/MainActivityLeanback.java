@@ -34,6 +34,8 @@ import androidx.preference.PreferenceManager;
 import androidx.annotation.NonNull;
 
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewConfiguration;
 
 import com.archos.mediacenter.video.CustomApplication;
@@ -44,6 +46,7 @@ import com.archos.mediacenter.video.UiChoiceDialog;
 import com.archos.mediacenter.video.browser.BootupRecommandationService;
 import com.archos.mediacenter.video.browser.PermissionChecker;
 import com.archos.mediacenter.video.leanback.settings.VideoSettingsActivity;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 import com.archos.mediacenter.video.utils.ThemeManager;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 import com.archos.mediacenter.video.leanback.channels.ChannelManager;
@@ -65,6 +68,7 @@ public class MainActivityLeanback extends LeanbackActivity {
     private String mCurrentUiModeLeanback;
     private PermissionChecker mPermissionChecker;
     private SharedPreferences.OnSharedPreferenceChangeListener mThemeChangeListener;
+    private SimplifiedModeManager.LongPressHelper mSimplifiedModeLongPressHelper;
 
     private final ActivityResultLauncher<Intent> preferencesLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -120,6 +124,13 @@ public class MainActivityLeanback extends LeanbackActivity {
         ((CustomApplication) getApplication()).loadLocale();
 
         super.onCreate(savedInstanceState);
+        mSimplifiedModeLongPressHelper = new SimplifiedModeManager.LongPressHelper(this, () -> {
+            MainFragment mainFragment = (MainFragment) getSupportFragmentManager()
+                    .findFragmentById(R.id.main_browse_fragment);
+            if (mainFragment != null) {
+                mainFragment.refreshSimplifiedModeState();
+            }
+        });
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             private long mBackStartedAt;
@@ -221,8 +232,38 @@ public class MainActivityLeanback extends LeanbackActivity {
 
 
     @Override
+    public void onPause() {
+        if (mSimplifiedModeLongPressHelper != null) {
+            mSimplifiedModeLongPressHelper.cancel();
+        }
+        super.onPause();
+    }
+
+    public boolean handleSettingsIconTouch(View view, MotionEvent event) {
+        return mSimplifiedModeLongPressHelper != null
+                && mSimplifiedModeLongPressHelper.onTouchEvent(view, event);
+    }
+
+    @SuppressLint("RestrictedApi")
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (mSimplifiedModeLongPressHelper != null) {
+            MainFragment mainFragment = (MainFragment) getSupportFragmentManager()
+                    .findFragmentById(R.id.main_browse_fragment);
+            boolean onSettingsIcon = mainFragment != null && mainFragment.isPreferencesIconSelected();
+            if (mSimplifiedModeLongPressHelper.onDispatchKeyEvent(event, onSettingsIcon)) {
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
     protected void onDestroy(){
         log.warn("onDestroy: MainActivityLeanback instance destroyed: {}", this.hashCode());
+        if (mSimplifiedModeLongPressHelper != null) {
+            mSimplifiedModeLongPressHelper.dismissDialog();
+        }
         // Unregister theme change listener
         if (mThemeChangeListener != null) {
             PreferenceManager.getDefaultSharedPreferences(this)

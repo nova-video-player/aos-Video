@@ -24,6 +24,7 @@ import com.archos.mediacenter.video.browser.adapters.object.Episode;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
 import com.archos.mediacenter.video.info.VideoIndexing;
 import com.archos.mediacenter.video.player.PlayerActivity;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -194,7 +195,33 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
             clear(ACTION_UNSCRAP);
         }
         mCurrentLocalResume = video.getResumeMs();
+        applySimplifiedModeRestrictions();
         notifyChanged();
+    }
+
+    private void applySimplifiedModeRestrictions() {
+        if (SimplifiedModeManager.shouldDisableDelete(mContext)) {
+            clear(ACTION_DELETE);
+            clear(ACTION_CONFIRM_DELETE);
+        }
+        if (SimplifiedModeManager.shouldDisableEditAndScrape(mContext)) {
+            clear(ACTION_SCRAP);
+            clear(ACTION_UNSCRAP);
+            clear(ACTION_INDEX);
+        }
+        if (SimplifiedModeManager.shouldDisableHide(mContext)) {
+            clear(ACTION_HIDE);
+            clear(ACTION_UNHIDE);
+            clear(ACTION_UNINDEX);
+        }
+        if (SimplifiedModeManager.shouldHideLists(mContext)) {
+            clear(ACTION_ADD_TO_LIST);
+            clear(ACTION_REMOVE_FROM_LIST);
+        }
+        if (SimplifiedModeManager.shouldDisableMarkVideoWatched(mContext)) {
+            clear(ACTION_MARK_AS_WATCHED);
+            clear(ACTION_MARK_AS_NOT_WATCHED);
+        }
     }
     //differs from VideoDetailsFragment
     private boolean foundDifferencesRequiringDetailsUpdate(Video v1, Video v2, int oldRemoteResume) {
@@ -291,6 +318,7 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         mNextEpisodeFirst = nextEpisodeFirst;
         setNextEpisodeAction(mHasNextEpisode, nextEpisodeFirst);
         mCurrentLocalResume = video.getResumeMs();
+        applySimplifiedModeRestrictions();
         notifyChanged();
     }
 
@@ -323,6 +351,7 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         clear(ACTION_ADD_TO_LIST);
 
         set(ACTION_INDEX, new Action(ACTION_INDEX, context.getString(R.string.video_browser_index_file)));
+        applySimplifiedModeRestrictions();
     }
 
     public void updateToNonScraped(Context context) {
@@ -334,5 +363,6 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         clear(ACTION_LIST_EPISODES);
         clear(ACTION_UNSCRAP);
         set(ACTION_SCRAP, new Action(ACTION_SCRAP, context.getString(R.string.leanback_scrap)));
+        applySimplifiedModeRestrictions();
     }
 }
