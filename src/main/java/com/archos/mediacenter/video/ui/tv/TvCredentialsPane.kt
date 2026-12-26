@@ -97,7 +97,7 @@ internal fun TvCredentialsPane(onExit: () -> Unit, model: CredentialsViewModel =
             var returnToDelete by remember(login) { mutableStateOf(false) }
             if (deleting) {
                 TvSettingConfirmation(login.server + "\n" + stringResource(R.string.confirm_delete),
-                    stringResource(R.string.delete), ::back) {
+                    stringResource(R.string.delete), ::back, focusCancel = true) {
                     deleting = false
                     model.delete()
                 }

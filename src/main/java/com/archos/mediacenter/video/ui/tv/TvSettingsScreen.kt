@@ -269,7 +269,7 @@ internal fun TvSettingsScreen(
                 if (pane == Pane.TRAKT_SIGN_IN) {
                     login?.let { TvTraktSignInPane(it, { traktLogin.start(state.trakt) }, ::back) }
                 } else if (pane == Pane.CONFIRM && detail != null) {
-                    TvSettingConfirmation(detail.summaryText(state), stringResource(detail.title), ::back) {
+                    TvSettingConfirmation(detail.summaryText(state), stringResource(detail.title), ::back, focusCancel = true) {
                         back()
                         when (detail) {
                             is SettingsRow.Metadata -> runMetadata(detail.action)

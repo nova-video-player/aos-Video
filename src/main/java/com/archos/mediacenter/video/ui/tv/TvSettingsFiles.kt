@@ -70,9 +70,10 @@ internal fun TvTorrentFolderPane(files: SettingsFiles, saved: String, onExit: ()
             }
             if (current == null || (folder == null && current.folders.isEmpty())) {
                 SettingsMessage(stringResource(R.string.file_access_error) + folder?.let { "\n" + it.path }.orEmpty())
-                SettingsButton(if (folder == null) stringResource(android.R.string.cancel) else storage, focus,
+                SettingsButton(if (folder == null) stringResource(android.R.string.cancel) else storage, focus.takeIf { folder != null },
                     onClick = { if (folder == null) onExit() else path = null })
-                SettingsButton(stringResource(R.string.trakt_device_auth_retry), null, onClick = { refresh++ })
+                SettingsButton(stringResource(R.string.trakt_device_auth_retry), focus.takeIf { folder == null },
+                    onClick = { refresh++ })
             } else {
                 if (folder != null) {
                     val root = requireNotNull(current.root)
@@ -145,12 +146,12 @@ internal fun TvRestorePane(files: SettingsFiles, onExit: () -> Unit) {
                 val info = listOf(backup.file.name, Formatter.formatFileSize(LocalContext.current, backup.size),
                     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(backup.modified)))
                 TvSettingConfirmation(info.joinToString("   ·   ") + "\n\n" + stringResource(R.string.media_library_import_summary),
-                    stringResource(android.R.string.ok), onExit) { reviewed = true }
+                    stringResource(android.R.string.ok), onExit, focusCancel = true) { reviewed = true }
             } else if (submitting) {
                 FileProgress(R.string.loading, onExit)
             } else {
                 TvSettingConfirmation(stringResource(R.string.settings_restore_warning),
-                    stringResource(R.string.media_library_import_button_confirm), onExit) {
+                    stringResource(R.string.media_library_import_button_confirm), onExit, focusCancel = true) {
                     if (!submitting) {
                         submitting = true
                         scope.launch {
@@ -179,14 +180,15 @@ internal fun TvDiagnosticsPane(files: SettingsFiles, share: (File) -> Boolean, o
     when {
         preparing -> FileProgress(R.string.zipping_library_before_mailing, onExit)
         ready != null -> TvSettingConfirmation(stringResource(error ?: R.string.settings_diagnostics_ready),
-            stringResource(R.string.settings_share_database), onExit) {
+            stringResource(R.string.settings_share_database), onExit, focusCancel = true) {
             if (share(ready)) {
                 shared = true
                 onExit()
             } else error = R.string.no_email_installed
         }
         else -> TvSettingConfirmation(stringResource(error ?: R.string.settings_diagnostics_consent),
-            stringResource(if (error == null) R.string.settings_prepare_database else R.string.trakt_device_auth_retry), onExit) {
+            stringResource(if (error == null) R.string.settings_prepare_database else R.string.trakt_device_auth_retry),
+            onExit, focusCancel = true) {
             if (!preparing) {
                 preparing = true
                 error = null

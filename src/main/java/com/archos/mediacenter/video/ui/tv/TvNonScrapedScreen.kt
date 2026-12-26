@@ -268,13 +268,13 @@ internal fun TvNonScrapedScreen(
         model.search(it)
     }
     if (confirmRetry) TvConfirmSetting(stringResource(R.string.unmatched_retry),
-        stringResource(R.string.unmatched_retry_message), { confirmRetry = false }) {
+        stringResource(R.string.unmatched_retry_message), { confirmRetry = false }, focusCancel = true) {
         confirmRetry = false
         retryIdentification()
     }
     remove?.let { targets ->
         TvConfirmSetting(stringResource(R.string.video_browser_unindex_file),
-            stringResource(R.string.unmatched_remove, targets.size), { remove = null }) {
+            stringResource(R.string.unmatched_remove, targets.size), { remove = null }, focusCancel = true) {
             remove = null
             model.change(targets, FileAction.UNINDEX, refreshHome)
         }

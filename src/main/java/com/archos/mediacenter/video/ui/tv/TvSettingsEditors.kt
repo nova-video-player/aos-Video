@@ -55,14 +55,26 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 
 @Composable
-internal fun TvSettingConfirmation(summary: String?, action: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
-    val cancel = remember { FocusRequester() }
+internal fun TvSettingConfirmation(
+    summary: String?,
+    action: String,
+    onCancel: () -> Unit,
+    focusCancel: Boolean = false,
+    onConfirm: () -> Unit
+) {
     Column(Modifier.settingsPane(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!summary.isNullOrBlank()) SettingsMessage(summary)
-        SettingsButton(stringResource(android.R.string.cancel), cancel, onClick = onCancel)
-        SettingsButton(action, null, onClick = onConfirm)
+        TvConfirmationButtons(action, onCancel, focusCancel, onConfirm)
     }
-    LaunchedEffect(Unit) { cancel.requestFocus() }
+}
+
+/** Focus the selected action unless a sensitive or bulk operation needs a deliberate move from Cancel. */
+@Composable
+internal fun TvConfirmationButtons(action: String, onCancel: () -> Unit, focusCancel: Boolean, onConfirm: () -> Unit) {
+    val initial = remember { FocusRequester() }
+    SettingsButton(stringResource(android.R.string.cancel), initial.takeIf { focusCancel }, onClick = onCancel)
+    SettingsButton(action, initial.takeUnless { focusCancel }, onClick = onConfirm)
+    LaunchedEffect(focusCancel) { initial.requestFocus() }
 }
 
 @Composable

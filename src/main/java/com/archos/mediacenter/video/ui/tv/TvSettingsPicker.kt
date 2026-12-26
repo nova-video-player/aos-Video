@@ -119,16 +119,16 @@ internal fun TvDownloadLanguages(
     }
 }
 
-/** Bulk operations must require a deliberate move away from Cancel. */
+/** Use the same initial focus as inline confirmations. */
 @Composable
 internal fun TvConfirmSetting(
     title: String,
     summary: String?,
     onDismiss: () -> Unit,
+    focusCancel: Boolean = false,
     onConfirm: () -> Unit
 ) {
     val colors = NovaTheme.colors
-    val cancel = remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.width(420.dp).background(colors.surface, RoundedCornerShape(12.dp))
@@ -137,9 +137,7 @@ internal fun TvConfirmSetting(
         ) {
             Text(title, color = colors.onSurface, fontSize = 19.sp)
             if (summary != null) Text(summary, color = colors.textSecondary, fontSize = 15.sp)
-            SettingsButton(stringResource(android.R.string.cancel), cancel, onClick = onDismiss)
-            SettingsButton(stringResource(android.R.string.ok), null, onClick = onConfirm)
+            TvConfirmationButtons(stringResource(android.R.string.ok), onDismiss, focusCancel, onConfirm)
         }
-        LaunchedEffect(Unit) { cancel.requestFocus() }
     }
 }
