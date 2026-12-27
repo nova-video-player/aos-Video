@@ -404,7 +404,8 @@ public class FileManagerService extends Service implements OperationEngineListen
         if (mProcessedFiles.size() == 1 && mProcessedFiles.get(0).isDirectory())
             message = getResources().getString(R.string.copy_directory_success_one);
         else
-            message = getResources().getString(R.string.copy_file_success_one);
+            message = getResources().getString(mProcessedFiles.size() > 1
+                    ? R.string.copy_file_success_many : R.string.copy_file_success_one);
 
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
 
@@ -519,7 +520,9 @@ public class FileManagerService extends Service implements OperationEngineListen
                 formattedString = getResources().getString(textId, currentFiles, totalFiles,
                         formattedCurrentSize, formattedTotalSize);
             }
-            nb.setProgress((int)totalSize, (int)currentSize, false);
+            // Video files routinely exceed the notification API's signed 32-bit range.
+            int percent = totalSize > 0 ? (int) Math.min(100, 100.0 * currentSize / totalSize) : 0;
+            nb.setProgress(100, percent, totalSize <= 0);
             updateStatusbarNotification(formattedString);
         }
     }
@@ -538,7 +541,7 @@ public class FileManagerService extends Service implements OperationEngineListen
     public void onCanceled() {
         if (log.isDebugEnabled()) log.debug("onCanceled");
         releaseWakeLock();
-        Toast.makeText(this, com.archos.filecorelibrary.R.string.copy_file_failed_one, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, R.string.copy_canceled, Toast.LENGTH_SHORT).show();
         setCanceledStatus();
     }
 
