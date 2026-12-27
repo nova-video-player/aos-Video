@@ -18,6 +18,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import com.archos.filecorelibrary.ExtStorageManager
+import com.archos.filecorelibrary.FileUtils
 import com.archos.mediacenter.utils.BlacklistedDbAdapter
 import com.archos.mediacenter.utils.ShortcutDbAdapter
 import com.archos.mediacenter.video.R
@@ -50,6 +51,10 @@ internal enum class FileAction(val label: Int) {
     SCHEDULE(R.string.tv_network_rescan_settings)
 }
 
+// Use the original share URI. A UPnP streaming URL is not a copyable file.
+internal fun Uri?.canDownload(): Boolean =
+    this != null && FileUtils.isNetworkShare(this) && !scheme.equals("upnp", ignoreCase = true)
+
 /** A batch command must apply to the entire selection. Never silently delete a subset. */
 internal fun fileActions(files: List<BrowserFile>, selecting: Boolean): List<FileAction> = buildList {
     if (files.isEmpty()) return@buildList
@@ -64,7 +69,7 @@ internal fun fileActions(files: List<BrowserFile>, selecting: Boolean): List<Fil
         if (files.any { it.watched }) add(FileAction.UNWATCH)
         add(FileAction.UNINDEX)
     } else if (files.all { it.video != null && it.matched && !it.indexed }) add(FileAction.INDEX)
-    if (files.all { it.file.isRemote && it.uri.scheme != "upnp" }) add(FileAction.COPY)
+    if (files.all { it.file.isRemote && it.uri.canDownload() }) add(FileAction.COPY)
     if (files.all { it.video != null && it.writable && it.video.locationSupportsDelete() }) add(FileAction.DELETE)
 }
 

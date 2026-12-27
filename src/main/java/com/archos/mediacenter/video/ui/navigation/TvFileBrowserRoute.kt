@@ -13,13 +13,8 @@
 // limitations under the License.
 package com.archos.mediacenter.video.ui.navigation
 
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.net.Uri
-import android.os.Environment
-import android.os.IBinder
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.*
@@ -34,8 +29,6 @@ import com.archos.filecorelibrary.NetworkHost
 import com.archos.filecorelibrary.samba.NetworkCredentialsDatabase
 import com.archos.mediacenter.filecoreextension.UriUtils
 import com.archos.mediacenter.video.R
-import com.archos.mediacenter.video.browser.FileManagerService
-import com.archos.mediacenter.video.browser.dialogs.Paste
 import com.archos.mediacenter.video.leanback.network.NetworkServerCredentialsDialog
 import com.archos.mediacenter.video.leanback.network.NetworkShortcutDetailsActivity
 import com.archos.mediacenter.video.leanback.network.NetworkShortcutDetailsFragment
@@ -85,8 +78,6 @@ internal fun NovaNavigation.TvFileBrowserRoute(
         }
     }
     val credentials = rememberConnectionDialog(activity, model)
-    val copies = remember(activity) { BrowserCopy(activity) }
-    DisposableEffect(copies) { onDispose { copies.release() } }
     TvFileBrowserScreen(state, model, exit = { nav.popBackStack() }) { action, files ->
         val file = files.singleOrNull()
         when (action) {
@@ -105,7 +96,7 @@ internal fun NovaNavigation.TvFileBrowserRoute(
                 activity.startActivity(Intent(activity, NetworkShortcutDetailsActivity::class.java)
                     .putExtra(NetworkShortcutDetailsFragment.EXTRA_SHORTCUT, it.shortcut))
             }
-            FileAction.COPY -> copies.copy(files)
+            FileAction.COPY -> downloads.downloadFiles(files.map { it.file })
             FileAction.DELETE -> activity.deleteBrowserFiles(files.map { it.uri }) {
                 model.select(null)
                 model.refresh()
@@ -146,44 +137,5 @@ private fun rememberConnectionDialog(activity: FragmentActivity, model: FileBrow
                 show(manager, tag)
             }
         }
-    }
-}
-
-/** Reuse the phone copy service and its progress/cancel dialog. */
-private class BrowserCopy(private val activity: FragmentActivity) : ServiceConnection {
-    private var bound = false
-    private var pending = emptyList<BrowserFile>()
-    private var progress: Paste? = null
-
-    fun copy(files: List<BrowserFile>) {
-        pending = files
-        if (bound) FileManagerService.fileManagerService?.let { start(it) }
-        else {
-            bound = activity.bindService(Intent(activity, FileManagerService::class.java), this, Context.BIND_AUTO_CREATE)
-            if (!bound) Toast.makeText(activity, R.string.error, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-        if (bound && !activity.isDestroyed) start((binder as FileManagerService.FileManagerServiceBinder).service)
-    }
-
-    private fun start(service: FileManagerService) {
-        if (pending.isEmpty()) return
-        if (!service.isPastingInProgress) {
-            val target = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
-            service.copy(pending.map { it.file }, Uri.fromFile(target))
-        } else Toast.makeText(activity, R.string.error, Toast.LENGTH_SHORT).show()
-        pending = emptyList()
-        progress = Paste(activity).apply { show() }
-    }
-
-    override fun onServiceDisconnected(name: ComponentName) { release() }
-
-    fun release() {
-        progress?.dismiss()
-        progress = null
-        if (bound) activity.unbindService(this)
-        bound = false
     }
 }

@@ -79,6 +79,7 @@ import com.archos.mediacenter.video.ui.navigation.ROUTE_SETTINGS
 import com.archos.mediacenter.video.ui.theme.NovaMobileTheme
 import com.archos.mediacenter.video.ui.theme.NovaTvTheme
 import com.archos.mediacenter.video.ui.tv.TvStatusLayout
+import com.archos.mediacenter.video.ui.viewmodel.DownloadViewModel
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener
 import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter
@@ -97,6 +98,7 @@ import kotlinx.coroutines.launch
 class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, Delete.DeleteListener {
 
     private val homeViewModel: HomeViewModel by viewModels()
+    private val downloads: DownloadViewModel by viewModels()
     private lateinit var permissionChecker: PermissionChecker
     private var isTvMode: Boolean = false
     private var hasCompletedInitialResume: Boolean = false
@@ -231,6 +233,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
 
         navigation = NovaNavigation(
             homeViewModel = homeViewModel,
+            downloads = downloads,
             isTvMode = isTvMode,
             handleNavigation = ::handleNavigation,
             startPlayback = ::startPlayback,
@@ -245,7 +248,7 @@ class ModernMainActivity : FragmentActivity(), ExternalPlayerWithResultStarter, 
         setContent {
             if (isTvMode) {
                 NovaTvTheme {
-                    TvStatusLayout { navigation.NovaNavHost() }
+                    TvStatusLayout(downloads) { navigation.NovaNavHost() }
                 }
             } else {
                 NovaMobileTheme { navigation.NovaNavHost() }

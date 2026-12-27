@@ -25,11 +25,13 @@ import com.archos.mediacenter.video.ui.model.CollectionPreviewSeed
 import com.archos.mediacenter.video.ui.model.PlaybackMode
 import com.archos.mediacenter.video.ui.model.TvShowPreviewSeed
 import com.archos.mediacenter.video.ui.model.VideoPreviewSeed
+import com.archos.mediacenter.video.ui.viewmodel.DownloadViewModel
 import com.archos.mediacenter.video.ui.viewmodel.HomeViewModel
 
 /** Owned by the activity. Seeds exist only until the target ViewModel can draw its first frame. */
 internal class NovaNavigation(
     val homeViewModel: HomeViewModel,
+    val downloads: DownloadViewModel,
     val isTvMode: Boolean,
     val handleNavigation: (HomeDestination, NavController) -> Unit,
     val startPlayback: (Video, PlaybackMode) -> Unit,

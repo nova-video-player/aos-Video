@@ -20,6 +20,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
+import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -31,12 +32,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,19 +56,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.leanback.overlay.Clock
 import com.archos.mediacenter.video.player.Player
 import com.archos.mediacenter.video.player.PlayerService
 import com.archos.mediacenter.video.ui.theme.NovaTheme
+import com.archos.mediacenter.video.ui.viewmodel.DownloadViewModel
 import com.archos.mediacenter.video.utils.ActiveOperationMonitor
 import com.archos.mediaprovider.ImportState
 import com.archos.mediaprovider.video.LoaderUtils
@@ -82,10 +90,47 @@ internal val TvStatusRowInset = 44.dp
 
 /** One overlay above the TV navigation host, including during shared poster transitions. */
 @Composable
-internal fun TvStatusLayout(content: @Composable () -> Unit) {
+internal fun TvStatusLayout(
+    downloads: DownloadViewModel = viewModel(),
+    content: @Composable () -> Unit
+) {
     Box(Modifier.fillMaxSize()) {
         content()
         TvStatusOverlay(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 20.dp))
+        TvDownloadOverlay(downloads, Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
+    }
+}
+
+/** Progress updates recompose only this strip. Never grab focus from the underlying route. */
+@Composable
+private fun TvDownloadOverlay(downloads: DownloadViewModel, modifier: Modifier) {
+    val progress by downloads.progress.collectAsStateWithLifecycle()
+    val transfer = progress ?: return
+    val colors = NovaTheme.colors
+    val context = LocalContext.current
+    val fraction = transfer.fraction
+    val label = if (fraction == null) stringResource(R.string.copying) else {
+        val done = Formatter.formatShortFileSize(context, transfer.bytes)
+        val total = Formatter.formatShortFileSize(context, transfer.total)
+        if (transfer.count == 1) stringResource(R.string.pasting_copy_one, done, total)
+        else stringResource(R.string.pasting_copy_many, transfer.index, transfer.count, done, total)
+    }
+    Row(
+        modifier.background(colors.surface, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.width(232.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(transfer.name, color = colors.onSurface, fontSize = 11.sp, lineHeight = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (fraction == null) LinearProgressIndicator(color = colors.primary, trackColor = colors.progressTrack)
+            else LinearProgressIndicator(progress = { fraction }, color = colors.primary, trackColor = colors.progressTrack)
+            Text(label, color = colors.textSecondary, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
+        }
+        if (!transfer.canceling) TvFocusableCard(Modifier, null, {}, downloads::cancel, scale = 1f) {
+            Text(stringResource(android.R.string.cancel), color = colors.onSurface,
+                fontSize = 12.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+        }
     }
 }
 
