@@ -106,7 +106,7 @@ internal class LibrarySearchRepository(context: Context) {
                     searchText(extra), searchText(if (indexed.isBlank() || indexed == filename) filename else "$indexed $filename"))
             }
         }
-        val shows = TvShowsRepository(app).loadAllTvShows()
+        val shows = TvShowsRepository(app).loadShowsForSearch()
         val sagas = MoviesRepository(app).loadAllCollections()
         return Catalog(revision, hide, files, (shows + sagas).map { it to searchText(it.title) })
     }

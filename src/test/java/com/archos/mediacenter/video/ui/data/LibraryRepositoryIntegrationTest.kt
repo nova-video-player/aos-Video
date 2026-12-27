@@ -802,6 +802,42 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun separateAnimationFiltersSeriesBeforeGroupingAndKeepsSearchInclusive() = runBlocking {
+        db.execSQL("UPDATE show SET rating_show=7.8 WHERE _id=3")
+        db.execSQL("""
+            INSERT INTO show(_id,s_online_id,name_show,sort_name_show,rating_show,s_genre_ids,s_genres) VALUES
+            (101,101,'Space','Space',7.4,',16,18,','Adventure'),
+            (102,102,'Cartoon','Cartoon',9.2,NULL,'Animation')
+        """)
+        db.execSQL("UPDATE episode SET show_episode=101 WHERE _id=21")
+        db.execSQL("UPDATE episode SET show_episode=102 WHERE _id=22")
+        db.execSQL("INSERT INTO genre(_id,name_genre) VALUES(101,'Adventure'),(102,'Animation')")
+        db.execSQL("INSERT INTO belongs_show(show_belongs,genre_belongs) VALUES(3,101),(101,101),(101,102),(102,102)")
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        val shows = TvShowsRepository(app)
+        val tabs = listOf(TvShowViewTab.BY_ALPHA, TvShowViewTab.BY_RATING, TvShowViewTab.BY_GENRE)
+        prefs.edit().putBoolean(VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW, true).apply()
+        for (tab in tabs) {
+            val group = shows.loadTvShowBuckets(tab).single()
+            assertEquals(tab.name, 1, group.count)
+            assertEquals(tab.name, "3", group.idsCsv)
+            assertEquals(3L, shows.loadTvShowsForBucket(group.idsCsv).single().id)
+        }
+        assertEquals(3L, shows.loadAllTvShows().single().id)
+        assertEquals(setOf(101L, 102L), shows.loadAllTvShows(animeOnly = true).map { it.id }.toSet())
+        val results = LibrarySearchRepository(app).search("space", 1)
+        assertEquals(101L, results.sections.getValue(SearchKind.SHOWS).single().id)
+
+        prefs.edit().putBoolean(VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW, false).apply()
+        for (tab in tabs) {
+            val groups = shows.loadTvShowBuckets(tab)
+            assertEquals(tab.name, 2, groups.size)
+            assertEquals(tab.name, setOf("3", "101", "102"), groups.flatMap { it.idsCsv.split(',') }.toSet())
+        }
+        assertEquals(3, shows.loadAllTvShows().size)
+    }
+
+    @Test
     fun directBucketsApplyMovieIdentityGenreVisibilityAndShowEligibility() = runBlocking {
         db.execSQL("INSERT INTO genre(_id,name_genre) VALUES(91,'Drama')")
         db.execSQL("INSERT INTO belongs_movie(movie_belongs,genre_belongs) VALUES(41,91),(42,91),(43,91)")
@@ -831,6 +867,8 @@ class LibraryRepositoryIntegrationTest {
 
     @Test
     fun filteredSeriesAndSiblingsUseLocalShowIdsBeforeCounting() = runBlocking {
+        PreferenceManager.getDefaultSharedPreferences(app).edit()
+            .putBoolean(VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW, false).apply()
         db.execSQL("UPDATE show SET s_online_id=801, s_genre_ids=',16,' WHERE _id=3")
         db.execSQL("INSERT INTO show(_id,s_online_id,name_show) VALUES(4,801,'Copy'),(5,802,'Other')")
         db.execSQL("UPDATE episode SET show_episode=4 WHERE _id=21")

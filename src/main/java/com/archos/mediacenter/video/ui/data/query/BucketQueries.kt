@@ -71,13 +71,14 @@ internal object BucketQueries {
         alphaColumn: String = "s_name",
         indexed: Boolean = true,
         period: EpisodePeriod = EpisodePeriod.WEEK,
-        episodeShowFilter: String? = null
+        showFilter: String? = null
     ): String? {
         val column = if (alphaColumn == VideoStore.Video.VideoColumns.SCRAPER_S_SORT_NAME) {
             "s.sort_name_show"
         } else "s.name_show"
         // One row per eligible show (also one per genre by the belongs_show primary key).
-        val eligible = TvShowQueries.hasVisibleEpisode(hideWatched, indexed)
+        val filter = if (showFilter.isNullOrBlank()) "" else "($showFilter) AND "
+        val eligible = filter + TvShowQueries.hasVisibleEpisode(hideWatched, indexed)
         val rows = "group_concat(s._id) AS list, count(*) AS number"
         return when (tab) {
             TvShowViewTab.BY_GENRE -> """
@@ -95,7 +96,7 @@ internal object BucketQueries {
                 GROUP BY 1 ORDER BY 1 DESC
             """.trimIndent()
             TvShowViewTab.BY_ALPHA -> initials(column, rows, "FROM show AS s", eligible)
-            TvShowViewTab.EPISODES_BY_DATE -> episodeGroups(period, hideWatched, indexed, episodeShowFilter)
+            TvShowViewTab.EPISODES_BY_DATE -> episodeGroups(period, hideWatched, indexed, showFilter)
             TvShowViewTab.ALL -> null
         }
     }

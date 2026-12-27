@@ -45,15 +45,35 @@ class TvShowsRepository(context: Context) {
     private fun hideWatched(): Boolean =
         prefs.getBoolean(VideoPreferencesCommon.KEY_HIDE_WATCHED, false)
 
+    private fun showFilter(animeOnly: Boolean = false): String? {
+        val separate = prefs.getBoolean(
+            VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW,
+            VideoPreferencesCommon.SEPARATE_ANIME_MOVIE_SHOW_DEFAULT
+        )
+        return if (animeOnly || separate) GenreUtils.getAnimeSelection(appContext, true, animeOnly) else null
+    }
+
     /** The EXISTS preview has no episode counts. Never cache it as a complete series grid. */
     suspend fun loadAllTvShows(
         animeOnly: Boolean = false,
         initialLimit: Int = VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT,
         onInitialBatch: ((List<HomeVideoItem>) -> Unit)? = null
     ): List<HomeVideoItem> = withContext(Dispatchers.IO) {
+        queryShows(showFilter(animeOnly), initialLimit, onInitialBatch)
+    }
+
+    // Search spans both the TV Shows and Animations sections.
+    internal suspend fun loadShowsForSearch(): List<HomeVideoItem> = withContext(Dispatchers.IO) {
+        queryShows(filter = null)
+    }
+
+    private suspend fun queryShows(
+        filter: String?,
+        initialLimit: Int = VideoQuerySpec.INITIAL_LIBRARY_BATCH_LIMIT,
+        onInitialBatch: ((List<HomeVideoItem>) -> Unit)? = null
+    ): List<HomeVideoItem> {
         val sort = SortUtils.resolveSortOrder(appContext, SortUtils.SortScope.SHOW, TvshowSortOrderEntries.DEFAULT_SORT)
         val hide = hideWatched()
-        val filter = if (animeOnly) GenreUtils.getAnimeSelection(appContext, true, true) else null
         // Date order depends on MAX(date_added), which the preview deliberately skips.
         val preview = if (onInitialBatch != null && !sort.contains("date_added", ignoreCase = true)) {
             queryTvShowsRaw { TvShowQueries.buildTvShowsFastRawSql(filter, hide, sort, indexed = it) }
@@ -61,15 +81,15 @@ class TvShowsRepository(context: Context) {
         } else null
 
         queryTvShowsRaw { TvShowQueries.buildTvShowsRawSql(filter, hide, sort, indexed = it) }
-            ?.let { return@withContext it }
+            ?.let { return it }
         val spec = if (filter == null) TvShowQueries.buildAllTvShowsSpec(hide, sort)
             else TvShowQueries.buildAnimeShowsSpec(filter, hide, sort)
         if (preview == null && onInitialBatch != null) {
             val first = queryTvShows(VideoQuerySpec.withLimit(spec, initialLimit))
-            if (first.size < initialLimit) return@withContext first
+            if (first.size < initialLimit) return first
             publishPreview(first, onInitialBatch)
         }
-        queryTvShows(spec)
+        return queryTvShows(spec)
     }
 
     suspend fun loadTvShowBuckets(
@@ -83,13 +103,9 @@ class TvShowsRepository(context: Context) {
         }
         val hide = hideWatched()
         val episodes = tab == TvShowViewTab.EPISODES_BY_DATE
-        val separateAnime = episodes && prefs.getBoolean(
-            VideoPreferencesCommon.KEY_SEPARATE_ANIME_MOVIE_SHOW,
-            VideoPreferencesCommon.SEPARATE_ANIME_MOVIE_SHOW_DEFAULT
-        )
-        val showFilter = if (separateAnime) GenreUtils.getAnimeSelection(appContext, true, false) else null
+        val filter = showFilter()
         val groups = appContext.contentResolver.queryBuckets(isRatingTab = tab == TvShowViewTab.BY_RATING) { indexed ->
-            BucketQueries.buildTvShowBucketsRawSql(tab, hide, alphaCol, indexed, period, showFilter)
+            BucketQueries.buildTvShowBucketsRawSql(tab, hide, alphaCol, indexed, period, filter)
         }
         if (!episodes || period != EpisodePeriod.MONTH || groups.isEmpty()) return@withContext groups
         val locale = ConfigurationCompat.getLocales(appContext.resources.configuration)[0] ?: Locale.getDefault()
