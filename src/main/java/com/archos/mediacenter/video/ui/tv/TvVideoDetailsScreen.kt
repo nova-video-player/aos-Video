@@ -101,7 +101,9 @@ fun TvVideoDetailsScreen(
     onOpenTrailer: (String) -> Unit,
     onSelectPoster: (Long) -> Unit,
     onSelectBackdrop: (Long) -> Unit,
-    onOpenWebLink: (String) -> Unit
+    onOpenWebLink: (String) -> Unit,
+    initiallyExpanded: Boolean = false,
+    onDownload: () -> Unit = {}
 ) {
     val actions = uiState.actions
     val context = LocalContext.current
@@ -110,6 +112,8 @@ fun TvVideoDetailsScreen(
     val nextEpisodeFocus = remember { FocusRequester() }
     val cancelDeleteFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
+    val firstExtendedFocus = remember { FocusRequester() }
+    var expandOnLoad by remember { mutableStateOf(initiallyExpanded) }
     var showMoreActions by remember { mutableStateOf(false) }
     var pendingDeleteConfirm by remember { mutableStateOf(false) }
     // Track whether the last videoId change was an explicit version switch (keep focus on version card)
@@ -128,12 +132,22 @@ fun TvVideoDetailsScreen(
         }
     }
 
-    LaunchedEffect(uiState.videoId, uiState.isLoading, uiState.focusNextEpisodeByDefault) {
+    val awaitingActions = expandOnLoad && actions.management.isEmpty()
+    LaunchedEffect(uiState.videoId, uiState.isLoading, uiState.focusNextEpisodeByDefault, awaitingActions) {
+        if (awaitingActions) return@LaunchedEffect
         pendingDeleteConfirm = false
         if (!uiState.isLoading && !uiState.isMissing && (uiState.videoId >= 0L || uiState.isSourceReady)) {
             if (lastVersionSwitchId >= 0 && lastVersionSwitchId == uiState.videoId) {
                 lastVersionSwitchId = -1L
             } else {
+                if (expandOnLoad) {
+                    expandOnLoad = false
+                    showMoreActions = true
+                    listState.scrollToItem(0)
+                    androidx.compose.runtime.withFrameNanos { }
+                    runCatching { firstExtendedFocus.requestFocus() }
+                    return@LaunchedEffect
+                }
                 showMoreActions = false
                 if (uiState.focusNextEpisodeByDefault && uiState.nextEpisode != null) {
                     runCatching { nextEpisodeFocus.requestFocus() }
@@ -160,7 +174,10 @@ fun TvVideoDetailsScreen(
                             }
                         }
                         KeyEvent.KEYCODE_MENU -> {
-                            showMoreActions = !showMoreActions
+                            if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                showMoreActions = !showMoreActions
+                                pendingDeleteConfirm = false
+                            }
                             return@onPreviewKeyEvent true
                         }
                     }
@@ -448,8 +465,21 @@ fun TvVideoDetailsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                actions.management.forEach { action ->
+                                if (uiState.canDownload) {
                                     TvDetailsActionButton(
+                                        label = stringResource(R.string.copy_on_device_multi),
+                                        primary = false,
+                                        modifier = Modifier.focusRequester(firstExtendedFocus),
+                                        onClick = {
+                                            pendingDeleteConfirm = false
+                                            onDownload()
+                                        }
+                                    )
+                                }
+                                actions.management.forEachIndexed { index, action ->
+                                    TvDetailsActionButton(
+                                        modifier = if (!uiState.canDownload && index == 0)
+                                            Modifier.focusRequester(firstExtendedFocus) else Modifier,
                                         label = action.label(),
                                         primary = false,
                                         onClick = {

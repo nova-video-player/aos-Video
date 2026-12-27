@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.ui.tv
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -91,11 +97,18 @@ fun TvShowDetailsScreen(
     onOpenTrailer: (String) -> Unit,
     onSelectPoster: (Long) -> Unit,
     onSelectBackdrop: (Long) -> Unit,
-    onOpenWebLink: (String) -> Unit
+    onOpenWebLink: (String) -> Unit,
+    initiallyExpanded: Boolean = false,
+    onDownload: (Int?) -> Unit
 ) {
     val context = LocalContext.current
     val colors = NovaTheme.colors
     val primaryActionFocus = remember { FocusRequester() }
+    val firstExtendedFocus = remember { FocusRequester() }
+    val total = uiState.seasons.sumOf { it.downloadCount }
+    val season = uiState.selectedSeason?.takeIf { it.downloadCount > 0 && uiState.seasons.size > 1 }
+    var expanded by remember(uiState.showId) { mutableStateOf(initiallyExpanded) }
+    BackHandler(enabled = expanded && total > 0) { expanded = false }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -103,7 +116,8 @@ fun TvShowDetailsScreen(
         if (!uiState.isLoading && !uiState.isMissing && !uiState.isLoadingEpisodes && uiState.showId > 0L) {
             listState.scrollToItem(0)
             withFrameNanos { }
-            runCatching { primaryActionFocus.requestFocus() }
+            val initialFocus = if (expanded && total > 0) firstExtendedFocus else primaryActionFocus
+            runCatching { initialFocus.requestFocus() }
         }
     }
 
@@ -115,6 +129,12 @@ fun TvShowDetailsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
+            .onPreviewKeyEvent {
+                if (total == 0 || it.key != Key.Menu) false else {
+                    if (it.type == KeyEventType.KeyUp) expanded = !expanded
+                    true
+                }
+            }
     ) {
         if (uiState.isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -294,6 +314,28 @@ fun TvShowDetailsScreen(
                                     ),
                                     primary = false,
                                     onClick = onToggleShowWatched
+                                )
+                                if (total > 0) TvDetailsActionButton(
+                                    label = if (expanded) "✕" else "⋯",
+                                    primary = false,
+                                    onClick = { expanded = !expanded }
+                                )
+                            }
+                            if (expanded && total > 0) FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (season != null) TvDetailsActionButton(
+                                    label = stringResource(R.string.download_season, season.seasonNumber, season.downloadCount),
+                                    primary = false,
+                                    modifier = Modifier.focusRequester(firstExtendedFocus),
+                                    onClick = { onDownload(season.seasonNumber) }
+                                )
+                                TvDetailsActionButton(
+                                    label = stringResource(R.string.download_show, total),
+                                    primary = false,
+                                    modifier = if (season == null) Modifier.focusRequester(firstExtendedFocus) else Modifier,
+                                    onClick = { onDownload(null) }
                                 )
                             }
                         }

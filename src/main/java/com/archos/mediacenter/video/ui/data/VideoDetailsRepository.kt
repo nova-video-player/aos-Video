@@ -706,6 +706,7 @@ class VideoDetailsRepository(context: Context) {
             fileSizeLabel = formatter.formatSize(video.size),
             isIndexed = video.isIndexed,
             hasScraperData = video.hasScraperData(),
+            canDownload = video.fileUri.canDownload(),
             canDelete = video.locationSupportsDelete()
         )
     }

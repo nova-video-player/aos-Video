@@ -116,6 +116,9 @@ internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navContr
     if (isTvMode) {
         TvVideoDetailsScreen(
             uiState = detailsUiState,
+            onDownload = {
+                detailsViewModel.currentPlaybackVideo()?.fileUri?.let { downloads.download(listOf(it)) }
+            },
             onPlay = play,
             onSelectVersion = detailsViewModel::selectVersion,
             onNextEpisode = detailsViewModel::loadNextEpisode,

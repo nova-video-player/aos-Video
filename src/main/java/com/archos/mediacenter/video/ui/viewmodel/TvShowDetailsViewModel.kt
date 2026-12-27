@@ -14,6 +14,7 @@
 package com.archos.mediacenter.video.ui.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
@@ -42,6 +43,7 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
 
     private var currentShowId: Long = -1L
     private var resumeVideo: Video? = null
+    private var downloadsBySeason: Map<Int, List<Uri>> = emptyMap()
     private var cachedEpisodesBySeason: Map<Int, List<EpisodeRowItem>> = emptyMap()
     private var rawPostersById: Map<Long, ScraperImage> = emptyMap()
     private var rawBackdropsById: Map<Long, ScraperImage> = emptyMap()
@@ -49,6 +51,9 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
     private val requestGeneration = AtomicLong(0L)
     private var baseJob: Job? = null
     private var tagsJob: Job? = null
+
+    internal fun downloadSources(season: Int?): List<Uri> =
+        if (season == null) downloadsBySeason.values.flatten().distinct() else downloadsBySeason[season].orEmpty()
 
     fun currentResumeVideo(): Video? = resumeVideo
 
@@ -142,6 +147,7 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
         if (isNewShow) {
             resumeVideo = null
             cachedEpisodesBySeason = emptyMap()
+            downloadsBySeason = emptyMap()
             rawPostersById = emptyMap()
             rawBackdropsById = emptyMap()
             _uiState.value = if (seed != null && seed.showId == showId) {
@@ -170,6 +176,7 @@ class TvShowDetailsViewModel(application: Application) : AndroidViewModel(applic
             if (requestGeneration.get() != generation) return@launch
             resumeVideo = result.resumeVideo
             cachedEpisodesBySeason = result.episodesBySeason
+            downloadsBySeason = result.downloadsBySeason
             _uiState.value = result.uiState
 
             if (result.uiState.isMissing) return@launch

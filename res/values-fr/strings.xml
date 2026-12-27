@@ -137,6 +137,8 @@
     <string name="not_watched_tvshows_format">Non visonnés -  %d</string>
     <string name="all_animeshows_format">Séries d\'animation  -  %d</string>
     <string name="not_watched_animeshows_format">Non visonnés -  %d</string>
+    <string name="download_season">Télécharger la saison %1$d (%2$d)</string>
+    <string name="download_show">Télécharger la série (%1$d)</string>
     <string name="all_seasons">Toutes les saisons</string>
     <string name="tvshows_by_alpha">Séries ordre alphabétique</string>
     <string name="tvshows_by_genre">Séries par genre</string>

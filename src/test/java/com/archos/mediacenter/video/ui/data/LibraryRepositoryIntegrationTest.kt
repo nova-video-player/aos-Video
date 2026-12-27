@@ -690,6 +690,28 @@ class LibraryRepositoryIntegrationTest {
     }
 
     @Test
+    fun downloadsFollowTheSelectedVersionAndSkipLocalEpisodesInBatches() = runBlocking {
+        db.execSQL("UPDATE files SET _data='smb://nas/show/first.mkv' WHERE _id=10")
+        db.execSQL("UPDATE files SET _data='webdavs://nas/show/second.mkv' WHERE _id=12")
+        db.execSQL("UPDATE episode SET season_episode=2 WHERE _id=22")
+        val details = VideoDetailsRepository(app)
+        assertTrue(details.loadBaseDetails(10).uiState.canDownload)
+        assertFalse(details.loadBaseDetails(11).uiState.canDownload)
+        val shows = TvShowDetailsRepository(app)
+        val mixed = shows.loadShowBase(3L, null)
+        assertEquals(listOf(0, 1), mixed.uiState.seasons.map { it.downloadCount })
+        assertEquals(mapOf(2 to listOf(Uri.parse("webdavs://nas/show/second.mkv"))), mixed.downloadsBySeason)
+
+        db.execSQL("UPDATE files SET _data='sftp://nas/show/alternate.mkv' WHERE _id=11")
+        val remote = shows.loadShowBase(3L, null)
+        val winner = remote.episodesBySeason.getValue(1).single().videoId
+        assertEquals(details.loadBaseDetails(winner).playbackVideo?.fileUri, remote.downloadsBySeason.getValue(1).single())
+        assertEquals(listOf(1, 1), remote.uiState.seasons.map { it.downloadCount })
+        db.execSQL("UPDATE files SET Archos_hiddenByUser=1 WHERE _id=12")
+        assertEquals(setOf(1), shows.loadShowBase(3L, null).downloadsBySeason.keys)
+    }
+
+    @Test
     fun aHiddenCompletedCopyDoesNotMarkTheVisibleSpecialWatched() = runBlocking {
         db.execSQL("UPDATE episode SET season_episode=0 WHERE _id IN (20,21)")
         db.execSQL("UPDATE files SET bookmark=0 WHERE _id=10")

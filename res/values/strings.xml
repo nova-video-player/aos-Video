@@ -153,6 +153,8 @@
     <string name="not_watched_tvshows_format">Not watched  -  %d</string>
     <string name="all_animeshows_format">Animation TV shows  -  %d</string>
     <string name="not_watched_animeshows_format">Not watched  -  %d</string>
+    <string name="download_season">Download season %1$d (%2$d)</string>
+    <string name="download_show">Download show (%1$d)</string>
     <string name="all_seasons">All seasons</string>
     <string name="tvshows_by_alpha">TV shows alphabetical</string>
     <string name="tvshows_by_genre">TV shows by genre</string>

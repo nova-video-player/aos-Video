@@ -14,8 +14,10 @@
 package com.archos.mediacenter.video.ui.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.video.R
+import com.archos.filecorelibrary.FileUtils
 import com.archos.mediacenter.video.browser.adapters.`object`.Episode
 import com.archos.mediacenter.video.browser.adapters.`object`.Video
 import com.archos.mediacenter.video.browser.adapters.mappers.VideoCursorMapper
@@ -47,7 +49,8 @@ import kotlinx.coroutines.withContext
 data class TvShowBaseResult(
     val uiState: TvShowDetailsUiState,
     val episodesBySeason: Map<Int, List<EpisodeRowItem>>,
-    val resumeVideo: Video?
+    val resumeVideo: Video?,
+    val downloadsBySeason: Map<Int, List<Uri>> = emptyMap()
 )
 
 data class TvShowTagsResult(
@@ -160,12 +163,21 @@ class TvShowDetailsRepository(context: Context) {
             episodesBySeason[season] = list.map { it.first }
         }
 
+        // Use the same winner as the episode card, once per episode. A local version
+        // already satisfies a batch download even when a better remote version wins.
+        val local = rawVideos.asSequence().filter { FileUtils.isLocal(it.fileUri) }.mapTo(HashSet(), ::episodeKey)
+        val downloads = allEpisodesWithVideos.mapNotNull { (episode, video) ->
+            val uri = video.fileUri ?: return@mapNotNull null
+            if (uri.canDownload() && episodeKey(video) !in local) episode.seasonNumber to uri else null
+        }.distinct().groupBy({ it.first }, { it.second })
+
         val seasons = episodesBySeason.entries
             .sortedBy { it.key }
             .map { (seasonNumber, episodes) ->
                 SeasonInfo(
                     seasonNumber = seasonNumber,
                     episodeCount = episodes.size,
+                    downloadCount = downloads[seasonNumber].orEmpty().size,
                     watchedCount = episodes.count { it.isWatched },
                     posterModel = resolveImageModel(seasonCoverByNumber[seasonNumber], null)
                 )
@@ -213,6 +225,7 @@ class TvShowDetailsRepository(context: Context) {
                 resumeEpisode = resumePair?.first
             ),
             episodesBySeason = episodesBySeason,
+            downloadsBySeason = downloads,
             resumeVideo = resumePair?.second
         )
     }
@@ -309,14 +322,14 @@ class TvShowDetailsRepository(context: Context) {
             }
         }
 
+    // The query is scoped to one show. Copies may have different scraper IDs.
+    private fun episodeKey(video: Video): String = if (video is Episode) {
+        "${video.seasonNumber},${video.episodeNumber}"
+    } else {
+        "file_${video.id}"
+    }
+
     private fun mapEpisodes(rawVideos: List<Video>): List<Pair<EpisodeRowItem, Video>> {
-        // The query is scoped to one show. Different scraper IDs for copies of the same
-        // season/episode must not split the count, even if a different file wins on quality.
-        fun episodeKey(video: Video): String = if (video is Episode) {
-            "${video.seasonNumber},${video.episodeNumber}"
-        } else {
-            "file_${video.id}"
-        }
         val selected = VideoVersionResolver.resolve(rawVideos, videoOf = { it }, keyOf = ::episodeKey)
         return selected.map { candidate ->
             val video = candidate.payload

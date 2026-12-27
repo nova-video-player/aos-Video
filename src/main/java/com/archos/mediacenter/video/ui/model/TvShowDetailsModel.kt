@@ -30,7 +30,8 @@ data class SeasonInfo(
     val seasonNumber: Int,
     val episodeCount: Int,
     val watchedCount: Int,
-    val posterModel: Any? = null
+    val posterModel: Any? = null,
+    val downloadCount: Int = 0
 ) {
     val isWatched: Boolean
         get() = episodeCount > 0 && watchedCount >= episodeCount

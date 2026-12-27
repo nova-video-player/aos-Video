@@ -73,6 +73,7 @@ internal fun NovaNavigation.TvShowDetailsRoute(entry: NavBackStackEntry, navCont
     if (isTvMode) {
         TvShowDetailsScreen(
             uiState = showUiState,
+            onDownload = { season -> downloads.download(showViewModel.downloadSources(season)) },
             onPlayResumeEpisode = handlePlayResumeEpisode,
             onSelectSeason = { season -> showViewModel.selectSeason(season) },
             onEpisodeClick = handleEpisodeClick,

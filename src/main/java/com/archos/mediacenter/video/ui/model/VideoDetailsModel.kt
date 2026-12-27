@@ -149,6 +149,7 @@ data class VideoDetailsUiState(
     val isIndexed: Boolean = false,
     val hasScraperData: Boolean = false,
     val canDelete: Boolean = false,
+    val canDownload: Boolean = false,
     val trailers: List<TrailerItem> = emptyList(),
     val posters: List<ArtworkOption> = emptyList(),
     val backdrops: List<ArtworkOption> = emptyList(),
