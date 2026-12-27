@@ -466,26 +466,25 @@ fun TvVideoDetailsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (uiState.canDownload) {
-                                    TvDetailsActionButton(
-                                        label = stringResource(R.string.copy_on_device_multi),
-                                        primary = false,
-                                        modifier = Modifier.focusRequester(firstExtendedFocus),
-                                        onClick = {
-                                            pendingDeleteConfirm = false
-                                            onDownload()
-                                        }
-                                    )
-                                }
                                 actions.management.forEachIndexed { index, action ->
                                     TvDetailsActionButton(
-                                        modifier = if (!uiState.canDownload && index == 0)
+                                        modifier = if (index == 0)
                                             Modifier.focusRequester(firstExtendedFocus) else Modifier,
                                         label = action.label(),
                                         primary = false,
                                         onClick = {
                                             pendingDeleteConfirm = action == VideoManagementAction.DELETE
                                             if (!pendingDeleteConfirm) onManage(action)
+                                        }
+                                    )
+                                }
+                                if (uiState.canDownload) {
+                                    TvDetailsActionButton(
+                                        label = stringResource(R.string.copy_on_device_multi),
+                                        primary = false,
+                                        onClick = {
+                                            pendingDeleteConfirm = false
+                                            onDownload()
                                         }
                                     )
                                 }
