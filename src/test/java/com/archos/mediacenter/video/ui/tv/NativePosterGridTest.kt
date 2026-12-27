@@ -126,7 +126,9 @@ class NativePosterGridTest {
                 var clicked: HomeVideoItem? = null
                 val grid = RecyclerView(RuntimeEnvironment.getApplication())
                 grid.layoutManager = PosterLayoutManager(grid.context)
-                val adapter = PosterGridAdapter(NovaColorPalettes.novaBlack(), scope, { _, _ -> }) { _, item, _ ->
+                var extended: Pair<Long, Boolean>? = null
+                val adapter = PosterGridAdapter(NovaColorPalettes.novaBlack(), scope, { _, _ -> },
+                    { id, isShow -> extended = id to isShow }) { _, item, _ ->
                     clicked = item
                 }
                 grid.adapter = adapter
@@ -139,6 +141,11 @@ class NativePosterGridTest {
                 val focused = requireNotNull(grid.focusedChild)
                 assertEquals(position, grid.getChildAdapterPosition(focused))
                 assertTrue(focused.top >= 0 && focused.bottom <= grid.height)
+                if (!type.isCollection) {
+                    assertTrue(focused.performLongClick())
+                    assertEquals(items[position].id to type.isTvShow, extended)
+                    assertEquals(null, clicked)
+                }
                 focused.performClick()
                 assertEquals(items[position], clicked)
                 grid.adapter = null

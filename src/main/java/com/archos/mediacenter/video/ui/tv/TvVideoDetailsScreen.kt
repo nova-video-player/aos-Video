@@ -163,6 +163,7 @@ fun TvVideoDetailsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
+            .guardHeldSelect(initiallyExpanded)
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                     when (keyEvent.nativeKeyEvent.keyCode) {

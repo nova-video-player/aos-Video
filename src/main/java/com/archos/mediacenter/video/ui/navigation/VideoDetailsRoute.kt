@@ -116,6 +116,7 @@ internal fun NovaNavigation.VideoDetailsRoute(entry: NavBackStackEntry, navContr
     if (isTvMode) {
         TvVideoDetailsScreen(
             uiState = detailsUiState,
+            initiallyExpanded = remember(entry) { entry.savedStateHandle.remove<Boolean>(EXPAND_ACTIONS) == true },
             onDownload = {
                 detailsViewModel.currentPlaybackVideo()?.fileUri?.let { downloads.download(listOf(it)) }
             },

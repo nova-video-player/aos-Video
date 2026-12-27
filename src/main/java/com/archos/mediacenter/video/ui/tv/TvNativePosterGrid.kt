@@ -53,6 +53,7 @@ import com.archos.mediacenter.video.ui.common.LocalAnimatedVisibilityScope
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.navigation.LocalExtendedDetails
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import com.archos.mediacenter.video.ui.theme.NovaThemeColors
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +86,7 @@ internal fun TvNativePosterGrid(
     val colors = NovaTheme.colors
     val currentFocus by rememberUpdatedState(onFocus)
     val currentClick by rememberUpdatedState(onClick)
+    val extended = LocalExtendedDetails.current
     val currentAbove by rememberUpdatedState(above)
     val currentRail by rememberUpdatedState(rail)
     val currentScroll by rememberUpdatedState(onScroll)
@@ -103,7 +105,7 @@ internal fun TvNativePosterGrid(
         key(colors) {
             val scope = rememberCoroutineScope()
             val adapter = remember {
-                PosterGridAdapter(colors, scope, { index, item -> currentFocus(index, item) }) { index, item, rect ->
+                PosterGridAdapter(colors, scope, { index, item -> currentFocus(index, item) }, extended) { index, item, rect ->
                     clickedBounds = rect
                     currentClick(index, item)
                 }
@@ -240,6 +242,7 @@ internal class PosterGridAdapter(
     private val colors: NovaThemeColors,
     private val scope: CoroutineScope,
     private val onFocus: (Int, HomeVideoItem) -> Unit,
+    private val extended: (Long, Boolean) -> Unit = { _, _ -> },
     private val onClick: (Int, HomeVideoItem, Rect) -> Unit
 ) : ListAdapter<HomeVideoItem, PosterGridAdapter.Holder>(PosterDiff) {
     private var firstArtwork: LauncherPerfTracer.FirstArtwork? = null
@@ -346,6 +349,15 @@ internal class PosterGridAdapter(
                 focusedRow = row
                 onFocus(index, getItem(index))
             }
+        }
+        card.setOnLongClickListener {
+            val index = holder.bindingAdapterPosition
+            if (index == RecyclerView.NO_POSITION) return@setOnLongClickListener false
+            val item = getItem(index)
+            if (item.isCollection) return@setOnLongClickListener false
+            preload?.cancel()
+            extended(item.id, item.isTvShow)
+            true
         }
         card.setOnClickListener {
             preload?.cancel()

@@ -74,6 +74,7 @@ import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.CollectionDetailsUiState
 import com.archos.mediacenter.video.ui.model.CollectionMovieItem
+import com.archos.mediacenter.video.ui.navigation.LocalExtendedDetails
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -376,8 +377,10 @@ private fun TvCollectionMovieCard(
         }.joinToString(" · ")
     }
 
+    val extended = LocalExtendedDetails.current
     Surface(
         onClick = onClick,
+        onLongClick = { extended(movie.videoId, false) },
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = colors.surface.copy(alpha = 0.78f),

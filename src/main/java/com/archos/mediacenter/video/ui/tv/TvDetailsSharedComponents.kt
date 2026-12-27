@@ -27,11 +27,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -327,6 +335,24 @@ internal fun rememberDetailsRowBringIntoViewSpec(): BringIntoViewSpec {
                 }
                 return 0f
             }
+        }
+    }
+}
+
+/** A poster long press may still be repeating when the first management action gets focus. */
+@Composable
+internal fun Modifier.guardHeldSelect(openedByLongPress: Boolean): Modifier {
+    if (!openedByLongPress) return this
+    var waitingForPress by remember { mutableStateOf(true) }
+    return onPreviewKeyEvent { event ->
+        when (event.key) {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> {
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                    waitingForPress = false
+                }
+                waitingForPress
+            }
+            else -> false
         }
     }
 }

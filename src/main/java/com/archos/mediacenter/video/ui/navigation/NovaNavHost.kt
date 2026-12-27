@@ -19,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -53,6 +54,10 @@ internal const val ARG_SHOW_ID = "showId"
 internal const val ROUTE_TVSHOW = "tvshow/{$ARG_SHOW_ID}"
 
 internal fun identifyRoute(videoId: Long) = "identify/$videoId"
+// A held OK opens the same details destination with its secondary actions exposed.
+internal val LocalExtendedDetails = staticCompositionLocalOf<(Long, Boolean) -> Unit> { { _, _ -> } }
+internal const val EXPAND_ACTIONS = "expand_actions"
+
 internal fun detailsRoute(videoId: Long): String = "details/$videoId"
 internal fun tvShowRoute(showId: Long): String = "tvshow/$showId"
 
@@ -93,6 +98,13 @@ internal fun NovaNavigation.NovaNavHost() {
     SharedTransitionLayout {
         CompositionLocalProvider(
             LocalSharedTransitionScope provides this,
+            LocalExtendedDetails provides remember(navController) {
+                { id: Long, show: Boolean ->
+                    activeSharedPosterKey = null
+                    navController.navigate(if (show) tvShowRoute(id) else detailsRoute(id))
+                    navController.currentBackStackEntry?.savedStateHandle?.set(EXPAND_ACTIONS, true)
+                }
+            },
             LocalActiveSharedPosterKey provides activeSharedPosterKey
         ) {
             NavHost(

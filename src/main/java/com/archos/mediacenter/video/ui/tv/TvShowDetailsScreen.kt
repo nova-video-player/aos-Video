@@ -82,6 +82,7 @@ import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.EpisodeRowItem
 import com.archos.mediacenter.video.ui.model.SeasonInfo
 import com.archos.mediacenter.video.ui.model.TvShowDetailsUiState
+import com.archos.mediacenter.video.ui.navigation.LocalExtendedDetails
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import kotlinx.coroutines.launch
 
@@ -98,7 +99,7 @@ fun TvShowDetailsScreen(
     onSelectPoster: (Long) -> Unit,
     onSelectBackdrop: (Long) -> Unit,
     onOpenWebLink: (String) -> Unit,
-    initiallyExpanded: Boolean = false,
+    initiallyExpanded: Boolean,
     onDownload: (Int?) -> Unit
 ) {
     val context = LocalContext.current
@@ -129,6 +130,7 @@ fun TvShowDetailsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
+            .guardHeldSelect(initiallyExpanded)
             .onPreviewKeyEvent {
                 if (total == 0 || it.key != Key.Menu) false else {
                     if (it.type == KeyEventType.KeyUp) expanded = !expanded
@@ -621,8 +623,10 @@ private fun TvEpisodeCard(
         }
     }
 
+    val extended = LocalExtendedDetails.current
     Surface(
         onClick = onClick,
+        onLongClick = { extended(episode.videoId, false) },
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = colors.surface.copy(alpha = 0.78f),

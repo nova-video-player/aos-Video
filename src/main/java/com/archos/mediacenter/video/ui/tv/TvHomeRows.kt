@@ -68,6 +68,7 @@ import com.archos.mediacenter.video.ui.common.HomeDestination
 import com.archos.mediacenter.video.ui.common.PosterArtwork
 import com.archos.mediacenter.video.ui.common.sharedPosterElement
 import com.archos.mediacenter.video.ui.model.HomeVideoItem
+import com.archos.mediacenter.video.ui.navigation.LocalExtendedDetails
 import com.archos.mediacenter.video.ui.theme.NovaTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -270,6 +271,7 @@ private fun TvPosterCard(
 ) {
     val colors = NovaTheme.colors
     var isFocused by remember { mutableStateOf(false) }
+    val extended = LocalExtendedDetails.current
     var cardModifier = modifier
         .fillMaxWidth()
         .aspectRatio(2f / 3f)
@@ -297,7 +299,9 @@ private fun TvPosterCard(
                     isFocused = state.isFocused
                     if (state.isFocused) onFocus()
                 }
-                .clickable(onClick = onClick)
+                .combinedClickable(onClick = onClick, onLongClick = if (item.isCollection) null else {
+                    { extended(item.id, item.isTvShow) }
+                })
         ) {
             PosterArtwork(
                 item = item,
