@@ -359,9 +359,8 @@ private fun MissingCell(
             if (item == null) Image(painterResource(R.drawable.filetype_new_folder), null,
                 Modifier.size(26.dp), colorFilter = ColorFilter.tint(colors.primary))
             else {
-                val extension = item.name.substringAfterLast('.', "").takeIf { it.length in 1..5 }
-                Text(extension?.uppercase() ?: "▶", color = colors.onSurface,
-                    fontWeight = FontWeight.Bold, fontSize = if (grid) 20.sp else 13.sp)
+                Image(painterResource(R.drawable.filetype_new_video), null,
+                    Modifier.size(if (grid) 58.dp else 26.dp), colorFilter = ColorFilter.tint(colors.onSurface))
                 item.video.posterUri?.let {
                     AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
