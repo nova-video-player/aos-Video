@@ -350,6 +350,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt", "smi", "sami"};
     private boolean mCallOnDataUriOKWhenVideoInfoIsSet;
     private boolean mIsPreparingSubs;
+    private SubtitleManager mSubtitlePrefetch;
     private String mSubsFavoriteLanguage;
     private String mAudioTrackFavoriteLanguage;
     private boolean mPreferOriginalAudioTrack;
@@ -698,6 +699,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (!continuingSession) {
             mNextBingeCopy = null;
             ++mSourceRequestGeneration;
+            cancelSubtitlePrefetch();
             cancelNextLookup();
             mNextVideo = null;
             Uri normalizedPreviousUri = previousUri == null ? null
@@ -961,111 +963,52 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             onStreamingUriOK();
     }
 
-    private void prepareSubs() {
-        if (log.isDebugEnabled()) log.debug("prepareSubs: checking cache for mUri={}", mUri);
-        if(!mIsPreparingSubs) {
-            mIsPreparingSubs = true;
-            // Initialize latch to synchronize subtitle enumeration with video playback
-            // This ensures video doesn't start until subtitles are enumerated
-            mSubtitlesReadyLatch = new CountDownLatch(1);
-
-            // Only use cache for local files. Remote files (SMB, FTP, etc.) need to be copied locally
-            // by privatePrefetchSub() before AVOS can access them. Skipping this causes subtitles to disappear.
-            // See: https://github.com/nova-video-player/aos-AVP/issues/1605
-            boolean isLocalFile = FileUtils.isLocal(mUri);
-            List<SubtitleManager.SubtitleFile> cachedFiles = null;
-            if (isLocalFile) {
-                // Check if raw subtitle files are cached (within 10 second TTL)
-                // If cached, we can skip the expensive enumeration
-                cachedFiles = SubtitleManager.getCachedSubtitleFiles(mUri);
-            } else {
-                if (log.isDebugEnabled()) log.debug("prepareSubs: skipping cache for remote file (requires local copy): {}", mUri);
-            }
-
-            if (cachedFiles != null) {
-                if (log.isDebugEnabled()) log.debug("prepareSubs: cache HIT - found {} cached subtitle files, skipping enumeration", cachedFiles.size());
-                // Check if AVOS metadata is also cached
-                VideoMetadata cachedMetadata =
-                        SubtitleManager.getCachedProcessedMetadata(mUri);
-                if (cachedMetadata != null) {
-                    if (log.isDebugEnabled()) log.debug("prepareSubs: cache HIT for both files AND metadata - using cached AVOS metadata, skipping checkSubtitles entirely");
-                    // Both file list and AVOS result cached - skip all processing
-                    onSubtitleMetadataUpdated(cachedMetadata, cachedMetadata.getSubtitleTrack(0) != null ? 0 : -1);
-                    mIsPreparingSubs = false;
-                    if (mSubtitlesReadyLatch != null) {
-                        mSubtitlesReadyLatch.countDown();
-                    }
-                    return;
-                } else {
-                    if (log.isDebugEnabled()) log.debug("prepareSubs: cache HIT for files, but not metadata - will call checkSubtitles");
-                    // Files cached but not AVOS result - call checkSubtitles to process them
-                    mIsPreparingSubs = false;
-                    mPlayer.checkSubtitles();
-                    if (mSubtitlesReadyLatch != null) {
-                        mSubtitlesReadyLatch.countDown();
-                    }
-                    return;
-                }
-            }
-
-            if (log.isDebugEnabled()) log.debug("prepareSubs: cache MISS - proceeding with normal enumeration");
-            SubtitleManager subtitleManager =
-                    new SubtitleManager(this, new SubtitleManager.Listener() {
-                        @Override
-                        public void onAbort() {
-                            mIsPreparingSubs = false;
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onAbort - signaling subtitles ready latch");
-                            if (mSubtitlesReadyLatch != null) {
-                                mSubtitlesReadyLatch.countDown();
-                            }
-                        }
-
-                        @Override
-                        public void onError(Uri uri, Exception e) {
-                            mIsPreparingSubs = false;
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onError - signaling subtitles ready latch");
-                            if (mSubtitlesReadyLatch != null) {
-                                mSubtitlesReadyLatch.countDown();
-                            }
-                        }
-
-                        @Override
-                        public void onSuccess(Uri uri) {
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess request player to check subs if {} = {}", mUri, uri);
-                            mIsPreparingSubs = false;
-                            if(mUri.equals(uri)) {
-                                // Check if AVOS metadata is cached (within 10 second TTL)
-                                VideoMetadata cachedMetadata =
-                                        SubtitleManager.getCachedProcessedMetadata(mUri);
-                                if (cachedMetadata != null) {
-                                    if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess - using cached AVOS metadata, skipping checkSubtitles");
-                                    // Use cached metadata directly instead of querying AVOS again
-                                    onSubtitleMetadataUpdated(cachedMetadata, cachedMetadata.getSubtitleTrack(0) != null ? 0 : -1);
-                                } else {
-                                    if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess - no cached metadata, calling checkSubtitles");
-                                    mPlayer.checkSubtitles(); // will trigger subs reload
-                                }
-                            }
-                            // Signal that subtitles are ready after checkSubtitles completes
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess - signaling subtitles ready latch");
-                            if (mSubtitlesReadyLatch != null) {
-                                mSubtitlesReadyLatch.countDown();
-                            }
-                        }
-
-                        @Override
-                        public void onNoSubtitlesFound(Uri uri) {
-                            mIsPreparingSubs = false;
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onNoSubtitlesFound - signaling subtitles ready latch");
-                            if (mSubtitlesReadyLatch != null) {
-                                mSubtitlesReadyLatch.countDown();
-                            }
-                        }
-                    });
-            subtitleManager.preFetchHTTPSubtitlesAndPrepareUpnpSubs(mUri, mStreamingUri);
-        } else {
-            if (log.isDebugEnabled()) log.debug("prepareSubs: already preparing subs");
+    private void cancelSubtitlePrefetch() {
+        if (mSubtitlesReadyLatch != null) mSubtitlesReadyLatch.countDown();
+        mSubtitlesReadyLatch = null;
+        mIsPreparingSubs = false;
+        if (mSubtitlePrefetch != null) {
+            mSubtitlePrefetch.abort();
+            mSubtitlePrefetch = null;
         }
+    }
+
+    private void prepareSubs() {
+        if (mIsPreparingSubs) return;
+        cancelSubtitlePrefetch();
+        final CountDownLatch ready = new CountDownLatch(1);
+        mSubtitlesReadyLatch = ready;
+        // AVOS reads local siblings directly. Remote media always needs a new
+        // copy and a fresh scan, even if the details screen has cached metadata.
+        if (FileUtils.isLocal(mUri) && SubtitleManager.getCachedSubtitleFiles(mUri) != null) {
+            VideoMetadata metadata = SubtitleManager.getCachedProcessedMetadata(mUri);
+            if (metadata != null) {
+                onSubtitleMetadataUpdated(metadata, metadata.getSubtitleTrack(0) != null ? 0 : -1);
+            } else {
+                mPlayer.checkSubtitles();
+            }
+            ready.countDown();
+            return;
+        }
+
+        mIsPreparingSubs = true;
+        mSubtitlePrefetch = new SubtitleManager(this, new SubtitleManager.Listener() {
+            @Override
+            public void onSuccess(Uri uri) {
+                // A new launch of the same URI has its own latch. A late copy must
+                // only refresh the source that scheduled it.
+                if (ready != mSubtitlesReadyLatch || mDestroyed) return;
+                mSubtitlePrefetch = null;
+                mIsPreparingSubs = false;
+                ready.countDown();
+                if (uri.equals(mUri) && mPlayer != null) mPlayer.checkSubtitles();
+            }
+
+            @Override public void onAbort() { ready.countDown(); }
+            @Override public void onError(Uri uri, Exception e) { ready.countDown(); }
+            @Override public void onNoSubtitlesFound(Uri uri) { ready.countDown(); }
+        });
+        mSubtitlePrefetch.preFetchHTTPSubtitlesAndPrepareUpnpSubs(mUri, mStreamingUri);
     }
 
     private void onStreamingUriOK() {
@@ -1097,8 +1040,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 }
             }
             mHandler.post(() -> {
-                if (!mDestroyed && generation == mSourceRequestGeneration && player == mPlayer)
+                if (!mDestroyed && generation == mSourceRequestGeneration && player == mPlayer) {
+                    // The deadline releases startup only. Keep the completion callback
+                    // alive so AVOS can discover files that arrive during playback.
+                    mIsPreparingSubs = false;
                     player.setVideoURI(uri, null);
+                }
             });
         }).start();
     }
@@ -1336,6 +1283,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private void stopAndSaveVideoState(boolean continuingQueue) {
         mNextBingeCopy = null;
         ++mSourceRequestGeneration;
+        cancelSubtitlePrefetch();
         if (log.isDebugEnabled()) log.debug("stopAndSaveVideoState");
         if(mIndexHelper!=null) {
             mIndexHelper.abort(); //too late : do not retrieve db info
@@ -1773,6 +1721,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if(mIndexHelper!=null)
             mIndexHelper.abort();
         mDestroyed = true;
+        cancelSubtitlePrefetch();
         if (log.isDebugEnabled()) log.debug("onDestroy: unregister headsetPluggedReceiver");
         unregisterReceiver(headsetPluggedReceiver);
         sPlayerService=null;
@@ -2757,9 +2706,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlayerFrontend.onSubtitleMetadataUpdated(vMetadata, newSubtitleTrack);
         }
 
-        // Cache the AVOS metadata result for future playback within 10 second TTL
-        SubtitleManager.cacheProcessedMetadata(mUri, vMetadata);
-        if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: cached AVOS metadata for {}", mUri);
+        if (FileUtils.isLocal(mUri)) SubtitleManager.cacheProcessedMetadata(mUri, vMetadata);
     }
 
     @Override

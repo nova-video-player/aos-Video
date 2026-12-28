@@ -41,8 +41,10 @@ import org.robolectric.RuntimeEnvironment;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.player.tvmenu.AudioDelayTVPicker;
+import com.archos.medialib.AvosMediaPlayer;
 import com.archos.medialib.IMediaPlayer;
 import com.archos.medialib.MediaMetadata;
+import com.archos.mediacenter.video.utils.CodecDiscovery;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 
@@ -58,6 +60,7 @@ import org.robolectric.annotation.LooperMode;
 
 import java.lang.reflect.Field;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -104,6 +107,37 @@ public class PlaybackRouteRecoveryTest {
     @After
     public void tearDown() {
         application.close();
+    }
+
+    @Test
+    public void webSubtitleNameIsPrivateToAvosAndPreservesExplicitHeaders() throws Exception {
+        Uri uri = Uri.parse("https://example.org/Movie%20%2B%201.mkv?token=a/b");
+        AvosMediaPlayer avos = mock(AvosMediaPlayer.class);
+        Map<String, String> headers = Map.of("User-Agent", "Test");
+        assertTrue(player.setSourceIfCurrent(avos, 0, uri, headers));
+        verify(avos).setDataSource(null, uri, Map.of("User-Agent", "Test", "extra_name", "Movie + 1.mkv"));
+        Map<String, String> explicit = Map.of("extra_name", "Alternative.mkv");
+        assertTrue(player.setSourceIfCurrent(avos, 0, uri, explicit));
+        verify(avos).setDataSource(null, uri, explicit);
+        assertTrue(player.setSourceIfCurrent(media, 0, uri, headers));
+        verify(media).setDataSource(null, uri, headers);
+    }
+
+    @Test
+    public void lateSubtitleCopyDuringPrepareOnlyRefreshesTheCurrentPlayer() throws Exception {
+        set("mCurrentState", 1); // PREPARING
+        set("mHasAudio", false);
+        set("mContext", RuntimeEnvironment.getApplication());
+        set("mResumeCtx", mock(Player.class.getDeclaredField("mResumeCtx").getType()));
+        player.checkSubtitles();
+        player.checkSubtitles();
+        player.onPrepared(mock(IMediaPlayer.class));
+        verify(media, never()).checkSubtitles();
+        try (MockedStatic<CodecDiscovery> ignored = mockStatic(CodecDiscovery.class)) {
+            player.onPrepared(media);
+        }
+        verify(media).checkSubtitles();
+        assertEquals(false, get("mPendingSubtitleCheck"));
     }
 
     @Test

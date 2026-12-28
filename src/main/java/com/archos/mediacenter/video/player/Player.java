@@ -60,6 +60,8 @@ import com.archos.mediacenter.video.utils.CodecDiscovery;
 import com.archos.mediacenter.video.utils.SubtitleFontsFolderSync;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
+import com.archos.mediacenter.video.utils.VideoUtils;
+import com.archos.medialib.AvosMediaPlayer;
 import com.archos.medialib.IMediaPlayer;
 import com.archos.medialib.LibAvos;
 import com.archos.medialib.MediaFactory;
@@ -148,6 +150,7 @@ public class Player implements IPlayerControl,
     private boolean mSessionPrepared;
     private boolean mRestoringSession;
     private boolean mMetadataReady;
+    private boolean mPendingSubtitleCheck;
     private boolean mHasAudio;
     private boolean mPlaybackEnding;
     private SurfaceTexture mDisplayTexture;
@@ -657,6 +660,7 @@ public class Player implements IPlayerControl,
         mHandler.removeCallbacks(mPreparedAsync);
         mHandler.removeCallbacks(mRefreshRateCheckerAsync);
         mMediaPlayer = null; // callbacks from this instance are now obsolete
+        mPendingSubtitleCheck = false;
         mMaxPositiveAudioDelay = null;
         mCurrentState = STATE_IDLE;
         mMetadataReady = false;
@@ -923,6 +927,14 @@ public class Player implements IPlayerControl,
         }
         boolean cancelled;
         try {
+            // The HTTP transport keeps its escaping. AVOS consumes extra_name locally.
+            if (player instanceof AvosMediaPlayer && (headers == null || !headers.containsKey("extra_name"))) {
+                String name = VideoUtils.httpVideoName(uri);
+                if (name != null) {
+                    headers = headers == null ? new HashMap<>() : new HashMap<>(headers);
+                    headers.put("extra_name", name);
+                }
+            }
             if (headers != null) player.setDataSource(mContext, uri, headers);
             else player.setDataSource(mContext, uri);
         } finally {
@@ -1399,8 +1411,9 @@ public class Player implements IPlayerControl,
     }
 
     public void checkSubtitles() {
-        if (isInPlaybackState())
-            mMediaPlayer.checkSubtitles(); // note that player checks also cache directory with avos
+        // A copy may finish between AVOS's initial scan and its prepared callback.
+        if (mCurrentState == STATE_PREPARING) mPendingSubtitleCheck = true;
+        else if (isInPlaybackState()) mMediaPlayer.checkSubtitles();
     }
 
     public boolean setSubtitleTrack(int stream) {
@@ -1752,6 +1765,10 @@ public class Player implements IPlayerControl,
         if (mPlaybackEnding || mp != mMediaPlayer) return;
         if (log.isDebugEnabled()) log.debug("openVideo: generation {} received onPrepared", mOpenGeneration);
         mCurrentState = STATE_PREPARED;
+        if (mPendingSubtitleCheck) {
+            mPendingSubtitleCheck = false;
+            mp.checkSubtitles();
+        }
         if (mSurfaceController != null)
             mSurfaceController.setMediaPlayer(mMediaPlayer);
 

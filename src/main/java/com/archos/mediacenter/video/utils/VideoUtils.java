@@ -29,6 +29,7 @@ import android.util.Log;
 import androidx.preference.PreferenceManager;
 
 import com.archos.filecorelibrary.FileUtils;
+import com.archos.mediacenter.utils.ISO639codes;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.player.PlayerService;
@@ -38,6 +39,8 @@ import com.archos.mediascraper.AutoScrapeService;
 import java.io.File;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 
 public class VideoUtils {
@@ -75,6 +78,47 @@ public class VideoUtils {
     // e.g. Use AdRequest.Builder.addTestDevice("92ABC6BFCB32F831DBEC0A35283BD46E") to get test ads on this device.
     public final static String TEST_ADS_DEVICE_ID = "92ABC6BFCB32F831DBEC0A35283BD46E";
 
+    public static boolean isSafeFileName(String name) {
+        if (name == null || name.isEmpty() || ".".equals(name) || "..".equals(name)) return false;
+        for (int i = 0; i < name.length(); i++) {
+            char ch = name.charAt(i);
+            if (ch == '/' || ch == '\\' || Character.isISOControl(ch)) return false;
+        }
+        return true;
+    }
+
+    /** The decoded basename shared by the direct HTTP cache and AVOS. */
+    public static String httpVideoName(Uri video) {
+        if (video == null || !("http".equalsIgnoreCase(video.getScheme())
+                || "https".equalsIgnoreCase(video.getScheme())) || video.getHost() == null) return null;
+        String path = video.getEncodedPath();
+        if (path == null || path.isEmpty() || path.endsWith("/")) return null;
+        String name = Uri.decode(FileUtils.escapeInvalidPercentEncoding(path.substring(path.lastIndexOf('/') + 1)));
+        return isSafeFileName(name) ? name : null;
+    }
+
+    private static final Pattern LANGUAGE_TAG = Pattern.compile(
+            "([a-z]{2,3})(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|[0-9]{3}))?");
+    private static final Pattern TRACK_TAG = Pattern.compile("forced|sdh|cc|default|full|commentary|signs");
+
+    public static boolean isSubtitleLabel(String label) {
+        for (String tag : label.toLowerCase(Locale.ROOT).split("[. ]", -1)) {
+            if (TRACK_TAG.matcher(tag).matches()) continue;
+            Matcher m = LANGUAGE_TAG.matcher(tag);
+            if (!m.matches() || !ISO639codes.isletterCode(m.group(1))) return false;
+        }
+        return true;
+    }
+
+    // Destructive operations require the exact stem and, optionally, known track tags.
+    // Discovery is more permissive so users can still play descriptive filenames.
+    public static boolean isAssociatedSubtitle(String name, String stem) {
+        if (stem == null || stem.isEmpty() || !name.startsWith(stem + ".")) return false;
+        int extension = name.lastIndexOf('.');
+        return getSubtitleExtensions().contains(name.substring(extension + 1).toLowerCase(Locale.ROOT))
+                && (extension == stem.length() || isSubtitleLabel(name.substring(stem.length() + 1, extension)));
+    }
+
  /**
   * Delete subtitles associated with a video file
   */
@@ -104,16 +148,9 @@ public class VideoUtils {
             for (File f : files) {
                 String fullName = f.getName();
                 //if(DBG) Log.d(TAG, "deleteAssociatedSubtitles: checking file " + fullName + " ("+name+")");
-                if (f.isFile() && fullName.startsWith(name)) {
-                    //if(DBG) Log.d(TAG, "deleteAssociatedSubtitles: Match for " + fullName);
-                    dotPos = fullName.lastIndexOf('.');
-                    if (dotPos >= 0 && dotPos < fullName.length()) {
-                        String ext = fullName.substring(dotPos + 1).toLowerCase(Locale.ROOT);
-                        if (getSubtitleExtensions().contains(ext)) {
-                            if(DBG) Log.d(TAG, "deleteAssociatedSubtitles: deleting file " + f.getPath());
-                            f.delete();
-                        }
-                    }
+                if (f.isFile() && isAssociatedSubtitle(fullName, name)) {
+                    if (DBG) Log.d(TAG, "deleteAssociatedSubtitles: deleting file " + f.getPath());
+                    f.delete();
                 }
             }
         }
