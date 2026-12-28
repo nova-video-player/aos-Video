@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
@@ -30,9 +31,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.preference.PreferenceManager;
 
+import com.archos.environment.ArchosFeatures;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.video.R;
-import com.archos.mediacenter.video.utils.MiscUtils;
 import com.archos.mediacenter.video.utils.oauth.OAuthCallback;
 import com.archos.mediacenter.video.utils.oauth.OAuthData;
 import com.archos.mediacenter.video.utils.oauth.OAuthDialog;
@@ -62,7 +63,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     private Runnable mPollRunnable;
     private long mExpirationTime;
     private boolean mIsPolling = false;
-    private boolean mIsTv = false;
+    private boolean mUseDeviceCode;
     private OAuthDialog mOAuthDialog;
     private String mPhoneAuthState;
     private String mPhoneAuthCallbackState;
@@ -90,12 +91,17 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
         });
     }
 
+    static boolean shouldUseDeviceCode(Context context) {
+        // ChromeOS can return the browser redirect to a separate window, leaving this one waiting.
+        return MiscUtils.isAndroidTV(context) || ArchosFeatures.isChromeOS(context);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        mIsTv = MiscUtils.isAndroidTV(this);
-        if (!mIsTv) {
+        mUseDeviceCode = shouldUseDeviceCode(this);
+        if (!mUseDeviceCode) {
             // This is also needed by a callback instance created by the browser. Without it,
             // Android displays the activity title over an otherwise empty window while the
             // authorization code is exchanged.
@@ -133,7 +139,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (!mIsTv && handlePhoneAuthRedirect(intent)) {
+        if (!mUseDeviceCode && handlePhoneAuthRedirect(intent)) {
             return;
         }
         if (log.isDebugEnabled()) log.debug("onNewIntent: ignoring non-OAuth intent");
@@ -142,7 +148,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!mIsTv && mPhoneAuthWaiting && consumeCompletedPhoneAuth()) {
+        if (!mUseDeviceCode && mPhoneAuthWaiting && consumeCompletedPhoneAuth()) {
             if (log.isDebugEnabled()) log.debug("onResume: completing phone authentication in original activity");
             mPhoneAuthWaiting = false;
             clearPhoneAuthState();
@@ -206,7 +212,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
 
         Trakt.completeSignIn(this, token);
 
-        if (!mIsTv) {
+        if (!mUseDeviceCode) {
             if (!mPhoneAuthWaiting && mPhoneAuthCallbackState != null) {
                 PreferenceManager.getDefaultSharedPreferences(this).edit()
                         .putString(PREFERENCE_PHONE_AUTH_COMPLETED_STATE, mPhoneAuthCallbackState)
@@ -234,7 +240,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
         stopPolling();
         mDeviceCode = null;
 
-        if (!mIsTv) {
+        if (!mUseDeviceCode) {
             clearPhoneAuthState();
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
             finish();

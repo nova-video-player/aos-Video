@@ -15,13 +15,16 @@
 package com.archos.mediacenter.video.utils;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mockStatic;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Application;
+import android.app.UiModeManager;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 
 import androidx.preference.PreferenceManager;
 import androidx.preference.PreferenceScreen;
@@ -44,6 +47,26 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(application = Application.class, sdk = 33)
 public class TraktSettingsTest {
+    @Test
+    public void chromeOsUsesDeviceCodeEvenInNormalUiMode() {
+        Application app = ApplicationProvider.getApplicationContext();
+        shadowOf(app.getSystemService(UiModeManager.class)).setCurrentModeType(Configuration.UI_MODE_TYPE_NORMAL);
+        shadowOf(app.getPackageManager()).setSystemFeature("org.chromium.arc.device_management", true);
+
+        assertTrue(TraktDeviceAuthActivity.shouldUseDeviceCode(app));
+    }
+
+    @Test
+    public void androidTvUsesDeviceCodeAndPhonesUseBrowser() {
+        Application app = ApplicationProvider.getApplicationContext();
+        UiModeManager uiMode = app.getSystemService(UiModeManager.class);
+        shadowOf(uiMode).setCurrentModeType(Configuration.UI_MODE_TYPE_TELEVISION);
+        assertTrue(TraktDeviceAuthActivity.shouldUseDeviceCode(app));
+
+        shadowOf(uiMode).setCurrentModeType(Configuration.UI_MODE_TYPE_NORMAL);
+        assertFalse(TraktDeviceAuthActivity.shouldUseDeviceCode(app));
+    }
+
     @Test
     public void rotatingTokensWithSettingsOpenPreservesSyncState() {
         Application app = ApplicationProvider.getApplicationContext();
