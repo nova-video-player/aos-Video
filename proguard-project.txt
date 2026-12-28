@@ -4,8 +4,21 @@
 -keepattributes SourceFile,LineNumberTable,Exceptions,InnerClasses,Signature,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 
 #### Application & project internal classes ####
--keep class com.archos.mediacenter.** { *; }
--keep class org.courville.nova.** { *; }
+# Preserve readable names for logcat/stack traces while allowing shrinking.
+-keepnames class com.archos.mediacenter.** { *; }
+-keepnames class org.courville.nova.** { *; }
+
+# Custom views inflated by name from layout XML.
+-keep class com.archos.** extends android.view.View {
+    <init>(...);
+}
+
+#### JNI and reflection entry points (native/avos) ####
+-keep class com.archos.mediacenter.video.player.SubtitleEngine { *; }
+-keep class com.archos.mediacenter.video.utils.FontNameParser { *; }
+-keep class com.archos.mediacenter.video.utils.CodecDiscovery { *; }
+# Loaded by name from MediaLib WrapperChannelManager.
+-keep class com.archos.mediacenter.video.leanback.channels.ChannelManager { *; }
 
 #### Serializable ####
 -keepclassmembers class * implements java.io.Serializable {

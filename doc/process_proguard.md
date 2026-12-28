@@ -1,189 +1,144 @@
-# R8 and ProGuard Optimization Process
+# R8 / ProGuard Optimization Process
 
-This document details the configuration, strategy, changes made, and verification procedures for R8 minification, bytecode optimization, resource shrinking, and ProGuard rules in Nova Video Player.
+This document records how Nova Video Player configures R8 for release builds and
+which behavior has been verified.
 
----
+## 1. Scope and ownership
 
-## 1. Overview & Strategy
+- `Video` is the only module that runs R8. Its release build type enables
+  `minifyEnabled`, `shrinkResources`, and `proguard-android-optimize.txt`
+  (`Video/build.gradle`, `buildTypes.release`).
+- `MediaLib` and `FileCoreLibrary` keep `minifyEnabled = false` in their own
+  release build types. They contribute rules through
+  `consumerProguardFiles 'proguard-project.txt'`, which `Video` merges into the
+  application's R8 run.
+- Third-party code is obfuscated by default. App/internal package names stay
+  readable for logcat and Sentry stack traces through `-keepnames`.
+- [R8 treats `-keepnames` as `-keep,allowshrinking`](https://developer.android.com/topic/performance/app-optimization/add-keep-rules).
+  R8 can remove unused matches. It preserves the names of surviving matches
+  and restricts their optimization. Reflection targets need explicit keeps.
 
-Google Play Console flags 4 optimization areas:
-1. **Optimization** (DEX bytecode optimization and dead code elimination)
-2. **Minification** (Tree-shrinking unused Java/Kotlin code)
-3. **Resource Shrinking** (Stripping unused XML, drawables, and strings)
-4. **Obfuscation** (Renaming classes and methods to short symbols like `a.b.c()`)
+## 2. Rule strategy
 
-### Strategy Chosen
-* **Minification, Optimization, & Resource Shrinking**: Fully **ENABLED**.
-* **Obfuscation**: Intentionally **DISABLED** (`-dontobfuscate`).
-  * *Rationale*: Keeping class and method names un-obfuscated preserves 100% human-readable stack traces in Sentry crash reporting and `logcat` without requiring mapping symbolication. Obfuscation provides negligible execution performance gain on modern Android ART compared to tree shrinking and bytecode optimization.
+### 2.1 `Video/proguard-project.txt`
 
----
+- `-keepnames class com.archos.mediacenter.** { *; }` and
+  `-keepnames class org.courville.nova.** { *; }` preserve names while allowing
+  R8 to remove unused classes and members.
+- Explicit `-keep` for JNI and reflection targets:
+  - `com.archos.mediacenter.video.player.SubtitleEngine` (native methods and
+    `onNativeSubtitleContentChanged`)
+  - `com.archos.mediacenter.video.utils.FontNameParser` (native method)
+  - `com.archos.mediacenter.video.utils.CodecDiscovery` (static methods looked
+    up by `native/avos/Source/android_codecs.c`)
+  - `com.archos.mediacenter.video.leanback.channels.ChannelManager` (looked up
+    by name from `MediaLib/.../WrapperChannelManager.java`)
+- Custom views in `com.archos.**` keep their constructors because layout XML
+  inflates them by class name (`TimerDelayTVPicker` was being stripped before
+  this rule was added).
+- Existing `Serializable` and third-party `-dontwarn` rules are unchanged.
 
-## 2. Summary of Changes Made
+### 2.2 `MediaLib/proguard-project.txt`
 
-### A. Project Build Files
-* **[`Video/build.gradle`](file:///Users/marc/Documents/git/nova-publish/Video/build.gradle)**:
-  * Set `shrinkResources = true` under `buildTypes.release`.
-* **[`Video/gradle.properties`](file:///Users/marc/Documents/git/nova-publish/Video/gradle.properties)**:
-  * Added `android.r8.optimizedResourceShrinking=false` to ensure compatibility between resource shrinking and Java `switch` statements over constant `R.id.*` expressions.
-* **[`FileCoreLibrary/build.gradle`](file:///Users/marc/Documents/git/nova-publish/FileCoreLibrary/build.gradle) & [`MediaLib/build.gradle`](file:///Users/marc/Documents/git/nova-publish/MediaLib/build.gradle)**:
-  * Added `consumerProguardFiles 'proguard-project.txt'` to `defaultConfig` so module-specific keep rules are automatically exported to consumer builds.
+- Explicit `-keep` for JNI classes: `AvosMediaPlayer`, `AvosMediaMetadataRetriever`,
+  `AvosBitmapHelper`, `LibAvos`, `CpuTest`.
+- `-keepclassmembers` for implementations of `LibAvos$AudioTransformer`
+  (`transformAudio(float[])` is invoked from native via `GetMethodID`).
+- `-keepnames` for `com.archos.medialib.**`, `com.archos.mediaprovider.**`,
+  `com.archos.mediascraper.**` so logs stay readable while shrinking is allowed.
+- TMDb/Trakt Gson entities and Retrofit rules are unchanged.
+- jUPnP ships consumer rules for annotations, `UpnpHeader` and service
+  bindings. Jetty and jUPnP use `-keepnames` to allow unused code to be removed.
+- Jetty loads `org.eclipse.jetty.util.log.Slf4jLog` by name. Keep its public
+  no-argument constructor so Jetty can use Nova's SLF4J logging configuration.
 
-### B. Dynamic Resource Preservation
-* **[`Video/res/raw/keep.xml`](file:///Users/marc/Documents/git/nova-publish/Video/res/raw/keep.xml)**:
-  * Created raw keep configuration (`tools:keep="@string/codepage_extra_*,@string/iso639_*"`) to prevent dynamic string resources fetched via `Resources.getIdentifier` (subtitle codepages and language codes) from being stripped by R8 resource shrinker.
+### 2.3 `FileCoreLibrary/proguard-project.txt`
 
-### C. ProGuard / R8 Rule Configurations
+- Explicit `-keep` for JNI classes `ArchosFileChannel` (native methods
+  registered by `RegisterNatives`) and `SambaDiscovery` (native methods).
+- `-keepnames` for internal packages, SMBJ, mbassy, SSHJ, jCIFS, and Sardine.
+- MBassador discovers SMBJ's `@Handler` methods at runtime. Keep those methods
+  and the `ReflectiveHandlerInvocation(SubscriptionContext)` constructor so
+  connection close, session logoff and tree disconnect events reach their handlers.
+- JSch stays fully kept (`com.jcraft.jsch.**`): it resolves cipher, KEX, and
+  hash classes by name from its configuration tables.
+- SimpleXML/Sardine rules come from `sardine-android`'s consumer rules; the
+  local duplicate blanket keeps were removed.
+- BouncyCastle keeps the provider packages (`org.bouncycastle.jcajce.provider.**`,
+  `org.bouncycastle.jce.provider.**`, `BouncyCastleProvider`) and preserves
+  names (`-keepnames org.bouncycastle.**`) while allowing R8 to shrink untouched
+  packages (for example PQC/OER/CMS code that is not referenced).
+- Logging keeps the SLF4J service provider (`org.slf4j.impl.LoggerServiceProvider`)
+  and the logback classes resolved from XML or dynamically by pattern keywords:
+  `LogcatAppender`, `LevelFilter`, `Level`, `PatternLayout`,
+  `PatternLayoutEncoder`, `ch.qos.logback.classic.pattern.**`,
+  `ch.qos.logback.core.pattern.**`, `RollingFileAppender`,
+  `TimeBasedRollingPolicy`.
+- The full logging configuration also needs the public no-argument constructor
+  of `rolling.helper.DateTokenConverter` for `nova-%d.log` and
+  `FileSize.valueOf(String)` for `totalSizeCap`. Both are resolved dynamically.
 
-#### 1. [`FileCoreLibrary/proguard-project.txt`](file:///Users/marc/Documents/git/nova-publish/FileCoreLibrary/proguard-project.txt)
-```proguard
-#### Project Internal Classes ####
--keep class com.archos.filecorelibrary.** { *; }
--keep class com.archos.environment.** { *; }
+## 3. Verified results
 
-#### Network & Protocol Libraries ####
--keep class com.hierynomus.smbj.** { *; }
--keep class net.engio.mbassy.** { *; }
--keep class net.schmizz.sshj.** { *; }
--keep class com.jcraft.jsch.** { *; }
--keep class com.thegrizzlylabs.sardineandroid.** { *; }
--keep class org.simpleframework.xml.** { *; }
--keep class jcifs.** { *; }
--dontwarn jcifs.**
+The measurements below predate the targeted reflection fixes. The reference
+build used `noamazonRelease` arm64, 6.6.16 sources, emulator
+`emulator-5554` (Pixel 10 Pro AVD, Android 17/API 37, arm64-v8a).
 
-#### Security & Logging ####
--keep class org.bouncycastle.** { *; }
--keep class org.slf4j.** { *; }
--keep class ch.qos.logback.** { *; }
-```
+| Metric | Before | After |
+| --- | --- | --- |
+| arm64 release APK | 33,394,266 bytes | 30,909,268 bytes (-7.4%) |
+| `seeds.txt` lines | 171,061 | 92,656 (-45.8%) |
 
-#### 2. [`MediaLib/proguard-project.txt`](file:///Users/marc/Documents/git/nova-publish/MediaLib/proguard-project.txt)
-```proguard
-#### JNI-bound & project internal classes ####
--keep class com.archos.medialib.** { *; }
--keep class com.archos.mediaprovider.** { *; }
--keep class com.archos.mediascraper.** { *; }
+Tested on the emulator with the release APK:
 
-#### TMDb / Trakt JSON entities (Gson/Retrofit reflection targets) ####
--keep class com.uwetrottmann.trakt5.entities.** { *; }
--keep class com.uwetrottmann.trakt5.enums.** { *; }
--keep class com.uwetrottmann.tmdb2.entities.** { *; }
--keep class com.uwetrottmann.tmdb2.enumerations.** { *; }
+- Cold launch (`MainActivityLeanback` -> `MainActivity`) with no exceptions.
+- Logback initialization from `assets/logback.xml` without errors, and app
+  logging observed in logcat.
+- Direct playback (`PlayerActivity` with
+  `file:///sdcard/Download/modern_family-s01e01-multi_start_late.mkv`):
+  `AvosMediaPlayer` initialized via JNI, audio track in `state:started`,
+  subtitle tracks parsed/rendered, media session in `PLAYING`.
 
-#### Retrofit ####
--keepattributes Signature,InnerClasses,EnclosingMethod
--keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
--keepclassmembers,allowshrinking,allowobfuscation interface * {
-    @retrofit2.http.* <methods>;
-}
--if interface * { @retrofit2.http.* <methods>; }
--keep,allowobfuscation interface <1>
--dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
--dontwarn javax.annotation.**
--dontwarn kotlin.Unit
--dontwarn retrofit2.KotlinExtensions
--dontwarn retrofit2.KotlinExtensions$*
+### Reflection checks after the targeted fixes
 
-#### Jetty / UPnP ####
--keep class org.eclipse.jetty.** { *; }
--keep class org.jupnp.** { *; }
-```
+The following checks ran against the minified 6.6.17 `noamazonRelease` code
+in a standalone process on an API 31 arm64 emulator.
 
-#### 3. [`Video/proguard-project.txt`](file:///Users/marc/Documents/git/nova-publish/Video/proguard-project.txt)
-```proguard
-# R8 is configured with tree-shrinking (minification) and optimization enabled,
-# while obfuscation remains disabled (-dontobfuscate) to preserve readable stack traces.
+- All three SMBJ cleanup handlers and the MBassador dispatcher constructor
+  were present. Publishing a synthetic `ConnectionClosed` event removed the
+  corresponding entry from the client's connection table.
+- Both Logback configurations loaded without configuration errors. With
+  `LOG_FILE` attached to the root logger in a temporary test configuration,
+  a test message reached `nova.log`.
+- Jetty selected `Slf4jLog` and all 31 registered jUPnP header classes could
+  be instantiated.
 
--dontobfuscate
+Live SMB, SFTP, WebDAV, UPnP/DLNA browsing and TMDb/Trakt scraping still need
+verification before release.
 
--keepattributes SourceFile,LineNumberTable,Exceptions,InnerClasses,Signature,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
+## 4. Verification checklist
 
-#### Application & project internal classes ####
--keep class com.archos.mediacenter.** { *; }
--keep class org.courville.nova.** { *; }
-
-#### Serializable ####
--keepclassmembers class * implements java.io.Serializable {
-    static final long serialVersionUID;
-    private static final java.io.ObjectStreamField[] serialPersistentFields;
-    private void writeObject(java.io.ObjectOutputStream);
-    private void readObject(java.io.ObjectInputStream);
-    java.lang.Object writeReplace();
-    java.lang.Object readResolve();
-}
-
-#### Suppress warnings from optional/platform-specific third-party libraries ####
--dontwarn javax.**
--dontwarn com.sun.**
--dontwarn org.apache.**
--dontwarn org.seamless.**
--dontwarn org.eclipse.jetty.**
--dontnote org.eclipse.jetty.**
--dontwarn okhttp3.internal.platform.ConscryptPlatform
--dontwarn org.ietf.**
--dontwarn org.newsclub.net.unix.AFUNIXServerSocketChannel
--dontwarn org.newsclub.net.unix.AFUNIXSocketAddress
--dontwarn org.newsclub.net.unix.AFUNIXSocketChannel
--dontwarn sun.security.x509.X509Key
--dontwarn org.bouncycastle.crypto.DefaultBufferedBlockCipher
--dontwarn org.bouncycastle.crypto.modes.CBCModeCipher
--dontwarn org.bouncycastle.crypto.modes.CTRModeCipher
--dontwarn org.osgi.framework.**
--dontwarn org.osgi.service.**
-```
-
----
-
-## 3. Explanation of Rules & Architectural Rationale
-
-### A. JNI Native Code Interop (Critical)
-* **The Issue**: Native C/C++ shared libraries (`libavos.so`, `libfilecoreutils.so`, `libsfdec.so`, `libcputest.so`) dynamically register JNI methods at runtime via string-based lookups (e.g. `FindClass("com/archos/filecorelibrary/ArchosFileChannel")`).
-* **The Safeguard**: Keeping `-keep class com.archos.** { *; }` and `-keep class org.courville.nova.** { *; }` ensures native `FindClass` calls always find their target Java classes, preventing startup crashes (`JNI FatalError called: Native registration unable to find class...`).
-
-### B. Network & Storage Protocol Reflection
-* **SMB (`smbj`, `jcifs-ng`)**: Requires keeping `com.hierynomus.smbj.**` and `jcifs.**` to allow dynamic negotiation of SMB2/SMB3 dialects and credentials.
-* **SFTP (`sshj`, `jsch`)**: Requires keeping `net.schmizz.sshj.**`, `com.jcraft.jsch.**`, and `org.bouncycastle.**` for reflective cipher and key-exchange algorithm instantiation.
-* **WebDAV (`sardine-android`)**: Requires keeping `com.thegrizzlylabs.sardineandroid.**` and `org.simpleframework.xml.**` for XML deserialization of WebDAV directory listings.
-* **UPnP (`jupnp`, `jetty`)**: Requires keeping `org.jupnp.**` and `org.eclipse.jetty.**` for local DLNA/UPnP HTTP server endpoints.
-
-### C. Media Scraping & DTOs
-* **TMDb & Trakt**: Keeping `com.uwetrottmann.tmdb2.entities.**` and `com.uwetrottmann.trakt5.entities.**` ensures Gson/Retrofit JSON deserialization maps fields correctly.
-
----
-
-## 4. Verification & Audit Checklist (What is to be Checked)
-
-### 1. Build Verification
-Run a clean release build to confirm R8 compilation:
 ```bash
 cd Video
-./gradlew clean assembleNoamazonRelease
-```
-* **Check**: `:minifyNoamazonReleaseWithR8` and `:convertShrunkResourcesToBinaryNoamazonRelease` complete successfully with `BUILD SUCCESSFUL`.
+./gradlew assembleNoamazonRelease
 
-### 2. AAPT2 Resource Verification
-Verify that dynamic resources are preserved:
-```bash
-$ANDROID_HOME/build-tools/36.0.0/aapt2 dump resources \
-  build/outputs/apk/noamazon/release/org.courville.nova-*-arm64-v8a-release.apk | grep -E "codepage_extra|iso639"
-```
-* **Check**: Output lists `@string/codepage_extra_*` and `@string/iso639_*` resources.
-
-### 3. APK Inspection (Android Studio)
-Open the release APK in **Build > Analyze APK...**:
-* **Check**: Open `classes.dex` and confirm `com.archos` class names remain original (un-obfuscated) while third-party library classes are shrunk.
-
-### 4. Runtime Logcat Audit
-Install the release APK onto a test device or Android TV over ADB:
-```bash
-adb install -r build/outputs/apk/noamazon/release/org.courville.nova-*-arm64-v8a-release.apk
-adb logcat -c
-adb logcat "*:E"
+# R8 artifacts (baseline vs candidate)
+ls -l build/outputs/apk/noamazon/release/*arm64-v8a-release.apk
+wc -l build/outputs/mapping/noamazonRelease/seeds.txt
 ```
 
-**Perform the following 5 functional checks:**
-1. **Cold Launch**: Verify instant main screen load without `JNI FatalError` or `ClassNotFoundException`.
-2. **Samba / SMB**: Browse a local Windows/Samba share.
-3. **SFTP**: Browse an SFTP server.
-4. **WebDAV**: Browse a WebDAV folder.
-5. **Video Playback & Subtitles**: Play a video and change subtitle encoding in settings to verify codepage string resolution.
+Smoke matrix per release build:
+
+1. Cold launch, then open settings. Check the bootstrap `assets/logback.xml`
+   and the asynchronous `res/raw/logback_full.xml` separately. Inspect Logback's
+   status messages for converter, size cap and rolling policy errors. To verify
+   file output, attach `LOG_FILE` in the test configuration. The default root
+   logger only sends messages to Logcat.
+2. Play a local video (audio track active, subtitles rendered, seek/stop).
+3. Browse and play from SMB. With the SMBJ backend, disconnect and reconnect
+   to the same share, then browse and play again.
+4. SFTP browse and playback.
+5. WebDAV browse and playback.
+6. UPnP/DLNA discovery and playback. Check that Jetty uses `Slf4jLog`.
+7. TMDb/Trakt scraping.
+8. Review `adb logcat -d "*:E"` for errors from these flows.
