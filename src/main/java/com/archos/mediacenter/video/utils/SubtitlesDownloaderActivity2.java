@@ -71,6 +71,7 @@ import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -90,7 +91,6 @@ public class SubtitlesDownloaderActivity2 extends AppCompatActivity {
 
     //to distinguished program dismiss and users
     private boolean mDoNotFinish;
-    private SharedPreferences sharedPreferences;
     private File subsDir;
     Handler mHandler;
     Long mFileSize = null;
@@ -119,7 +119,6 @@ public class SubtitlesDownloaderActivity2 extends AppCompatActivity {
         }  else {
             // Normal start of the activity
             if(NetworkState.isNetworkConnected(this)){
-                sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
                 final Intent intent = getIntent();
                 String fileUrl = null;
                 if (intent.hasExtra(FILE_URL)){
@@ -139,7 +138,7 @@ public class SubtitlesDownloaderActivity2 extends AppCompatActivity {
                 mOpenSubtitlesTask = new OpenSubtitlesTask();
                 ArrayList<String> fileUrls = new ArrayList<>();
                 fileUrls.add(fileUrl);
-                mOpenSubtitlesTask.execute(fileUrls, getSubLangValue());
+                mOpenSubtitlesTask.execute(fileUrls, getSubLangValue(PreferenceManager.getDefaultSharedPreferences(this)));
             } else {
                 if (log.isDebugEnabled()) log.debug("onStart: no network");
                 Builder dialogNoNetwork;
@@ -192,48 +191,23 @@ public class SubtitlesDownloaderActivity2 extends AppCompatActivity {
         TorrentObserverService.paused(this);
     }
 
-    private ArrayList<String> getSubLangValue() {
-        Set<String> existingLanguages = new HashSet<>(sharedPreferences.getStringSet("languages_list", new HashSet<>()));
-        if (existingLanguages.isEmpty()) {
-            // if no language is set, add default locale at least
-            String defaultLanguage = Locale.getDefault().getLanguage();
-            // if defaultLanguage is not equal ignoring case zh-cn or zh-tw replace by zh-cn since zh-cn and zh-tw are the only two known by opensubtitles
-            if (defaultLanguage.toLowerCase(Locale.ROOT).startsWith("zh") && !defaultLanguage.equalsIgnoreCase("zh-cn") && !defaultLanguage.equalsIgnoreCase("zh-tw")) {
-                log.warn("getSubLangValue: curing defaultLanguage={} to zh-cn", defaultLanguage);
-                defaultLanguage = "zh-cn";  // Simplified Chinese
+    static ArrayList<String> getSubLangValue(SharedPreferences preferences) {
+        Set<String> saved = preferences.getStringSet("languages_list", Collections.emptySet());
+        Set<String> languages = new HashSet<>();
+        for (String lang : VideoPreferencesCommon.normalizeDownloadLanguages(saved)) {
+            // OpenSubtitles requires a regional code for Chinese and Portuguese.
+            String lower = lang.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("zh") && !lower.equals("zh-cn") && !lower.equals("zh-tw")) {
+                lang = "zh-cn";
+            } else if (lower.startsWith("pt") && !lower.equals("pt-pt") && !lower.equals("pt-br")) {
+                lang = "pt-pt";
             }
-            if (defaultLanguage.toLowerCase(Locale.ROOT).startsWith("pt") && !defaultLanguage.equalsIgnoreCase("pt-br") && !defaultLanguage.equalsIgnoreCase("pt-pt")) {
-                log.warn("getSubLangValue: curing defaultLanguage={} to pt-pt", defaultLanguage);
-                defaultLanguage = "pt-pt";  // Portuguese
-            }
-            existingLanguages.add(defaultLanguage);
-            sharedPreferences.edit().putStringSet("languages_list", existingLanguages).apply();
+            languages.add(lang);
         }
-        // replace all strings from existingLanguages starting with zh and not equal to zh-cn or zh-tw by zh-cn since zh-cn and zh-tw are the only two known by opensubtitles
-        Set<String> toRemove = new HashSet<>();
-        Set<String> toAdd = new HashSet<>();
-        boolean modifiedList = false;
-        for (String lang : existingLanguages) {
-            if (lang.toLowerCase(Locale.ROOT).startsWith("zh") && !lang.equalsIgnoreCase("zh-cn") && !lang.equalsIgnoreCase("zh-tw")) {
-                toRemove.add(lang);
-                toAdd.add("zh-cn");
-                modifiedList = true;
-            }
-            if (lang.toLowerCase(Locale.ROOT).startsWith("pt") && !lang.equalsIgnoreCase("pt-pt") && !lang.equalsIgnoreCase("pt-br")) {
-                toRemove.add(lang);
-                toAdd.add("pt-pt");
-                modifiedList = true;
-            }
+        if (!languages.equals(saved)) {
+            preferences.edit().putStringSet("languages_list", languages).apply();
         }
-        if (modifiedList) {
-            log.warn("getSubLangValue: curing subsFavLang modifiedList: toRemove={}, toAdd={}", toRemove, toAdd);
-            existingLanguages.removeAll(toRemove);
-            existingLanguages.addAll(toAdd);
-            sharedPreferences.edit().putStringSet("languages_list", existingLanguages).apply();
-        }
-        ArrayList<String> languageList = new ArrayList<>(existingLanguages);
-        if (log.isDebugEnabled()) log.debug("getSubLangValue: langDefault={}", languageList);
-        return languageList;
+        return new ArrayList<>(languages);
     }
 
     private class OpenSubtitlesTask {
