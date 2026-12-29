@@ -78,6 +78,7 @@ import com.archos.mediacenter.video.utils.MiscUtils;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
+import com.archos.mediaprovider.video.PlaybackScanGate;
 import com.archos.mediaprovider.video.VideoStore;
 import com.archos.mediaprovider.video.VideoStoreImportImpl;
 import com.archos.mediascraper.BaseTags;
@@ -354,6 +355,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private String mSubsFavoriteLanguage;
     private String mAudioTrackFavoriteLanguage;
     private boolean mPreferOriginalAudioTrack;
+    private final PlaybackScanGate mScanGate = new PlaybackScanGate();
     private boolean mDestroyed;
     private Runnable mAutoSaveTask;
     private CountDownLatch mSubtitlesReadyLatch = null;
@@ -624,6 +626,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (intent == null || intent.getData() == null) {
             return;
         }
+        mScanGate.playbackStarted();
         Uri previousUri = mUri;
         long previousVideoId = mVideoId;
         firstTimeAudioCalled = true;
@@ -1206,6 +1209,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     /** Reopen the failed source using the live position selected before the frontend stopped. */
     public void retryPlayback() {
+        mScanGate.playbackStarted();
         if (log.isDebugEnabled()) log.debug("retryPlayback: position={}", mPlaybackSession.selectedStartPositionMs);
         firstTimeAudioCalled = true;
         firstTimeSubCalled = true;
@@ -1281,6 +1285,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     private void stopAndSaveVideoState(boolean continuingQueue) {
+        if (!continuingQueue) mScanGate.playbackStopped();
         mNextBingeCopy = null;
         ++mSourceRequestGeneration;
         cancelSubtitlePrefetch();
@@ -1474,7 +1479,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     void onFrontendBackgrounded(PlayerFrontend frontend) {
-        if (mPlayerFrontend == frontend) stopTrakt(false);
+        if (mPlayerFrontend != frontend) return;
+        // A minimized, paused frontend may stay bound indefinitely. Returning through
+        // onStart/onPlay will pause the scanners again.
+        if (mPlayer == null || !mPlayer.isPlaying()) mScanGate.playbackStopped();
+        stopTrakt(false);
     }
 
     private void stopTrakt(boolean exiting) {
@@ -1704,6 +1713,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
     @Override
     public void onDestroy(){
+        mScanGate.playbackStopped();
         super.onDestroy();
         if (log.isDebugEnabled()) log.debug("onDestroy");
         if (mAutoSkipTask != null)
@@ -2094,6 +2104,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (playNextInternal(true)) {
             if (log.isDebugEnabled()) log.debug("onCompletion: we have a new video");
         } else {
+            mScanGate.playbackStopped();
             if (log.isDebugEnabled()) log.debug("onCompletion: we have no new video after {} mVideoInfo.id {}", mVideoId, mVideoInfo.id);
             if(mPlayerFrontend!=null) {
                 mPlayerFrontend.onEnd();
@@ -2221,6 +2232,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             return true;
         }
         mNextBingeCopy = null;
+        mScanGate.playbackStopped();
         mPlayerState = PlayerState.STOPPED;
         if (!PrivateMode.isActive()) {
             updateNowPlayingState();
@@ -2265,6 +2277,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     @Override
     public void onPlay(int state) {
+        if (!mDestroyed) mScanGate.playbackStarted();
         if (log.isDebugEnabled()) log.debug("onPlay");
         mPlayerState = PlayerState.PLAYING;
         mPlayOnResume = true;
@@ -2945,6 +2958,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 @Override
                 public void onStop() {
                     super.onStop();
+                    mScanGate.playbackStopped();
                     pausePlayer();
                     updateNowPlayingState();
                 }

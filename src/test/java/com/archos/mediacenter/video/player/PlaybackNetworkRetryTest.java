@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager;
 import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.medialib.IMediaPlayer;
+import com.archos.mediaprovider.video.PlaybackScanGate;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -24,6 +25,7 @@ import org.robolectric.annotation.LooperMode;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -93,12 +95,41 @@ public class PlaybackNetworkRetryTest {
         when(frontend.onError(error, 0, "last copy failed")).thenReturn(true);
 
         assertTrue(service.onError(error, 0, "first copy failed"));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
+        assertTrue(PlaybackScanGate.isPaused());
         verify(frontend).setUri(lastCopy, lastCopy);
         verify(frontend, never()).onError(anyInt(), anyInt(), any());
         assertTrue(service.onError(error, 0, "last copy failed"));
         verify(frontend).onError(error, 0, "last copy failed");
         verify(frontend, never()).onCompletion();
         assertEquals(PlayerService.PlayerState.STOPPED, service.mPlayerState);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+        assertFalse(PlaybackScanGate.isPaused());
+    }
+
+    @Test
+    public void scansWaitThroughPreparationAndPauseUntilTheLastPlayerStops() throws Exception {
+        PlayerService service = Robolectric.buildService(PlayerService.class).get();
+        set(service, "mPreferences", PreferenceManager.getDefaultSharedPreferences(service));
+        Intent start = new Intent(Intent.ACTION_VIEW, Uri.parse("content://library/episodes/7"))
+                .putExtra("id", 7);
+        service.onStart(start);
+        assertTrue(PlaybackScanGate.isPaused());
+        service.onPause(PlayerController.STATE_OTHER);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
+        assertTrue(PlaybackScanGate.isPaused());
+
+        service.stopAndSaveVideoState();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertTrue(PlaybackScanGate.isPaused());
+        PlayerService replacement = Robolectric.buildService(PlayerService.class).get();
+        set(replacement, "mPreferences", PreferenceManager.getDefaultSharedPreferences(replacement));
+        replacement.onStart(start);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertTrue(PlaybackScanGate.isPaused());
+        replacement.stopAndSaveVideoState();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+        assertFalse(PlaybackScanGate.isPaused());
     }
 
     @Test
@@ -158,6 +189,10 @@ public class PlaybackNetworkRetryTest {
         verify(handler, timeout(2000)).post(any(Runnable.class));
         shadowOf(Looper.getMainLooper()).idle();
         verify(player).setVideoURI(uri, null);
+        assertTrue(PlaybackScanGate.isPaused());
+        service.stopAndSaveVideoState();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+        assertFalse(PlaybackScanGate.isPaused());
     }
 
     private static Object get(Object object, String name) throws Exception {
