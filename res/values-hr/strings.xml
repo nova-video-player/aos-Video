@@ -377,7 +377,7 @@
     <string name="add_to_library">Dodaj u zbirku</string>
     <string name="add_all_items_to_library">Želite li odmah dodati sve videje u zbirku?</string>
     <string name="invalid_host">Neispravan format adrese servera</string>
-    <string name="invalid_host_scoped_ipv6">ID-ovi IPv6 zone (nakon %) nisu podržani: unesite naziv servera ili globalnu ili jedinstvenu lokalnu IPv6 adresu</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">ID-ovi IPv6 zone (nakon %) nisu podržani: unesite naziv servera ili globalnu ili jedinstvenu lokalnu IPv6 adresu</string>
     <string name="invalid_port">Neispravan format porta</string>
     <string name="invalid_path">Neispravan format putanje</string>
     <string name="shortcut_folder_added">Mapa %s je dodana kao prečac</string>
