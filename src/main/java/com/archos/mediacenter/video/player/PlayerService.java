@@ -455,14 +455,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     private static final String KEY_PLAY_MODE = "pref_play_mode_int_key"; // used to be "pref_play_mode_key", containing a string
 
-    /**
-     * Updates the next video based on the media db or by scanning the directory
-     * @param repeatFolder <ul>
-     *              <li><b>true</b> starts again with first in folder<br>
-     *              <li><b>false</b> ends after last in folder
-     *              </ul>
-     */
-    @SuppressWarnings("deprecation") // getSerializableExtra: API 33+ branch uses typed form; else branch cast suppressed
     private void cancelNextLookup() {
         if (mUpdateNextTask != null) {
             mUpdateNextTask.cancel(false);
@@ -471,15 +463,20 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
     }
 
+    /**
+     * Updates the next video based on the media db or by scanning the directory
+     * @param repeatFolder <ul>
+     *              <li><b>true</b> starts again with first in folder<br>
+     *              <li><b>false</b> ends after last in folder
+     *              </ul>
+     */
     private void updateNextVideo(boolean repeatFolder, boolean binge, boolean sync) {
         if (log.isDebugEnabled()) log.debug("updateNextVideo: repeatfolder {}, binge {}, sync {}", repeatFolder, binge, sync);
         // reset to nothing
         mNextVideo = null;
         cancelNextLookup();
         mUpdateNextTask = new UpdateNextTask(getContentResolver(),
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                        ? mIntent.getSerializableExtra(VIDEO, Video.class)
-                        : (Video) mIntent.getSerializableExtra(VIDEO),
+                IntentCompat.getSerializableExtra(mIntent, VIDEO, Video.class),
                 mUri, null, -1, mIntent.getLongExtra(PLAYLIST_ID, -1));
         if (!sync) { // seems to be always the case in the calls
             mUpdateNextTask.setListener(new UpdateNextTask.Listener() {
@@ -2969,8 +2966,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     return super.onMediaButtonEvent(mediaButtonIntent);
                 }
             };
-            mSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
-                    | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                @SuppressWarnings("deprecation") // Media sessions handle both by default from API 26.
+                int flags = MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
+                        | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS;
+                mSession.setFlags(flags);
+            }
             mSession.setCallback(mediaSessionCallback);
             // Set initial stopped state to avoid reporting undefined/playing state
             PlaybackState.Builder initialStateBuilder = new PlaybackState.Builder()
