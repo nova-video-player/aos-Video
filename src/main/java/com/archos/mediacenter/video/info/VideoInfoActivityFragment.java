@@ -98,7 +98,6 @@ import com.archos.mediacenter.video.leanback.CompatibleCursorMapperConverter;
 import com.archos.mediacenter.video.picasso.ThumbnailRequestHandler;
 import com.archos.mediacenter.video.player.Player;
 import com.archos.mediacenter.video.player.PlayerService;
-import com.archos.mediacenter.video.player.PrivateMode;
 import com.archos.mediacenter.video.utils.DbUtils;
 import com.archos.mediacenter.video.utils.DelayedBackgroundLoader;
 import com.archos.mediacenter.video.utils.CodecDiscovery;
@@ -112,7 +111,6 @@ import com.archos.mediacenter.video.utils.SubtitlesDownloaderActivity2;
 import com.archos.mediacenter.video.utils.TrailerServiceIconFactory;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediaprovider.video.VideoStore;
-import com.archos.mediaprovider.video.VideoStoreImportImpl;
 import com.archos.mediascraper.BaseTags;
 import com.archos.mediascraper.EpisodeTags;
 import com.archos.mediascraper.MovieTags;
@@ -367,7 +365,8 @@ public class VideoInfoActivityFragment extends Fragment implements LoaderManager
     private boolean mNetworkStateListenerAdded = false;
 
     private Paste mPasteDialog;    //download dialog
-    private Uri mLastIndexed;   //keep last index uri to avoid asking it twice (for example when leaving fragment and coming back while video hasn't yet been indexed)
+    private final VideoIndexing mVideoIndexing = new VideoIndexing();
+
     private VideoMetadata mVideoMetadataFromPlayer;
     private TextView mFileError;
 
@@ -841,6 +840,7 @@ public class VideoInfoActivityFragment extends Fragment implements LoaderManager
 
             Video oldVideo = mCurrentVideo;
             mCurrentVideo = video;
+            mVideoIndexing.onOpen(this, video);
             mNextEpisode = null;
             mNextEpisodeButton.setVisibility(View.GONE);
             mShowId = -1;
@@ -947,7 +947,6 @@ public class VideoInfoActivityFragment extends Fragment implements LoaderManager
             }
             else {
                 goToNotIndexed();
-                requestIndexAndScrap();
             }
             if(!mIsLaunchFromPlayer && mCurrentVideo.locationSupportsDelete())
                 addMenu(0, R.string.delete, DELETE_GROUP, R.string.delete);
@@ -1061,7 +1060,7 @@ public class VideoInfoActivityFragment extends Fragment implements LoaderManager
         else
             mButtonsContainer.setVisibility(View.GONE);
         mScraperContainer.setVisibility(View.GONE);
-        mScrapButton.setVisibility(View.GONE);
+        mScrapButton.setVisibility(VideoIndexing.canIndex(mCurrentVideo) ? View.VISIBLE : View.GONE);
         mScraperPlotContainer.setVisibility(View.GONE);
     }
 
@@ -1078,26 +1077,6 @@ public class VideoInfoActivityFragment extends Fragment implements LoaderManager
         addMenu(0, R.string.video_browser_unindex_file, DELETE_GROUP, R.string.video_browser_unindex_file);
     }
 
-    public void requestIndexAndScrap(){
-        if (log.isDebugEnabled()) log.debug("requestIndexAndScrap");
-        if (!PrivateMode.isActive()) {
-
-            if (mCurrentVideo.getId() == -1&&mCurrentVideo.getFileUri()!=null&&!mCurrentVideo.getFileUri().equals(mLastIndexed)) {
-                mLastIndexed = mCurrentVideo.getFileUri();
-                if(UriUtils.isIndexable(mCurrentVideo.getFileUri())) {
-                    final Uri uri = mCurrentVideo.getFileUri();
-                    new Thread() {
-                        public void run() {
-                            if (!VideoStoreImportImpl.isNoMediaPath(uri)) {
-                                if (log.isDebugEnabled()) log.debug("requestIndexAndScrap: isNoMediaPath asking VideoStore.requestIndexing {}", uri);
-                                VideoStore.requestIndexing(uri, getActivity(),false);
-                            }
-                        }
-                    }.start();
-                }
-            }
-        }
-    }
     private void goToNotScraped() {
         if (log.isDebugEnabled()) log.debug("goToNotScraped");
         mButtonsContainer.setVisibility(View.VISIBLE);
@@ -1258,7 +1237,7 @@ public class VideoInfoActivityFragment extends Fragment implements LoaderManager
             if (log.isDebugEnabled()) log.debug("onClick: mScrapButton {}", mCurrentVideo.getFileUri());
             Intent intent = new Intent(getActivity(), VideoInfoScraperActivity.class);
             intent.putExtra(VideoInfoScraperActivity.EXTRA_VIDEO, mCurrentVideo);
-            startActivity(intent);
+            mVideoIndexing.getInfo(this, mCurrentVideo, intent);
         }
         else if(view == mFileInfoHeader){
             // toogleVisibility(mFileInfoHeader, mFileInfoContent);

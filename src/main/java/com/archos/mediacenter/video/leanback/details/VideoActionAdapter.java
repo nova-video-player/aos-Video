@@ -22,6 +22,7 @@ import com.archos.mediacenter.utils.MediaUtils;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.adapters.object.Episode;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
+import com.archos.mediacenter.video.info.VideoIndexing;
 import com.archos.mediacenter.video.player.PlayerActivity;
 
 import org.slf4j.Logger;
@@ -189,7 +190,7 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         else {
             set(ACTION_INDEX, new Action(ACTION_INDEX, mContext.getString(R.string.video_browser_index_file)));
             clear(ACTION_UNINDEX);
-            clear(ACTION_SCRAP);
+            updateGetInfoForUnindexedVideo();
             clear(ACTION_UNSCRAP);
         }
         mCurrentLocalResume = video.getResumeMs();
@@ -293,6 +294,14 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         notifyChanged();
     }
 
+    private void updateGetInfoForUnindexedVideo() {
+        if (VideoIndexing.canIndex(mCurrentVideo)) {
+            set(ACTION_SCRAP, new Action(ACTION_SCRAP, mContext.getString(R.string.leanback_scrap)));
+        } else {
+            clear(ACTION_SCRAP);
+        }
+    }
+
     public void updateToNonIndexed(Context context) {
         mHasNextEpisode = false;
         mNextEpisodeFirst = false;
@@ -307,7 +316,7 @@ public class VideoActionAdapter extends SparseArrayObjectAdapter {
         clear(ACTION_MARK_AS_WATCHED);
         clear(ACTION_MARK_AS_NOT_WATCHED);
         clear(ACTION_UNINDEX);
-        clear(ACTION_SCRAP);
+        updateGetInfoForUnindexedVideo();
         clear(ACTION_UNSCRAP);
         clear(ACTION_HIDE);
         clear(ACTION_UNHIDE);

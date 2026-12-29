@@ -109,6 +109,7 @@ public class VideoInfoScraperSearchFragment extends Fragment implements  Handler
     private BaseTags mNfoTag;
     private View mView;
     private Uri mUri;
+    private long mVideoId = -1;
 
     private static class SavedState {
         int mHeaderMessageVisibility;
@@ -295,6 +296,7 @@ public class VideoInfoScraperSearchFragment extends Fragment implements  Handler
 
     public void setInfo(Video video) {
         mUri = Uri.parse(video.getFilePath());
+        mVideoId = requireActivity().getIntent().getLongExtra(VideoIndexing.EXTRA_VIDEO_ID, -1);
         if (log.isDebugEnabled()) log.debug("setInfo: video Uri{}", mUri);
         mTitle = video.getName();
 
@@ -772,7 +774,8 @@ public class VideoInfoScraperSearchFragment extends Fragment implements  Handler
             tags.downloadPoster(context);
             // saving will trigger database change notification and reloading in
             // VideoInfoActivity
-            tags.save(context, mUri);
+            if (mVideoId > 0) tags.save(context, mVideoId);
+            else tags.save(context, mUri);
 
             // TODO make this nicer.
             if (NfoWriter.isNfoAutoExportEnabled(context)) {

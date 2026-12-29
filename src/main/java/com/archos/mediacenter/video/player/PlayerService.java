@@ -30,7 +30,6 @@ import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
-import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
@@ -55,7 +54,6 @@ import androidx.core.app.NotificationCompat;
 
 import com.archos.environment.ArchosFeatures;
 import com.archos.filecorelibrary.FileUtils;
-import com.archos.mediacenter.filecoreextension.UriUtils;
 import com.archos.mediacenter.filecoreextension.upnp2.StreamUriFinder;
 import com.archos.mediacenter.utils.ISO639codes;
 import com.archos.mediacenter.utils.introdb.IntroDbManager;
@@ -80,8 +78,7 @@ import com.archos.mediacenter.video.utils.VideoUtils;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
 import com.archos.mediaprovider.video.PlaybackScanGate;
 import com.archos.mediaprovider.video.VideoStore;
-import com.archos.mediaprovider.video.VideoStoreImportImpl;
-import com.archos.mediascraper.BaseTags;
+import com.archos.mediaprovider.video.SingleVideoIndexer;
 import com.archos.mediascraper.ScrapeDetailResult;
 import com.archos.environment.ArchosUtils;
 
@@ -573,7 +570,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 }
             };
         }
-        mVideoObserver = new VideoObserver(new Handler(Looper.getMainLooper()));
         mPreferences = PreferenceManager.getDefaultSharedPreferences(this);
 
         // IntroDB: init the GET-only multi-provider facade (enables the shared OkHttp disk cache)
@@ -1536,8 +1532,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     /*
         Indexing
      */
-    private VideoObserver mVideoObserver;
-    private boolean mHasRequestedIndexing;
     private VideoDbInfo mVideoInfo;
 
     /*
@@ -1588,7 +1582,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     // true when the current episode was reached by auto-advancing from the previous one (binge),
     // not by the user manually starting it. Recap auto-skip only fires when this is set.
     private boolean mArrivedViaBingeTransition = false;
-    private BaseTags mScraperTag;
     private IndexHelper mIndexHelper;
     private TraktService.Client mTraktClient = null;
     private boolean mTraktLiveScrobblingEnabled = false;
@@ -1611,56 +1604,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mIndexHelper.requestVideoDb(mUri, mVideoId,
                 null,
                 this, false, true);
-    }
-
-    private class VideoObserver extends ContentObserver implements IndexHelper.ScraperTask.Listener {
-
-        public VideoObserver(Handler handler) {
-            super(handler);
-        }
-
-        @Override
-        public void onChange(boolean selfChange) {
-            if (mVideoInfo != null && (mVideoInfo.id==-1||mVideoInfo.scraperId <=0)&&!PrivateMode.isActive()){ // if we need to update
-                if (log.isDebugEnabled()) log.debug("VideoObserver onChange: update from db");
-                VideoDbInfo info = VideoDbInfo.fromUri(getContentResolver(), mVideoInfo.uri);
-                if (info != null) {
-                    info.subtitleTrack = mVideoInfo.subtitleTrack;
-                    info.audioTrack = mVideoInfo.audioTrack;
-                    mVideoInfo = info;
-                    if (mPlayerFrontend != null)
-                        mPlayerFrontend.setVideoInfo(mVideoInfo);
-
-                    if(mVideoInfo.lastTimePlayed<=0&&mVideoInfo.id!=-1) {
-                        mVideoInfo.lastTimePlayed = Long.valueOf(System.currentTimeMillis() / 1000L);
-                        mIndexHelper.writeVideoInfo(mVideoInfo, mNetworkBookmarksEnabled);
-                    }
-
-                    if (!PrivateMode.isActive())
-                        updateNowPlayingMetadata();
-                    // check if it has been scraped
-                }
-            } else {
-                if (log.isDebugEnabled()) log.debug("VideoObserver onChange: no need to update");
-            }
-        }
-
-        @Override
-        public void onScraperTaskResult(ScrapeDetailResult result) {
-            /*if (mVideoInfo != null && result.tag != null) {
-                mVideoInfo.updateFromScraper(result);
-                mVideoInfo.title = result.tag.getTitle();
-                if(result.tag.getCover()!=null)
-                    mVideoInfo.scraperCover = result.tag.getCover().getPath();
-                if (mVideoInfo.id != -1) {
-                    result.tag.save(PlayerService.this, mVideoInfo.id);
-                }
-                else
-                    mScraperTag = result.tag; // save it, it will be retrieved when index has worked
-                if (!PrivateMode.isActive())
-                updateNowPlayingMetadata();
-            }*/
-        }
     }
 
     /**
@@ -1700,6 +1643,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
         adoptResolvedUri(mVideoInfo.uri);
         mIntent.setData(mUri);
+        indexPlayingVideo(mVideoInfo);
         if (!PrivateMode.isActive()) {
             updateNowPlayingMetadata();
         }
@@ -2045,23 +1989,17 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         return labels;
     }
 
-    public void requestIndexAndScrap(){
-        if (!PrivateMode.isActive()) {
-            if (mVideoInfo.id == -1) {
-                mHasRequestedIndexing = true;
-
-                getContentResolver().registerContentObserver(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, true, mVideoObserver);
-                if(UriUtils.isIndexable(mVideoInfo.uri)) {
-                    final Uri uri = mVideoInfo.uri;
-                    new Thread() {
-                        public void run() {
-                            if (!VideoStoreImportImpl.isNoMediaPath(uri))
-                                VideoStore.requestIndexing(uri, PlayerService.this);
-                        }
-                    }.start();
-                }
-            }
-        }
+    private void indexPlayingVideo(VideoDbInfo video) {
+        if (video.id != -1 || video.uri == null || PrivateMode.isActive()) return;
+        SingleVideoIndexer.request(this, video.uri, false, id -> {
+            if (id <= 0 || mDestroyed || mVideoInfo != video || PrivateMode.isActive()) return;
+            // Keep the live playback state, including any changes made while indexing.
+            video.id = id;
+            mVideoId = id;
+            CustomApplication.setLastVideoPlayedId(id);
+            if (mPlayerFrontend != null) mPlayerFrontend.setVideoInfo(video);
+            updateNowPlayingMetadata();
+        });
     }
 
     @Nullable

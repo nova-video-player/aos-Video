@@ -107,6 +107,7 @@ import com.archos.mediacenter.video.browser.loader.VideoLoader;
 import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager;
 import com.archos.mediacenter.video.info.MultipleVideoLoader;
 import com.archos.mediacenter.video.info.SortByFavoriteSources;
+import com.archos.mediacenter.video.info.VideoIndexing;
 import com.archos.mediacenter.video.info.VideoInfoActivity;
 import com.archos.mediacenter.video.info.VideoInfoCommonClass;
 import com.archos.mediacenter.video.leanback.CompatibleCursorMapperConverter;
@@ -132,7 +133,6 @@ import com.archos.mediacenter.video.player.PlaybackExitInfo;
 import com.archos.mediacenter.video.player.PlaybackExitInfoCache;
 import com.archos.mediacenter.video.player.PlaybackOriginCache;
 import com.archos.mediacenter.video.player.PlayerActivity;
-import com.archos.mediacenter.video.player.PrivateMode;
 import com.archos.mediacenter.video.ui.NovaProgressDialog;
 import com.archos.mediacenter.video.utils.DbUtils;
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener;
@@ -145,7 +145,6 @@ import com.archos.mediacenter.video.utils.ThemeManager;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 import com.archos.mediacenter.video.utils.WebUtils;
 import com.archos.mediaprovider.video.VideoStore;
-import com.archos.mediaprovider.video.VideoStoreImportImpl;
 import com.archos.mediaprovider.video.VideoStoreInternal;
 import com.archos.mediascraper.BaseTags;
 import com.archos.mediascraper.EpisodeTags;
@@ -313,7 +312,8 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
     private boolean mShouldLoadBackdrop;
     private boolean mFirst = true;
     private VideoActionAdapter mVideoActionAdapter;
-    private Uri mLastIndexed;
+    private final VideoIndexing mVideoIndexing = new VideoIndexing();
+
     private boolean mShouldUpdateRemoteResume;
     private boolean mShouldDisplayRemoveFromList;
     private boolean mShouldDisplayConfirmDelete = false;
@@ -942,7 +942,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                 } else {
                     Intent intent = new Intent(getActivity(), ManualVideoScrappingActivity.class);
                     intent.putExtra(ManualVideoScrappingActivity.EXTRA_VIDEO, mVideo);
-                    startActivity(intent);
+                    mVideoIndexing.getInfo(VideoDetailsFragment.this, mVideo, intent);
                 }
             } else if (action.getId() == VideoActionAdapter.ACTION_UNSCRAP) {
                 DbUtils.deleteScraperInfo(getActivity(),mVideo); // TODO should probably be in an async task
@@ -1207,24 +1207,6 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
     }
 
 
-    public void requestIndexAndScrap(){
-
-        if (!PrivateMode.isActive()) {
-            if (mVideo.getId() == -1 && mVideo.getFileUri() != null && !mVideo.getFileUri().equals(mLastIndexed)) {
-                mLastIndexed = mVideo.getFileUri();
-                if(UriUtils.isIndexable(mVideo.getFileUri())) {
-                    final Uri uri = mVideo.getFileUri();
-                    new Thread() {
-                        public void run() {
-                            if (!VideoStoreImportImpl.isNoMediaPath(uri))
-                                VideoStore.requestIndexing(uri, getActivity(),false);
-                        }
-                    }.start();
-                }
-            }
-        }
-    }
-
     /**
      * display current video and returns whether we should or shouldn't rebuild full rows
      * @param currentVideo
@@ -1233,6 +1215,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
      */
     private boolean smoothUpdateVideo(Video currentVideo, Video oldVideoObject) {
         if (log.isDebugEnabled()) log.debug("smoothUpdateVideo");
+        mVideoIndexing.onOpen(this, currentVideo);
         boolean smoothUpdate = false;
         // Check if we really need to update the fragment
         boolean needToUpdateDetailsOverview;
@@ -1246,7 +1229,6 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
 
         // Update if needed
         if (needToUpdateDetailsOverview) {
-            requestIndexAndScrap();
             // mDetailsOverviewRow can be null and need to be initialized but perhaps should call fullyReloadVideo instead
             if (mDetailsOverviewRow == null) mDetailsOverviewRow = new DetailsOverviewRow(currentVideo);
             // First check if we can do a smooth/smart update (when unscrapping and/or unindexing)

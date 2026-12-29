@@ -21,6 +21,7 @@ import android.os.Bundle;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
+import com.archos.mediacenter.video.info.VideoIndexing;
 import com.archos.mediacenter.video.ui.NovaProgressDialog;
 import com.archos.mediascraper.BaseTags;
 import com.archos.mediascraper.EpisodeTags;
@@ -47,6 +48,7 @@ public class ManualVideoScrappingSearchFragment extends ManualScrappingSearchFra
     private static final Logger log = LoggerFactory.getLogger(ManualVideoScrappingSearchFragment.class);
 
     private Video mVideo;
+    private long mVideoId;
     private SearchInfo mSearchInfo;
     HashMap<BaseTags, SearchResult> mTagsToSearchResultMap = new HashMap<>();
 
@@ -59,6 +61,7 @@ public class ManualVideoScrappingSearchFragment extends ManualScrappingSearchFra
         mVideo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 ? getActivity().getIntent().getSerializableExtra(ManualVideoScrappingActivity.EXTRA_VIDEO, Video.class)
                 : (Video) getActivity().getIntent().getSerializableExtra(ManualVideoScrappingActivity.EXTRA_VIDEO);
+        mVideoId = getActivity().getIntent().getLongExtra(VideoIndexing.EXTRA_VIDEO_ID, mVideo.getId());
         mSearchInfo = SearchPreprocessor.instance().parseFileBasedWithTitleFallback(mVideo.getUri(), mVideo.getName());
 
         // Start a search using the search suggestion. It makes it easy for the user to edit it for typo if needed
@@ -204,7 +207,7 @@ public class ManualVideoScrappingSearchFragment extends ManualScrappingSearchFra
 
                 // saving will trigger database change notification and reloading in
                 // VideoInfoActivity
-                tags.save(getActivity(), mVideo.getId());
+                tags.save(getActivity(), mVideoId);
         
                 // Update Trakt
                 TraktService.onNewVideo(getActivity());
