@@ -15,6 +15,7 @@
 package com.archos.mediacenter.video;
 
 import android.annotation.SuppressLint;
+import com.archos.filecorelibrary.ProfileStorage;
 
 
 import static com.archos.filecorelibrary.FileUtils.getPermissions;
@@ -712,6 +713,7 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        ProfileStorage.initialize(base);
         if (BuildConfig.ENABLE_BUG_REPORT) {
             SentryAndroid.init(this, options -> {
                 options.setDsn(BuildConfig.SENTRY_DSN);
@@ -870,6 +872,7 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
     @Override
     public void onCreate() {
         super.onCreate();
+        if (ProfileRestartActivity.isRestartProcess(this)) return;
 
         /*
         StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder()

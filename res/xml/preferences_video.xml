@@ -1,6 +1,10 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:title="@string/preferences">
+    <Preference
+        android:key="nova_profiles"
+        android:title="@string/profile_title"
+        app:iconSpaceReserved="false"/>
 
     <Preference
         android:title="@string/APP_INFO"
@@ -470,7 +474,7 @@
             android:key="trakt_signin"
             android:title="@string/trakt_signin_title"
             app:iconSpaceReserved="false"/>
-        <CheckBoxPreference
+        <com.archos.mediacenter.video.utils.ProfileCheckBoxPreference
             android:defaultValue="true"
             android:key="trakt_live_scrobbling"
             android:summary="@string/trakt_live_scrobbling_summary"
@@ -478,14 +482,14 @@
             app:iconSpaceReserved="false"/>
         <!-- Temporarily disabled to avoid hitting Trakt library limits -->
         <!--
-        <CheckBoxPreference
+        <com.archos.mediacenter.video.utils.ProfileCheckBoxPreference
             android:defaultValue="true"
             android:key="trakt_sync_collection"
             android:summary="@string/trakt_sync_collection_summary"
             android:title="@string/trakt_sync_collection_title"
             app:iconSpaceReserved="false"/>
         -->
-        <CheckBoxPreference
+        <com.archos.mediacenter.video.utils.ProfileCheckBoxPreference
             android:defaultValue="true"
             android:key="trakt_sync_resume"
             android:persistent="true"

@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser;
 
+import com.archos.filecorelibrary.ProfileStorage;
+
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
@@ -38,7 +40,7 @@ public enum ShortcutDb {
 
     private static final Logger log = LoggerFactory.getLogger(ShortcutDb.class);
 
-    private static final String DATABASE_NAME = "shortcuts2_db";
+    private static final String DATABASE_NAME = ProfileStorage.name("shortcuts2_db");
     private static final String TABLE_NAME = "shortcuts";
 
     // To be incremented each time the architecture of the database is changed

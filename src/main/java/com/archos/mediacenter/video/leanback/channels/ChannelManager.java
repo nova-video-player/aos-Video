@@ -17,6 +17,8 @@ package com.archos.mediacenter.video.leanback.channels;
 import java.util.Locale;
 
 import android.annotation.SuppressLint;
+import com.archos.filecorelibrary.ProfileStorage;
+import com.archos.mediacenter.video.Profiles;
 import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
@@ -501,6 +503,7 @@ public class ChannelManager {
                         intent.putExtra(TvshowFragment.EXTRA_TV_SHOW_ID, videoOrTvShowId);
                     }
 
+                    intent.setAction(Profiles.CHANNEL_CARD);
                     intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
                     
                     PreviewProgram.Builder builder = new PreviewProgram.Builder();
@@ -509,7 +512,7 @@ public class ChannelManager {
                             .setPosterArtAspectRatio(TvContractCompat.PreviewPrograms.ASPECT_RATIO_MOVIE_POSTER)
                             .setPosterArtUri(posterUri)
                             .setTitle(title)
-                            .setIntent(intent);
+                            .setIntent(ProfileStorage.tagCommand(intent));
 
                     // date
                     String date = null;

@@ -29,8 +29,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Bundle;
 import android.os.Process;
+import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
 import androidx.core.content.ContextCompat;
 import androidx.leanback.app.BackgroundManager;
@@ -39,6 +42,9 @@ import androidx.leanback.widget.ArrayObjectAdapter;
 import androidx.leanback.widget.ClassPresenterSelector;
 import androidx.leanback.widget.CursorObjectAdapter;
 import androidx.leanback.widget.HeaderItem;
+import com.archos.mediacenter.video.ProfileActivity;
+import com.archos.mediacenter.video.ProfileViews;
+import com.archos.filecorelibrary.ProfileStorage;
 import androidx.leanback.widget.IconItemRowPresenter;
 import androidx.leanback.widget.ListRow;
 import androidx.leanback.widget.ListRowPresenter;
@@ -156,6 +162,7 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
     // this causes VideoLoader that has only a poolsize of one to not process any other loaders
     public final static boolean FEATURE_WATCH_UP_NEXT = false;
 
+    private int profilePreferredWidth;
     final static int LOADER_ID_LAST_ADDED = 42;
     final static int LOADER_ID_LAST_PLAYED = 43;
     final static int LOADER_ID_ALL_TV_SHOWS = 44;
@@ -294,6 +301,12 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         if (log.isDebugEnabled()) log.debug("onViewCreated");
         CustomApplication.loadLocale(getResources());
         super.onViewCreated(view, savedInstanceState);
+
+        View.OnLayoutChangeListener resizeProfile = (v, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> resizeProfileSwitcher();
+        getTitleView().addOnLayoutChangeListener(resizeProfile);
+        view.findViewById(androidx.leanback.R.id.scale_frame).addOnLayoutChangeListener(resizeProfile);
+
         mActivity = getActivity();
 
         // Add private mode indicator overlay
@@ -412,6 +425,67 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         super.onDestroyView();
     }
 
+    private void updateProfileSwitcher() {
+        ViewGroup title = (ViewGroup) getTitleView();
+        View search = title.findViewById(androidx.leanback.R.id.title_orb);
+        View previous = title.findViewWithTag("nova_profile");
+        boolean hadFocus = previous != null && previous.hasFocus();
+        if (previous != null) title.removeView(previous);
+
+        View profile = ProfileViews.switcher(requireContext(), ProfileStorage.current());
+        profile.setTag("nova_profile");
+        profile.setOnClickListener(v -> startActivity(new Intent(requireContext(), ProfileActivity.class)));
+        int height = ProfileViews.dp(requireContext(), 40);
+        profile.measure(View.MeasureSpec.UNSPECIFIED,
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        profilePreferredWidth = profile.getMeasuredWidth();
+        title.addView(profile, new FrameLayout.LayoutParams(0, height, Gravity.START | Gravity.CENTER_VERTICAL));
+        resizeProfileSwitcher();
+
+        // BrowseSupportFragment sends horizontal focus into the content rows by default.
+        search.setOnKeyListener((view, key, event) -> moveTitleFocus(view, profile, key, event, true));
+        profile.setOnKeyListener((view, key, event) -> moveTitleFocus(view, search, key, event, false));
+        if (hadFocus) profile.requestFocus();
+    }
+
+    private void resizeProfileSwitcher() {
+        ViewGroup title = (ViewGroup) getTitleView();
+        View profile = title.findViewWithTag("nova_profile");
+        if (profile == null || title.getWidth() == 0) return;
+
+        View search = title.findViewById(androidx.leanback.R.id.title_orb);
+        View badge = title.findViewById(androidx.leanback.R.id.title_badge);
+        View rows = requireView().findViewById(androidx.leanback.R.id.scale_frame);
+        boolean rtl = title.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        int gap = ProfileViews.dp(requireContext(), 8);
+        int searchEnd = rtl ? title.getWidth() - search.getLeft() : search.getRight();
+        int start = searchEnd + gap;
+        int end = title.getWidth() - title.getPaddingEnd();
+        if (badge.getVisibility() == View.VISIBLE) {
+            end = Math.min(end, rtl ? title.getWidth() - badge.getRight() : badge.getLeft());
+        }
+        // Leanback reserves its start margin for the sidebar while the headers are open.
+        int sidebarWidth = ((ViewGroup.MarginLayoutParams) rows.getLayoutParams()).getMarginStart();
+        if (sidebarWidth > 0) end = Math.min(end, sidebarWidth);
+
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) profile.getLayoutParams();
+        int width = Math.min(profilePreferredWidth, end - start - gap);
+        profile.setVisibility(width >= ProfileViews.dp(requireContext(), 68) ? View.VISIBLE : View.INVISIBLE);
+        int margin = start - title.getPaddingStart();
+        width = Math.max(0, width);
+        if (params.width != width || params.getMarginStart() != margin) {
+            params.width = width;
+            params.setMarginStart(margin);
+            profile.setLayoutParams(params);
+        }
+    }
+
+    private boolean moveTitleFocus(View source, View target, int key, KeyEvent event, boolean forward) {
+        boolean rtl = source.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        int direction = forward != rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+        return key == direction && event.getAction() == KeyEvent.ACTION_DOWN && target.requestFocus();
+    }
+
     private boolean hasLocaleChanged() {
         String newLocale = CustomApplication.getUiLocale(getContext());
         return !currentLocale.equals(newLocale);
@@ -422,6 +496,7 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         if (log.isDebugEnabled()) log.debug("onResume");
         super.onResume();
         CustomApplication.loadLocale(getResources());
+        updateProfileSwitcher();
         if (hasLocaleChanged()) {
             // Recreate the fragment or activity to apply the new locale
             if (getActivity() != null) getActivity().recreate();
@@ -825,6 +900,8 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         // Add USB and SDcard items at init ?depending of their availability
         updateUsbAndSdcardVisibility();
 
+        // Keep a movie entry available while the poster cursor loads.
+        mRowsAdapter.add(mMovieRow);
         mRowsAdapter.add(new ListRow(ROW_ID_FILES,
                 new HeaderItem(getString(R.string.leanback_browsing)),
                 mFileBrowsingRowAdapter));
@@ -1516,6 +1593,7 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
 
         if (cursor != null && ! cursor.isClosed()) { // seen on sentry sometimes cursor is already closed
             // Skip UI updates during scanning/scraping ONLY after initial load to prevent SQLite contention
+            // An empty first result must not block the first populated library row.
             // But still swap cursors to prevent closed cursor errors
             boolean skipUIUpdate = scanningOnGoing && isInitialLoadComplete;
 
@@ -1589,7 +1667,7 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
                         if (log.isDebugEnabled()) log.debug("onLoadFinished: AllMovies skipping UI update during scanning, but swapping cursor");
                         if (mMoviesAdapter != null) mMoviesAdapter.changeCursor(cursor);
                     }
-                    mMoviesInitialLoadComplete = true;
+                    mMoviesInitialLoadComplete |= cursor.getCount() > 0;
                 }
                 case LOADER_ID_ALL_TV_SHOWS -> {
                     if (!skipUIUpdate) {
@@ -1599,7 +1677,7 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
                         if (log.isDebugEnabled()) log.debug("onLoadFinished: AllTvShows skipping UI update during scanning, but swapping cursor");
                         if (mTvshowsAdapter != null) mTvshowsAdapter.changeCursor(cursor);
                     }
-                    mTvshowsInitialLoadComplete = true;
+                    mTvshowsInitialLoadComplete |= cursor.getCount() > 0;
                 }
                 case LOADER_ID_ALL_ANIMES -> {
                     if (!skipUIUpdate) {
@@ -1610,7 +1688,7 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
                         if (log.isDebugEnabled()) log.debug("onLoadFinished: AllAnimes skipping UI update during scanning, but swapping cursor");
                         if (mAnimesAdapter != null) mAnimesAdapter.changeCursor(cursor);
                     }
-                    mAnimesInitialLoadComplete = true;
+                    mAnimesInitialLoadComplete |= cursor.getCount() > 0;
                 }
                 case LOADER_ID_NON_SCRAPED_VIDEOS_COUNT -> {
                     if (!skipUIUpdate) {

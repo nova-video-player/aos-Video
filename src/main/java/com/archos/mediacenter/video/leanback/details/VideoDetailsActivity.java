@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.leanback.details;
 
+import com.archos.filecorelibrary.ProfileStorage;
+import com.archos.mediacenter.video.Profiles;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -52,6 +54,12 @@ public class VideoDetailsActivity extends LeanbackActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         traceDetails("activity-onCreate");
+        // A launcher can retain a card after its library has been replaced.
+        if (Profiles.CHANNEL_CARD.equals(getIntent().getAction())
+                && !ProfileStorage.ownsCommand(getIntent())) {
+            finish();
+            return;
+        }
 
         // Lollipop only :-(
         getWindow().requestFeature(Window.FEATURE_ACTIVITY_TRANSITIONS);

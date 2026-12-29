@@ -15,6 +15,7 @@
 package com.archos.mediacenter.video.leanback.network;
 
 import com.archos.filecorelibrary.NetworkHost;
+import com.archos.filecorelibrary.ProfileStorage;
 
 import android.app.Dialog;
 import android.content.DialogInterface;
@@ -58,12 +59,12 @@ public class NetworkServerCredentialsDialog extends DialogFragment {
     private int mType=-1;
     private String mRemote="";
     private onConnectClickListener mOnConnectClick;
-    final private static String NET_LATEST_TYPE = "NET_LATEST_TYPE";
-    final private static String NET_LATEST_ADDRESS = "NET_LATEST_ADDRESS";
-    final private static String NET_LATEST_PORT = "NET_LATEST_PORT";
-    final private static String NET_LATEST_USERNAME = "NET_LATEST_USERNAME";
-    final private static String NET_LATEST_DOMAIN = "NET_LATEST_DOMAIN";
-    final private static String NET_LATEST_PATH = "NET_LATEST_PATH";
+    final private static String NET_LATEST_TYPE = ProfileStorage.name("NET_LATEST_TYPE");
+    final private static String NET_LATEST_ADDRESS = ProfileStorage.name("NET_LATEST_ADDRESS");
+    final private static String NET_LATEST_PORT = ProfileStorage.name("NET_LATEST_PORT");
+    final private static String NET_LATEST_USERNAME = ProfileStorage.name("NET_LATEST_USERNAME");
+    final private static String NET_LATEST_DOMAIN = ProfileStorage.name("NET_LATEST_DOMAIN");
+    final private static String NET_LATEST_PATH = ProfileStorage.name("NET_LATEST_PATH");
 
     final public static String USERNAME = "username";
     final public static String REMOTE = "remote_address";

@@ -16,6 +16,7 @@ package com.archos.mediacenter.video.player;
 
 import android.media.AudioManager;
 import android.annotation.SuppressLint;
+import com.archos.filecorelibrary.ProfileStorage;
 
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -325,7 +326,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private static final String VIDEO_PLAYER_DEMO_MODE_EXTRA = "demo_mode";
     private boolean mForceSingleRepeatMode;
 
-    public static final String PREFERENCE_LAST_TIME_VIDEO_PLAYED_UTC = "last_time_video_played_utc";
+    public static final String PREFERENCE_LAST_TIME_VIDEO_PLAYED_UTC = ProfileStorage.name("last_time_video_played_utc");
 
     private boolean mNetworkBookmarksEnabled;
     private final PlaybackSession mPlaybackSession = new PlaybackSession();

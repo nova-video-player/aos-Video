@@ -15,6 +15,7 @@
 package com.archos.mediacenter.video.browser.filebrowsing.network.FtpBrowser;
 
 import com.archos.filecorelibrary.NetworkHost;
+import com.archos.filecorelibrary.ProfileStorage;
 
 import static com.archos.mediacenter.filecoreextension.UriUtils.getTypeUri;
 
@@ -30,8 +31,8 @@ public class FTPServerCredentialsDialog extends ServerCredentialsDialog {
 
     private static final Logger log = LoggerFactory.getLogger(FTPServerCredentialsDialog.class);
 
-    final private static String FTP_LATEST_USERNAME = "FTP_LATEST_USERNAME";
-    final private static String FTP_LATEST_URI = "FTP_LATEST_URI";
+    final private static String FTP_LATEST_USERNAME = ProfileStorage.name("FTP_LATEST_USERNAME");
+    final private static String FTP_LATEST_URI = ProfileStorage.name("FTP_LATEST_URI");
     final public static String USERNAME = "username";
     final public static String PASSWORD = "password";
 

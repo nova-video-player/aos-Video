@@ -15,6 +15,8 @@
 
 package com.archos.mediacenter.video.browser;
 
+import com.archos.filecorelibrary.ProfileStorage;
+
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -71,8 +73,8 @@ abstract public class BrowserCategory extends ListFragment {
             R.string.sd_card_storage, R.string.usb_host_storage, R.string.other_storage, R.string.network_shared_folders,R.string.network_shortcuts,
             R.string.network_media_servers, R.string.network_jcifs, R.string.network_cling,R.string.preferences
     };
-    private static final String PREFERENCE_LAST_FRAGMENT = "preference_last_selected_fragment";
-    private static final String PREFERENCE_LAST_PATH = "preference_last_selected_path";
+    private static final String PREFERENCE_LAST_FRAGMENT = ProfileStorage.name("preference_last_selected_fragment");
+    private static final String PREFERENCE_LAST_PATH = ProfileStorage.name("preference_last_selected_path");
     protected static final int ITEM_ID_BROWSER = 1;
     protected static final int ITEM_ID_VIDEO_FOLDER = 7;
     protected static final int ITEM_ID_OFFSET = 7;

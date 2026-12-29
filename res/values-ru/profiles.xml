@@ -1,0 +1,16 @@
+<resources>
+    <string name="profile_title">Профили</string>
+    <string name="profile_main">Основной</string>
+    <string name="profile_add">Добавить профиль</string>
+    <string name="profile_rename">Переименовать текущий профиль</string>
+    <string name="profile_ask">Спрашивать при запуске</string>
+    <string name="profile_name">Название профиля</string>
+    <string name="profile_invalid">Введите уникальное название</string>
+    <string name="profile_error">Не удалось сохранить профиль</string>
+    <string name="profile_info">У каждого профиля свои источники и история просмотра. При переключении NOVA перезапустится.</string>
+    <string name="profile_active">Активный</string>
+    <string name="profile_rename_action">Переименовать</string>
+    <string name="profile_backup_busy">Дождитесь окончания импорта или экспорта медиатеки, прежде чем сменить профиль.</string>
+    <string name="profile_pin">Создать ярлык профиля</string>
+    <string name="profile_pin_error">Не удалось добавить ярлык</string>
+</resources>

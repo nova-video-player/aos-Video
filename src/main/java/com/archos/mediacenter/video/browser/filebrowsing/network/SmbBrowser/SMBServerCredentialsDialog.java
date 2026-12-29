@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.browser.filebrowsing.network.SmbBrowser;
 
+import com.archos.filecorelibrary.ProfileStorage;
+
 import android.app.Dialog;
 import android.net.Uri;
 import android.os.Bundle;
@@ -29,7 +31,7 @@ public class SMBServerCredentialsDialog extends ServerCredentialsDialog {
     private static final Logger log = LoggerFactory.getLogger(SMBServerCredentialsDialog.class);
 
     private Dialog mDialog;
-    final private static String SMB_LATEST_USERNAME = "SMB_LATEST_USERNAME";
+    final private static String SMB_LATEST_USERNAME = ProfileStorage.name("SMB_LATEST_USERNAME");
 
     public SMBServerCredentialsDialog(){ }
     @Override
