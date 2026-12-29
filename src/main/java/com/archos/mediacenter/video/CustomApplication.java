@@ -941,12 +941,9 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
             if (fileUtilsQ == null) fileUtilsQ = FileUtilsQ.getInstance(mContext);
         }).start();
 
-        new Thread() {
-            public void run() {
-                this.setPriority(Thread.MIN_PRIORITY);
-                LibAvos.initAsync(mContext);
-            };
-        }.start();
+        // Keep normal priority because a cold VIEW launch can block the UI thread
+        // until libavos is ready for the subtitle engine (issue #2099).
+        new Thread(() -> LibAvos.initAsync(mContext), "nova-avos-init").start();
 
         // Initialize picasso thumbnail extension
         // Bound Picasso's background thread pool so poster decoding/FidelityTransformation
