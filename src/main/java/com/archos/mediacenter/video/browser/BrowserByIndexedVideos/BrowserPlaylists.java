@@ -14,8 +14,10 @@
 
 package com.archos.mediacenter.video.browser.BrowserByIndexedVideos;
 
+import com.archos.environment.ArchosUtils;
 import com.archos.mediacenter.utils.ActionBarSubmenu;
 import com.archos.mediacenter.utils.trakt.Trakt;
+import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.MainActivity;
 import com.archos.mediacenter.video.browser.ThumbnailEngineVideo;
@@ -133,9 +135,10 @@ public class BrowserPlaylists extends BrowserMoviesBy {
     public boolean onContextItemSelected(MenuItem item) {
         int index = item.getItemId();
         AdapterView.AdapterContextMenuInfo info = (AdapterView.AdapterContextMenuInfo) item.getMenuInfo();
-        long listId = mBrowserAdapter.getItemId(info.position);
         if (index == R.string.delete) {
-            getActivity().getContentResolver().delete(VideoStore.List.LIST_CONTENT_URI, VideoStore.List.Columns.ID +" = ?", new String[]{listId+""});
+            // not the position: the lists may have been reloaded since the menu was opened
+            VideoStore.List.delete(getActivity().getContentResolver(), info.id);
+            TraktService.sync(ArchosUtils.getGlobalContext(), TraktService.FLAG_SYNC_AUTO);
         }
         return true;
     }

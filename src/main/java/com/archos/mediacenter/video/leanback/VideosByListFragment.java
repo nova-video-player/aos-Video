@@ -26,6 +26,8 @@ import androidx.leanback.widget.Row;
 import androidx.leanback.widget.SearchOrbView;
 import androidx.loader.content.Loader;
 
+import com.archos.environment.ArchosUtils;
+import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.loader.VideoLoader;
 import com.archos.mediacenter.video.browser.loader.VideosByListLoader;
@@ -64,28 +66,33 @@ public class VideosByListFragment extends VideosByFragment {
         searchOrbView.setOrbIcon(ContextCompat.getDrawable(getActivity(), R.drawable.orb_minus));
         setOnSearchClickedListener(new View.OnClickListener() {
             public void onClick(View view) {
-                ArrayList<String> names = new ArrayList<String>();
-
-                for (int i = 0; i < getRowsAdapter().size(); i++) {
-                    Row row = (Row)getRowsAdapter().get(i);
-
-                    names.add(row.getHeaderItem().getName());
-                }
-                if (names.size() > 0) {
-                    new AlertDialog.Builder(getActivity())
-                            .setItems(names.toArray(new String[names.size()]), new DialogInterface.OnClickListener() {
-                                public void onClick(DialogInterface dialog, int which) {
-                                    Row row = (Row)getRowsAdapter().get(which);
-                                    String id = String.valueOf(row.getId());
-
-                                    getActivity().getContentResolver().delete(VideoStore.List.LIST_CONTENT_URI, VideoStore.List.Columns.ID + " = ?", new String[] {id});
-                                    dialog.dismiss();
-                                }
-                            })
-                            .create().show();
-                }
+                showDeleteDialog();
             }
         });
+    }
+
+    void showDeleteDialog() {
+        ArrayList<String> names = new ArrayList<String>();
+        // the rows may be reloaded while the dialog is open
+        ArrayList<Long> ids = new ArrayList<Long>();
+
+        for (int i = 0; i < getRowsAdapter().size(); i++) {
+            Row row = (Row)getRowsAdapter().get(i);
+
+            names.add(row.getHeaderItem().getName());
+            ids.add(row.getId());
+        }
+        if (names.size() > 0) {
+            new AlertDialog.Builder(getActivity())
+                    .setItems(names.toArray(new String[names.size()]), new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface dialog, int which) {
+                            VideoStore.List.delete(getActivity().getContentResolver(), ids.get(which));
+                            TraktService.sync(ArchosUtils.getGlobalContext(), TraktService.FLAG_SYNC_AUTO);
+                            dialog.dismiss();
+                        }
+                    })
+                    .create().show();
+        }
     }
 
     @Override

@@ -25,6 +25,7 @@ import com.archos.mediaprovider.video.VideoStore;
 
 public class ListsLoader extends CursorLoader {
     public ListsLoader(Context context) {
-        super(context, VideoStore.List.LIST_CONTENT_URI, VideoStore.List.Columns.COLUMNS, null, null, null);
+        super(context, VideoStore.List.LIST_CONTENT_URI, VideoStore.List.Columns.COLUMNS,
+                VideoStore.List.Columns.SYNC_STATUS + " != " + VideoStore.List.SyncStatus.STATUS_DELETED, null, null);
     }
 }
