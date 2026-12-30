@@ -69,7 +69,6 @@ import com.archos.medialib.MediaMetadata;
 import com.archos.mediaprovider.ArchosMediaCommon;
 
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.HashMap;
@@ -180,9 +179,21 @@ public class Player implements IPlayerControl,
     private boolean     mCanSeekForward;
     private boolean     mIsLocalVideo;
     private boolean     mIsTorrent;
-    private boolean     mWaitForNewRate;
-    private final int   NUMBER_RETRIES = 5;
-    private int         numberRetries = NUMBER_RETRIES;
+    private static final long REFRESH_POLL_MS = 200;
+    private static final long REFRESH_TIMEOUT_MS = 1000;
+    private RefreshRequest mRefreshRequest;
+
+    private static final class RefreshRequest {
+        final int displayId;
+        final Mode target;
+        final long startedAt = SystemClock.uptimeMillis();
+
+        RefreshRequest(int displayId, Mode target) {
+            this.displayId = displayId;
+            this.target = target;
+        }
+    }
+
     // A mode request can finish after the startup wait and briefly remove HDMI audio.
     private static final long HDMI_SWITCH_WINDOW_MS = 5000;
     private static final long HDMI_AUDIO_SETTLE_MS = 2000;
@@ -203,12 +214,10 @@ public class Player implements IPlayerControl,
     private Runnable mDeferredNoisyCheck;
     private static final float REFRESH_RATE_EPSILON = 0.01f;
     private static final float EPSILON = 0.00001f;
-    private float       mRefreshRate;
-    private int         wantedModeId;
     private Window      mWindow;
     private AudioManager mAudioManager;
     private AudioFocusRequest mAudioFocusRequest = null;
-    private static float mCurrentRefreshRate = 0.0f;
+    private static volatile float mCurrentRefreshRate = 0.0f;
     private static float mCurrentFps = 0.0f;
 
     private VideoEffectRenderer mEffectRenderer;
@@ -247,31 +256,37 @@ public class Player implements IPlayerControl,
 
     private Runnable mRefreshRateCheckerAsync = this::checkRefreshRate;
 
+    private boolean waitForRefreshMode(RefreshRequest request) {
+        Display display = mWindow.getDecorView().getDisplay();
+        Mode current = display == null ? null : display.getMode();
+        long elapsed = SystemClock.uptimeMillis() - request.startedAt;
+        if (current != null) mCurrentRefreshRate = display.getRefreshRate();
+        if (display != null && display.getDisplayId() != request.displayId) {
+            log.info("CONFIG refresh: display changed from {} to {}, abandoning request",
+                    request.displayId, display.getDisplayId());
+            return false;
+        }
+        if (current != null && current.getModeId() == request.target.getModeId()) {
+            log.info("CONFIG refresh confirmed mode={} rate={}Hz after {}ms",
+                    current.getModeId(), current.getRefreshRate(), elapsed);
+            return false;
+        }
+        // A missing display during HDMI negotiation must not strand playback in PREPARED.
+        if (elapsed >= REFRESH_TIMEOUT_MS) {
+            log.warn("CONFIG refresh timeout after {}ms requested={} actual={}", elapsed, request.target, current);
+            Toast.makeText(mContext, R.string.refreshrate_failed, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        // Android ignores duplicate mode requests. Only observe the original request.
+        mHandler.postDelayed(mRefreshRateCheckerAsync, Math.min(REFRESH_POLL_MS, REFRESH_TIMEOUT_MS - elapsed));
+        return true;
+    }
+
     void checkRefreshRate() {
         if (mPlaybackEnding) return;
-        if (log.isDebugEnabled()) log.debug("mRefreshRateCheckerAsync");
         if (mCurrentState == STATE_PREPARED) {
-            if (mWaitForNewRate && mWindow != null) {
-                View v = mWindow.getDecorView();
-                Display d = v != null ? v.getDisplay() : null;
-                if (d == null) return;
-                Display.Mode currentMode = d.getMode();
-                if (currentMode == null) return;
-                int currentModeId = currentMode.getModeId();
-                if (currentModeId == wantedModeId) {
-                    if (log.isDebugEnabled()) log.debug("CONFIG modeId before video start is {}", currentModeId);
-                    mCurrentRefreshRate = d.getRefreshRate();
-                } else {
-                    if (numberRetries > 0) {
-                        if (log.isDebugEnabled()) log.debug("CONFIG current modeId rate is {} trying to switch to {}, number of retries={}", currentModeId, wantedModeId, numberRetries);
-                        numberRetries--;
-                        mHandler.postDelayed(mRefreshRateCheckerAsync, 200);
-                        return;
-                    }
-                    log.warn("CONFIG failed to set modeId to {} it is still {}", wantedModeId, currentModeId);
-                    Toast.makeText(mContext, R.string.refreshrate_failed, Toast.LENGTH_SHORT).show();
-                }
-            }
+            if (mRefreshRequest != null && waitForRefreshMode(mRefreshRequest)) return;
+            mRefreshRequest = null;
 
             mCurrentState = STATE_REFRESH_PREPARED;
             updateFilmSpeed();
@@ -486,6 +501,7 @@ public class Player implements IPlayerControl,
         setSurfaceController(surfaceController);
     }
     public void setWindow(Window window){
+        if (window != mWindow) mRefreshRequest = null;
         mWindow = window;
         observePlaybackDisplay();
     }
@@ -641,6 +657,7 @@ public class Player implements IPlayerControl,
     public void beginPlaybackExit() {
         if (mPlaybackEnding) return;
         mPlaybackEnding = true;
+        mRefreshRequest = null;
         clearHdmiSwitch();
         ++mOpenGeneration; // reject source setup already in flight
         mHandler.removeCallbacks(mPreparedAsync);
@@ -659,6 +676,7 @@ public class Player implements IPlayerControl,
         }
         mHandler.removeCallbacks(mPreparedAsync);
         mHandler.removeCallbacks(mRefreshRateCheckerAsync);
+        mRefreshRequest = null;
         mMediaPlayer = null; // callbacks from this instance are now obsolete
         mPendingSubtitleCheck = false;
         mMaxPositiveAudioDelay = null;
@@ -820,21 +838,25 @@ public class Player implements IPlayerControl,
         Display display = mWindow == null ? null : mWindow.getDecorView().getDisplay();
         if (display == null && mWindow != null && mWindow.getWindowManager() != null)
             display = mWindow.getWindowManager().getDefaultDisplay();
-        if (display == null) {
-            mObservedDisplayId = -1;
+        Mode mode = display == null ? null : display.getMode();
+        if (mode == null) {
+            mObservedDisplayId = display == null ? -1 : display.getDisplayId();
+            mObservedModeId = 0;
             mObservedRefreshRate = 0f;
             updateFilmSpeed();
             return;
         }
         int id = display.getDisplayId();
-        int modeId = display.getMode().getModeId();
+        int modeId = mode.getModeId();
         float refreshRate = display.getRefreshRate();
+        mCurrentRefreshRate = refreshRate;
         boolean changed = id == mObservedDisplayId && mObservedModeId != 0
                 && (modeId != mObservedModeId
                     || Math.abs(refreshRate - mObservedRefreshRate) > REFRESH_RATE_EPSILON);
         mObservedDisplayId = id;
         mObservedModeId = modeId;
         mObservedRefreshRate = refreshRate;
+        if (changed) log.info("CONFIG refresh changed display={} mode={} rate={}Hz", id, modeId, refreshRate);
         updateFilmSpeed();
         if (!changed || mPlaybackEnding || mIsReleased || mTargetState != STATE_PLAYING
                 || mFocusSuspended) return;
@@ -1544,7 +1566,7 @@ public class Player implements IPlayerControl,
                     foundMatch = true;
                     maxRhz = rhz;
                     wantedModeId = sM.getModeId();
-                    if (log.isDebugEnabled()) log.debug("CONFIG selecting modeId {} for {} Hz and {} fps (metric = {})", wantedModeId, rhz, fps, distToMultiple);
+                    if (log.isDebugEnabled()) log.debug("CONFIG selecting modeId {} for {} Hz and {} fps (metric = {})", wantedModeId, sM.getRefreshRate(), wantedFps, distToMultiple);
                 }
             }
         }
@@ -1566,7 +1588,7 @@ public class Player implements IPlayerControl,
                         maxRhz = rhz;
                         maxG = g;
                         wantedModeId = sM.getModeId();
-                        if (log.isDebugEnabled()) log.debug("CONFIG selecting modeId {} for {} Hz and {} fps (glitches = {})", wantedModeId, rhz, fps, g);
+                        if (log.isDebugEnabled()) log.debug("CONFIG selecting modeId {} for {} Hz and {} fps (glitches = {})", wantedModeId, sM.getRefreshRate(), wantedFps, g);
                     }
                 }
             }
@@ -1581,12 +1603,49 @@ public class Player implements IPlayerControl,
                         rhz > maxRhz) {
                     maxRhz = rhz;
                     wantedModeId = sM.getModeId();
-                    if (log.isDebugEnabled()) log.debug("CONFIG fallback selecting modeId {} for {} Hz and {} fps", wantedModeId, rhz, fps);
+                    if (log.isDebugEnabled()) log.debug("CONFIG fallback selecting modeId {} for {} Hz and {} fps", wantedModeId, sM.getRefreshRate(), wantedFps);
                 }
             }
         }
 
         return wantedModeId;
+    }
+
+    void requestDisplayMode(Display display, VideoMetadata.VideoTrack video, float wantedFps) {
+        Mode current = display == null ? null : display.getMode();
+        Mode[] supported = display == null ? null : display.getSupportedModes();
+        if (current == null || supported == null || supported.length == 0) {
+            log.warn("CONFIG refresh skipped: display or modes unavailable");
+            return;
+        }
+        if (log.isDebugEnabled()) {
+            for (Mode mode : supported) log.debug("CONFIG display supported mode {}", mode);
+        }
+        int wantedModeId = selectRefreshModeId(wantedFps, current, supported);
+        // Only adapt tempo once both the audio route and actual display mode are confirmed.
+        if (canAdaptFilmSpeed(video)) {
+            wantedModeId = preferredFilmModeId(video.fpsRate, video.fpsScale, current, supported, wantedModeId);
+        }
+        if (wantedModeId == 0) {
+            log.warn("CONFIG refresh: no matching resolution for {}", current);
+            return;
+        }
+        if (wantedModeId == current.getModeId()) {
+            log.info("CONFIG refresh keeping mode={} rate={}Hz", wantedModeId, current.getRefreshRate());
+            return;
+        }
+        for (Mode target : supported) {
+            if (target.getModeId() != wantedModeId) continue;
+            log.info("CONFIG refresh requesting display={} mode={} ({}Hz) -> mode={} ({}Hz) at {}x{}",
+                    display.getDisplayId(), current.getModeId(), current.getRefreshRate(), wantedModeId,
+                    target.getRefreshRate(), target.getPhysicalWidth(), target.getPhysicalHeight());
+            mRefreshRequest = new RefreshRequest(display.getDisplayId(), target);
+            beginHdmiSwitch();
+            LayoutParams lp = mWindow.getAttributes();
+            lp.preferredDisplayModeId = wantedModeId;
+            mWindow.setAttributes(lp);
+            return;
+        }
     }
 
     private boolean canAdaptFilmSpeed(VideoMetadata.VideoTrack track) {
@@ -1612,8 +1671,9 @@ public class Player implements IPlayerControl,
         VideoMetadata.VideoTrack track = mVideoMetadata.getVideoTrack();
         if (canAdaptFilmSpeed(track) && mMaxPositiveAudioDelay != null) {
             Display display = mWindow == null ? null : mWindow.getDecorView().getDisplay();
-            if (display != null)
-                factor = filmSpeedFactor(track.fpsRate, track.fpsScale, display.getMode().getRefreshRate());
+            Mode mode = display == null ? null : display.getMode();
+            if (mode != null)
+                factor = filmSpeedFactor(track.fpsRate, track.fpsScale, mode.getRefreshRate());
         }
         if (factor == mFilmSpeedFactor) return;
         mFilmSpeedFactor = factor;
@@ -1785,67 +1845,32 @@ public class Player implements IPlayerControl,
         }
         mResumeCtx.onPrepared();
 
+        mRefreshRequest = null;
         if (mWindow != null) {
-
-            View v = mWindow.getDecorView();
-            Display d = v.getDisplay();
-
             setHdrCapabilities();
-
-            String refreshRateSwitchMode = PreferenceManager.getDefaultSharedPreferences(mContext)
+            String setting = PreferenceManager.getDefaultSharedPreferences(mContext)
                     .getString(VideoPreferencesCommon.KEY_ACTIVATE_REFRESHRATE_SWITCH, "0");
-            boolean refreshRateSwitchEnabled = !"0".equals(refreshRateSwitchMode);
-
-            CustomApplication.setSupportedRefreshRates(getSupportedRefreshRates());
-
+            String rates = getSupportedRefreshRates();
+            CustomApplication.setSupportedRefreshRates(rates);
             VideoMetadata.VideoTrack video = mVideoMetadata.getVideoTrack();
-            if (video != null) {
-                float wantedFps = (float) ((double) video.fpsRate / (double) video.fpsScale);
-                mCurrentFps = wantedFps;
-
-                if (refreshRateSwitchEnabled) {
-                    LayoutParams lp = mWindow.getAttributes();
-                    mWaitForNewRate = false;
-                    if (lp != null && video != null && video.fpsRate > 0 && video.fpsScale > 0) {
-                        if (log.isDebugEnabled()) log.debug("CONFIG video.fpsRate={}, video.fpsScale={} -> wantedFps={}", video.fpsRate, video.fpsScale, wantedFps);
-                        if ("2".equals(refreshRateSwitchMode) && Build.VERSION.SDK_INT >= 31 && mSurfaceHolder != null) {
-                            if (log.isDebugEnabled()) log.debug("CONFIG setting frame rate to {} fps through setFrameRate Android 12+ API", wantedFps);
-                            Surface videoSurface = mSurfaceHolder.getSurface();
-                            // Surface.CHANGE_FRAME_RATE_ALWAYS is needed to get the refresh rate switch
-                            beginHdmiSwitch();
-                            videoSurface.setFrameRate(wantedFps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS);
-                        } else {
-                            // select display mode of highest refresh rate matching 0 modulo fps
-                            Display.Mode[] supportedModes = d.getSupportedModes();
-                            Display.Mode currentMode = d.getMode();
-                            int currentModeId = currentMode.getModeId();
-                            if (log.isDebugEnabled()) {
-                                log.debug("CONFIG current display mode is {}", currentMode);
-                                for (Mode mode : supportedModes)
-                                    if (log.isDebugEnabled()) log.debug("CONFIG display supported mode {}", mode);
-                            }
-
-                            wantedModeId = selectRefreshModeId(wantedFps, currentMode, supportedModes);
-
-                            // The output route can be confirmed after prepare. Only change tempo
-                            // once both a compatible route and the actual display mode are confirmed.
-                            if (canAdaptFilmSpeed(video)) {
-                                wantedModeId = preferredFilmModeId(video.fpsRate, video.fpsScale,
-                                        currentMode, supportedModes, wantedModeId);
-                            }
-                            if (wantedModeId != 0 && wantedModeId != currentModeId) {
-                                // apply new display mode
-                                mWaitForNewRate = true;
-                                numberRetries = NUMBER_RETRIES;
-                                beginHdmiSwitch();
-                                lp.preferredDisplayModeId = wantedModeId;
-                                mWindow.setAttributes(lp);
-                            }
-                        }
-                    }
-                }
+            if (video == null || video.fpsRate <= 0 || video.fpsScale <= 0) {
+                mCurrentFps = 0f;
+                log.warn("CONFIG refresh skipped: missing video frame rate, setting={}", setting);
             } else {
-                log.warn("onPrepared: videoTrack is null!");
+                float wantedFps = (float) ((double) video.fpsRate / video.fpsScale);
+                mCurrentFps = wantedFps;
+                log.info("CONFIG refresh setting={} fps={}/{} ({}fps) current={}Hz supported={}",
+                        setting, video.fpsRate, video.fpsScale, wantedFps, mCurrentRefreshRate, rates);
+                if ("2".equals(setting) && Build.VERSION.SDK_INT >= 31 && mSurfaceHolder != null) {
+                    // Android controls the switch for this mode without a startup wait.
+                    Surface videoSurface = mSurfaceHolder.getSurface();
+                    log.info("CONFIG refresh requesting {}fps via Surface.setFrameRate", wantedFps);
+                    beginHdmiSwitch();
+                    videoSurface.setFrameRate(wantedFps, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                            Surface.CHANGE_FRAME_RATE_ALWAYS);
+                } else if (!"0".equals(setting)) {
+                    requestDisplayMode(mWindow.getDecorView().getDisplay(), video, wantedFps);
+                }
             }
         }
         mHandler.post(mRefreshRateCheckerAsync);
@@ -2045,7 +2070,7 @@ public class Player implements IPlayerControl,
         if (currentMode == null) return "";
         Display.Mode[] supportedModes = display.getSupportedModes();
         if (supportedModes == null) return "";
-        if (mCurrentRefreshRate < 1) mCurrentRefreshRate = currentMode.getRefreshRate();
+        mCurrentRefreshRate = display.getRefreshRate();
         int currentWidth = currentMode.getPhysicalWidth();
         int currentHeight = currentMode.getPhysicalHeight();
         // Use TreeSet to maintain sorted order
