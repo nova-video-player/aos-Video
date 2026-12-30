@@ -44,6 +44,14 @@ public class VideosByListFragment extends VideosByFragment {
     }
 
     @Override
+    protected boolean canKeepRows(Cursor oldCategories, Cursor newCategories) {
+        // A video removed from a list stays in the library, so its row must be reloaded
+        return CategoryRowsDiff.canKeepRowsWithSameMembers(oldCategories, newCategories,
+                VideosByListLoader.COLUMN_SUBSET_ID, VideosByListLoader.COLUMN_SUBSET_NAME,
+                VideosByListLoader.COLUMN_LIST_OF_VIDEO_IDS);
+    }
+
+    @Override
     protected int getEmptyMessage() {
         return R.string.no_list_detected;
     }
