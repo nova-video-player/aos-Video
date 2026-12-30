@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.Call;
@@ -98,30 +99,65 @@ final class SubtitleCache {
             if (isCancelled() || System.nanoTime() >= deadline) break;
             String sibling = stem + "." + extension;
             Uri uri = parent.buildUpon().appendPath(sibling).build();
-            Request request = new Request.Builder().url(uri.toString()).build();
-            Call call = Http.CLIENT.newCall(request);
-            call.timeout().deadlineNanoTime(deadline);
-            activeCall = call;
-            if (isCancelled()) call.cancel();
-            try (Response response = call.execute()) {
-                int status = response.code();
-                if (status == 401 || status == 403 || status == 429) break;
-                if (status != 200) continue;
-                ResponseBody body = response.body();
-                MediaType type = body.contentType();
-                if (type != null && ("video".equals(type.type()) || "audio".equals(type.type())
-                        || "html".equals(type.subtype()) || "xhtml+xml".equals(type.subtype()))) continue;
-                long length = body.contentLength();
-                if (length >= MAX_HTTP_BYTES) break;
-                if (length == 0) continue;
-                File target = new File(directory, sibling);
-                save(target, body.byteStream(), length, MAX_HTTP_BYTES);
-                files.add(target.getPath());
-            } catch (IOException ignored) {
-                // Sidecars are optional. Never log the full request URL or query.
-            } finally {
-                activeCall = null;
+            File target = new File(directory, sibling);
+            Result result = download(uri, target, deadline);
+            if (result == Result.SAVED) files.add(target.getPath());
+            else if (result == Result.STOP) break;
+        }
+    }
+
+    /** Fetch the subtitles advertised by a UPnP server: http url to file extension. */
+    boolean fetchAdvertised(Map<String, String> subtitles, String stem, File directory, List<String> files) {
+        boolean saved = false;
+        long deadline = System.nanoTime() + HTTP_BUDGET_NANOS;
+        for (Map.Entry<String, String> subtitle : subtitles.entrySet()) {
+            if (isCancelled() || System.nanoTime() >= deadline) break;
+            Uri uri = Uri.parse(subtitle.getKey());
+            if (VideoUtils.httpVideoName(uri) == null) continue;
+            // Do not replace a subtitle the user already has for this video.
+            File target = new File(directory, stem + "." + subtitle.getValue());
+            for (int i = 2; files.contains(target.getPath()); i++) {
+                target = new File(directory, stem + "." + i + "." + subtitle.getValue());
             }
+            if (download(uri, target, deadline) == Result.SAVED) {
+                files.add(target.getPath());
+                saved = true;
+            }
+        }
+        return saved;
+    }
+
+    private enum Result { SAVED, SKIPPED, STOP }
+
+    private Result download(Uri uri, File target, long deadline) {
+        Request request;
+        try {
+            request = new Request.Builder().url(uri.toString()).build();
+        } catch (IllegalArgumentException e) {
+            return Result.SKIPPED;
+        }
+        Call call = Http.CLIENT.newCall(request);
+        call.timeout().deadlineNanoTime(deadline);
+        activeCall = call;
+        if (isCancelled()) call.cancel();
+        try (Response response = call.execute()) {
+            int status = response.code();
+            if (status == 401 || status == 403 || status == 429) return Result.STOP;
+            if (status != 200) return Result.SKIPPED;
+            ResponseBody body = response.body();
+            MediaType type = body.contentType();
+            if (type != null && ("video".equals(type.type()) || "audio".equals(type.type())
+                    || "html".equals(type.subtype()) || "xhtml+xml".equals(type.subtype()))) return Result.SKIPPED;
+            long length = body.contentLength();
+            if (length >= MAX_HTTP_BYTES) return Result.STOP;
+            if (length == 0) return Result.SKIPPED;
+            save(target, body.byteStream(), length, MAX_HTTP_BYTES);
+            return Result.SAVED;
+        } catch (IOException ignored) {
+            // Sidecars are optional. Never log the full request URL or query.
+            return Result.SKIPPED;
+        } finally {
+            activeCall = null;
         }
     }
 }

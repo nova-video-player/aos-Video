@@ -31,6 +31,7 @@ import com.archos.filecorelibrary.MetaFile2;
 import com.archos.filecorelibrary.MimeUtils;
 import com.archos.mediacenter.filecoreextension.UriUtils;
 import com.archos.mediacenter.filecoreextension.upnp2.RawListerFactoryWithUpnp;
+import com.archos.mediacenter.filecoreextension.upnp2.UpnpFile2;
 import com.archos.mediacenter.utils.MediaUtils;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
@@ -279,10 +280,15 @@ public class SubtitleManager {
         new Thread(() -> {
             try {
                 File directory = MediaUtils.getSubsDir(mContext);
+                boolean advertised = false;
                 if ("upnp".equalsIgnoreCase(video.getScheme())) {
+                    removeStaleUpnpSubs(video, source, directory);
                     prepareUpnpSubs(video, source, directory, files);
+                    advertised = fetchAdvertisedSubs(video, source, directory, files);
                 }
-                if (UriUtils.isWebUri(source)) {
+                if (advertised) {
+                    // The server told us where the subtitles are, no need to guess.
+                } else if (UriUtils.isWebUri(source)) {
                     cache.fetchHttp(source, directory, files);
                 } else if (!"upnp".equals(source.getScheme()) && UriUtils.isImplementedByFileCore(source)) {
                     prefetchFiles(source, directory, files);
@@ -294,6 +300,40 @@ public class SubtitleManager {
                 mHandler.post(complete);
             }
         }, "SubtitleFetch").start();
+    }
+
+    // Servers such as minidlna name streams with a number and can give it to another
+    // video after a rescan. These copies are made again below for the current video.
+    private void removeStaleUpnpSubs(Uri video, Uri source, File directory) {
+        String stem = stripExtension(source);
+        if (!VideoUtils.isSafeFileName(stem) || stem.equals(stripExtension(video))) return;
+        File[] entries = directory.listFiles();
+        if (entries == null) return;
+        for (File entry : entries) {
+            String name = entry.getName();
+            if (!name.startsWith(stem + ".")
+                    || !VideoUtils.getSubtitleExtensions().contains(MimeUtils.getExtension(name))) continue;
+            String base = stripExtensionFromName(name);
+            if (base.equals(stem) || (base.startsWith(stem + ".")
+                    && NUMBERED_COPY.matcher(base.substring(stem.length() + 1)).matches())) entry.delete();
+        }
+    }
+
+    private boolean fetchAdvertisedSubs(Uri video, Uri source, File directory, List<String> files) {
+        String stem = stripExtension(source);
+        if (cache.isCancelled() || !VideoUtils.isSafeFileName(stem)) return false;
+        try {
+            return cache.fetchAdvertised(findAdvertisedSubs(video, source), stem, directory, files);
+        } catch (Exception e) {
+            // The server may be gone or not discovered yet, guessing can still work.
+            log.warn("UPnP subtitle lookup failed ({})", e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    // Overridden in tests, which have no UPnP server.
+    Map<String, String> findAdvertisedSubs(Uri video, Uri source) throws Exception {
+        return UpnpFile2.findSubtitles(video, source);
     }
 
     private void prepareUpnpSubs(Uri video, Uri source, File directory, List<String> files) {

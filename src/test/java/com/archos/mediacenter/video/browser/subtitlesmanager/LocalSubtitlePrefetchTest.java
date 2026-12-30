@@ -178,6 +178,93 @@ public class LocalSubtitlePrefetchTest {
         }
     }
 
+    private static List<String> prefetchUpnp(String title, Uri stream, Map<String, String> advertised) throws Exception {
+        AtomicInteger callbacks = new AtomicInteger();
+        SubtitleManager manager = new SubtitleManager(RuntimeEnvironment.getApplication(), new SubtitleManager.Listener() {
+            @Override public void onSuccess(Uri uri) { callbacks.incrementAndGet(); }
+            @Override public void onAbort() { throw new AssertionError(); }
+            @Override public void onError(Uri uri, Exception e) { throw new AssertionError(e); }
+            @Override public void onNoSubtitlesFound(Uri uri) { throw new AssertionError(); }
+        }) {
+            @Override Map<String, String> findAdvertisedSubs(Uri video, Uri source) { return advertised; }
+        };
+        manager.preFetchHTTPSubtitlesAndPrepareUpnpSubs(Uri.parse("upnp://1/0/" + title), stream);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (callbacks.get() == 0 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertEquals(1, callbacks.get());
+        return SubtitleManager.getPreFetchedListOfSubs();
+    }
+
+    @Test
+    public void upnpUsesAdvertisedSubtitleInsteadOfGuessing() throws Exception {
+        File cache = MediaUtils.getSubsDir(RuntimeEnvironment.getApplication());
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setHeader("Content-Type", "smi/caption").setBody("cue"));
+            server.start();
+            assertEquals(Collections.singletonList(new File(cache, "3057.srt").getPath()),
+                    prefetchUpnp("Movie", Uri.parse(server.url("/MediaItems/3057.mkv").toString()),
+                            Collections.singletonMap(server.url("/Captions/3057.srt").toString(), "srt")));
+            assertEquals("/Captions/3057.srt", server.takeRequest(1, TimeUnit.SECONDS).getPath());
+            assertEquals(1, server.getRequestCount());
+            assertArrayEquals("cue".getBytes(StandardCharsets.UTF_8),
+                    Files.readAllBytes(new File(cache, "3057.srt").toPath()));
+        }
+    }
+
+    @Test
+    public void upnpStillGuessesWhenNothingUsableIsAdvertised() throws Exception {
+        File cache = MediaUtils.getSubsDir(RuntimeEnvironment.getApplication());
+        try (MockWebServer server = new MockWebServer()) {
+            server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
+                @Override public MockResponse dispatch(okhttp3.mockwebserver.RecordedRequest request) {
+                    return "/media/77.srt".equals(request.getPath()) ? new MockResponse().setBody("guessed")
+                            : new MockResponse().setResponseCode(404);
+                }
+            });
+            server.start();
+            Uri stream = Uri.parse(server.url("/media/77.mkv").toString());
+            File target = new File(cache, "77.srt");
+            for (Map<String, String> advertised : Arrays.asList(Collections.<String, String>emptyMap(),
+                    Collections.singletonMap(server.url("/missing/77.srt").toString(), "srt"))) {
+                assertEquals(Collections.singletonList(target.getPath()), prefetchUpnp("Movie", stream, advertised));
+                assertArrayEquals("guessed".getBytes(StandardCharsets.UTF_8), Files.readAllBytes(target.toPath()));
+                assertTrue(target.delete());
+            }
+        }
+    }
+
+    @Test
+    public void upnpKeepsUserSubtitleAndDropsOneFromAReusedStreamNumber() throws Exception {
+        File cache = MediaUtils.getSubsDir(RuntimeEnvironment.getApplication());
+        Files.write(new File(cache, "Movie.srt").toPath(), new byte[]{1});
+        Files.write(new File(cache, "3057.srt").toPath(), new byte[]{2});
+        Files.write(new File(cache, "3057.eng.srt").toPath(), new byte[]{3});
+        try (MockWebServer server = new MockWebServer()) {
+            // The server has nothing for the second video and returns it for any extension.
+            server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
+                @Override public MockResponse dispatch(okhttp3.mockwebserver.RecordedRequest request) {
+                    return request.getPath().startsWith("/Captions/") ? new MockResponse().setBody("cue")
+                            : new MockResponse().setHeader("Content-Type", "video/x-matroska").setBody("video");
+                }
+            });
+            server.start();
+            Uri stream = Uri.parse(server.url("/MediaItems/3057.mkv").toString());
+            assertEquals(2, prefetchUpnp("Movie", stream,
+                    Collections.singletonMap(server.url("/Captions/3057.srt").toString(), "srt")).size());
+            assertArrayEquals(new byte[]{1}, Files.readAllBytes(new File(cache, "3057.srt").toPath()));
+            assertTrue(new File(cache, "3057.2.srt").exists());
+
+            assertTrue(prefetchUpnp("Other", stream, Collections.emptyMap()).isEmpty());
+            assertFalse(new File(cache, "3057.srt").exists());
+            assertFalse(new File(cache, "3057.2.srt").exists());
+            assertTrue(new File(cache, "3057.eng.srt").exists());
+            assertTrue(new File(cache, "Movie.srt").exists());
+        }
+    }
+
     @Test
     public void directHttpCanFinishAfterPlaybackStartupTimeout() throws Exception {
         try (MockWebServer server = new MockWebServer()) {
