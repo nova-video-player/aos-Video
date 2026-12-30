@@ -62,6 +62,23 @@ public class LocalSubtitlePrefetchTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
+    public void languageFoldersKeepSameNamedTracksSeparateAndStayWithinTheEpisode() throws Exception {
+        Uri video = Uri.fromFile(folder.newFile("Show.S01E01.mkv"));
+        folder.newFile("Show.S01E02.mkv");
+        folder.newFolder("ru");
+        folder.newFolder("Subs", "en");
+        folder.newFile("ru/Show.S01E01.srt");
+        folder.newFile("Subs/en/Show.S01E01.srt");
+        folder.newFile("Subs/en/Show.S01E02.srt");
+        folder.newFile("Subs/en/en.srt");
+
+        List<MetaFile2> subs = SubtitleManager.getSubtitleList(video);
+        assertEquals(2, subs.size());
+        assertEquals(new HashSet<>(Arrays.asList("Show.S01E01.ru.srt", "Show.S01E01.en.srt")),
+                SubtitleManager.cacheTargets("Show.S01E01", subs).keySet());
+    }
+
+    @Test
     public void onlyNestedFilesNeedPrefetchForEitherLocalUriForm() throws Exception {
         File video = folder.newFile("Clip one.mp4");
         folder.newFile("Clip one.sami");
