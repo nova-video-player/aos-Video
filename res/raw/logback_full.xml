@@ -118,17 +118,17 @@
     <logger name="com.archos.filecorelibrary.StreamOverHttp" level="INFO"/>
 
     <!-- Debug jcifs -->
-    <logger name="jcifs" level="INFO"/>
+    <logger name="org.codelibs.jcifs.smb" level="INFO"/>
     <logger name="com.archos.filecorelibrary.jcifs" level="INFO"/>
     <logger name="com.archos.filecorelibrary.jcifs.JcifsFileEditor" level="INFO"/>
     <logger name="com.archos.filecorelibrary.smbj.SmbjFileEditor" level="INFO"/>
     <logger name="com.archos.mediacenter.video.browser.filebrowsing.network.SmbBrowser" level="INFO"/>
-    <logger name="jcifs.netbios.UdpDiscovery" level="INFO"/>
-    <logger name="jcifs.netbios.NameServiceClientImpl" level="WARN"/>
-    <logger name="jcifs.smb.SmbSession" level="INFO"/>
-    <logger name="jcifs.smb.SmbSessionImpl" level="INFO"/>
-    <logger name="jcifs.util.transport.Transport" level="INFO"/>
-    <logger name="jcifs.smb.SmbTransportImpl" level="INFO"/>
+    <logger name="org.codelibs.jcifs.smb.netbios.UdpDiscovery" level="INFO"/>
+    <logger name="org.codelibs.jcifs.smb.netbios.NameServiceClientImpl" level="WARN"/>
+    <logger name="org.codelibs.jcifs.smb.SmbSession" level="INFO"/>
+    <logger name="org.codelibs.jcifs.smb.impl.SmbSessionImpl" level="INFO"/>
+    <logger name="org.codelibs.jcifs.smb.util.transport.Transport" level="INFO"/>
+    <logger name="org.codelibs.jcifs.smb.impl.SmbTransportImpl" level="INFO"/>
     <logger name="com.archos.filecorelibrary.samba" level="INFO"/>
 
     <!-- Debug IntroDB skip intro/outro -->

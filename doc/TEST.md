@@ -271,7 +271,7 @@ name,audioTracks,subtitleTracks,uiLocale,favAudioLang,favSubLang,hideSubtitles,p
 
 **Class**: `com.archos.filecorelibrary.SpeedTestTransferTest` (module `FileCoreLibrary`)
 
-An opt-in, real-network diagnostic host test that benchmarks download throughput across all remote-file implementations Nova ships — jcifs-ng, smbj, sftp (jsch), sshj, webdav and webdavs — through Nova's actual local httpproxy (`StreamOverHttp`, the same class `SmbProxy` uses to feed the player). It is not a real unit test: it opens real connections to real servers, so it is skipped by default and must never run in CI.
+An opt-in, real-network diagnostic host test that benchmarks download throughput across all remote-file implementations Nova ships — jCIFS, smbj, sftp (jsch), sshj, webdav and webdavs — through Nova's actual local httpproxy (`StreamOverHttp`, the same class `SmbProxy` uses to feed the player). It is not a real unit test: it opens real connections to real servers, so it is skipped by default and must never run in CI.
 
 ### Why it's opt-in
 
@@ -284,7 +284,7 @@ check fails the test rather than merely printing an error row.
 One `url,user,password[,expectedBytes[,sha256]]` row per line (simple comma-separated fields; embedded commas are unsupported). Blank lines and lines starting with `#` are ignored. The scheme of each URL selects the implementation under test:
 
 ```text
-smb://host/share/path/file      -> jcifs-ng
+smb://host/share/path/file      -> jCIFS
 smbj://host/share/path/file     -> smbj
 sftp://host/path/file           -> sftp (jsch)
 sshj://host/path/file           -> sshj
@@ -319,7 +319,7 @@ A stream without Content-Length requires an explicit expected size.
 The optional `-Dnova.test.speedtestUpstreamBufferBytes` property sets the proxy's
 `BufferedInputStream` size for every CSV row. It defaults to **81920 bytes (80 KiB)**,
 matching the general-purpose proxy default. Production playback uses up to 1 MiB for
-the primary jcifs stream; this benchmark uses its explicit size for every backend so
+the primary jCIFS stream; this benchmark uses its explicit size for every backend so
 comparisons remain controlled. The HTTP client buffer stays at 256 KiB and the proxy's
 socket-write buffer stays at 8 KiB. This override does not change the app's settings.
 See [buffer.md](buffer.md) for the complete playback and buffering architecture.
@@ -334,26 +334,20 @@ for size in 81920 1048576; do
 done
 ```
 
-For the jcifs-ng comparison, select the dependency in `FileCoreLibrary/build.gradle`:
+Use `smb://` for the default jCIFS client and `smbj://` for SMBJ. Nova uses
+`com.github.courville:jcifs:v3.0.7-nova2`. To test unpublished changes, build
+`ext/jcifs` as described in the workspace's `FileCoreLibrary/README.md`
+and pass `-PjcifsJar=/absolute/path/to/jcifs-3.0.7-SNAPSHOT.jar` to Gradle.
+Keep the upstream buffer at 1 MiB when comparing library builds. Server limits
+and available SMB credits can reduce individual read sizes.
 
-| Version | Multicredit | Read-ahead |
-| --- | --- | --- |
-| `v2.1.11-upstream` | No | No |
-| `v2.1.11-nova7` | Yes | No |
-| `v2.1.11-nova8` | Yes | Yes |
-
-Use `smb://` for jcifs-ng and `smbj://` for the smbj reference. First compare buffer sizes
-with nova7 to measure the benefit of larger caller reads. Then hold the upstream buffer
-at 1 MiB while comparing nova7 and nova8 to assess the additional benefit of read-ahead.
-The buffer size is a caller-side setting; negotiated server limits and library behavior
-can change actual SMB request sizes.
-
-Repeat runs with the same file and network conditions, reversing the comparison order
-to reduce cache/order bias. Compare transferred byte counts as well as throughput, and
-inspect warnings and failed rows: this diagnostic does not assert the expected file
-length or verify a checksum, so a passing Gradle test alone does not establish transfer
-integrity. Host measurements also need confirmation on the target Android device before
-changing production settings.
+Repeat with the same file and network conditions, reversing the comparison order
+to reduce cache effects. Supply the expected length and SHA-256 for full transfers.
+For signing coverage, use a named account on a server that requires signing
+(for example, Samba with `server signing = mandatory`). Confirm the negotiated
+dialect and signing on the server. Repeat on the target Android device with
+`speedtestStressIterations` set to at least 2 to exercise seeks near both ends
+of the file alongside directory listings and cancelled reads.
 
 ### Test Reports
 - **HTML Report**: `FileCoreLibrary/build/reports/tests/testDebugUnitTest/index.html`
