@@ -427,6 +427,22 @@
             android:title="@string/preferences_show_all_movies_row"
             app:iconSpaceReserved="false"/>
         <ListPreference
+            android:key="movies_poster_rows"
+            android:title="@string/home_movies_rows"
+            android:dialogTitle="@string/home_poster_rows_dialog"
+            android:entries="@array/home_poster_row_entries"
+            android:entryValues="@array/home_poster_row_values"
+            android:summary="%s"
+            android:defaultValue="1"
+            android:dependency="show_all_movies_row"
+            app:iconSpaceReserved="false"/>
+        <CheckBoxPreference
+            android:key="movies_show_all_card"
+            android:title="@string/home_movies_card"
+            android:defaultValue="false"
+            android:dependency="show_all_movies_row"
+            app:iconSpaceReserved="false"/>
+        <ListPreference
             android:dialogTitle="@string/preferences_movie_sort_order_title"
             android:key="preferences_movie_sort_order"
             android:persistent="true"
@@ -438,6 +454,22 @@
             android:key="show_all_tv_shows_row"
             android:summary="@string/preferences_show_all_tv_shows_row_summary"
             android:title="@string/preferences_show_all_tv_shows_row"
+            app:iconSpaceReserved="false"/>
+        <ListPreference
+            android:key="tvshows_poster_rows"
+            android:title="@string/home_tvshows_rows"
+            android:dialogTitle="@string/home_poster_rows_dialog"
+            android:entries="@array/home_poster_row_entries"
+            android:entryValues="@array/home_poster_row_values"
+            android:summary="%s"
+            android:defaultValue="1"
+            android:dependency="show_all_tv_shows_row"
+            app:iconSpaceReserved="false"/>
+        <CheckBoxPreference
+            android:key="tvshows_show_all_card"
+            android:title="@string/home_tvshows_card"
+            android:defaultValue="false"
+            android:dependency="show_all_tv_shows_row"
             app:iconSpaceReserved="false"/>
         <ListPreference
             android:dialogTitle="@string/preferences_tv_show_sort_order_title"

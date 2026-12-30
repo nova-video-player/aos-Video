@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_movies_rows">Количество строк фильмов</string>
+    <string name="home_movies_card">Показывать карточку «Все фильмы»</string>
+    <string name="home_tvshows_rows">Количество строк сериалов</string>
+    <string name="home_tvshows_card">Показывать карточку «Все сериалы»</string>
+    <string name="home_poster_rows_dialog">Количество строк</string>
+    <string-array name="home_poster_row_entries"><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>Все строки</item></string-array>
+</resources>

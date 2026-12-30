@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.leanback.widget.VerticalGridView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="316dp"
+    android:clipToPadding="false"
+    android:paddingStart="56dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="24dp"
+    android:paddingBottom="24dp"
+    android:horizontalSpacing="12dp"
+    android:verticalSpacing="32dp"
+    app:columnWidth="@dimen/poster_width"
+    app:numberOfColumns="0"
+    app:focusOutFront="true"
+    app:focusOutEnd="true" />
