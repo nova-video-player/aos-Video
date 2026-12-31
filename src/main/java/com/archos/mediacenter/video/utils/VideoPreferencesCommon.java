@@ -16,7 +16,6 @@ package com.archos.mediacenter.video.utils;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -30,14 +29,12 @@ import android.content.SharedPreferences.Editor;
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
@@ -92,6 +89,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -1448,6 +1446,18 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         }
     }
 
+    static void applyNetworkSwitch(SharedPreferences prefs, String key, boolean enabled) {
+        if (prefs.contains(key) && prefs.getBoolean(key, false) == enabled) return;
+        // The change listener runs before persistence. Discovery reads the flags in start().
+        prefs.edit().putBoolean(key, enabled).apply();
+        if (KEY_SMB2.equals(key) || KEY_SMB_RESOLV.equals(key)) {
+            JcifsUtils.notifyPrefChange();
+        } else {
+            SambaDiscovery discovery = CustomApplication.getSambaDiscovery();
+            if (discovery != null) discovery.notifyPrefChange();
+        }
+    }
+
     private void setupNetSharePreferences() {
         Preference sharedFoldersPref = findPreference(KEY_SHARED_FOLDERS);
         if (sharedFoldersPref != null) {
@@ -1468,42 +1478,15 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         if (mSmbDisableTcpDiscovery != null) mSmbDisableTcpDiscovery.setVisible(advanced);
         if (mSmbDisableMdnsDiscovery != null) mSmbDisableMdnsDiscovery.setVisible(advanced);
 
-        // recreate contexts in case of smb pref change
-        if (mSmb2 != null) {
-            mSmb2.setOnPreferenceChangeListener((preference, newValue) -> {
-                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-                JcifsUtils.notifyPrefChange();
-                return true;
-            });
-        }
-        if (mSmbResolver != null) {
-            mSmbResolver.setOnPreferenceChangeListener((preference, newValue) -> {
-                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-                JcifsUtils.notifyPrefChange();
-                return true;
-            });
-        }
-        if (mSmbDisableTcpDiscovery != null) {
-            mSmbDisableTcpDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
-                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-                SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
-                if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
-                return true;
-            });
-        }
-        if (mSmbDisableUdpDiscovery != null) {
-            mSmbDisableUdpDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
-                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-                SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
-                if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
-                return true;
-            });
-        }
-        if (mSmbDisableMdnsDiscovery != null) {
-            mSmbDisableMdnsDiscovery.setOnPreferenceChangeListener((preference, newValue) -> {
-                Toast.makeText(getActivity(), preference.getKey() + "=" + newValue.toString(), Toast.LENGTH_SHORT).show();
-                SambaDiscovery sambaDiscovery = CustomApplication.getSambaDiscovery();
-                if (sambaDiscovery != null) sambaDiscovery.notifyPrefChange();
+        Preference preferVpn = findPreference("pref_network_prefer_vpn");
+        for (Preference pref : new Preference[]{mSmb2, mSmbResolver, mSmbDisableTcpDiscovery,
+                mSmbDisableUdpDiscovery, mSmbDisableMdnsDiscovery, preferVpn}) {
+            if (pref == null) continue;
+            pref.setOnPreferenceChangeListener((preference, value) -> {
+                applyNetworkSwitch(mSharedPreferences, preference.getKey(), (Boolean) value);
+                if (preference != preferVpn) {
+                    Toast.makeText(getActivity(), preference.getKey() + "=" + value, Toast.LENGTH_SHORT).show();
+                }
                 return true;
             });
         }
@@ -1689,34 +1672,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         Preference rescanStoragePref = findPreference(KEY_RESCAN_STORAGE);
         if (rescanStoragePref != null) {
             rescanStoragePref.setOnPreferenceClickListener(preference -> {
-                if (LoaderUtils.getScrapeInProgress()) {
-                    LoaderUtils.setScrapeInProgress(false);
-                }
-
-                rescanPath(Environment.getExternalStorageDirectory().getAbsolutePath());
-                ExtStorageManager storageManager = ExtStorageManager.getExtStorageManager();
-                final boolean hasExternal = storageManager.hasExtStorage();
-                if (hasExternal) {
-                    for (String s : storageManager.getExtSdcards()) {
-                        rescanPath(s);
-                    }
-                    for (String s : storageManager.getExtUsbStorages()) {
-                        rescanPath(s);
-                    }
-                    for (String s : storageManager.getExtOtherStorages()) {
-                        rescanPath(s);
-                    }
-                }
-                // Explicitly also retry files the auto-scraper previously could not match (but not
-                // already-matched content), unlike the generic incremental scrape that scanFile() above
-                // triggers via the ContentObserver, which only looks at never-scraped files. Scoped to
-                // this user-triggered action so permanently-unmatchable content isn't retried on every
-                // silent automatic trigger.
-                Intent rescanNotFoundIntent = new Intent(AutoScrapeService.RESCAN_EVERYTHING, null, getActivity(), AutoScrapeService.class);
-                rescanNotFoundIntent.putExtra(AutoScrapeService.RESCAN_EVERYTHING, false);
-                rescanNotFoundIntent.putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, true);
-                getContext().startService(rescanNotFoundIntent);
-                Toast.makeText(getActivity(), R.string.rescanning, Toast.LENGTH_SHORT).show();
+                Context app = getContext().getApplicationContext();
+                new Thread(() -> rescanStorage(app), "StorageRescan").start();
                 return true;
             });
         }
@@ -1917,29 +1874,40 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         System.exit(0); // Optionally use this to ensure the app process is fully restarted.
     }
 
-    private static boolean DBG = false;
-
-    private void rescanPath(String s) {
-        isMediaScannerScanning(getActivity().getContentResolver());
-        Uri toIndex = Uri.parse(s);
-        if (toIndex.getScheme() == null)
-            toIndex = Uri.parse("file://" + toIndex.toString());
-        MediaScannerConnection.scanFile(getActivity(), new String[]{toIndex.getPath()}, null, null);
+    static String[] scanPaths(List<String> volumes) {
+        Set<String> paths = new LinkedHashSet<>();
+        for (String volume : volumes) {
+            if (volume == null) continue;
+            Uri uri = Uri.parse(volume);
+            String path = uri.getScheme() == null ? volume
+                    : "file".equalsIgnoreCase(uri.getScheme()) ? uri.getPath() : null;
+            if (path != null && path.startsWith("/")) paths.add(path);
+        }
+        return paths.toArray(new String[0]);
     }
 
-    public static boolean isMediaScannerScanning(ContentResolver cr) {
-        boolean result = false;
-        Cursor cursor  = cr.query(MediaStore.getMediaScannerUri(),
-                new String[]{MediaStore.MEDIA_SCANNER_VOLUME},
-                null, null, null);
-        if (cursor != null) {
-            if (cursor.getCount() == 1) {
-                cursor.moveToFirst();
-                result = "external".equals(cursor.getString(0));
-            }
-            cursor.close();
+    private static void rescanStorage(Context app) {
+        int message;
+        try {
+            ExtStorageManager storage = ExtStorageManager.getExtStorageManager();
+            List<String> volumes = new ArrayList<>();
+            volumes.add(Environment.getExternalStorageDirectory().getAbsolutePath());
+            volumes.addAll(storage.getExtSdcards());
+            volumes.addAll(storage.getExtUsbStorages());
+            volumes.addAll(storage.getExtOtherStorages());
+            MediaScannerConnection.scanFile(app, scanPaths(volumes), null, null);
+            // Only a deliberate rescan retries unmatched files. Keep existing matches.
+            app.startService(new Intent(app, AutoScrapeService.class)
+                    .setAction(AutoScrapeService.RESCAN_EVERYTHING)
+                    .putExtra(AutoScrapeService.RESCAN_EVERYTHING, false)
+                    .putExtra(AutoScrapeService.RESCAN_ONLY_DESC_NOT_FOUND, true));
+            message = R.string.rescanning;
+        } catch (RuntimeException e) {
+            log.warn("Storage rescan failed", e);
+            message = R.string.error;
         }
-        return result;
+        int result = message;
+        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(app, result, Toast.LENGTH_SHORT).show());
     }
 
     public void videoPreferenceOsClick() {
