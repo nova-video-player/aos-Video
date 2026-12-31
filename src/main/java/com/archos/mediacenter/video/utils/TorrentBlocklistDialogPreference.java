@@ -16,16 +16,13 @@
 package com.archos.mediacenter.video.utils;
 
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.DialogInterface;
 import android.content.DialogInterface.OnClickListener;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
-import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.Toast;
@@ -40,25 +37,14 @@ import com.archos.mediacenter.video.browser.TorrentObserverService;
 import com.archos.mediacenter.video.ui.NovaProgressDialog;
 
 import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UnsupportedEncodingException;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLConnection;
-import java.net.URLEncoder;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.ZipException;
 
 
 public class TorrentBlocklistDialogPreference extends Preference {
     AlertDialog od = null;
 
-    protected File mCurrentDirectory;
+    private TorrentBlocklist activeDownload;
     NovaProgressDialog mProgress;
     private View mView;
     private String defaultBlocklist = "https://list.iblocklist.com/?list=bt_level1&fileformat=p2p&archiveformat=gz";
@@ -83,7 +69,7 @@ public class TorrentBlocklistDialogPreference extends Preference {
     public CharSequence getSummary() {
         if ((mCurrentBlockList = getSharedPreferences().getString(getKey(), defaultBlocklist)) != null) {
             File file = getContext().getFileStreamPath(TorrentObserverService.BLOCKLIST);
-            if (file.exists()) {
+            if (file.length() > 0) {
                 return mCurrentBlockList;
             } else {
                 return getContext().getResources().getString(R.string.blocklist_not_loaded);
@@ -94,15 +80,9 @@ public class TorrentBlocklistDialogPreference extends Preference {
 
     private void setup() {
 
-        mProgress = new NovaProgressDialog(getContext());
-        mProgress.setMessage(getContext().getResources().getString(R.string.loading));
-        mProgress.setIndeterminate(true);
-        mProgress.setCancelable(true);
-        mProgress.setCanceledOnTouchOutside(false);
-
         if ((mCurrentBlockList = getSharedPreferences().getString(getKey(), defaultBlocklist)) != null) {
             File file = getContext().getFileStreamPath(TorrentObserverService.BLOCKLIST);
-            if (file.exists()) {
+            if (file.length() > 0) {
                 mView.findViewById(R.id.button).setVisibility(View.VISIBLE);
             } else {
                 mView.findViewById(R.id.button).setVisibility(View.GONE);
@@ -127,7 +107,6 @@ public class TorrentBlocklistDialogPreference extends Preference {
     public void onClick() {
         if (getOnPreferenceClickListener() == null) {
 
-            mCurrentDirectory = new File("/");
             final EditText ed = new EditText(getContext());
             ed.setText(getSharedPreferences().getString(getKey(), defaultBlocklist));
             Builder b = new Builder(getContext());
@@ -138,36 +117,8 @@ public class TorrentBlocklistDialogPreference extends Preference {
             b.setPositiveButton(android.R.string.ok, new OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
-                    if (ed.getText().toString().isEmpty()) {
-                        showErrorDialog(getErrorString(-3));
-                        return;
-                    }
-                    //trying to download
-                    Uri uri = Uri.parse(ed.getText().toString());
-                    String path = "";
-                    String query = "";
-                    try {
-                        if (uri.getPath() != null)
-                            path = URLEncoder.encode(uri.getPath(), "UTF-8").replace("+", "%20").replace("%2F", "/");
-                        if (uri.getQuery() != null) {
-
-                            for (String param : uri.getQueryParameterNames()) {
-                                if (!query.isEmpty())
-                                    query += "&";
-                                query += URLEncoder.encode(param, "UTF-8") + "=";
-                                query += uri.getQueryParameter(param);
-
-                            }
-                        }
-                    } catch (UnsupportedEncodingException e) {
-                        return;
-                    }
-
-                    startDownload(uri.getScheme() + "://" + uri.getHost() + path + (!query.isEmpty() ? "?" + query : ""));
-
+                    startDownload(ed.getText().toString().trim());
                 }
-
-
             });
             od = b.create();
 
@@ -194,115 +145,53 @@ public class TorrentBlocklistDialogPreference extends Preference {
         if (url == null || !isContextValid())
             return;
 
+        if (activeDownload != null) return;
+        mProgress = new NovaProgressDialog(getContext());
+        mProgress.setMessage(getContext().getResources().getString(R.string.loading));
+        mProgress.setIndeterminate(true);
+        mProgress.setCancelable(true);
+        mProgress.setCanceledOnTouchOutside(false);
+
+        TorrentBlocklist download = new TorrentBlocklist(getContext(), getSharedPreferences());
+        mProgress.setOnCancelListener(dialog -> cancelDownload());
         try {
             mProgress.show();
         } catch (Exception e) {
             return;
         }
+        activeDownload = download;
         ExecutorService executor = Executors.newSingleThreadExecutor();
         Handler handler = new Handler(Looper.getMainLooper());
         executor.execute(() -> {
-            int result = -1;
-            try {
-                URL urlCo = new URL(url);
-                URLConnection mUrlConnection = urlCo.openConnection();
-                mUrlConnection.setConnectTimeout(20000);
-                mUrlConnection.setReadTimeout(40000);
-                int error = ((HttpURLConnection) mUrlConnection).getResponseCode();
-                ((HttpURLConnection) mUrlConnection).setInstanceFollowRedirects(true);
-
-                if (!(200 <= error && 300 > error)) {
-                    result = error;
-                } else {
-                    InputStream inputStream = mUrlConnection.getInputStream();
-                    FileOutputStream fileOutput = getContext().openFileOutput(TorrentObserverService.BLOCKLIST, Context.MODE_PRIVATE);
-                    byte[] buffer = new byte[1024];
-                    int bufferLength = 0;
-                    while ((bufferLength = inputStream.read(buffer)) > 0) {
-                        fileOutput.write(buffer, 0, bufferLength);
-                    }
-                    fileOutput.close();
-                    result = 200;
-                    //now we check is gzip
-                    try {
-                        getContext().openFileInput(TorrentObserverService.BLOCKLIST);
-                        InputStream is;
-                        try {
-                            is = new GZIPInputStream(getContext().openFileInput(TorrentObserverService.BLOCKLIST));
-                        } catch (IOException e) {
-                            is = null;
-                        }
-                        if (is != null) {
-                            FileOutputStream output = getContext().openFileOutput(TorrentObserverService.BLOCKLIST + "_tmp", Context.MODE_PRIVATE);
-                            int bufferSize = 1024;
-                            buffer = new byte[bufferSize];
-                            int len = 0;
-                            while ((len = is.read(buffer)) != -1) {
-                                output.write(buffer, 0, len);
-                            }
-                            try {
-                                output.close();
-                                is.close();
-                                is = getContext().openFileInput(TorrentObserverService.BLOCKLIST + "_tmp");
-                                output = getContext().openFileOutput(TorrentObserverService.BLOCKLIST, Context.MODE_PRIVATE);
-                                buffer = new byte[bufferSize];
-                                len = 0;
-                                while ((len = is.read(buffer)) != -1) {
-                                    output.write(buffer, 0, len);
-                                }
-                                output.close();
-                                is.close();
-                                getContext().getFileStreamPath(TorrentObserverService.BLOCKLIST + "_tmp").delete();
-                            } catch (IOException i) {
-                            }
-                        }
-                    } catch (ZipException z) {
-                        // not a gzip, result stays 200
-                    } catch (FileNotFoundException e) {
-                    } catch (IOException e) {
-                    }
-                }
-            } catch (IOException e) {
-            } catch (IllegalStateException e) {
-            }
-            final int finalResult = result;
+            int result = download.download(url);
             handler.post(() -> {
-                if (isContextValid()) {
-                    try {
-                        if (mProgress.isShowing()) {
-                            mProgress.dismiss();
-                        }
-                    } catch (Exception e) {
-                        // ignore if already detached
-                    }
-                    if (200 <= finalResult && 300 > finalResult) {
-                        setSummary(url);
-                        mCurrentBlockList = url;
-                        getSharedPreferences().edit().putString(getKey(), url).apply();
-                        Toast.makeText(getContext(), getErrorString(200), Toast.LENGTH_SHORT).show();
-                        mView.findViewById(R.id.button).setVisibility(View.VISIBLE);
-                    } else {
-                        showErrorDialog(getErrorString(finalResult));
-                    }
+                if (activeDownload != download) return;
+                activeDownload = null;
+                if (!isContextValid()) return;
+                mProgress.dismiss();
+                if (result == R.string.blocklist_success) {
+                    notifyChanged();
+                    Toast.makeText(getContext(), result, Toast.LENGTH_SHORT).show();
+                } else {
+                    showErrorDialog(getContext().getString(result));
                 }
             });
-            executor.shutdown();
         });
+        executor.shutdown();
     }
 
-    private String getErrorString(int success) {
-        switch (success) {
-            case 404:
-                return getContext().getString(R.string.blocklist_file_not_found);
-            case 200:
-                return getContext().getString(R.string.blocklist_success);
-            case -2:
-                return getContext().getString(R.string.blocklist_invalid);
-            case -3:
-                return getContext().getString(R.string.blocklist_empty);
-            default:
-                return getContext().getString(R.string.blocklist_unknown_error);
+    private void cancelDownload() {
+        if (activeDownload != null) {
+            activeDownload.cancel();
+            activeDownload = null;
         }
+    }
+
+    @Override
+    public void onDetached() {
+        cancelDownload();
+        if (mProgress != null && mProgress.isShowing()) mProgress.dismiss();
+        super.onDetached();
     }
 
     private void showErrorDialog(String message) {
