@@ -1399,16 +1399,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mTraktLiveScrobblingPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_LIVE_SCROBBLING);
         mTraktSyncProgressPreference = (CheckBoxPreference) findPreference(KEY_TRAKT_SYNC_PROGRESS);
         if (mTraktSyncProgressPreference != null && mTraktLiveScrobblingPreference != null) {
-            // trakt resume must be disabled when no scrobbling
-            boolean enabled = mTraktLiveScrobblingPreference.isChecked() && mTraktLiveScrobblingPreference.isEnabled();
-            mTraktSyncProgressPreference.setEnabled(enabled);
-            mTraktSyncProgressPreference.setSelectable(enabled);
-            mTraktLiveScrobblingPreference.setOnPreferenceChangeListener((preference, o) -> {
-                boolean isEnabled = (Boolean) o && mTraktLiveScrobblingPreference.isEnabled();
-                mTraktSyncProgressPreference.setEnabled(isEnabled);
-                mTraktSyncProgressPreference.setSelectable(isEnabled);
-                if (!(Boolean) o)
-                    mTraktSyncProgressPreference.setChecked(false);
+            // XML controls availability across visits. An explicit opt-out also clears resume sync.
+            mTraktLiveScrobblingPreference.setOnPreferenceChangeListener((preference, value) -> {
+                if (!(Boolean) value) mTraktSyncProgressPreference.setChecked(false);
                 return true;
             });
         }
@@ -1946,7 +1939,6 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             mTraktSyncCollectionPreference.setVisible(false);
         }
         if (mTraktSyncProgressPreference != null) {
-            // Keep bookmark/resume sync available even if live scrobbling is disabled
             mTraktSyncProgressPreference.setEnabled(enabled);
             mTraktSyncProgressPreference.setSelectable(enabled);
         }

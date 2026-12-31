@@ -26,6 +26,7 @@ import android.app.UiModeManager;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 
+import androidx.preference.CheckBoxPreference;
 import androidx.preference.PreferenceManager;
 import androidx.preference.PreferenceScreen;
 import androidx.test.core.app.ApplicationProvider;
@@ -85,6 +86,32 @@ public class TraktSettingsTest {
                     .putString("trakt_refresh_token", "rotated-refresh").apply();
             assertEquals(123L, pref.getLong(timestamp, 0));
             assertNull(shadowOf(app).getNextStartedService());
+        }
+    }
+
+    @Test
+    public void resumeSyncStaysDisabledAcrossVisitsWhenLiveScrobblingIsOff() {
+        Application app = ApplicationProvider.getApplicationContext();
+        ArchosUtils.setGlobalContext(app);
+        Trakt.initApiKeys(app);
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
+        prefs.edit().putString(Trakt.KEY_TRAKT_ACCESS_TOKEN, "fixture").apply();
+        try (MockedStatic<CustomApplication> application = mockStatic(CustomApplication.class)) {
+            application.when(CustomApplication::getAppContext).thenReturn(app);
+            for (int visit = 0; visit < 2; visit++) {
+                try (ActivityController<VideoPreferencesActivity> activity =
+                             Robolectric.buildActivity(VideoPreferencesActivity.class)) {
+                    VideoPreferencesFragment settings = openTraktSettings(app, activity);
+                    CheckBoxPreference live = settings.findPreference(VideoPreferencesCommon.KEY_TRAKT_LIVE_SCROBBLING);
+                    CheckBoxPreference resume = settings.findPreference(VideoPreferencesCommon.KEY_TRAKT_SYNC_PROGRESS);
+                    if (visit == 0) {
+                        assertTrue(resume.isEnabled());
+                        live.performClick();
+                    }
+                    assertFalse(resume.isEnabled());
+                    assertFalse(resume.isChecked());
+                }
+            }
         }
     }
 
