@@ -981,17 +981,19 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         film.setSummary(available ? null : getString(R.string.film_50hz_requires_audio_speed));
     }
 
+    public static int adaptivePlaybackSummary(String mode) {
+        if ("on".equals(mode)) return R.string.adaptive_playback_on_summary;
+        if ("off".equals(mode)) return R.string.adaptive_playback_off_summary;
+        return R.string.adaptive_playback_auto_summary;
+    }
+
     private void setupVideoPreferences() {
         migrateDolbyVisionPreference(mSharedPreferences);
 
         ListPreference adaptivePlayback = (ListPreference) findPreference(KEY_ADAPTIVE_PLAYBACK);
         if (adaptivePlayback != null) {
-            adaptivePlayback.setSummaryProvider(preference -> {
-                String mode = adaptivePlayback.getValue();
-                if ("on".equals(mode)) return getString(R.string.adaptive_playback_on_summary);
-                if ("off".equals(mode)) return getString(R.string.adaptive_playback_off_summary);
-                return getString(R.string.adaptive_playback_auto_summary);
-            });
+            adaptivePlayback.setSummaryProvider(preference ->
+                    getString(adaptivePlaybackSummary(adaptivePlayback.getValue())));
         }
 
         mDecChoicePreferences = (ListPreference) findPreference(KEY_DEC_CHOICE);
