@@ -18,7 +18,6 @@ import android.content.Context;
 import android.provider.BaseColumns;
 import android.util.Log;
 
-import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediaprovider.video.VideoStore;
 
 /**
@@ -61,11 +60,9 @@ public class SeasonsLoader extends VideoLoader {
                 VideoStore.Video.VideoColumns.SCRAPER_TITLE,
                 VideoLoader.COVER,
                 VideoStore.Video.VideoColumns.SCRAPER_E_SEASON,
-                "COUNT(DISTINCT " + VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE + ") AS " + COLUMN_EPISODE_TOTAL_COUNT,
-                "COUNT(CASE "+VideoStore.Video.VideoColumns.BOOKMARK+" WHEN "+PlayerActivity.LAST_POSITION_END+" THEN 1 ELSE NULL END) AS " + COLUMN_EPISODE_WATCHED_COUNT
+                LibraryCounts.total(LibraryCounts.EPISODE, COLUMN_EPISODE_TOTAL_COUNT),
+                LibraryCounts.watched(LibraryCounts.EPISODE, COLUMN_EPISODE_WATCHED_COUNT)
         };
-
-        // count() - count(CASE Archos_traktSeen WHEN 0 THEN 0 ELSE NULL END) AS watched,
     }
 
     @Override

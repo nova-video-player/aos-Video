@@ -19,7 +19,6 @@ import android.provider.BaseColumns;
 import android.util.Log;
 
 import com.archos.mediacenter.video.collections.CollectionsSortOrderEntries;
-import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediaprovider.video.LoaderUtils;
 import com.archos.mediaprovider.video.VideoStore;
 
@@ -74,12 +73,14 @@ public class AllCollectionsLoader extends VideoLoader {
                 VideoStore.Video.VideoColumns.SCRAPER_C_SORT_NAME,
                 VideoStore.Video.VideoColumns.SCRAPER_C_DESCRIPTION,
                 "COUNT(DISTINCT " + VideoStore.Video.VideoColumns.SCRAPER_C_ID + ") AS " + COLUMN_COLLECTION_COUNT,
-                "COUNT(DISTINCT " + VideoStore.Video.VideoColumns.SCRAPER_C_ID + " || ',' || " + VideoStore.Video.VideoColumns.SCRAPER_M_IMDB_ID + ") AS " + COLUMN_COLLECTION_MOVIE_COUNT,
-                "COUNT(CASE "+VideoStore.Video.VideoColumns.BOOKMARK+" WHEN "+ PlayerActivity.LAST_POSITION_END+" THEN 1 ELSE NULL END) AS " + COLUMN_COLLECTION_MOVIE_WATCHED_COUNT,
-                VideoStore.Video.VideoColumns.SCRAPER_C_POSTER_LARGE_FILE,
-                VideoStore.Video.VideoColumns.SCRAPER_C_BACKDROP_LARGE_FILE,
-                getTraktProjection(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN),
-                getTraktProjection(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_LIBRARY),
+                LibraryCounts.total(LibraryCounts.MOVIE, COLUMN_COLLECTION_MOVIE_COUNT),
+                LibraryCounts.watched(LibraryCounts.MOVIE, COLUMN_COLLECTION_MOVIE_WATCHED_COUNT),
+                LibraryCounts.artwork(VideoStore.Video.VideoColumns.SCRAPER_C_POSTER_LARGE_FILE,
+                        VideoStore.Video.VideoColumns.SCRAPER_M_COVER),
+                LibraryCounts.artwork(VideoStore.Video.VideoColumns.SCRAPER_C_BACKDROP_LARGE_FILE,
+                        VideoStore.Video.VideoColumns.SCRAPER_M_BACKDROP_FILE),
+                LibraryCounts.trakt(LibraryCounts.MOVIE, VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN),
+                LibraryCounts.trakt(LibraryCounts.MOVIE, VideoStore.Video.VideoColumns.ARCHOS_TRAKT_LIBRARY),
                 VideoStore.Video.VideoColumns.NOVA_PINNED
         };
     }
@@ -90,7 +91,7 @@ public class AllCollectionsLoader extends VideoLoader {
         sb.append(super.getSelection()); // get common selection from the parent
 
         if (sb.length()>0) { sb.append(" AND "); }
-        sb.append( VideoStore.Video.VideoColumns.SCRAPER_C_ID + " > '0' AND " + VideoStore.Video.VideoColumns.SCRAPER_C_POSTER_LARGE_FILE + " IS NOT NULL");
+        sb.append(VideoStore.Video.VideoColumns.SCRAPER_C_ID + " > 0 AND " + VideoStore.Video.VideoColumns.SCRAPER_C_NAME + " != ''");
         if (!mCollectionWatched) {
             sb.append(" AND ");
             sb.append(LoaderUtils.HIDE_WATCHED_FILTER);

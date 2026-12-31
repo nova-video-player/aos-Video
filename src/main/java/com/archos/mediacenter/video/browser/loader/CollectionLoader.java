@@ -19,7 +19,6 @@ import android.provider.BaseColumns;
 import android.util.Log;
 
 import com.archos.mediacenter.video.collections.CollectionsSortOrderEntries;
-import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediaprovider.video.VideoStore;
 
 public class CollectionLoader extends VideoLoader {
@@ -66,13 +65,15 @@ public class CollectionLoader extends VideoLoader {
                 VideoStore.Video.VideoColumns.SCRAPER_C_ID + " AS " + BaseColumns._ID,
                 VideoStore.Video.VideoColumns.SCRAPER_C_NAME + " AS " + COLUMN_NAME,
                 VideoStore.Video.VideoColumns.SCRAPER_C_DESCRIPTION,
-                VideoStore.Video.VideoColumns.SCRAPER_C_POSTER_LARGE_FILE,
-                VideoStore.Video.VideoColumns.SCRAPER_C_BACKDROP_LARGE_FILE,
+                LibraryCounts.artwork(VideoStore.Video.VideoColumns.SCRAPER_C_POSTER_LARGE_FILE,
+                        VideoStore.Video.VideoColumns.SCRAPER_M_COVER),
+                LibraryCounts.artwork(VideoStore.Video.VideoColumns.SCRAPER_C_BACKDROP_LARGE_FILE,
+                        VideoStore.Video.VideoColumns.SCRAPER_M_BACKDROP_FILE),
                 "COUNT(DISTINCT " + VideoStore.Video.VideoColumns.SCRAPER_C_ID + ") AS " + COLUMN_COLLECTION_COUNT,
-                "COUNT(DISTINCT " + VideoStore.Video.VideoColumns.SCRAPER_C_ID + " || ',' || " + VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID + ") AS " + COLUMN_COLLECTION_MOVIE_COUNT,
-                "COUNT(CASE "+VideoStore.Video.VideoColumns.BOOKMARK+" WHEN "+ PlayerActivity.LAST_POSITION_END+" THEN 1 ELSE NULL END) AS " + COLUMN_COLLECTION_MOVIE_WATCHED_COUNT,
-                getTraktProjection(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN),
-                getTraktProjection(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_LIBRARY),
+                LibraryCounts.total(LibraryCounts.MOVIE, COLUMN_COLLECTION_MOVIE_COUNT),
+                LibraryCounts.watched(LibraryCounts.MOVIE, COLUMN_COLLECTION_MOVIE_WATCHED_COUNT),
+                LibraryCounts.trakt(LibraryCounts.MOVIE, VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN),
+                LibraryCounts.trakt(LibraryCounts.MOVIE, VideoStore.Video.VideoColumns.ARCHOS_TRAKT_LIBRARY),
         };
     }
 

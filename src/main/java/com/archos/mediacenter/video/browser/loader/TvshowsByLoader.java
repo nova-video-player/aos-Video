@@ -63,7 +63,7 @@ public abstract class TvshowsByLoader extends CursorLoader implements CompatAndS
     public Loader getV4CursorLoader(boolean detailed, boolean hideWatchedVideos){
         mForceHideVideos = hideWatchedVideos;
         return  new CursorLoader(getContext(),
-                getUri(), getProjection(), getSelection(), getSelectionArgs(),
+                getUri(), getProjection(), getSelection(getContext()), getSelectionArgs(),
                 getSortOrder());
     }
 }

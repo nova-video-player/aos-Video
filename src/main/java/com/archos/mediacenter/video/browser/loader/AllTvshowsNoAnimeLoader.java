@@ -17,7 +17,6 @@ package com.archos.mediacenter.video.browser.loader;
 import android.content.Context;
 import android.provider.BaseColumns;
 
-import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries;
 import com.archos.mediascraper.GenreUtils;
 import com.archos.mediaprovider.video.LoaderUtils;
@@ -82,18 +81,12 @@ public class AllTvshowsNoAnimeLoader extends VideoLoader {
                 VideoStore.Video.VideoColumns.SCRAPER_S_CONTENT_RATING,
                 "max(" + VideoStore.Video.VideoColumns.DATE_ADDED + ") AS " + SORT_COUMN_LAST_ADDED,
                 "COUNT(DISTINCT " + VideoStore.Video.VideoColumns.SCRAPER_E_SEASON + ") AS " + COLUMN_SEASON_COUNT,
-                "COUNT(DISTINCT " + VideoStore.Video.VideoColumns.SCRAPER_E_SEASON + " || ',' || " + VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE + ") AS " + COLUMN_EPISODE_COUNT,
-                "COUNT(CASE "+VideoStore.Video.VideoColumns.BOOKMARK+" WHEN "+PlayerActivity.LAST_POSITION_END+" THEN 1 ELSE NULL END) AS " + COLUMN_EPISODE_WATCHED_COUNT,
-                getTraktProjection(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN),
-                getTraktProjection(VideoStore.Video.VideoColumns.ARCHOS_TRAKT_LIBRARY),
+                LibraryCounts.total(LibraryCounts.EPISODE, COLUMN_EPISODE_COUNT),
+                LibraryCounts.watched(LibraryCounts.EPISODE, COLUMN_EPISODE_WATCHED_COUNT),
+                LibraryCounts.trakt(LibraryCounts.EPISODE, VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN),
+                LibraryCounts.trakt(LibraryCounts.EPISODE, VideoStore.Video.VideoColumns.ARCHOS_TRAKT_LIBRARY),
                 VideoStore.Video.VideoColumns.NOVA_PINNED
         };
-    }
-    protected static String getTraktProjection(String traktType) {
-        return "CASE WHEN "
-                + "TOTAL(" + traktType + ") >= "
-                + "COUNT(" + VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE + ") "
-                + "THEN 1 ELSE 0 END AS " + traktType;
     }
     @Override
     public String getSelection() {

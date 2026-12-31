@@ -16,8 +16,6 @@ package com.archos.mediacenter.video.browser.loader;
 
 import android.content.Context;
 
-import com.archos.mediacenter.video.R;
-
 public class TvshowsByAlphaLoader extends TvshowsByLoader {
 
     public static final String DEFAULT_SORT = COLUMN_SUBSET_NAME+" COLLATE LOCALIZED ASC";
@@ -35,19 +33,6 @@ public class TvshowsByAlphaLoader extends TvshowsByLoader {
     }
 
     public String getSelection(Context context) {
-        String col = com.archos.mediacenter.video.utils.SortUtils.getAlphaBucketColumn(context, com.archos.mediacenter.video.utils.SortUtils.SortScope.SHOW);
-        return "SELECT\n" +
-                "    UNICODE(SUBSTR(" + col + ",1,1)) AS _id,\n" +
-                "    UPPER(SUBSTR(" + col + ",1,1)) AS name,\n" +
-                "    group_concat( s_id ) AS list,\n" +
-                "    group_concat( s_po_large_file ) AS po_file_list,\n" +
-                "    count( s_id ) AS number\n" +
-                "FROM  ( \n" +
-                "  SELECT s_id, s_po_large_file, s_name, " + col + " FROM video\n"+
-                "  WHERE s_id IS NOT NULL AND " + col + " IS NOT NULL"+ getCommonSelection()+"\n"+
-                "  GROUP BY " + col + " COLLATE LOCALIZED\n" +
-                ") \n" +
-                "GROUP BY name\n" +
-                " ORDER BY " + mSortOrder;
+        return LibraryQueries.showsByAlpha(context, getCommonSelection(), mSortOrder);
     }
 }

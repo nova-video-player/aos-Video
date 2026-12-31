@@ -16,8 +16,6 @@ package com.archos.mediacenter.video.browser.loader;
 
 import android.content.Context;
 
-import com.archos.mediacenter.video.R;
-
 public class TvshowsByRatingLoader extends TvshowsByLoader {
 
     public static final String DEFAULT_SORT = COLUMN_SUBSET_NAME+" COLLATE NOCASE DESC";
@@ -35,17 +33,6 @@ public class TvshowsByRatingLoader extends TvshowsByLoader {
     }
 
     public String getSelection(Context context) {
-        return "SELECT\n" +
-                "    CAST(s_rating as int) AS _id,\n" +
-                "    CAST(s_rating as int) AS name,\n" +
-                "    group_concat( s_id ) AS list,\n" +
-                "    group_concat( s_po_large_file ) AS po_file_list,\n" +
-                "    count( s_id ) AS number\n" +
-                "FROM  ( \n" +
-                "  SELECT s_id, s_po_large_file, s_rating FROM video\n"+
-                "  WHERE s_id IS NOT NULL AND s_rating > 0"+ getCommonSelection()+"\n"+
-                ") \n" +
-                "GROUP BY name\n" +
-                " ORDER BY " + mSortOrder;
+        return LibraryQueries.showsByRating(getCommonSelection(), mSortOrder);
     }
 }
