@@ -119,6 +119,16 @@ public abstract class VideosByFragment extends CategoryBrowseFragment implements
     }
 
     /**
+     * Whether the existing row loaders can serve the updated categories. By default a removed ID
+     * is a video deleted from the library, which cannot require new loader arguments.
+     */
+    protected boolean canKeepRows(Cursor oldCategories, Cursor newCategories) {
+        return CategoryRowsDiff.canKeepRowsAfterRemovals(oldCategories, newCategories,
+                MoviesByLoader.COLUMN_SUBSET_ID, MoviesByLoader.COLUMN_SUBSET_NAME,
+                MoviesByLoader.COLUMN_LIST_OF_MOVIE_IDS);
+    }
+
+    /**
      * Translates a category (subset) name before it is shown as a row header. The default keeps
      * it unchanged; genre fragments override this to render the genre in the current app locale.
      */
@@ -305,11 +315,9 @@ public abstract class VideosByFragment extends CategoryBrowseFragment implements
             mEmptyView.setVisibility(c.getCount() > 0 ? View.GONE : View.VISIBLE);
             if (mCurrentCategoriesCursor != null) {
                 if (!mRowsLoadDeferred && mRowsAdapter.size() == c.getCount()
-                        && CategoryRowsDiff.canKeepRowsAfterRemovals(mCurrentCategoriesCursor, c,
-                                MoviesByLoader.COLUMN_SUBSET_ID, MoviesByLoader.COLUMN_SUBSET_NAME,
-                                MoviesByLoader.COLUMN_LIST_OF_MOVIE_IDS)) {
-                    // Existing subset loaders observe the database change. A removed ID cannot
-                    // require new loader arguments, so keep the rows and their current focus.
+                        && canKeepRows(mCurrentCategoriesCursor, c)) {
+                    // Existing subset loaders observe the database change, so keep the rows and
+                    // their current focus.
                     mCurrentCategoriesCursor = c; // keep the reference to the new cursor because the old one won't be valid anymore
                     return;
                 }

@@ -110,7 +110,9 @@ public class OpenSubtitlesApiHelper {
         if (log.isDebugEnabled()) log.debug("OpenSubtitlesApiHelper: USER_AGENT_VALUE = {}", USER_AGENT_VALUE);
         if (log.isTraceEnabled()) {
             HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-            logging.setLevel(HttpLoggingInterceptor.Level.BODY);
+            logging.redactHeader(AUTHORIZATION);
+            logging.redactHeader(API_KEY);
+            logging.setLevel(HttpLoggingInterceptor.Level.HEADERS);
             httpClient = new OkHttpClient.Builder()
                     .addInterceptor(logging)
                     .build();
@@ -207,7 +209,7 @@ public class OpenSubtitlesApiHelper {
         try {
             JSONObject result = new JSONObject(response.body().string());
             String token = result.optString("token", "");
-            if (result.isNull("token") || token.isEmpty()) throw new IOException("Missing login token");
+            if (result.isNull("token") || token.trim().isEmpty()) throw new IOException("Missing login token");
             JSONObject profile = result.optJSONObject("user");
             return () -> {
                 username = user;
@@ -545,7 +547,6 @@ public class OpenSubtitlesApiHelper {
                     case RESULT_CODE_OK -> {
                         if (log.isDebugEnabled()) log.debug("getDownloadSubtitleLink: remaining downloads={}, number of downloads={}", remainingDownloads, numberDownloads);
                         String subtitleLink = jsonResponse.optString("link", null);
-                        if (log.isDebugEnabled()) log.debug("getDownloadSubtitleLink: found link {}", subtitleLink);
                         return subtitleLink;
                     }
                     case RESULT_CODE_TOKEN_EXPIRED -> {

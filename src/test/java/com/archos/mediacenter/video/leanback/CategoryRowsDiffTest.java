@@ -63,4 +63,27 @@ public class CategoryRowsDiffTest {
         assertFalse(canKeep(categories(new Object[] { 2026, "2026", "10" }),
                 categories(new Object[] { 2024, "2024", "10" })));
     }
+
+    private static boolean canKeepSameMembers(MatrixCursor oldCursor, MatrixCursor newCursor) {
+        return CategoryRowsDiff.canKeepRowsWithSameMembers(oldCursor, newCursor,
+                "_id", "name", "list");
+    }
+
+    @Test
+    public void removalFromListRequiresRebuild() {
+        assertFalse(canKeepSameMembers(categories(new Object[] { 1, "List", "10,11" }),
+                categories(new Object[] { 1, "List", "11" })));
+    }
+
+    @Test
+    public void unchangedListKeepsRowsDespiteIdOrderChange() {
+        assertTrue(canKeepSameMembers(categories(new Object[] { 1, "List", "10,11" }),
+                categories(new Object[] { 1, "List", "11,10" })));
+    }
+
+    @Test
+    public void additionToListRequiresRebuild() {
+        assertFalse(canKeepSameMembers(categories(new Object[] { 1, "List", "10" }),
+                categories(new Object[] { 1, "List", "10,11" })));
+    }
 }

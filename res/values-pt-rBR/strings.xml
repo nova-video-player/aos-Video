@@ -99,14 +99,14 @@
     <string name="all_tvshows">Todas as séries</string>
     <string name="all_animes">Todos os filmes de animação</string>
     <string name="all_animes_row">Todas as animações</string>
-    <string name="all_animeshows">Todas as animações</string>
+    <string name="all_animeshows">Todas as séries de animação</string>
     <string name="animes_by_alpha">Filmes de animação em ordem alfabética</string>
     <string name="animes_by_genre">Filmes de animação por gênero</string>
     <string name="animes_by_rating">Filmes de animação por avaliação</string>
     <string name="animes_by_year">Filmes de animação por ano</string>
     <string name="all_tvshows_format">Todas as séries  -  %d</string>
     <string name="not_watched_tvshows_format">Não assistido  -  %d</string>
-    <string name="all_animeshows_format">Animação  -  %d</string>
+    <string name="all_animeshows_format">Séries de animação  -  %d</string>
     <string name="not_watched_animeshows_format">Não assistido  -  %d</string>
     <string name="all_seasons">Todas as temporadas</string>
     <string name="tvshows_by_alpha">Séries em ordem alfabética</string>
@@ -117,7 +117,7 @@
     <string name="date_view_week">Semana</string>
     <string name="date_view_month">Mês</string>
     <string name="date_view_year">Ano</string>
-    <string name="all_movies_and_tv_shows">Filmes e Séries</string>
+    <string name="all_movies_and_tv_shows">Filmes e séries</string>
     <string name="non_scraped_videos">Vídeos sem metadados</string>
     <string name="non_scraped_videos_format">Vídeos sem metadados  -  %d</string>
     <string name="cannot_open_video">Não é possível abrir este vídeo</string>
@@ -165,7 +165,7 @@
     <string name="episode_name">Episódio</string>
     <string name="episode_season">Temporada</string>
     <string name="episode_specials">Especiais</string>
-    <string name="episode_identification" tools:ignore="PluralsCandidate">Temporada %1$d Episódio %2$d</string>
+    <string name="episode_identification" tools:ignore="PluralsCandidate">Temporada %1$d episódio %2$d</string>
     <string name="season_identification">Temporada %1$d</string>
     <string name="next_episode">Próximo episódio</string>
     <string name="list_episodes">Listar episódios</string>
@@ -195,7 +195,7 @@
     <string name="scraper_no_new_files">Nenhum arquivo novo para processar</string>
     <string name="scraper_no_new_files_in_folder">Nenhum arquivo novo para processar nesta pasta</string>
     <string name="scraper_folder_no_files" tools:ignore="PluralsCandidate">No entanto, ainda há %d vídeos sem informações encontradas anteriormente.</string>
-    <string name="scraper_folder_no_file">No entanto, ainda existe um vídeo ao qual nenhuma informação foi encontrada anteriormente.</string>
+    <string name="scraper_folder_no_file">No entanto, ainda existe um vídeo para o qual nenhuma informação foi encontrada anteriormente.</string>
     <string name="scraper_folder_try_again">Deseja tentar novamente?</string>
     <string name="scraper_notification_title">Buscando informações on-line</string>
     <string name="scraper_notification_progress" tools:ignore="PluralsCandidate">\"%1$d de %2$d arquivos processados</string>
@@ -229,7 +229,7 @@
     <string name="you_have_no_movie_collections">Sem coleções</string>
     <string name="you_have_no_anime_collections">Nenhuma coleção de animes</string>
     <string name="you_have_no_tv_shows">Nenhuma série</string>
-    <string name="you_have_no_anime_shows">Nenhuma animação</string>
+    <string name="you_have_no_anime_shows">Nenhuma série de animação</string>
     <string name="you_have_no_non_scraped_videos">Nenhum vídeo sem metadados</string>
     <plurals name="Nmovies">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> filme</item>
@@ -237,13 +237,13 @@
     </plurals>
     <plurals name="Nepisodes">
         <!-- number of episodes is one -->
-        <item quantity="one"><xliff:g id="count">%d</xliff:g> Episódio</item>
+        <item quantity="one"><xliff:g id="count">%d</xliff:g> episódio</item>
         <!-- number of episodes is not equal to one -->
         <item quantity="other"><xliff:g id="count">%d</xliff:g> episódios</item>
     </plurals>
     <plurals name="Nseasons">
         <item quantity="one"><xliff:g id="count">%d</xliff:g> temporada</item>
-        <item quantity="other"><xliff:g id="count">%d </xliff:g> temporadas</item>
+        <item quantity="other"><xliff:g id="count">%d</xliff:g> temporadas</item>
     </plurals>
     <!-- Media Center -->
     <string name="mediacenterlabel">Media Center</string>
@@ -253,10 +253,10 @@
     <!-- VideoPlayer -->
     <string name="player_track">Faixa</string>
     <string name="player_loading_video">Carregando vídeo\u2026</string>
-    <string name="player_audio_track_toast">Faixa de Áudio:</string>
+    <string name="player_audio_track_toast">Faixa de áudio:</string>
     <string name="player_subtitle_track_toast">Faixa de legenda:</string>
     <string name="player_audio_delay_toast">Atraso de áudio: %1$d ms</string>
-    <string name="player_end_time">Termina %1$s</string>
+    <string name="player_end_time">Termina em %1$s</string>
     <string name="player_bookmark_set">Marcador definido em</string>
     <string name="player_pref_subtitle_delay_title">Atraso</string>
     <string name="player_pref_audio_speed_title">Velocidade de reprodução</string>
@@ -265,7 +265,7 @@
     <string name="floating_player_pause" tools:ignore="UnusedResources">Pausar</string>
     <string name="player_pref_audio_delay_title">Atraso de áudio</string>
     <string name="now_playing" tools:ignore="UnusedResources">Reproduzindo agora</string>
-    <string name="player_window_mode">Modo Janela</string>
+    <string name="player_window_mode">Modo janela</string>
     <string name="pref_play_mode_title">Modo de reprodução</string>
     <string name="pref_play_mode_entry_single">Atual</string>
     <string name="pref_play_mode_entry_folder">Pasta</string>
@@ -282,13 +282,13 @@
     <string name="introdb_segment_preview">Prévia</string>
     <string name="introdb_segment_end">fim</string>
     <!-- Skip prompt button labels, shown over the video; keep them short. -->
-    <string name="skip_intro_button">Pular Introdução</string>
+    <string name="skip_intro_button">Pular introdução</string>
     <string name="skip_recap_button">Pular resumo</string>
-    <string name="skip_credits_button">Pular Créditos</string>
-    <string name="skip_preview_button">Pular Pré-visualização</string>
+    <string name="skip_credits_button">Pular créditos</string>
+    <string name="skip_preview_button">Pular pré-visualização</string>
     <string name="pref_audio_parameters_title">Som</string>
     <string name="pref_audio_filt_title">Audio Boost</string>
-    <string name="pref_audio_filt_night_mode">Modo Noturno</string>
+    <string name="pref_audio_filt_night_mode">Modo noturno</string>
     <string name="ui_mode_auto">Automático</string>
     <string name="ui_mode_tv">TV</string>
     <string name="ui_mode_normal">Tablet/Celular</string>
@@ -299,7 +299,7 @@
     <string name="pref_s3d_mode_entry_off">Desligado</string>
     <string name="menu_info">Info</string>
     <string name="menu_subtitles">Faixas de legenda</string>
-    <string name="menu_audio">Faixas de Áudio</string>
+    <string name="menu_audio">Faixas de áudio</string>
     <string name="menu_lock_player">Bloquear player</string>
     <string name="menu_bookmark">Adicionar marcador</string>
     <string name="menu_brightness_settings">Brilho</string>
@@ -307,30 +307,30 @@
     <string name="menu_change_folder">Alterar pasta</string>
     <string name="menu_change_folder_details">Escolha a pasta para começar</string>
     <string name="unlock_instructions">Mantenha o ícone pressionado para desbloquear</string>
-    <string name="seek_to_percentage">Procurando para %s%%</string>
+    <string name="seek_to_percentage">Indo para %s%%</string>
     <!-- Subtitles/Audio languages -->
     <!-- Subtitles in filename HI = Hearing Impaired -->
     <string name="subs_HI">Deficientes auditivos</string>
     <!-- Subtitles in filename SDH = Subtitles for the Deaf and Hard of Hearing -->
-    <string name="subs_SDH">Legendas para Surdos e Deficientes Auditivos</string>
+    <string name="subs_SDH">Legendas para surdos e deficientes auditivos</string>
     <!-- opensubtitles REST API not recognized languages ea=Spanish (LA)|ex=Extremaduran|me=Montenegrin|ma=Manipuri|pr=Dari|sp=Spanish (EU)|sx=Santali|sy=Syriac|tp=Toki Pona|ze=Chinese bilingual -->
     <string name="s_brazilian">Português (Brasil)</string>
     <string name="s_chinese">Chinês</string>
-    <string name="s_chinese_simplified">Chinês Simplificado</string>
-    <string name="s_traditional_chinese">Chinês Tradicional</string>
-    <string name="s_chinese_bilingual">Chinês bilingual</string>
+    <string name="s_chinese_simplified">Chinês simplificado</string>
+    <string name="s_traditional_chinese">Chinês tradicional</string>
+    <string name="s_chinese_bilingual">Chinês bilíngue</string>
     <string name="s_chinese_mainland">Chinês (China Continental)</string>
     <string name="s_chinese_hk">Chinês (Hong Kong)</string>
     <string name="s_chinese_tw">Chinês (Taiwan)</string>
-    <string name="s_spanish_la">Espanhol (latin american)</string>
+    <string name="s_spanish_la">Espanhol (América Latina)</string>
     <string name="s_extremaduran">Estremenha</string>
     <string name="s_montenegrin">Montenegrino</string>
     <string name="s_manipuri">Manipuri</string>
     <string name="s_dari">Dari</string>
-    <string name="s_portuguese_mz">Portugues Mozambique</string>
-    <string name="s_spanish_eu">Espanhol Europeu</string>
+    <string name="s_portuguese_mz">Português (Moçambique)</string>
+    <string name="s_spanish_eu">Espanhol europeu</string>
     <string name="s_santali">Santali</string>
-    <string name="s_syriac">Sírio</string>
+    <string name="s_syriac">Siríaco</string>
     <string name="s_toki_pona">Toki Pona</string>
     <string name="s_none">Nenhuma</string>
     <!-- Player errors -->
@@ -355,7 +355,7 @@
     <string name="player_plugin_video_msg">Este arquivo contém um formato de vídeo <xliff:g id="video">%1$s</xliff:g>.</string>
     <string name="player_plugin_audio_msg">Este arquivo contém um formato de áudio <xliff:g id="audio">%1$s</xliff:g>.</string>
     <string name="player_plugin_video_audio_msg">Este arquivo contém um formato de vídeo <xliff:g id="video">%1$s</xliff:g> e um formato de áudio <xliff:g id="audio">%2$s</xliff:g>.</string>
-    <string name="player_plugin_purchase" tools:ignore="UnusedResources">Ir para a Loja</string>
+    <string name="player_plugin_purchase" tools:ignore="UnusedResources">Ir para a loja</string>
     <string name="player_plugin_purchase_google_play_button">Acesse a Google Play</string>
     <string name="plugin_update_required_title">Atualização de codec necessária</string>
     <string name="plugin_update_required_message">Parece que você já possui codecs adicionais instalados para o Nova Video Player.\n\nEsta nova versão do Nova Video Player exige uma atualização destes codecs.\n\nPor favor, acesse a Google Play para atualizar e reinstalar os codecs.</string>
@@ -380,7 +380,7 @@
     <string name="dialog_subloader_nonetwork_message">É necessária uma conexão com a internet para baixar legendas</string>
     <string name="dialog_subloader_connecting">Conectando ao serviço OpenSubtitles…</string>
     <string name="opensubtitles_quota_download_remaining" tools:ignore="PluralsCandidate">Cota de download do OpenSubtitles: %1$d/%2$d restante(s)</string>
-    <string name="dialog_subloader_credentials">Credenciais do Opensubtitles</string>
+    <string name="dialog_subloader_credentials">Credenciais do OpenSubtitles</string>
     <string name="dialog_subloader_credentials_empty">É necessário informar um nome de usuário e senha válidos!</string>
     <string name="toast_subloader_credentials_empty">Forneça suas credenciais do OpenSubtitles nas configurações para poder baixar mais legendas</string>
     <string name="toast_subloader_login_failed">Credenciais do OpenSubtitles incorretas ou serviço indisponível</string>
@@ -435,7 +435,7 @@
     <string name="add_to_library">Adicionar à biblioteca</string>
     <string name="add_all_items_to_library">Adicionar todos os vídeos à biblioteca imediatamente?</string>
     <string name="invalid_host">Formato de endereço de host inválido</string>
-    <string name="invalid_host_scoped_ipv6" formatted="false">IDs de zonas IPv6 (após %) não são suportadas: digite o nome do servidor ou um único endereço IPv6 local ou global</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">IDs de zonas IPv6 (após %) não são suportados: digite o nome do servidor ou um endereço IPv6 global ou local único</string>
     <string name="invalid_port">Formato de porta inválido</string>
     <string name="invalid_path">Formato de caminho inválido</string>
     <string name="shortcut_folder_added">Pasta %s adicionada como atalho</string>
@@ -488,7 +488,7 @@
     <string name="preferences_enable_dynamic_audio_delay_title">Estimativa dinâmica de atraso de áudio/vídeo</string>
     <string name="preferences_enable_dynamic_audio_delay_summary">Use a estimativa dinâmica de latência para melhor sincronia de áudio/vídeo, especialmente com fones Bluetooth. Desative se houver problemas de sincronização.</string>
     <string name="preferences_enable_spatialization_title">Espacialização da plataforma</string>
-    <string name="preferences_enable_spatialization_summary">Use o spatializer da plataforma para renderizar áudio multicanal em vez de downmixar para estéreo (requer um dispositivo compatível e saída de áudio). Também pode ser alternado do menu do reprodutor de áudio.</string>
+    <string name="preferences_enable_spatialization_summary">Use o espacializador da plataforma para renderizar áudio multicanal em vez de downmixar para estéreo (requer um dispositivo compatível e saída de áudio). Também pode ser alternado no menu de áudio do player.</string>
     <string name="preferences_disable_downmix_title">Desativar downmix de áudio estéreo</string>
     <string name="preferences_disable_downmix_summary">Decodifica sempre todos os canais e deixa o Android fazer a redução (downmix) dependendo da capacidade da saída de áudio (pode resultar na perda de canais de voz).</string>
     <string name="preferences_enable_downmix_androidtv_title">Forçar downmix de áudio para estéreo</string>
@@ -498,11 +498,11 @@
     <string name="preference_tv_3d_automatic_switch">Ativar alternância automática para TV 3D</string>
     <string name="preference_tv_3d_automatic_switch_summary">Use este recurso apenas se a TV 3D for compatível</string>
     <string name="hide_watched_videos">Ocultar vídeos assistidos</string>
-    <string name="hide_watched_videos_summary">Oculta os vídeos da Biblioteca de mídia se estiverem marcados como assistidos.</string>
+    <string name="hide_watched_videos_summary">Oculta os vídeos da biblioteca de mídia se estiverem marcados como assistidos.</string>
     <string name="enable_projector_mode">Ativar modo projetor</string>
     <string name="enable_projector_mode_summary">Reproduz vídeos na parte superior da tela para visualização em projetor.</string>
     <string name="preferences_tv_refreshrate_switch_film_50hz">Alterne para 50Hz para reproduzir vídeos 23.976/24fps a 25fps ajustando a velocidade do áudio</string>
-    <string name="film_50hz_requires_audio_speed">Requer decodificação PCM ou passagem direta universal (recodificação AC3) ativada.</string>
+    <string name="film_50hz_requires_audio_speed">Requer a decodificação PCM ou passagem universal (recodificação AC3) ativada.</string>
     <string name="audio_speed_adapted_50hz">%1$s · adaptado a 50 Hz</string>
     <string name="preference_tv_refreshrate_switch">Ativar alternância automática da taxa de atualização</string>
     <string name="preference_tv_refreshrate_switch_summary">Remova o efeito \'judder\' ajustando a melhor taxa de atualização da tela à taxa de quadros do vídeo (o suporte varia conforme o dispositivo).</string>
@@ -527,7 +527,7 @@
     <string name="subtitle_fonts_folder_summary_no_picker">Desativado: nenhum aplicativo neste dispositivo pode escolher uma pasta. Instale um aplicativo de gerenciador de arquivos que forneça a seleção de pastas para habilitar esta opção</string>
     <string name="no_folder_picker_available">Nenhum aplicativo de seletor de pastas está instalado. Instale um gerenciador de arquivos que forneça a seleção de pastas para usar este recurso</string>
     <string name="subtitle_default_font_title">Fonte padrão de legendas</string>
-    <string name="subtitles_credentials_title">Credenciais do Opensubtitles</string>
+    <string name="subtitles_credentials_title">Credenciais do OpenSubtitles</string>
     <string name="subtitles_credentials_summary">Forneça suas credenciais do OpenSubtitles para poder baixar legendas.</string>
     <string name="preferences_languages">Idiomas para baixar legendas</string>
     <string name="summary_list_preference_primary">Selecione idiomas para baixar legendas.</string>
@@ -545,12 +545,12 @@
     <string name="ui_mode_title">Modo de interface</string>
     <string name="ui_mode_summary">Escolha entre a interface para TV e a interface para Tablet/Celular.</string>
     <string name="theme_selection_title">Tema de cores</string>
-    <string name="theme_selection_summary">Selecione sua cor preferida.</string>
+    <string name="theme_selection_summary">Selecione seu tema de cores preferido.</string>
     <string name="theme_blue">Azul</string>
     <string name="theme_black">Preto</string>
     <string name="preferences_video_about">Sobre</string>
     <string name="preferences_video_os_text">Legendas fornecidas por</string>
-    <string name="preferences_video_tmdb_text">Informações de Filmes/Séries fornecidas por</string>
+    <string name="preferences_video_tmdb_text">Informações de filmes/séries fornecidas por</string>
     <string name="preferences_video_trakt_text">Scrobbler de vídeo fornecido por</string>
     <string name="preferences_video_licenses">Licenças</string>
     <string name="preferences_network_mobile_vpn_summary">Use-o apenas com a configuração VPN e tenha cuidado com o uso de dados.</string>
@@ -595,20 +595,20 @@
     <string name="zoom">Zoom</string>
     <string name="zoom_reset">Redefinir</string>
     <string name="zoom_osd">Zoom: %1$d%%</string>
-    <string name="zoom_width">Width</string>
+    <string name="zoom_width">Largura</string>
     <string name="zoom_height">Altura</string>
-    <string name="stretch_width_osd">Width %1$d%%</string>
+    <string name="stretch_width_osd">Largura %1$d%%</string>
     <string name="stretch_height_osd">Altura %1$d%%</string>
     <string name="rotation_unlock">Ativar rotação automática da tela</string>
     <string name="rotation_locked">Rotação automática da tela desativada</string>
     <string name="rotation_unlocked">Rotação automática da tela ativada</string>
     <string name="network_reindex">Verificar novamente o conteúdo</string>
     <!-- Help overlay -->
-    <string name="help_overlay_menu">Pressione a tecla de seta para Cima\npara exibir o menu da TV</string>
+    <string name="help_overlay_menu">Pressione a tecla de seta para cima\npara exibir o menu da TV</string>
     <string name="help_overlay_network_indexing_text1">Pressione este item de menu para integrar o conteúdo desta pasta e das subpastas à biblioteca de vídeos.</string>
     <string name="help_overlay_network_indexing_text2">Isso permitirá obter pôsteres e descrições para os filmes e séries.</string>
     <string name="help_overlay_scraper_text">Selecione este item do menu para buscar pôsteres e descrições online para seus vídeos. </string>
-    <string name="help_overlay_network_shortcut_text1_lb">Use o botão + para adicionar esta pasta como um atalho de rede e ter a opção de adicionar o conteúdo dela e o das subpastas à Biblioteca de Vídeos.</string>
+    <string name="help_overlay_network_shortcut_text1_lb">Use o botão + para adicionar esta pasta como um atalho de rede e ter a opção de adicionar o conteúdo dela e o das subpastas à biblioteca de vídeos.</string>
     <string name="new_videos_count">Novos vídeos: %d</string>
     <string name="new_videos_scrape_message">Há novos vídeos que ainda não possuem informações e pôsteres.</string>
     <string name="network_bookmarks">Pontos de retomada e marcadores de posição na rede</string>
@@ -618,7 +618,7 @@
     <string name="share_folders_smbj">Usar implementação SMB alternativa (SMB2+)</string>
     <string name="share_folders_smbj_summary">Ative a implementação SMB alternativa que limita o suporte ao protocolo acima da versão 2. Aviso: pode ser mais lento em alguns dispositivos.</string>
     <string name="share_folders_sshj">Usar implementação mais recente de SFTP</string>
-    <string name="share_folders_sshj_summary">Ative a nova implementação SFTP para links. SFTP.</string>
+    <string name="share_folders_sshj_summary">Ative a nova implementação de SFTP para links SFTP.</string>
     <string name="share_folders_smbv2">Ativar suporte a SMBv2</string>
     <string name="share_folders_smbv2_summary">Ative o suporte ao protocolo SMB versão 2 para compartilhamento de rede.</string>
     <string name="share_folders_smb_resolv">Ordem de resolução SMB</string>
@@ -640,10 +640,10 @@
     <string name="network_nfo_parse_summary">Leia arquivos \'.nfo\' do Kodi durante a (re)verificação para obter informações de mídia e pôsteres.</string>
     <string name="ask_to_mail_media_DB">Deseja enviar o banco de dados de vídeos para a equipe de desenvolvimento do Nova para ajudar na análise de um erro?\n\nOs arquivos de vídeo (naturalmente) não são enviados, apenas a lista completa de nomes de arquivos.</string>
     <string name="no_email_installed">Nenhum aplicativo de e-mail encontrado</string>
-    <string name="zipping_library_before_mailing">Zipping uma cópia da biblioteca antes de enviá-la…</string>
-    <string name="zipped_library_mail_subject">Backup do Banco de Dados do Nova Video</string>
+    <string name="zipping_library_before_mailing">Compactando uma cópia da biblioteca antes de enviá-la…</string>
+    <string name="zipped_library_mail_subject">Backup do banco de dados do Nova Video</string>
     <string name="zipped_library_mail_text">Por favor, descreva o problema encontrado.\n\n</string>
-    <string name="sort_mode">Modo de Ordenação</string>
+    <string name="sort_mode">Modo de ordenação</string>
     <string name="sort_by_name_asc">Ordenar por nome (A - Z)</string>
     <string name="sort_by_name_desc">Ordenar por nome (Z - A)</string>
     <string name="sort_by_release_date_desc">Ordenar por data de lançamento (mais recentes primeiro)</string>
@@ -659,8 +659,8 @@
     <string name="sort_by_date_added_desc">Ordenar por data de adição (mais recentes primeiro)</string>
     <string name="sort_by_date_added_asc">Ordenar por data de adição (mais antigos primeiro)</string>
     <string name="sort_by_date_played_desc">Ordenar por data de reprodução (mais recentes primeiro)</string>
-    <string name="sort_by_date_premiered_desc">Ordenar pela estréia (mais recente primeiro)</string>
-    <string name="sort_by_date_premiered_asc">Ordenar pela estréia (mais antigo primeiro)</string>
+    <string name="sort_by_date_premiered_desc">Ordenar pela estreia (mais recente primeiro)</string>
+    <string name="sort_by_date_premiered_asc">Ordenar pela estreia (mais antigo primeiro)</string>
     <string name="sort_by_date_aired_desc">Ordenar por data de exibição (mais recentes primeiro)</string>
     <string name="sort_by_recently_added_episode_desc">Episódios adicionados recentemente primeiro</string>
     <string name="sort_by_size_asc">Ordenar por tamanho (menores primeiro)</string>
@@ -771,7 +771,7 @@
     <string name="blocklist_success">Lista de bloqueio atualizada com sucesso</string>
     <string name="blocklist_unknown_error">Desconhecido</string>
     <string name="blocklist_not_loaded">Não carregado</string>
-    <string name="torrent_blocklist_url">Url da Lista de Bloqueios</string>
+    <string name="torrent_blocklist_url">URL da lista de bloqueios</string>
     <string name="sdk_not_supported">O Android 4.3 ainda não é compatível.\nEstamos trabalhando duro para resolver isso e esperamos ter uma nova versão em breve!</string>
     <string name="manually_create_share">Adicionar pasta indexada por URI</string>
     <string name="share_infos_incomplete">É necessário preencher o caminho</string>
@@ -806,7 +806,7 @@
     <string name="trakt_device_auth_invalid_code">Falha ao obter um código de dispositivo válido do Trakt. Por favor, tente novamente.</string>
     <string name="trakt_device_auth_timeout">Código expirado. Por favor, tente novamente.</string>
     <string name="trakt_account_locked">Conta do Trakt bloqueada. Desbloqueie em trakt.tv ou tente mais tarde.</string>
-    <string name="trakt_social_signin_unsupported">Cadastre-se usando Google/Facebook/Apple não é suportado aqui. Por favor, faça login com seu nome de usuário e senha do Trakt.</string>
+    <string name="trakt_social_signin_unsupported">Entrar com Google/Facebook/Apple não é suportado aqui. Por favor, entre com seu nome de usuário e senha do Trakt.</string>
     <string name="connect_trakt">Conectar ao Trakt</string>
     <string name="trakt_sync_status_never">Ainda não sincronizado</string>
     <string name="trakt_sync_status_ok">Última sincronização: %1$s atrás</string>
@@ -823,19 +823,19 @@
     <string name="search_results">Resultado da busca</string>
     <string name="no_results_found">Nenhum resultado foi encontrado.</string>
     <string name="no_results_found_show_helper">Para séries, especifique a temporada e o episódio, como \"S01E01\"</string>
-    <string name="leanback_video_info_custom_search_file_hint">"Nome do Filme ou nome da Série S01E01"</string>
+    <string name="leanback_video_info_custom_search_file_hint">"Nome do filme ou nome da série S01E01"</string>
     <string name="activate_private_mode">Ativar modo privado</string>
     <string name="deactivate_private_mode">Desativar modo privado</string>
     <string name="private_mode_is_on">Modo privado está ATIVADO</string>
     <string name="private_mode_is_off">Modo privado está DESATIVADO</string>
-    <string name="private_mode">Modo Privado</string>
+    <string name="private_mode">Modo privado</string>
     <string name="private_mode_description">Enquanto estiver no modo privado, os seguintes recursos ficam desativados:\n
         - Indexação e busca automática de informações dos vídeos reproduzidos\n
         - Reproduzidos recentemente\n
         - Ponto de retomada\n
         - Sincronização com o Trakt</string>
     <string name="dont_show_again">Não mostrar novamente</string>
-    <string name="leanback_browsing" comment="header for network, internal, usb, sdcard">Rede e Arquivos</string>
+    <string name="leanback_browsing" comment="header for network, internal, usb, sdcard">Rede e arquivos</string>
     <string name="leanback_subtitles_integrated">Integrada</string>
     <string name="leanback_subtitles_external">Externa</string>
     <string name="leanback_posters_header">Pôsteres</string>
@@ -846,7 +846,7 @@
     <string name="leanback_backdrop_changed">O plano de fundo foi alterado</string>
     <string name="leanback_weblinks_header">Links</string>
     <string name="leanback_action_more_details">Mais detalhes</string>
-    <string name="leanback_scrap">Obter Informações</string>
+    <string name="leanback_scrap">Obter informações</string>
     <string name="leanback_scrap_choose_the_description">Escolher informações</string>
     <string name="leanback_scrap_choose_the_description_for">"Escolher informações para \"%s\""</string>
     <string name="leanback_scrap_searching_tvshow_hint">Nome da série</string>
@@ -862,7 +862,7 @@
     <string name="interface_size_very_small">Muito pequeno (mdpi)</string>
     <string name="interface_size_small">Pequeno (hdpi)</string>
     <string name="interface_size_standard">Padrão (xhdpi)</string>
-    <string name="interface_size_large">Grande (xhdpi)</string>
+    <string name="interface_size_large">Grande (xxhdpi)</string>
     <string name="rescan">Verificação</string>
     <string name="rescan_description">Verificar novamente as pastas indexadas para adicionar novos conteúdos à biblioteca</string>
     <string name="rescan_now">Verificar agora</string>
@@ -893,7 +893,7 @@
     <string name="rescrap_in_progress">Atualizando informações de toda a biblioteca</string>
     <string name="rescrap_movies_in_progress">Atualizando informações de todos os filmes</string>
     <string name="rescrap_collections_in_progress">Atualizando informações de todas as coleções</string>
-    <string name="acquire_external_usb_permission">O Nova Vídeo precisa de permissão especial para acessar o armazenamento externo. Por favor, selecione seu armazenamento na próxima tela</string>
+    <string name="acquire_external_usb_permission">O Nova Video precisa de permissão especial para acessar o armazenamento externo. Por favor, selecione seu armazenamento na próxima tela</string>
     <string name="rescrap_not_found">Atualizar vídeos sem descrição</string>
     <string name="rescrap_all_title">Atualizar todas as informações</string>
     <string name="rescrap_all_movies_title">Atualizar informações de todos os filmes</string>
@@ -901,7 +901,7 @@
     <string name="recreate_sort_titles_title">Recriar títulos de ordenação</string>
     <string name="recreate_sort_titles_summary">Recalcula os títulos de ordenação para filmes, séries e coleções.</string>
     <string name="recreate_sort_titles_in_progress">Recriando títulos de ordenação em progresso</string>
-    <string name="recreate_sort_titles_done">Ordenar títulos recriados</string>
+    <string name="recreate_sort_titles_done">Títulos de ordenação recriados</string>
     <string name="nfo_export_manual_title">Exportar vídeos com metadados</string>
     <string name="nfo_export_manual_summary">Exporte arquivos .nfo de todos os vídeos com metadados.</string>
     <string name="db_export_manual_title">Exportar base de dados de mídia</string>
@@ -989,16 +989,16 @@
     <string name="subtitle_panel_mode_custom">Personalizado</string>
     <string name="subtitle_panel_mode_scale">Apenas escala</string>
     <string name="subtitle_panel_caption_file">Usa o próprio estilo do arquivo da legenda. Nada para ajustar.</string>
-    <string name="subtitle_panel_caption_custom">Sua fonte, cores e posição substituem o arquivo.</string>
+    <string name="subtitle_panel_caption_custom">Sua fonte, cores e posição substituem as do arquivo.</string>
     <string name="subtitle_panel_caption_scale">Mantém o estilo do arquivo e dimensiona apenas seu tamanho de texto.</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
     <string name="subtitle_panel_note_plain_text">Legendas de texto simples sempre usam seu estilo.</string>
-    <string name="subtitle_panel_note_graphic">Você pode redimensionar as legendas das imagens e movê-las verticalmente. Elas ficam dentro da tela e dos controles acima de reprodução, o que pode limitar os ajustes.</string>
+    <string name="subtitle_panel_note_graphic">Você pode redimensionar as legendas das imagens e movê-las verticalmente. Elas ficam dentro da tela e acima dos controles de reprodução, o que pode limitar os ajustes.</string>
     <string name="subtitle_panel_note_unsupported">Este formato de legenda não pode ser estilizado.</string>
     <string name="subtitle_panel_note_none">Nenhuma legenda selecionada.</string>
     <!-- Basic rows -->
     <string name="subtitle_panel_font_size">Tamanho</string>
-    <string name="subtitle_panel_bold">(UTC+13:00) Nuku\'alofa</string>
+    <string name="subtitle_panel_bold">Negrito</string>
     <string name="subtitle_panel_background">Fundo</string>
     <string name="subtitle_panel_bg_off">Desativado</string>
     <string name="subtitle_panel_bg_line">Linha</string>
@@ -1017,7 +1017,7 @@
     <string name="subtitle_panel_shadow_color">Cor da sombra</string>
     <string name="subtitle_panel_background_color">Cor de fundo</string>
     <string name="subtitle_panel_background_opacity">Opacidade do plano de fundo</string>
-    <string name="subtitle_panel_padding">Padding</string>
+    <string name="subtitle_panel_padding">Espaçamento</string>
     <!-- Preview strip when the file's own style is in force (it cannot be known here) -->
     <string name="subtitle_panel_preview_own_style">O próprio estilo do arquivo é usado</string>
     <!-- Color screen -->
@@ -1030,5 +1030,5 @@
     <string name="subtitle_panel_increase">Aumentar</string>
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Continuar assistindo na tela inicial</string>
-    <string name="preferences_enable_watch_next_summary">Mostrar vídeos parcialmente assistidos e próximos episódios no Android TV / Google TV continuarem assistindo</string>
+    <string name="preferences_enable_watch_next_summary">Mostrar vídeos parcialmente assistidos e próximos episódios na linha Continuar assistindo do Android TV / Google TV</string>
 </resources>

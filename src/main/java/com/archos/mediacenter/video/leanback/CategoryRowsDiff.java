@@ -28,6 +28,23 @@ public final class CategoryRowsDiff {
 
     public static boolean canKeepRowsAfterRemovals(Cursor oldCursor, Cursor newCursor,
             String categoryIdColumn, String categoryNameColumn, String memberIdsColumn) {
+        return canKeepRows(oldCursor, newCursor, categoryIdColumn, categoryNameColumn,
+                memberIdsColumn, true);
+    }
+
+    /**
+     * For categories whose members can be removed while remaining in the library: a row loader
+     * queries fixed video IDs, so it would keep showing a member that only left the category.
+     */
+    public static boolean canKeepRowsWithSameMembers(Cursor oldCursor, Cursor newCursor,
+            String categoryIdColumn, String categoryNameColumn, String memberIdsColumn) {
+        return canKeepRows(oldCursor, newCursor, categoryIdColumn, categoryNameColumn,
+                memberIdsColumn, false);
+    }
+
+    private static boolean canKeepRows(Cursor oldCursor, Cursor newCursor,
+            String categoryIdColumn, String categoryNameColumn, String memberIdsColumn,
+            boolean allowRemovals) {
         if (oldCursor.getCount() != newCursor.getCount()) return false;
 
         int oldCategoryId = oldCursor.getColumnIndexOrThrow(categoryIdColumn);
@@ -44,7 +61,9 @@ public final class CategoryRowsDiff {
                     || !TextUtils.equals(oldCursor.getString(oldCategoryName),
                             newCursor.getString(newCategoryName))
                     || !containsOnlyOldIds(oldCursor.getString(oldMemberIds),
-                            newCursor.getString(newMemberIds))) {
+                            newCursor.getString(newMemberIds))
+                    || !allowRemovals && !containsOnlyOldIds(newCursor.getString(newMemberIds),
+                            oldCursor.getString(oldMemberIds))) {
                 return false;
             }
             oldCursor.moveToNext();

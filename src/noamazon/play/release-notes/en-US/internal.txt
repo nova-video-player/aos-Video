@@ -1,9 +1,11 @@
-- Add provisional video end time on OSD
-- 5s seek base granularity and smoother backward seek
-- Fix judder on some HEVC videos
-- Keep screen awake during active scanning, scraping
-- Improve edge-to-edge display support
-- Restore media info retrieval on cellular network
-- Restore SAMBA SMBv1 server compatibility by protocol level detection
-- Smarter TV show and movie media scraping
-- Many stability enhancement
+- New libass subtitle rendering engine (ASS/SSA styling)
+- Better lipsync, passthrough and seeking
+- New 50Hz mode: plays 23/24fps videos at 25fps by adjusting audio speed
+- Dolby Vision profile 5 without a DV decoder, better HDR
+- Skip button for intro/outro/recap
+- RTL layouts support
+- Trakt: reliable resume and history sync
+- Continue Watching cards on Android TV
+- Manual zoom
+- Faster more reliable SMB/FTP/WebDAV
+- Reorganized settings

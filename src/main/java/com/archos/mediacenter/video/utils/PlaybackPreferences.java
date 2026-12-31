@@ -20,6 +20,7 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.SystemClock;
 
+import com.archos.mediacenter.utils.ISO639codes;
 import com.archos.mediacenter.video.R;
 import com.archos.medialib.MediaFactory;
 
@@ -67,7 +68,7 @@ public final class PlaybackPreferences {
 
         // Add default system language first
         languageEntries.add(defaultLocaleLanguage);
-        languageEntryValues.add(defaultLocale.getLanguage());
+        languageEntryValues.add(ISO639codes.normalizeLegacyLanguageCode(defaultLocale.getLanguage()));
 
         // If default system language is not English, add English second
         if (!defaultLocaleLanguage.equalsIgnoreCase(englishLocaleLanguage)) {

@@ -41,8 +41,10 @@ import org.robolectric.RuntimeEnvironment;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.player.tvmenu.AudioDelayTVPicker;
+import com.archos.medialib.AvosMediaPlayer;
 import com.archos.medialib.IMediaPlayer;
 import com.archos.medialib.MediaMetadata;
+import com.archos.mediacenter.video.utils.CodecDiscovery;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 
@@ -58,6 +60,10 @@ import org.robolectric.annotation.LooperMode;
 
 import java.lang.reflect.Field;
 import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -101,6 +107,72 @@ public class PlaybackRouteRecoveryTest {
     @After
     public void tearDown() {
         application.close();
+    }
+
+    @Test
+    public void webSubtitleNameIsPrivateToAvosAndPreservesExplicitHeaders() throws Exception {
+        Uri uri = Uri.parse("https://example.org/Movie%20%2B%201.mkv?token=a/b");
+        AvosMediaPlayer avos = mock(AvosMediaPlayer.class);
+        Map<String, String> headers = Map.of("User-Agent", "Test");
+        assertTrue(player.setSourceIfCurrent(avos, 0, uri, headers));
+        verify(avos).setDataSource(null, uri, Map.of("User-Agent", "Test", "extra_name", "Movie + 1.mkv"));
+        Map<String, String> explicit = Map.of("extra_name", "Alternative.mkv");
+        assertTrue(player.setSourceIfCurrent(avos, 0, uri, explicit));
+        verify(avos).setDataSource(null, uri, explicit);
+        assertTrue(player.setSourceIfCurrent(media, 0, uri, headers));
+        verify(media).setDataSource(null, uri, headers);
+    }
+
+    @Test
+    public void lateSubtitleCopyDuringPrepareOnlyRefreshesTheCurrentPlayer() throws Exception {
+        set("mCurrentState", 1); // PREPARING
+        set("mHasAudio", false);
+        set("mContext", RuntimeEnvironment.getApplication());
+        set("mResumeCtx", mock(Player.class.getDeclaredField("mResumeCtx").getType()));
+        player.checkSubtitles();
+        player.checkSubtitles();
+        player.onPrepared(mock(IMediaPlayer.class));
+        verify(media, never()).checkSubtitles();
+        try (MockedStatic<CodecDiscovery> ignored = mockStatic(CodecDiscovery.class)) {
+            player.onPrepared(media);
+        }
+        verify(media).checkSubtitles();
+        assertEquals(false, get("mPendingSubtitleCheck"));
+    }
+
+    @Test
+    public void surfaceLossDuringSourceSetupDefersReleaseAndRejectsLateCompletion() throws Exception {
+        Uri uri = Uri.parse("content://provider/movie");
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        doAnswer(call -> {
+            started.countDown();
+            assertTrue(resume.await(5, TimeUnit.SECONDS));
+            return null;
+        }).when(media).setDataSource(null, uri);
+        set("mCurrentState", 1); // PREPARING
+        FutureTask<Boolean> source = new FutureTask<>(() -> player.setSourceIfCurrent(media, 0, uri, null));
+        new Thread(source).start();
+        try {
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            player.surfaceDestroyed((SurfaceHolder) get("mSurfaceHolder"));
+            assertNull(get("mMediaPlayer"));
+            verify(media, never()).release();
+            assertFalse(player.setSourceIfCurrent(media, 0, uri, null));
+        } finally {
+            resume.countDown();
+        }
+        assertFalse(source.get(5, TimeUnit.SECONDS));
+        verify(media).release();
+        verify(media, never()).prepareAsync();
+    }
+
+    @Test
+    public void completedSourceIsReleasedSynchronouslyOnSurfaceLoss() throws Exception {
+        set("mCurrentState", 1); // PREPARING
+        assertTrue(player.setSourceIfCurrent(media, 0, Uri.parse("content://provider/movie"), null));
+        player.surfaceDestroyed((SurfaceHolder) get("mSurfaceHolder"));
+        verify(media).release();
     }
 
     @Test
@@ -459,10 +531,10 @@ public class PlaybackRouteRecoveryTest {
     @Test
     public void lateHdmiDisconnectAfterRefreshTimeoutPreservesPlayback() throws Exception {
         AudioManager audio = hdmiOutputs();
-        player.beginHdmiSwitch();
-        configureRefreshCheck(24, 0);
+        startRefreshCheck();
         // Reproduce #2035: startup wait expires, then HDMI switches after start().
-        player.checkRefreshRate();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertEquals(3, get("mCurrentState"));
         set("mFocusGranted", true);
         player.start(PlayerController.STATE_NORMAL);
         when(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(new AudioDeviceInfo[0]);
@@ -548,12 +620,101 @@ public class PlaybackRouteRecoveryTest {
 
     @Test
     public void finalRefreshCheckAcceptsCompletedModeSwitch() throws Exception {
-        configureRefreshCheck(19, 0);
+        Display display = startRefreshCheck();
+        Window window = (Window) get("mWindow");
+        long deadline = (long) get("mHdmiSwitchDeadline");
         try (MockedStatic<Toast> toasts = mockStatic(Toast.class)) {
-            player.checkRefreshRate();
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(999));
+            assertEquals(2, get("mCurrentState"));
+            changeMode(display, 19, 24000f / 1001);
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1));
+            verify(window).setAttributes(any());
+            assertEquals(deadline, get("mHdmiSwitchDeadline"));
             assertEquals(3, get("mCurrentState")); // REFRESH_PREPARED
+            assertEquals("23.98Hz", Player.getRefreshRate());
+            verify(prepared, only()).run();
             toasts.verifyNoInteractions();
         }
+    }
+
+    @Test
+    @Config(sdk = 24)
+    public void confirmedSwitchContinuesAtFirstPollAndLateChangesUpdateInfo() throws Exception {
+        Display display = startRefreshCheck();
+        Window window = (Window) get("mWindow");
+        changeMode(display, 19, 24000f / 1001);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200));
+        verify(window).setAttributes(any());
+        verify(prepared, only()).run();
+        assertEquals("23.98Hz", Player.getRefreshRate());
+        changeMode(display, 1, 60f);
+        player.observePlaybackDisplay();
+        assertEquals("60.0Hz", Player.getRefreshRate());
+    }
+
+    @Test
+    public void ignoredRequestTimesOutAfterOneSecondAndLateSuccessUpdatesInfo() throws Exception {
+        Display display = startRefreshCheck();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(999));
+        verifyNoInteractions(prepared);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1));
+        verify(prepared, only()).run();
+        assertEquals("60.0Hz", Player.getRefreshRate());
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        verify((Window) get("mWindow")).setAttributes(any());
+        changeMode(display, 19, 24000f / 1001);
+        player.observePlaybackDisplay();
+        assertEquals("23.98Hz", Player.getRefreshRate());
+        verify(media, never()).start();
+    }
+
+    @Test
+    public void detachedDisplayCannotBlockPreparation() throws Exception {
+        startRefreshCheck();
+        Window window = (Window) get("mWindow");
+        when(window.getDecorView().getDisplay()).thenReturn(null);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        verify(window).setAttributes(any());
+        verify(prepared, only()).run();
+    }
+
+    @Test
+    public void changingDisplaysEndsTheWaitForTheOriginalDisplay() throws Exception {
+        Display display = startRefreshCheck();
+        when(display.getDisplayId()).thenReturn(1);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200));
+        verify((Window) get("mWindow")).setAttributes(any());
+        verify(prepared, only()).run();
+    }
+
+    @Test
+    public void refreshTimeoutRespectsFocusLossDuringPreparation() throws Exception {
+        startRefreshCheck();
+        set("mSessionPrepared", false);
+        player.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        verify((Window) get("mWindow")).setAttributes(any());
+        verify(prepared, only()).run();
+        verify(media, never()).start();
+    }
+
+    @Test
+    public void externalModeChangeIsReportedWithoutAnotherRequest() throws Exception {
+        Display display = startRefreshCheck();
+        changeMode(display, 3, 50f);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        verify((Window) get("mWindow")).setAttributes(any());
+        verify(prepared, only()).run();
+        assertEquals("50.0Hz", Player.getRefreshRate());
+    }
+
+    @Test
+    public void exitDuringSwitchCancelsVerificationAndPreparation() throws Exception {
+        startRefreshCheck();
+        player.beginPlaybackExit();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        verify((Window) get("mWindow")).setAttributes(any());
+        verifyNoInteractions(prepared);
     }
 
     @Test
@@ -803,25 +964,25 @@ public class PlaybackRouteRecoveryTest {
         when(display.getRefreshRate()).thenReturn(rate);
     }
 
-    private void configureRefreshCheck(int modeId, int retries) throws Exception {
-        Window window = mock(Window.class);
-        View decor = mock(View.class);
-        Display display = mock(Display.class);
-        Display.Mode mode = Display.Mode.class.getDeclaredConstructor(int.class, int.class, int.class, float.class)
-                .newInstance(modeId, 1920, 1080, 24f);
-        when(window.getDecorView()).thenReturn(decor);
-        when(decor.getDisplay()).thenReturn(display);
-        when(display.getMode()).thenReturn(mode);
-        when(display.getRefreshRate()).thenReturn(24f);
+    private Display startRefreshCheck() throws Exception {
+        if (get("mAudioManager") == null) hdmiOutputs();
+        Display display = observeDisplay();
+        Window window = (Window) get("mWindow");
+        when(window.getAttributes()).thenReturn(new WindowManager.LayoutParams());
+        Display.Mode target = Display.Mode.class.getDeclaredConstructor(int.class, int.class, int.class, float.class)
+                .newInstance(19, 1920, 1080, 24000f / 1001);
+        Display.Mode current = display.getMode();
+        when(display.getSupportedModes()).thenReturn(new Display.Mode[]{current, target});
         set("mContext", RuntimeEnvironment.getApplication());
-        set("mWindow", window);
-        set("mWaitForNewRate", true);
-        set("wantedModeId", 19);
-        set("numberRetries", retries);
+        set("mRefreshRateCheckerAsync", (Runnable) player::checkRefreshRate);
         set("mCurrentState", 2); // PREPARED
         set("mVideoWidth", 1280);
         set("mVideoHeight", 544);
         set("mSurfaceController", mock(SurfaceController.class));
+        player.requestDisplayMode(display, null, 24000f / 1001);
+        assertEquals(19, window.getAttributes().preferredDisplayModeId);
+        player.checkRefreshRate();
+        return display;
     }
 
     private AudioManager hdmiOutputs() throws Exception {

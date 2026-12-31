@@ -48,6 +48,7 @@ import androidx.preference.PreferenceManager;
 import androidx.preference.PreferenceScreen;
 
 import com.archos.environment.ArchosFeatures;
+import com.archos.mediacenter.utils.ISO639codes;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.video.CustomApplication;
@@ -71,6 +72,7 @@ import com.archos.mediaprovider.video.VideoProvider;
 import com.archos.mediascraper.AutoScrapeService;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -112,7 +114,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
     // crowdin nova translation languages
     // cd Video/res; (ls -d values-* | grep -Ev '(-w|-sw).*dp' | grep -Ev '(notouch|land)' | sed -E 's/values-//; s/-r/-/' | sort && echo "en") | sort | gpaste -sd "|"
-    public final static String UI_LANGUAGES = "ar|cs-CZ|de|el-GR|en|es|fa-IR|fr|hu-HU|it|iw|kaa|kmr-TR|ko|lt-LT|nl|or-IN|pl|pt-BR|pt-PT|ru|sk-SK|sv-SE|ta-IN|tr-TR|uk-UA|vi-VN|zh-CN|zh-TW";
+    public final static String UI_LANGUAGES = "ar|cs-CZ|de|el-GR|en|es|fa-IR|fr|hr|hu-HU|it|iw|kaa|kmr-TR|ko|lt-LT|nl|or-IN|pl|pt-BR|pt-PT|ru|sk-SK|sv-SE|ta-IN|tr-TR|uk-UA|vi-VN|zh-CN|zh-TW";
 
     // should we provide adaptive refresh rate for all (not only on TV)
     private static final boolean REFRESHRATE_FORALL = true;
@@ -776,7 +778,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             mAudioTrackFavoriteLanguage.setEntries(listEntries);
             mAudioTrackFavoriteLanguage.setEntryValues(listEntriesValues);
             systemAudioLanguageIndex = findLanguageIndex(OpensubtitlesLanguageListEntryValues,
-                    mSharedPreferences.getString(KEY_AUDIO_TRACK_FAV_LANG, Locale.getDefault().getLanguage()));
+                    getPreferredLanguage(KEY_AUDIO_TRACK_FAV_LANG));
             if (systemAudioLanguageIndex >= 0) mAudioTrackFavoriteLanguage.setValueIndex(systemAudioLanguageIndex);
         }
     }
@@ -831,13 +833,12 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         if (mSubtitlesDownloadLanguagePreferences != null) {
             mSubtitlesDownloadLanguagePreferences.setEntries(listEntries);
             mSubtitlesDownloadLanguagePreferences.setEntryValues(listEntriesValues);
-            mSubtitlesDownloadLanguagePreferences.setDefaultValue(new HashSet<>(List.of(Locale.getDefault().getLanguage())));
+            String defaultLanguage = ISO639codes.normalizeLegacyLanguageCode(Locale.getDefault().getLanguage());
+            mSubtitlesDownloadLanguagePreferences.setDefaultValue(Collections.singleton(defaultLanguage));
             Set<String> currentValues = mSubtitlesDownloadLanguagePreferences.getValues();
-            if (currentValues.isEmpty()) { // enforce at least locale on subtitles download
-                Set<String> newValues = new HashSet<>(currentValues);
-                newValues.add(Locale.getDefault().getLanguage());
-                mSubtitlesDownloadLanguagePreferences.setValues(newValues);
-                if (log.isDebugEnabled()) log.debug("setupSubtitlesPreferences: getValues {}", mSubtitlesDownloadLanguagePreferences.getValues());
+            Set<String> languages = normalizeDownloadLanguages(currentValues);
+            if (!languages.equals(currentValues)) {
+                mSubtitlesDownloadLanguagePreferences.setValues(languages);
             }
         }
 
@@ -845,7 +846,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             subtitlesLanguage.setEntries(listEntries);
             subtitlesLanguage.setEntryValues(listEntriesValues);
             OpensubtitlesSystemLanguageIndex = findLanguageIndex(OpensubtitlesLanguageListEntryValues,
-                    mSharedPreferences.getString(KEY_SUBTITLES_FAV_LANG, Locale.getDefault().getLanguage()));
+                    getPreferredLanguage(KEY_SUBTITLES_FAV_LANG));
             if (OpensubtitlesSystemLanguageIndex >= 0) subtitlesLanguage.setValueIndex(OpensubtitlesSystemLanguageIndex);
         }
 
@@ -1096,7 +1097,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             mTMDbScraperLanguagePreferences.setEntries(TMDbLanguageListEntries.toArray(new CharSequence[0]));
             mTMDbScraperLanguagePreferences.setEntryValues(TMDbLanguageListEntryValues.toArray(new CharSequence[0]));
             TMDbSystemLanguageIndex = findLanguageIndex(TMDbLanguageListEntryValues,
-                    mSharedPreferences.getString(KEY_SCRAPER_FAV_LANG, Locale.getDefault().getLanguage()));
+                    getPreferredLanguage(KEY_SCRAPER_FAV_LANG));
             if (TMDbSystemLanguageIndex >= 0) mTMDbScraperLanguagePreferences.setValueIndex(TMDbSystemLanguageIndex);
         }
 
@@ -1209,6 +1210,23 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
 
         String doViModeValue = getDolbyVisionModeValue(sharedPreferences.getBoolean(KEY_DISABLE_DOLBY_VISION, false));
         sharedPreferences.edit().putString(KEY_DOLBY_VISION_MODE, doViModeValue).apply();
+    }
+
+    private String getPreferredLanguage(String key) {
+        String language = mSharedPreferences.getString(key, Locale.getDefault().getLanguage());
+        return ISO639codes.normalizeLegacyLanguageCode(language);
+    }
+
+    public static Set<String> normalizeDownloadLanguages(Set<String> saved) {
+        Set<String> languages = new HashSet<>();
+        if (saved.isEmpty()) {
+            languages.add(ISO639codes.normalizeLegacyLanguageCode(Locale.getDefault().getLanguage()));
+        } else {
+            for (String language : saved) {
+                languages.add(ISO639codes.normalizeLegacyLanguageCode(language));
+            }
+        }
+        return languages;
     }
 
     private int findLanguageIndex(List<String> languageEntryValues, String language) {

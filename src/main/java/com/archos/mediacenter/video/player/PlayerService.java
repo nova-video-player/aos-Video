@@ -30,7 +30,6 @@ import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
-import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
@@ -55,7 +54,6 @@ import androidx.core.app.NotificationCompat;
 
 import com.archos.environment.ArchosFeatures;
 import com.archos.filecorelibrary.FileUtils;
-import com.archos.mediacenter.filecoreextension.UriUtils;
 import com.archos.mediacenter.filecoreextension.upnp2.StreamUriFinder;
 import com.archos.mediacenter.utils.ISO639codes;
 import com.archos.mediacenter.utils.introdb.IntroDbManager;
@@ -78,9 +76,9 @@ import com.archos.mediacenter.video.utils.MiscUtils;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
+import com.archos.mediaprovider.video.PlaybackScanGate;
 import com.archos.mediaprovider.video.VideoStore;
-import com.archos.mediaprovider.video.VideoStoreImportImpl;
-import com.archos.mediascraper.BaseTags;
+import com.archos.mediaprovider.video.SingleVideoIndexer;
 import com.archos.mediascraper.ScrapeDetailResult;
 import com.archos.environment.ArchosUtils;
 
@@ -350,9 +348,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt", "smi", "sami"};
     private boolean mCallOnDataUriOKWhenVideoInfoIsSet;
     private boolean mIsPreparingSubs;
+    private SubtitleManager mSubtitlePrefetch;
     private String mSubsFavoriteLanguage;
     private String mAudioTrackFavoriteLanguage;
     private boolean mPreferOriginalAudioTrack;
+    private final PlaybackScanGate mScanGate = new PlaybackScanGate();
     private boolean mDestroyed;
     private Runnable mAutoSaveTask;
     private CountDownLatch mSubtitlesReadyLatch = null;
@@ -452,14 +452,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     private static final String KEY_PLAY_MODE = "pref_play_mode_int_key"; // used to be "pref_play_mode_key", containing a string
 
-    /**
-     * Updates the next video based on the media db or by scanning the directory
-     * @param repeatFolder <ul>
-     *              <li><b>true</b> starts again with first in folder<br>
-     *              <li><b>false</b> ends after last in folder
-     *              </ul>
-     */
-    @SuppressWarnings("deprecation") // getSerializableExtra: API 33+ branch uses typed form; else branch cast suppressed
     private void cancelNextLookup() {
         if (mUpdateNextTask != null) {
             mUpdateNextTask.cancel(false);
@@ -468,15 +460,20 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
     }
 
+    /**
+     * Updates the next video based on the media db or by scanning the directory
+     * @param repeatFolder <ul>
+     *              <li><b>true</b> starts again with first in folder<br>
+     *              <li><b>false</b> ends after last in folder
+     *              </ul>
+     */
     private void updateNextVideo(boolean repeatFolder, boolean binge, boolean sync) {
         if (log.isDebugEnabled()) log.debug("updateNextVideo: repeatfolder {}, binge {}, sync {}", repeatFolder, binge, sync);
         // reset to nothing
         mNextVideo = null;
         cancelNextLookup();
         mUpdateNextTask = new UpdateNextTask(getContentResolver(),
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                        ? mIntent.getSerializableExtra(VIDEO, Video.class)
-                        : (Video) mIntent.getSerializableExtra(VIDEO),
+                IntentCompat.getSerializableExtra(mIntent, VIDEO, Video.class),
                 mUri, null, -1, mIntent.getLongExtra(PLAYLIST_ID, -1));
         if (!sync) { // seems to be always the case in the calls
             mUpdateNextTask.setListener(new UpdateNextTask.Listener() {
@@ -573,7 +570,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 }
             };
         }
-        mVideoObserver = new VideoObserver(new Handler(Looper.getMainLooper()));
         mPreferences = PreferenceManager.getDefaultSharedPreferences(this);
 
         // IntroDB: init the GET-only multi-provider facade (enables the shared OkHttp disk cache)
@@ -623,6 +619,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (intent == null || intent.getData() == null) {
             return;
         }
+        mScanGate.playbackStarted();
         Uri previousUri = mUri;
         long previousVideoId = mVideoId;
         firstTimeAudioCalled = true;
@@ -698,6 +695,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (!continuingSession) {
             mNextBingeCopy = null;
             ++mSourceRequestGeneration;
+            cancelSubtitlePrefetch();
             cancelNextLookup();
             mNextVideo = null;
             Uri normalizedPreviousUri = previousUri == null ? null
@@ -961,111 +959,52 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             onStreamingUriOK();
     }
 
-    private void prepareSubs() {
-        if (log.isDebugEnabled()) log.debug("prepareSubs: checking cache for mUri={}", mUri);
-        if(!mIsPreparingSubs) {
-            mIsPreparingSubs = true;
-            // Initialize latch to synchronize subtitle enumeration with video playback
-            // This ensures video doesn't start until subtitles are enumerated
-            mSubtitlesReadyLatch = new CountDownLatch(1);
-
-            // Only use cache for local files. Remote files (SMB, FTP, etc.) need to be copied locally
-            // by privatePrefetchSub() before AVOS can access them. Skipping this causes subtitles to disappear.
-            // See: https://github.com/nova-video-player/aos-AVP/issues/1605
-            boolean isLocalFile = FileUtils.isLocal(mUri);
-            List<SubtitleManager.SubtitleFile> cachedFiles = null;
-            if (isLocalFile) {
-                // Check if raw subtitle files are cached (within 10 second TTL)
-                // If cached, we can skip the expensive enumeration
-                cachedFiles = SubtitleManager.getCachedSubtitleFiles(mUri);
-            } else {
-                if (log.isDebugEnabled()) log.debug("prepareSubs: skipping cache for remote file (requires local copy): {}", mUri);
-            }
-
-            if (cachedFiles != null) {
-                if (log.isDebugEnabled()) log.debug("prepareSubs: cache HIT - found {} cached subtitle files, skipping enumeration", cachedFiles.size());
-                // Check if AVOS metadata is also cached
-                VideoMetadata cachedMetadata =
-                        SubtitleManager.getCachedProcessedMetadata(mUri);
-                if (cachedMetadata != null) {
-                    if (log.isDebugEnabled()) log.debug("prepareSubs: cache HIT for both files AND metadata - using cached AVOS metadata, skipping checkSubtitles entirely");
-                    // Both file list and AVOS result cached - skip all processing
-                    onSubtitleMetadataUpdated(cachedMetadata, cachedMetadata.getSubtitleTrack(0) != null ? 0 : -1);
-                    mIsPreparingSubs = false;
-                    if (mSubtitlesReadyLatch != null) {
-                        mSubtitlesReadyLatch.countDown();
-                    }
-                    return;
-                } else {
-                    if (log.isDebugEnabled()) log.debug("prepareSubs: cache HIT for files, but not metadata - will call checkSubtitles");
-                    // Files cached but not AVOS result - call checkSubtitles to process them
-                    mIsPreparingSubs = false;
-                    mPlayer.checkSubtitles();
-                    if (mSubtitlesReadyLatch != null) {
-                        mSubtitlesReadyLatch.countDown();
-                    }
-                    return;
-                }
-            }
-
-            if (log.isDebugEnabled()) log.debug("prepareSubs: cache MISS - proceeding with normal enumeration");
-            SubtitleManager subtitleManager =
-                    new SubtitleManager(this, new SubtitleManager.Listener() {
-                        @Override
-                        public void onAbort() {
-                            mIsPreparingSubs = false;
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onAbort - signaling subtitles ready latch");
-                            if (mSubtitlesReadyLatch != null) {
-                                mSubtitlesReadyLatch.countDown();
-                            }
-                        }
-
-                        @Override
-                        public void onError(Uri uri, Exception e) {
-                            mIsPreparingSubs = false;
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onError - signaling subtitles ready latch");
-                            if (mSubtitlesReadyLatch != null) {
-                                mSubtitlesReadyLatch.countDown();
-                            }
-                        }
-
-                        @Override
-                        public void onSuccess(Uri uri) {
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess request player to check subs if {} = {}", mUri, uri);
-                            mIsPreparingSubs = false;
-                            if(mUri.equals(uri)) {
-                                // Check if AVOS metadata is cached (within 10 second TTL)
-                                VideoMetadata cachedMetadata =
-                                        SubtitleManager.getCachedProcessedMetadata(mUri);
-                                if (cachedMetadata != null) {
-                                    if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess - using cached AVOS metadata, skipping checkSubtitles");
-                                    // Use cached metadata directly instead of querying AVOS again
-                                    onSubtitleMetadataUpdated(cachedMetadata, cachedMetadata.getSubtitleTrack(0) != null ? 0 : -1);
-                                } else {
-                                    if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess - no cached metadata, calling checkSubtitles");
-                                    mPlayer.checkSubtitles(); // will trigger subs reload
-                                }
-                            }
-                            // Signal that subtitles are ready after checkSubtitles completes
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onSuccess - signaling subtitles ready latch");
-                            if (mSubtitlesReadyLatch != null) {
-                                mSubtitlesReadyLatch.countDown();
-                            }
-                        }
-
-                        @Override
-                        public void onNoSubtitlesFound(Uri uri) {
-                            mIsPreparingSubs = false;
-                            if (log.isDebugEnabled()) log.debug("prepareSubs: onNoSubtitlesFound - signaling subtitles ready latch");
-                            if (mSubtitlesReadyLatch != null) {
-                                mSubtitlesReadyLatch.countDown();
-                            }
-                        }
-                    });
-            subtitleManager.preFetchHTTPSubtitlesAndPrepareUpnpSubs(mUri, mStreamingUri);
-        } else {
-            if (log.isDebugEnabled()) log.debug("prepareSubs: already preparing subs");
+    private void cancelSubtitlePrefetch() {
+        if (mSubtitlesReadyLatch != null) mSubtitlesReadyLatch.countDown();
+        mSubtitlesReadyLatch = null;
+        mIsPreparingSubs = false;
+        if (mSubtitlePrefetch != null) {
+            mSubtitlePrefetch.abort();
+            mSubtitlePrefetch = null;
         }
+    }
+
+    private void prepareSubs() {
+        if (mIsPreparingSubs) return;
+        cancelSubtitlePrefetch();
+        final CountDownLatch ready = new CountDownLatch(1);
+        mSubtitlesReadyLatch = ready;
+        // AVOS reads local siblings directly. Remote media always needs a new
+        // copy and a fresh scan, even if the details screen has cached metadata.
+        if (FileUtils.isLocal(mUri) && SubtitleManager.getCachedSubtitleFiles(mUri) != null) {
+            VideoMetadata metadata = SubtitleManager.getCachedProcessedMetadata(mUri);
+            if (metadata != null) {
+                onSubtitleMetadataUpdated(metadata, metadata.getSubtitleTrack(0) != null ? 0 : -1);
+            } else {
+                mPlayer.checkSubtitles();
+            }
+            ready.countDown();
+            return;
+        }
+
+        mIsPreparingSubs = true;
+        mSubtitlePrefetch = new SubtitleManager(this, new SubtitleManager.Listener() {
+            @Override
+            public void onSuccess(Uri uri) {
+                // A new launch of the same URI has its own latch. A late copy must
+                // only refresh the source that scheduled it.
+                if (ready != mSubtitlesReadyLatch || mDestroyed) return;
+                mSubtitlePrefetch = null;
+                mIsPreparingSubs = false;
+                ready.countDown();
+                if (uri.equals(mUri) && mPlayer != null) mPlayer.checkSubtitles();
+            }
+
+            @Override public void onAbort() { ready.countDown(); }
+            @Override public void onError(Uri uri, Exception e) { ready.countDown(); }
+            @Override public void onNoSubtitlesFound(Uri uri) { ready.countDown(); }
+        });
+        mSubtitlePrefetch.preFetchHTTPSubtitlesAndPrepareUpnpSubs(mUri, mStreamingUri);
     }
 
     private void onStreamingUriOK() {
@@ -1097,8 +1036,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 }
             }
             mHandler.post(() -> {
-                if (!mDestroyed && generation == mSourceRequestGeneration && player == mPlayer)
+                if (!mDestroyed && generation == mSourceRequestGeneration && player == mPlayer) {
+                    // The deadline releases startup only. Keep the completion callback
+                    // alive so AVOS can discover files that arrive during playback.
+                    mIsPreparingSubs = false;
                     player.setVideoURI(uri, null);
+                }
             });
         }).start();
     }
@@ -1259,6 +1202,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     /** Reopen the failed source using the live position selected before the frontend stopped. */
     public void retryPlayback() {
+        mScanGate.playbackStarted();
         if (log.isDebugEnabled()) log.debug("retryPlayback: position={}", mPlaybackSession.selectedStartPositionMs);
         firstTimeAudioCalled = true;
         firstTimeSubCalled = true;
@@ -1334,8 +1278,10 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     private void stopAndSaveVideoState(boolean continuingQueue) {
+        if (!continuingQueue) mScanGate.playbackStopped();
         mNextBingeCopy = null;
         ++mSourceRequestGeneration;
+        cancelSubtitlePrefetch();
         if (log.isDebugEnabled()) log.debug("stopAndSaveVideoState");
         if(mIndexHelper!=null) {
             mIndexHelper.abort(); //too late : do not retrieve db info
@@ -1526,7 +1472,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     void onFrontendBackgrounded(PlayerFrontend frontend) {
-        if (mPlayerFrontend == frontend) stopTrakt(false);
+        if (mPlayerFrontend != frontend) return;
+        // A minimized, paused frontend may stay bound indefinitely. Returning through
+        // onStart/onPlay will pause the scanners again.
+        if (mPlayer == null || !mPlayer.isPlaying()) mScanGate.playbackStopped();
+        stopTrakt(false);
     }
 
     private void stopTrakt(boolean exiting) {
@@ -1582,8 +1532,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     /*
         Indexing
      */
-    private VideoObserver mVideoObserver;
-    private boolean mHasRequestedIndexing;
     private VideoDbInfo mVideoInfo;
 
     /*
@@ -1634,7 +1582,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     // true when the current episode was reached by auto-advancing from the previous one (binge),
     // not by the user manually starting it. Recap auto-skip only fires when this is set.
     private boolean mArrivedViaBingeTransition = false;
-    private BaseTags mScraperTag;
     private IndexHelper mIndexHelper;
     private TraktService.Client mTraktClient = null;
     private boolean mTraktLiveScrobblingEnabled = false;
@@ -1657,56 +1604,6 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         mIndexHelper.requestVideoDb(mUri, mVideoId,
                 null,
                 this, false, true);
-    }
-
-    private class VideoObserver extends ContentObserver implements IndexHelper.ScraperTask.Listener {
-
-        public VideoObserver(Handler handler) {
-            super(handler);
-        }
-
-        @Override
-        public void onChange(boolean selfChange) {
-            if (mVideoInfo != null && (mVideoInfo.id==-1||mVideoInfo.scraperId <=0)&&!PrivateMode.isActive()){ // if we need to update
-                if (log.isDebugEnabled()) log.debug("VideoObserver onChange: update from db");
-                VideoDbInfo info = VideoDbInfo.fromUri(getContentResolver(), mVideoInfo.uri);
-                if (info != null) {
-                    info.subtitleTrack = mVideoInfo.subtitleTrack;
-                    info.audioTrack = mVideoInfo.audioTrack;
-                    mVideoInfo = info;
-                    if (mPlayerFrontend != null)
-                        mPlayerFrontend.setVideoInfo(mVideoInfo);
-
-                    if(mVideoInfo.lastTimePlayed<=0&&mVideoInfo.id!=-1) {
-                        mVideoInfo.lastTimePlayed = Long.valueOf(System.currentTimeMillis() / 1000L);
-                        mIndexHelper.writeVideoInfo(mVideoInfo, mNetworkBookmarksEnabled);
-                    }
-
-                    if (!PrivateMode.isActive())
-                        updateNowPlayingMetadata();
-                    // check if it has been scraped
-                }
-            } else {
-                if (log.isDebugEnabled()) log.debug("VideoObserver onChange: no need to update");
-            }
-        }
-
-        @Override
-        public void onScraperTaskResult(ScrapeDetailResult result) {
-            /*if (mVideoInfo != null && result.tag != null) {
-                mVideoInfo.updateFromScraper(result);
-                mVideoInfo.title = result.tag.getTitle();
-                if(result.tag.getCover()!=null)
-                    mVideoInfo.scraperCover = result.tag.getCover().getPath();
-                if (mVideoInfo.id != -1) {
-                    result.tag.save(PlayerService.this, mVideoInfo.id);
-                }
-                else
-                    mScraperTag = result.tag; // save it, it will be retrieved when index has worked
-                if (!PrivateMode.isActive())
-                updateNowPlayingMetadata();
-            }*/
-        }
     }
 
     /**
@@ -1746,6 +1643,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         }
         adoptResolvedUri(mVideoInfo.uri);
         mIntent.setData(mUri);
+        indexPlayingVideo(mVideoInfo);
         if (!PrivateMode.isActive()) {
             updateNowPlayingMetadata();
         }
@@ -1756,6 +1654,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
     @Override
     public void onDestroy(){
+        mScanGate.playbackStopped();
         super.onDestroy();
         if (log.isDebugEnabled()) log.debug("onDestroy");
         if (mAutoSkipTask != null)
@@ -1773,6 +1672,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if(mIndexHelper!=null)
             mIndexHelper.abort();
         mDestroyed = true;
+        cancelSubtitlePrefetch();
         if (log.isDebugEnabled()) log.debug("onDestroy: unregister headsetPluggedReceiver");
         unregisterReceiver(headsetPluggedReceiver);
         sPlayerService=null;
@@ -2089,23 +1989,17 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         return labels;
     }
 
-    public void requestIndexAndScrap(){
-        if (!PrivateMode.isActive()) {
-            if (mVideoInfo.id == -1) {
-                mHasRequestedIndexing = true;
-
-                getContentResolver().registerContentObserver(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, true, mVideoObserver);
-                if(UriUtils.isIndexable(mVideoInfo.uri)) {
-                    final Uri uri = mVideoInfo.uri;
-                    new Thread() {
-                        public void run() {
-                            if (!VideoStoreImportImpl.isNoMediaPath(uri))
-                                VideoStore.requestIndexing(uri, PlayerService.this);
-                        }
-                    }.start();
-                }
-            }
-        }
+    private void indexPlayingVideo(VideoDbInfo video) {
+        if (video.id != -1 || video.uri == null || PrivateMode.isActive()) return;
+        SingleVideoIndexer.request(this, video.uri, false, id -> {
+            if (id <= 0 || mDestroyed || mVideoInfo != video || PrivateMode.isActive()) return;
+            // Keep the live playback state, including any changes made while indexing.
+            video.id = id;
+            mVideoId = id;
+            CustomApplication.setLastVideoPlayedId(id);
+            if (mPlayerFrontend != null) mPlayerFrontend.setVideoInfo(video);
+            updateNowPlayingMetadata();
+        });
     }
 
     @Nullable
@@ -2145,6 +2039,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (playNextInternal(true)) {
             if (log.isDebugEnabled()) log.debug("onCompletion: we have a new video");
         } else {
+            mScanGate.playbackStopped();
             if (log.isDebugEnabled()) log.debug("onCompletion: we have no new video after {} mVideoInfo.id {}", mVideoId, mVideoInfo.id);
             if(mPlayerFrontend!=null) {
                 mPlayerFrontend.onEnd();
@@ -2272,6 +2167,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             return true;
         }
         mNextBingeCopy = null;
+        mScanGate.playbackStopped();
         mPlayerState = PlayerState.STOPPED;
         if (!PrivateMode.isActive()) {
             updateNowPlayingState();
@@ -2316,6 +2212,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     @Override
     public void onPlay(int state) {
+        if (!mDestroyed) mScanGate.playbackStarted();
         if (log.isDebugEnabled()) log.debug("onPlay");
         mPlayerState = PlayerState.PLAYING;
         mPlayOnResume = true;
@@ -2757,9 +2654,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlayerFrontend.onSubtitleMetadataUpdated(vMetadata, newSubtitleTrack);
         }
 
-        // Cache the AVOS metadata result for future playback within 10 second TTL
-        SubtitleManager.cacheProcessedMetadata(mUri, vMetadata);
-        if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: cached AVOS metadata for {}", mUri);
+        if (FileUtils.isLocal(mUri)) SubtitleManager.cacheProcessedMetadata(mUri, vMetadata);
     }
 
     @Override
@@ -2998,6 +2893,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 @Override
                 public void onStop() {
                     super.onStop();
+                    mScanGate.playbackStopped();
                     pausePlayer();
                     updateNowPlayingState();
                 }
@@ -3008,8 +2904,12 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     return super.onMediaButtonEvent(mediaButtonIntent);
                 }
             };
-            mSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
-                    | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                @SuppressWarnings("deprecation") // Media sessions handle both by default from API 26.
+                int flags = MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
+                        | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS;
+                mSession.setFlags(flags);
+            }
             mSession.setCallback(mediaSessionCallback);
             // Set initial stopped state to avoid reporting undefined/playing state
             PlaybackState.Builder initialStateBuilder = new PlaybackState.Builder()

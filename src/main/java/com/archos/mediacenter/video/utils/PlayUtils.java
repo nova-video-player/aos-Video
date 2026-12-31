@@ -239,9 +239,9 @@ public class PlayUtils implements IndexHelper.Listener {
                             requestVideoDb();
                         }
                     });
-            if (log.isDebugEnabled()) log.debug("prepareSubs: launch preFetchHTTPSubtitlesAndPrepareUpnpSubs {} -> {}", mVideo.getFileUri(), mVideo.getFileUri());
+            if (log.isDebugEnabled()) log.debug("prepareSubs: prefetch for external player");
             // this copies subs locally to /storage/emulated/0/Android/data/org.courville.nova/cache/subtitles/
-            subtitleManager.preFetchHTTPSubtitlesAndPrepareUpnpSubs(mVideo.getFileUri(), mVideo.getFileUri());
+            subtitleManager.preFetchForExternalPlayer(mVideo.getFileUri());
         }
     }
 
@@ -343,7 +343,7 @@ public class PlayUtils implements IndexHelper.Listener {
                     subLanguage = SubtitleManager.getSubLanguageFromSubPathAndVideoPath(context, subPath, video.getFriendlyPath());
                     MxSubNameList.add(subLanguage);
                     if (EXTERNAL_PLAYER_HTTP_SUBS) {
-                        subUri = Uri.parse(subPath); // these files are in local nova cache not accessible from 3rd party players
+                        subUri = Uri.fromFile(new File(subPath)); // these files are in local nova cache not accessible from 3rd party players
                         try {
                             StreamOverHttp stream = new StreamOverHttp(subUri, mimeType);
                             dataUri = stream.getEncodedUri(FileUtils.getName(subUri));

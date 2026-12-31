@@ -86,7 +86,7 @@ public class ScannerAndScraperProgress {
 
     public void destroy() {
         if (log.isDebugEnabled()) log.debug("destroy");
-        // all things that need to be stopped are stopped in pause() already
+        mRepeatHandler.removeCallbacks(mRepeatRunnable);
     }
 
     public void resume() {
@@ -94,6 +94,7 @@ public class ScannerAndScraperProgress {
         mGeneralVisibility = View.VISIBLE;
         updateCount();
         updateVisibility();
+        mRepeatHandler.removeCallbacks(mRepeatRunnable);
         mRepeatHandler.post(mRepeatRunnable);
     }
 

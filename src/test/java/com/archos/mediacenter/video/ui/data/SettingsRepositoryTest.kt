@@ -63,6 +63,21 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun legacyClassicLanguagesAreNormalizedWithoutChangingTheStoredChoices() {
+        prefs.edit().putString(SettingsChoice.AUDIO_LANGUAGE.key, "in")
+            .putString(SettingsChoice.SUBTITLE_LANGUAGE.key, "iw")
+            .putString(SettingsChoice.SCRAPER_LANGUAGE.key, "ji")
+            .putStringSet(DOWNLOAD_LANGUAGES, setOf("iw", "he", "pt-br")).apply()
+        val before = prefs.all.toMap()
+        val state = SettingsRepository(app).snapshot()
+        assertEquals("id", state.values[SettingsChoice.AUDIO_LANGUAGE])
+        assertEquals("he", state.values[SettingsChoice.SUBTITLE_LANGUAGE])
+        assertEquals("yi", state.values[SettingsChoice.SCRAPER_LANGUAGE])
+        assertEquals(setOf("he", "pt-br"), state.downloads)
+        assertEquals(before, prefs.all)
+    }
+
+    @Test
     fun interfaceLanguageUsesClassicCodesAndKeepsSystemDistinctFromExplicitLocales() {
         val repo = SettingsRepository(app)
         val choice = SettingsChoice.UI_LANGUAGE

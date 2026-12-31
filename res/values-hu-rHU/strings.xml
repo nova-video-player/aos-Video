@@ -476,6 +476,7 @@
     <string name="hide_watched_videos_summary">Megtekintettnek jelölt videók elrejtése a médiakönyvtárból.</string>
     <string name="enable_projector_mode">Projektor-mód bekapcsolása</string>
     <string name="enable_projector_mode_summary">A videók megjelenítése a kijelző felső részén projektor használatához.</string>
+    <string name="film_50hz_requires_audio_speed">PCM-dekódolás vagy univerzális hangtovábbítás (AC3-újrakódolás) szükséges.</string>
     <string name="preference_tv_refreshrate_switch">Frissítési ráta automatikus kapcsolásának engedélyezése</string>
     <string name="preference_tv_refreshrate_switch_summary">Képvibrálás megszüntetése azáltal, hogy a kijelző legjobb frissítési rátája a videó képkocka sebességéhez lesz igazítva (változó eszköztámogatás)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">Kikapcsolva</string>

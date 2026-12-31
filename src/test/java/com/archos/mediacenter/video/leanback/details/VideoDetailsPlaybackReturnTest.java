@@ -3,13 +3,22 @@
 package com.archos.mediacenter.video.leanback.details;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import android.app.Application;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 
+import androidx.fragment.app.Fragment;
 import androidx.leanback.widget.Action;
 import androidx.leanback.widget.DetailsOverviewRow;
 
@@ -17,10 +26,14 @@ import com.archos.environment.ArchosUtils;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.adapters.object.Episode;
+import com.archos.mediacenter.video.browser.adapters.object.NonIndexedVideo;
+import com.archos.mediacenter.video.info.VideoIndexing;
+import com.archos.mediacenter.video.player.PrivateMode;
 import com.archos.mediacenter.video.player.PlaybackExitInfo;
 import com.archos.mediacenter.video.player.PlaybackExitInfoCache;
 import com.archos.mediacenter.video.utils.PlayUtils;
 import com.archos.mediaprovider.VideoDb;
+import com.archos.mediaprovider.video.SingleVideoIndexer;
 import com.archos.mediaprovider.video.VideoStore;
 
 import org.junit.After;
@@ -33,6 +46,9 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongConsumer;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(application = Application.class, sdk = 33, qualifiers = "land-television-xhdpi")
@@ -60,6 +76,52 @@ public class VideoDetailsPlaybackReturnTest {
     public void clearPlaybackState() {
         PlaybackExitInfoCache.put(null);
         CustomApplication.resetLastVideoPlayed();
+    }
+
+    @Test
+    public void unindexedSftpVideoOffersGetInfoUnlessPrivate() {
+        Application app = RuntimeEnvironment.getApplication();
+        NonIndexedVideo video = new NonIndexedVideo("sftp://server/Movies/Film.mkv");
+        VideoActionAdapter adapter = new VideoActionAdapter(app, video, false, false, false, null, false);
+        assertNotNull(adapter.lookup(VideoActionAdapter.ACTION_SCRAP));
+        assertNotNull(adapter.lookup(VideoActionAdapter.ACTION_INDEX));
+        try {
+            PrivateMode.setActive(app, true);
+            adapter = new VideoActionAdapter(app, video, false, false, false, null, false);
+            assertNull(adapter.lookup(VideoActionAdapter.ACTION_SCRAP));
+        } finally {
+            PrivateMode.setActive(app, false);
+        }
+    }
+
+    @Test
+    public void getInfoWaitsForLibraryIdAndIgnoresResultsAfterSwitchingVideo() {
+        Application app = RuntimeEnvironment.getApplication();
+        Fragment screen = mock(Fragment.class);
+        when(screen.requireContext()).thenReturn(app);
+        when(screen.isResumed()).thenReturn(true);
+        NonIndexedVideo video = new NonIndexedVideo("sftp://server/Movies/First.mkv");
+        VideoIndexing indexing = new VideoIndexing();
+        AtomicReference<LongConsumer> result = new AtomicReference<>();
+        try (MockedStatic<SingleVideoIndexer> requests = mockStatic(SingleVideoIndexer.class)) {
+            requests.when(() -> SingleVideoIndexer.request(eq(app), eq(video.getFileUri()), eq(true), any()))
+                    .thenAnswer(call -> { result.set(call.getArgument(3)); return null; });
+            indexing.onOpen(screen, video);
+            indexing.onOpen(screen, video);
+            requests.verify(() -> SingleVideoIndexer.request(app, video.getFileUri(), false, null));
+            Intent search = new Intent();
+            indexing.getInfo(screen, video, search);
+            verify(screen, never()).startActivity(search);
+            result.get().accept(42);
+            verify(screen).startActivity(search);
+            assertEquals(42, search.getLongExtra(VideoIndexing.EXTRA_VIDEO_ID, -1));
+
+            Intent stale = new Intent();
+            indexing.getInfo(screen, video, stale);
+            indexing.onOpen(screen, new NonIndexedVideo("sftp://server/Movies/Second.mkv"));
+            result.get().accept(42);
+            verify(screen, never()).startActivity(stale);
+        }
     }
 
     @Test

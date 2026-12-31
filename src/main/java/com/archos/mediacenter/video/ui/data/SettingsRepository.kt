@@ -19,6 +19,7 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
 import com.archos.environment.ArchosFeatures
+import com.archos.mediacenter.utils.ISO639codes
 import com.archos.mediacenter.utils.trakt.Trakt
 import com.archos.mediacenter.video.CustomApplication
 import com.archos.mediacenter.video.R
@@ -169,8 +170,7 @@ internal class SettingsRepository(
                 else definitions.checked(it.key, prefs)
             },
             values = SettingsChoice.entries.associateWith(::readValue),
-            downloads = prefs.getStringSet(DOWNLOAD_LANGUAGES, null)?.toSet().orEmpty()
-                .ifEmpty { setOf(Locale.getDefault().language) },
+            downloads = Classic.normalizeDownloadLanguages(prefs.getStringSet(DOWNLOAD_LANGUAGES, null).orEmpty()),
             accountUsername = account.getString(OpenSubtitlesApiHelper.OPENSUBTITLES_USERNAME, "").orEmpty(),
             accountSummary = SubtitlePreferences.accountSummary(app.resources, account),
             fonts = catalog,
@@ -195,7 +195,7 @@ internal class SettingsRepository(
             SettingsChoice.FONT -> stored.orEmpty()
             SettingsChoice.UI_LANGUAGE -> stored ?: Classic.KEY_UI_LANG_SYSTEM
             SettingsChoice.SCRAPER_LANGUAGE, SettingsChoice.SUBTITLE_LANGUAGE,
-            SettingsChoice.AUDIO_LANGUAGE -> stored ?: Locale.getDefault().language
+            SettingsChoice.AUDIO_LANGUAGE -> ISO639codes.normalizeLegacyLanguageCode(stored ?: Locale.getDefault().language)
             SettingsChoice.DOLBY_VISION -> stored ?: Classic.getDolbyVisionModeValue(
                 prefs.getBoolean(Classic.KEY_DISABLE_DOLBY_VISION, false))
             SettingsChoice.PALETTE -> stored?.takeIf { value -> NovaThemePreset.entries.any { it.key == value } } ?: fallback

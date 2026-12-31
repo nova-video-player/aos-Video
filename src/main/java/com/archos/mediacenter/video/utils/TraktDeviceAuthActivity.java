@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
@@ -30,9 +31,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.preference.PreferenceManager;
 
+import com.archos.environment.ArchosFeatures;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.video.R;
-import com.archos.mediacenter.video.utils.MiscUtils;
 import com.archos.mediacenter.video.utils.oauth.OAuthCallback;
 import com.archos.mediacenter.video.utils.oauth.OAuthData;
 import com.archos.mediacenter.video.utils.oauth.OAuthDialog;
@@ -57,12 +58,8 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     private ProgressBar mProgressBar;
     private Button mCancelButton;
 
-    private Trakt.deviceCode mDeviceCode;
-    private Handler mPollHandler;
-    private Runnable mPollRunnable;
-    private long mExpirationTime;
-    private boolean mIsPolling = false;
-    private boolean mIsTv = false;
+    private TraktDevicePoll mDevicePoll;
+    private boolean mUseDeviceCode;
     private OAuthDialog mOAuthDialog;
     private String mPhoneAuthState;
     private String mPhoneAuthCallbackState;
@@ -90,12 +87,17 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
         });
     }
 
+    static boolean shouldUseDeviceCode(Context context) {
+        // ChromeOS can return the browser redirect to a separate window, leaving this one waiting.
+        return MiscUtils.isAndroidTV(context) || ArchosFeatures.isChromeOS(context);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        mIsTv = MiscUtils.isAndroidTV(this);
-        if (!mIsTv) {
+        mUseDeviceCode = shouldUseDeviceCode(this);
+        if (!mUseDeviceCode) {
             // This is also needed by a callback instance created by the browser. Without it,
             // Android displays the activity title over an otherwise empty window while the
             // authorization code is exchanged.
@@ -133,7 +135,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (!mIsTv && handlePhoneAuthRedirect(intent)) {
+        if (!mUseDeviceCode && handlePhoneAuthRedirect(intent)) {
             return;
         }
         if (log.isDebugEnabled()) log.debug("onNewIntent: ignoring non-OAuth intent");
@@ -142,7 +144,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!mIsTv && mPhoneAuthWaiting && consumeCompletedPhoneAuth()) {
+        if (!mUseDeviceCode && mPhoneAuthWaiting && consumeCompletedPhoneAuth()) {
             if (log.isDebugEnabled()) log.debug("onResume: completing phone authentication in original activity");
             mPhoneAuthWaiting = false;
             clearPhoneAuthState();
@@ -161,43 +163,23 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     }
 
     private void stopPolling() {
-        mIsPolling = false;
-        if (mPollHandler != null && mPollRunnable != null) {
-            mPollHandler.removeCallbacks(mPollRunnable);
+        if (mDevicePoll != null) {
+            mDevicePoll.cancel();
+            mDevicePoll = null;
         }
     }
 
-    private void startPolling() {
-        if (mDeviceCode == null) {
-            log.error("startPolling: device code is null");
-            return;
-        }
-
-        mIsPolling = true;
-        mExpirationTime = System.currentTimeMillis() + (mDeviceCode.expires_in * 1000L);
-        mPollHandler = new Handler(Looper.getMainLooper());
-
-        mPollRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (!mIsPolling) {
-                    return;
-                }
-
-                // Check if code expired
-                if (System.currentTimeMillis() >= mExpirationTime) {
-                    if (log.isDebugEnabled()) log.debug("Device code expired");
-                    onAuthenticationFailed(getString(R.string.trakt_device_auth_timeout));
-                    return;
-                }
-
-                // Poll for token
-                new ExchangeDeviceCodeTask().execute(mDeviceCode.device_code);
+    private void startPolling(Trakt.deviceCode code) {
+        stopPolling();
+        mDevicePoll = new TraktDevicePoll(Executors.newSingleThreadExecutor(), (token, error) -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (token != null) {
+                onAuthenticationSuccess(token);
+            } else {
+                onAuthenticationFailed(getString(error));
             }
-        };
-
-        // Start first poll after interval
-        mPollHandler.postDelayed(mPollRunnable, mDeviceCode.interval * 1000L);
+        });
+        mDevicePoll.start(code);
     }
 
     private void onAuthenticationSuccess(Trakt.accessToken token) {
@@ -206,7 +188,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
 
         Trakt.completeSignIn(this, token);
 
-        if (!mIsTv) {
+        if (!mUseDeviceCode) {
             if (!mPhoneAuthWaiting && mPhoneAuthCallbackState != null) {
                 PreferenceManager.getDefaultSharedPreferences(this).edit()
                         .putString(PREFERENCE_PHONE_AUTH_COMPLETED_STATE, mPhoneAuthCallbackState)
@@ -232,9 +214,8 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     private void onAuthenticationFailed(String message) {
         if (log.isDebugEnabled()) log.debug("onAuthenticationFailed: {}", message);
         stopPolling();
-        mDeviceCode = null;
 
-        if (!mIsTv) {
+        if (!mUseDeviceCode) {
             clearPhoneAuthState();
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
             finish();
@@ -392,12 +373,11 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
                     }
                     final Trakt.deviceCode finalResult = result;
                     handler.post(() -> {
+                        if (isFinishing() || isDestroyed()) return;
                         if (finalResult != null) {
-                            mDeviceCode = finalResult;
-                            if (log.isDebugEnabled()) log.debug("Device code generated: user_code={}", finalResult.user_code);
                             mVerificationUrlText.setText(finalResult.verification_url);
                             mUserCodeText.setText(finalResult.user_code);
-                            startPolling();
+                            startPolling(finalResult);
                         } else {
                             resetDeviceCodeViews();
                             log.error("Failed to generate device code");
@@ -411,55 +391,6 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
                                 onAuthenticationFailed(getString(R.string.trakt_device_auth_invalid_code));
                             } else {
                                 onAuthenticationFailed(getString(R.string.trakt_device_auth_error));
-                            }
-                        }
-                    });
-                } finally {
-                    executor.shutdown();
-                }
-            });
-        }
-    }
-
-    private class ExchangeDeviceCodeTask {
-        private boolean mAccountLocked = false;
-        private boolean mForbidden = false;
-        private boolean mServiceUnavailable = false;
-        private final ExecutorService executor = Executors.newSingleThreadExecutor();
-        private final Handler handler = new Handler(Looper.getMainLooper());
-
-        void execute(String deviceCode) {
-            executor.execute(() -> {
-                try {
-                    Trakt.accessToken result = null;
-                    try {
-                        result = Trakt.exchangeDeviceCodeForAccessToken(deviceCode);
-                    } catch (Trakt.AccountLockedError e) {
-                        mAccountLocked = true;
-                    } catch (Trakt.ForbiddenError e) {
-                        mForbidden = true;
-                    } catch (Trakt.ServiceUnavailableError e) {
-                        mServiceUnavailable = true;
-                    }
-                    final Trakt.accessToken finalResult = result;
-                    handler.post(() -> {
-                        if (finalResult != null) {
-                            if (log.isDebugEnabled()) log.debug("Access token received");
-                            onAuthenticationSuccess(finalResult);
-                        } else {
-                            if (mAccountLocked) {
-                                onAuthenticationFailed(getString(R.string.trakt_account_locked));
-                            } else if (mForbidden) {
-                                onAuthenticationFailed("HTTP Error 403 - Forbidden");
-                            } else if (mServiceUnavailable) {
-                                onAuthenticationFailed("HTTP Error 503 - Service Unavailable (Trakt down?)");
-                            } else if (mIsPolling && System.currentTimeMillis() < mExpirationTime) {
-                                mPollHandler.postDelayed(mPollRunnable, mDeviceCode.interval * 1000L);
-                            } else if (!mIsPolling) {
-                                if (log.isDebugEnabled()) log.debug("Polling stopped");
-                            } else {
-                                if (log.isDebugEnabled()) log.debug("Code expired during polling");
-                                onAuthenticationFailed(getString(R.string.trakt_device_auth_timeout));
                             }
                         }
                     });

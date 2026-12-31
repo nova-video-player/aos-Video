@@ -3744,7 +3744,6 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         mVideoInfo = videoInfo;
         if (PlayerService.sPlayerService != null) {
             PlayerService.sPlayerService.setVideoInfo(mVideoInfo, resumeSource);
-            PlayerService.sPlayerService.requestIndexAndScrap();
         }
         setVideoInfo(mVideoInfo);
     }

@@ -260,6 +260,7 @@
     <string name="player_audio_track_toast">רצועת שמע:</string>
     <string name="player_subtitle_track_toast">רצועת כתוביות:</string>
     <string name="player_audio_delay_toast">השהיית שמע: %1$d מ\"ש</string>
+    <string name="player_end_time">מסתיים בעוד %1$s</string>
     <string name="player_bookmark_set">הגדרת סימניה ב-</string>
     <string name="player_pref_subtitle_delay_title">רווח</string>
     <string name="player_pref_audio_speed_title">מהירות ניגון</string>
@@ -279,10 +280,16 @@
     <string name="introdb_autoskip">דילוג אוטומטי</string>
     <string name="introdb_skipped_format">דולג: %1$s</string>
     <string name="introdb_segment_intro">פתיחה</string>
+    <string name="introdb_segment_recap">תקציר</string>
     <string name="introdb_segment_outro">סיום</string>
+    <string name="introdb_segment_credits">קרדיטים</string>
+    <string name="introdb_segment_preview">תצוגה מקדימה</string>
     <string name="introdb_segment_end">סוף</string>
     <!-- Skip prompt button labels, shown over the video; keep them short. -->
-    <string name="skip_intro_button">דלג על פתיחה</string>
+    <string name="skip_intro_button">דלג על הפתיחה</string>
+    <string name="skip_recap_button">דילוג על התקציר</string>
+    <string name="skip_credits_button">דילוג על הקרדיטים</string>
+    <string name="skip_preview_button">דילוג על התצוגה המקדימה</string>
     <string name="pref_audio_parameters_title">צליל</string>
     <string name="pref_audio_filt_title">הגברת אודיו</string>
     <string name="pref_audio_filt_night_mode">מצב לילה</string>
@@ -316,6 +323,9 @@
     <string name="s_chinese_simplified">סינית פשוטה</string>
     <string name="s_traditional_chinese">סינית מסורתית</string>
     <string name="s_chinese_bilingual">סינית דו לשונית</string>
+    <string name="s_chinese_mainland">סינית (סין)</string>
+    <string name="s_chinese_hk">סינית (הונג קונג)</string>
+    <string name="s_chinese_tw">סינית (טייוואן)</string>
     <string name="s_spanish_la">ספרדית (LA)</string>
     <string name="s_extremaduran">אקסטרמדורית</string>
     <string name="s_montenegrin">מונטנגרית</string>
@@ -376,19 +386,20 @@
     <string name="dialog_subloader_nonetwork_message">חיבור אינטרנט נדרש ע\"מ להוריד כתוביות</string>
     <string name="dialog_subloader_connecting">מתחבר אל www.opensubtitles.com…</string>
     <string name="opensubtitles_quota_download_remaining" tools:ignore="PluralsCandidate">מכסת הורדה של OpenSubtitles: נותר %1$d/%2$d</string>
-    <string name="dialog_subloader_credentials">פרטי משתמש Opensubtitles</string>
-    <string name="dialog_subloader_credentials_empty">עליך לציין שם משתמש וסיסמה תקפים!</string>
-    <string name="toast_subloader_credentials_empty">הזן את פרטי משתמש ה-opensubtitles שלך בהגדרות, על מנת שתוכל להוריד כתוביות</string>
-    <string name="toast_subloader_login_failed">פרטי משתמש opensubtitles לא נכונים, או שהשרות לא זמין</string>
+    <string name="dialog_subloader_credentials">פרטי התחברות ל-OpenSubtitles</string>
+    <string name="dialog_subloader_credentials_empty">יש להזין שם משתמש וסיסמה תקינים!</string>
+    <string name="toast_subloader_credentials_empty">יש להזין בהגדרות את פרטי ההתחברות ל-OpenSubtitles כדי להוריד כתוביות נוספות</string>
+    <string name="toast_subloader_login_failed">פרטי ההתחברות ל-OpenSubtitles שגויים או שהשירות אינו זמין</string>
     <string name="toast_subloader_quota_exceeded">חריגה ממכסת ההורדה של OpenSubtitles</string>
     <string name="opensubtitles_quota_reset_time_remaining">מכסה מתאפסת תוך %s</string>
     <string name="opensubtitles_summary_anonymous">אנונימי</string>
     <string name="opensubtitles_summary_user_account">חשבון משתמש</string>
     <string name="opensubtitles_summary_not_checked">עדיין לא נבדק</string>
-    <string name="opensubtitles_summary_credentials_verified">חשבון אומת</string>
+    <string name="opensubtitles_summary_credentials_verified">פרטי ההתחברות אומתו</string>
     <string name="opensubtitles_summary_login_failed">כניסה נכשלה</string>
     <string name="opensubtitles_summary_service_unavailable">שירות לא זמין</string>
     <string name="opensubtitles_summary_quota_exhausted">המכסה מוצתה</string>
+    <string name="opensubtitles_summary_status">%2$s · %1$s</string>
     <!-- Subtitle Delay Dialog -->
     <string name="subtitle_delay_speed">כוונון מהירות</string>
     <string name="subtitle_delay_radio_none">ללא</string>
@@ -430,6 +441,7 @@
     <string name="add_to_library">הוסף לספרייה</string>
     <string name="add_all_items_to_library">להוסיף מייד את כל קבצי הוידאו לסיפרייה?</string>
     <string name="invalid_host">מבנה לא תקין של כתובת שרת</string>
+    <string name="invalid_host_scoped_ipv6" formatted="false">מזהי אזור של IPv6 (אחרי %) אינם נתמכים. יש להזין את שם השרת או כתובת IPv6 גלובלית או מקומית ייחודית.</string>
     <string name="invalid_port">מבנה לא תקין של ערוץ</string>
     <string name="invalid_path">מבנה לא תקין של נתיב</string>
     <string name="shortcut_folder_added">תיקייה %s נוספה כקיצור דרך</string>
@@ -459,6 +471,9 @@
     <string name="preferences_force_software_decoding_summary">ניתן לנסות אפשרות זו אם חלק מקבצי הווידאו לא מנוגנים באופן תקין</string>
     <string name="preferences_force_audio_passthrough">העברת אודיו ישירה</string>
     <string name="preferences_force_audio_passthrough_disabled">מושבת (מומלץ)</string>
+    <string name="preferences_force_audio_passthrough_enable">עטיפת Nova (ניסיוני)</string>
+    <string name="preferences_force_audio_passthrough_enable2">עטיפת מערכת</string>
+    <string name="preferences_force_audio_passthrough_ac3">אוניברסלי (קידוד מחדש ל־AC3)</string>
     <string name="preferences_force_audio_passthrough_summary">העברת אודיו דחוס דרך HDMI או S/PDIF. ⚠ ניסיוני, יתכן חוסר סינכרון אודיו/וידאו</string>
     <string name="preferences_parser_sync_mode">מצב סנכרון מנתח</string>
     <string name="preferences_parser_sync_mode_cdata">מבוסס PTS (מומלץ)</string>
@@ -473,6 +488,13 @@
     <string name="preferences_audio_speed_mode_title">מהירות שמע</string>
     <string name="preferences_audio_speed_mode_summary">בחר את סנן מהירות השמע כדי לשנות את מהירות הניגון. ⚠ נסיוני, יכול לגרום לוידאו קטוע או שמע מעוות</string>
     <string name="audio_speed_mode_disabled">כבוי</string>
+    <string name="audio_speed_mode_audiotrack">מערכת מקורית (AudioTrack)</string>
+    <string name="audio_speed_mode_atempo">מאוזן (FFmpeg atempo)</string>
+    <string name="audio_speed_mode_sonic">קול ודיבור (Sonic)</string>
+    <string name="preferences_enable_dynamic_audio_delay_title">הערכת השהיה דינמית בין האודיו לווידאו</string>
+    <string name="preferences_enable_dynamic_audio_delay_summary">השתמש בהערכת השהיה דינמית לשיפור הסנכרון בין האודיו לווידאו, במיוחד בעת שימוש באוזניות Bluetooth. אם מתעוררות בעיות סנכרון, השבת אפשרות זו.</string>
+    <string name="preferences_enable_spatialization_title">מרחביות באמצעות המערכת</string>
+    <string name="preferences_enable_spatialization_summary">השתמש במנגנון המרחביות של המערכת כדי להשמיע אודיו רב־ערוצי במקום למזג אותו לסטריאו (נדרשים מכשיר ויציאת שמע תואמים). ניתן להפעיל או להשבית אפשרות זו גם דרך תפריט האודיו בנגן.</string>
     <string name="preferences_disable_downmix_title">השבת שנמוך אודיו לסטריאו</string>
     <string name="preferences_disable_downmix_summary">פענח תמיד את כל הערוצים ותן לאנדרואיד לבצע שנמוך כתלות ביכולות פלט האודיו (יכול לגרום לאיבוד ערוצי קול)</string>
     <string name="preferences_enable_downmix_androidtv_title">כפה שנמוך אודיו לסטריאו</string>
@@ -481,32 +503,55 @@
     <string name="preferences_allow_3rd_party_player_summary">נגני וידאו תואמים אחרים יוצעו על ידי אנדרואיד כשמפעילים ניגון וידאו. שים לב שחלק מהתכונות לא יעבדו (חזרה לנקודה, סימניות וכו\')</string>
     <string name="preference_tv_3d_automatic_switch">אפשר מעבר אוטומטי של הטלוויזיה ל-3D</string>
     <string name="preference_tv_3d_automatic_switch_summary">השתמש בתכונה זו רק אם האלויזיה שלך תומכת ב-3D</string>
+    <string name="hide_watched_videos">הסתר סרטונים שנצפו</string>
+    <string name="hide_watched_videos_summary">הסתר סרטונים מספריית המדיה אם הם מסומנים כנצפו.</string>
+    <string name="enable_projector_mode">הפעלת מצב הקרנה</string>
+    <string name="enable_projector_mode_summary">הצג סרטונים בחלק העליון של המסך לצפייה באמצעות מקרן.</string>
+    <string name="preferences_tv_refreshrate_switch_film_50hz">עבור לקצב רענון של 50Hz כדי להפעיל סרטוני 23.976/24fps בקצב של 25fps באמצעות התאמת מהירות האודיו</string>
+    <string name="film_50hz_requires_audio_speed">נדרש פענוח PCM או מצב העברה אוניברסלי (קידוד מחדש ל־AC3).</string>
+    <string name="audio_speed_adapted_50hz">%1$s · מותאם ל־50Hz</string>
     <string name="preference_tv_refreshrate_switch">אפשר שינוי אוטומטי של קצב הרענון</string>
     <string name="preference_tv_refreshrate_switch_summary">הסר את אפקט הרעידה על ידי התאמת קצב רענון המסך לקצב הפריימים של הוידאו (תלוי בתמיכת המכשיר)</string>
     <string name="preferences_tv_refreshrate_switch_disabled">מושבת</string>
     <string name="preferences_tv_refreshrate_switch_mode_selection">בחירת קצב ריענון וידאו במצב תצוגה</string>
     <string name="preferences_tv_refreshrate_switch_match_frame_rate">תכונה של התאמת קצב ריענון באנדרואיד 12 ומעלה</string>
+    <string name="preference_dolby_vision_mode">מצב Dolby Vision</string>
+    <string name="preference_force_dolby_vision">כפה Dolby Vision</string>
     <string name="preference_remove_dolby_vision">השבת Dolby vision</string>
     <string name="preference_cutout_short_edges">וידאו על מסך מלא עם חורים במסך</string>
     <string name="preference_cutout_short_edges_summary">אפשר תצוגה על מסך מלא במכשיר עם חורים במסך</string>
+    <string name="toast_cutout_aspect_ratio_fix">הפעל וידאו במסך מלא תוך התאמה למבנה המסך, לשמירה על יחס התצוגה הנכון.</string>
+    <string name="preference_enable_cutout_both_sidesx">חתוך את התצוגה באופן שווה משני הצדדים</string>
+    <string name="preference_enable_cutout_both_sidesx_summary">חתוך את התצוגה באופן שווה משני הצדדים, כדי שהמסך יהיה סימטרי.</string>
     <string name="category_languages">כתוביות</string>
     <string name="subtitles_hide_default">הסתר כתוביות כברירת מחדל</string>
+    <string name="subtitles_hide_default_summary">הסתר כתוביות רגילות כברירת מחדל; כתוביות כפויות תואמות עדיין עשויות להופיע</string>
     <string name="subtitle_use_margins_title">הצגת כתוביות בפסים שחורים</string>
+    <string name="subtitle_use_margins_summary">הצג כתוביות באזור השחור שמתחת לתמונה במקום על גבי הסרטון</string>
     <string name="subtitle_fonts_folder_title">תיקיית גופנים מותאמים אישית</string>
     <string name="subtitle_fonts_folder_summary">בחר תיקייה עם קבצי .ttf/.otf/.ttc לשימוש במקום הגופנים המובנים</string>
-    <string name="subtitles_credentials_title">פרטי משתמש OpenSubtitles</string>
-    <string name="subtitles_credentials_summary">הזן את פרטי משתמש ה-opensubtitles שלך על מנת שתוכל להוריד כתוביות</string>
+    <string name="subtitle_fonts_folder_summary_no_picker">מושבת: אין במכשיר אפליקציה שמאפשרת לבחור תיקייה. התקן אפליקציית ניהול קבצים שתומכת בבחירת תיקיות כדי להפעיל אפשרות זו</string>
+    <string name="no_folder_picker_available">לא מותקנת אפליקציה לבחירת תיקיות. התקן מנהל קבצים שתומך בבחירת תיקיות כדי להשתמש בתכונה זו</string>
+    <string name="subtitle_default_font_title">גופן ברירת המחדל של הכתוביות</string>
+    <string name="subtitles_credentials_title">פרטי התחברות ל-OpenSubtitles</string>
+    <string name="subtitles_credentials_summary">יש להזין את פרטי ההתחברות ל-OpenSubtitles כדי להוריד כתוביות</string>
     <string name="preferences_languages">הורדת שפות כתוביות</string>
     <string name="summary_list_preference_primary">בחר את השפות להורדת כתוביות</string>
     <string name="favSubLang_title">שפת קריאת כתוביות</string>
     <string name="favSubLang_summary">בחר את השפה המועדפת לקריאת כתוביות</string>
+    <string name="subtitles_show_full_for_local_audio_title">הצג כתוביות כאשר האודיו בשפה המקומית</string>
+    <string name="subtitles_show_full_for_local_audio_summary">מושבת כברירת מחדל, כך שרק כתוביות כפויות נבחרות אוטומטית כשהאודיו תואם לשפת הכתוביות שלך. הפעל כדי לבחור אוטומטית גם כתוביות מלאות</string>
     <string name="favAudioLang_title">שפת שמע מועדפת</string>
     <string name="favAudioLang_summary">בחר את שפת השמע המועדפת</string>
     <string name="prefer_original_audio_track_title">העדף רצועת שמע מקורית</string>
+    <string name="prefer_original_audio_track_summary">השתמש ברצועת השמע בשפת המקור של הסרט או הסדרה, אם היא זמינה</string>
     <string name="ui_language_title">בחר שפת ממשק משתמש</string>
     <string name="UiLang_title">שפת ממשק משתמש</string>
+    <string name="UiLang_summary">הגדר את שפת הממשק של Nova, בחר במערכת כדי להשתמש בשפת ברירת המחדל של המכשיר</string>
     <string name="ui_mode_title">מצב ממשק משתמש</string>
     <string name="ui_mode_summary">בחר בין ממשק טלוויזיה וטבלט/טלפון</string>
+    <string name="theme_selection_title">ערכת צבעים</string>
+    <string name="theme_selection_summary">בחר את ערכת הצבעים המועדפת עליך</string>
     <string name="theme_blue">כחול</string>
     <string name="theme_black">שחור</string>
     <string name="preferences_video_about">אודות</string>
@@ -524,6 +569,8 @@
     <string name="preferences_video_advanced_quit_summary">חזור להגדרות רגילות</string>
     <string name="trakt_change">שינוי ממשק Trakt מצריך חיבור מחדש.</string>
     <string name="enable_auto_scrap">קבל מידע עבור קבצי וידאו חדשים באופן אוטומטי</string>
+    <string name="enable_scrape_from_db_title">השתמש במידע המדיה שכבר נאסף</string>
+    <string name="enable_scrape_from_db_summary">אם נמצא סרטון כפול, השתמש במידע המדיה שכבר נאסף. השבת אפשרות זו כדי להאיץ את איסוף המידע הראשוני!</string>
     <string name="enable_adult_scrap_title">מידע מדיה של סרטים למבוגרים</string>
     <string name="enable_adult_scrap_summary">אפשר שליפת מידע עבור סרטים למבוגרים (לא מאופשר כברירת מחדל)</string>
     <string name="locale">שפת מערכת</string>
@@ -547,8 +594,17 @@
     <string name="format_optimized">אופטימלי</string>
     <string name="format_original">מקורי</string>
     <string name="format_stretched">מתוח</string>
+    <string name="format_43">4:3</string>
+    <string name="format_169">16:9</string>
+    <string name="format_185">1.85:1</string>
+    <string name="format_239">2.39:1</string>
+    <string name="zoom">זום</string>
+    <string name="zoom_reset">איפוס</string>
+    <string name="zoom_osd">זום %1$d%%</string>
     <string name="zoom_width">רוחב</string>
     <string name="zoom_height">אורך</string>
+    <string name="stretch_width_osd">רוחב %1$d%%</string>
+    <string name="stretch_height_osd">גובה %1$d%%</string>
     <string name="rotation_unlock">אפשר סיבוב מסך אוטומטי</string>
     <string name="rotation_locked">סיבוב מסך אוטומטי מושבת</string>
     <string name="rotation_unlocked">סיבוב מסך אוטומטי מופעל</string>
@@ -566,6 +622,7 @@
     <string name="network_thumbnails_summary">צור תמונות ממוזערות מקבצי וידאו מרוחקים כשאין פוסטר זמין</string>
     <string name="network_bookmarks_summary">שמור ובדוק נקודות המשך וסימניות מיקום ברשת אם מתאפשר</string>
     <string name="share_folders_smbj">השתמש במימוש SMB חלופי (SMB2+)</string>
+    <string name="share_folders_smbj_summary">הפעל מימוש חלופי של SMB המגביל את התמיכה לפרוטוקול בגרסה 2 ומעלה. שים לב: במכשירים מסוימים הוא עשוי להיות איטי יותר.</string>
     <string name="share_folders_sshj">השתמש בישום SFTP חדש יותר</string>
     <string name="share_folders_sshj_summary">אפשר ישום SFTP חדש יותר עבור קישורי SFTP</string>
     <string name="share_folders_smbv2">אפשר תמיכה ב-SMBv2</string>
@@ -595,6 +652,7 @@
     <string name="sort_mode">שיטת המיון</string>
     <string name="sort_by_name_asc">מיין לפי שם (א - ת)</string>
     <string name="sort_by_name_desc">מיין לפי שם (ת - א)</string>
+    <string name="sort_by_release_date_desc">מיין לפי תאריך שידור (חדש קודם)</string>
     <string name="sort_by_year_asc">מיין לפי שנה (ישן קודם)</string>
     <string name="sort_by_year_desc">מיין לפי שנה (חדש קודם)</string>
     <string name="sort_by_date_asc">מיין לפי תאריך (ישן קודם)</string>
@@ -626,21 +684,33 @@
     <string name="dec_android">נגן מדיה של אנדרואיד</string>
     <string name="audio_interface_choice_title">בחר ממשק אודיו</string>
     <string name="audio_interface_choice_summary">העדפה מתקדמת, תיתכן פגיעה בפיענוח האודיו.</string>
-    <string name="audio_decoder_choice_title">בחר מפענח צליל</string>
+    <string name="audio_decoder_choice_title">בחר מפענח אודיו</string>
+    <string name="audio_decoder_choice_summary">קובע אם פענוח האודיו יעדיף להשתמש ב־FFmpeg או ב־MediaCodec.</string>
     <string name="audio_decoder_auto">אוטומטי</string>
+    <string name="audio_decoder_prefer_ffmpeg">העדף FFmpeg (ברירת מחדל)</string>
+    <string name="audio_decoder_prefer_mediacodec">העדף MediaCodec (ניסיוני)</string>
     <string name="audio_interface_opensles">כפה OpenSL ES</string>
     <string name="audio_interface_audiotrack">כפה ערוץ אודיו</string>
     <string name="audio_interface_any">לוגיקת ברירת מחדל</string>
+    <string name="mediacodec_audio_capabilities">יכולות השמע של MediaCodec</string>
+    <string name="spatialization_capabilities">מרחביות באמצעות המערכת</string>
+    <string name="status_unsupported_api">לא נתמך (API %1$d)</string>
     <string name="status_not_supported">לא נתמך</string>
     <string name="status_supported">נתמך</string>
     <string name="status_available">זמין</string>
     <string name="status_unavailable">לא זמין</string>
     <string name="status_enabled">מאופשר</string>
     <string name="status_disabled">מושבת</string>
+    <string name="status_multichannel">רב ערוצי</string>
     <string name="preferences_user_interface">ממשק משתמש</string>
+    <string name="preferences_sort_ignore_articles_title">התעלם מתוויות יידוע בתחילת הכותרת בעת המיון</string>
+    <string name="preferences_sort_ignore_articles_summary">התעלם מתוויות יידוע בתחילת הכותרת, כגון \"The\", \"A\", \"Le\", \"Das\", בעת מיון כותרות לפי סדר אלפביתי</string>
     <string name="preferences_display_resume_box_summary">הצג או הסתר את הכפתור של המשך הווידאו האחרון במסך הראשי</string>
     <string name="preferences_display_resume_box">הצג תיבת המשך</string>
     <string name="reset_brightness_on_start">זכור בהירות וידאו</string>
+    <string name="reset_brightness_on_start_summary">זכור את הגדרת הבהירות האחרונה שבה נעשה שימוש בעת פתיחת האפליקציה. השבת אפשרות זו כדי להשתמש בבהירות המערכת.</string>
+    <string name="hide_controls_on_pause">הסתר את הפקדים בעת השהיה.</string>
+    <string name="hide_controls_on_pause_summary">הסתר את פקדי הנגן לאחר 5 שניות כשהסרטון מושהה.</string>
     <string name="preferences_leanback_user_interface">ממשק משתמש לטלוויזיה</string>
     <string name="preferences_separate_animation_from_movies_summary">סמן כדי להפריד את האנימציות מהסרטים והסדרות, ולהוסיף שורת אנימציות</string>
     <string name="preferences_separate_animation_from_movies">הפרד אנימציות מסרטים וסדרות</string>
@@ -652,6 +722,8 @@
     <string name="preferences_show_last_played_row">הצג שורת נוגנו לאחרונה</string>
     <string name="preferences_reset_last_played_row">אתחל שורת נוגנו לאחרונה</string>
     <string name="reset_last_played_row_in_progress">מאתחל שורת נוגנו לאחרונה</string>
+    <string name="pref_smart_recently_rows_title">קטגוריות אחרונות חכמות</string>
+    <string name="pref_declutter_home_rows_summary">הצג רק תכנים שטרם נצפו בקטגוריית התכנים שנוספו לאחרונה, ומנע כפילויות בקטגוריית התכנים שנוגנו לאחרונה</string>
     <string name="preferences_show_all_movies_row_summary">סמן כדי להציג שורה עם כל הסרטים במקום שורת קטגוריות הסרטים</string>
     <string name="preferences_show_all_movies_row">הצג שורת כל הסרטים</string>
     <string name="preferences_movie_sort_order_summary">בחר את סדר המיון של שורת כל הסרטים</string>
@@ -716,7 +788,7 @@
     <string name="trakt_signin_summary_logged" tools:ignore="UnusedResources">מחובר</string>
     <string name="trakt_signin_summary_logged_error">שגיאת אימות</string>
     <string name="trakt_signin_summary">לא מחובר</string>
-    <string name="trakt_relog_description">זוהתה בעיה עם Trakt ויש לאתחל את פרטי המשתמש, אנא התחבר מחדש.</string>
+    <string name="trakt_relog_description">זוהתה בעיה עם Trakt ויש לאפס את פרטי ההתחברות. יש להתחבר מחדש.</string>
     <string name="trakt_signin_dialog_title">התחבר</string>
     <string name="trakt_signin_title">התחבר</string>
     <string name="trakt_wipe_title">התנתק מ-Trakt.tv</string>
@@ -726,9 +798,32 @@
     <string name="trakt_sync_collection_title" tools:ignore="UnusedResources">סנכרון אוסף הסדרות והסרטים</string>
     <string name="trakt_sync_trakt_resume_title">סנכרון נקודת המשך</string>
     <string name="trakt_sync_trakt_resume">השתמש בנקודת המשך של Trakt אם היא יותר מתקדמת מהמקומית</string>
+    <string name="trakt_force_push_title">כפה העלאה מחדש ל-Trakt</string>
+    <string name="trakt_force_push_summary">העלאה חד פעמית של סטטוס צפיה ונקודות המשך ל-Trakt</string>
+    <string name="trakt_force_pull_title">כפה ייבוא מחדש מ-Trakt</string>
+    <string name="trakt_force_pull_summary">ייבוא חד פעמי של סטטוס צפיה ונקודות המשך מ-Trakt</string>
     <string name="trakt_sync_collection_summary" tools:ignore="UnusedResources">הוסף אוטומטית את כל קבצי הוידאו מספריית Nova שלך לאוסף ה-Trakt שלך</string>
     <string name="trakt_toast_syncing">מסתנכרן עם Trakt&#8230;</string>
+    <string name="trakt_device_auth_step1">1. בטלפון או במחשב, עבור אל:</string>
+    <string name="trakt_device_auth_step2">2. הזן את הקוד הזה:</string>
+    <string name="trakt_device_auth_waiting">ממתין לאישור…</string>
+    <string name="trakt_device_auth_success">החיבור בוצע בהצלחה!</string>
+    <string name="trakt_device_auth_error">האימות נכשל. אנא נסה שוב.</string>
+    <string name="trakt_device_auth_invalid_code">לא ניתן לקבל קוד מכשיר תקף מ־Trakt. אנא נסה שוב.</string>
+    <string name="trakt_device_auth_timeout">פג תוקפו של הקוד. אנא נסה שוב.</string>
+    <string name="trakt_account_locked">חשבון Trakt נעול. בטל את נעילת החשבון באתר trakt.tv או נסה שוב מאוחר יותר.</string>
+    <string name="trakt_social_signin_unsupported">התחברות באמצעות Google/Facebook/Apple אינה נתמכת כאן. אנא התחבר באמצעות שם המשתמש והסיסמה שלך ב־Trakt במקום זאת.</string>
+    <string name="connect_trakt">התחבר ל-Trakt</string>
+    <string name="trakt_sync_status_never">עדיין לא סונכרן</string>
+    <string name="trakt_sync_status_ok">סנכרון אחרון: לפני %1$s</string>
+    <string name="trakt_sync_status_ok_skipped" tools:ignore="PluralsCandidate">סנכרון אחרון: לפני %1$s · %2$d סרטונים ממתינים (משך הזמן אינו ידוע)</string>
+    <string name="trakt_sync_status_ok_meta_skipped" tools:ignore="PluralsCandidate">סנכרון אחרון: לפני %1$s · %2$d דיווחי צפייה דולגו (חסר מידע מדיה)</string>
+    <string name="trakt_sync_status_ok_both_skipped" tools:ignore="PluralsCandidate">סנכרון אחרון: לפני %1$s · %2$d ממתינים (משך הזמן אינו ידוע), %3$d דיווחי צפייה דולגו (חסר מידע מדיה)</string>
+    <string name="trakt_sync_status_error_network">הסנכרון האחרון נכשל: שגיאת רשת</string>
+    <string name="trakt_sync_status_error_auth">שגיאת אימות — אנא התחבר מחדש</string>
+    <string name="trakt_sync_status_error_locked">החשבון נעול — בטל את נעילתו באתר trakt.tv</string>
     <!-- Combined sign-in summary: "Signed in · <sync status>" -->
+    <string name="trakt_signin_summary_logged_sync">מחובר · %1$s</string>
     <string name="show_all">כל הוידאו</string>
     <string name="hide_seen">לא נצפו</string>
     <string name="search_results">תוצאות החיפוש</string>
@@ -766,6 +861,8 @@
     <string name="leanback_hint_long_press_on_back">רמז: לחיצה ארוכה על מקש חזור תסגור את סייר הקבצים</string>
     <string name="leanback_archos_video_webview">Nova Video WebView</string>
     <string name="file_access_error">לא ניתן לגשת לקובץ</string>
+    <string name="always_leanback_on_tv">התחל תמיד בממשק המשתמש לטלוויזיה</string>
+    <string name="always_leanback_on_tv_summary">הפעל תמיד את האפליקציה בממשק המשתמש לטלוויזיה, השבת אפשרות זו אם ברצונך להתחיל בממשק הקלאסי בטלוויזיה שלך.</string>
     <string name="interface_size">גודל ממשק</string>
     <string name="interface_size_summary">שנה זאת במקרה שממשק המשתמש קטן מידי או גדול מידי</string>
     <string name="interface_size_very_small">מאד קטן (mdpi)</string>
@@ -807,11 +904,32 @@
     <string name="rescrap_all_title">סרוק את כל פרטי המדיה</string>
     <string name="rescrap_all_movies_title">סרוק פרטי מדיה של כל הסרטים</string>
     <string name="rescrap_all_collections_title">סרוק פרטי מדיה של כל האוספים</string>
+    <string name="recreate_sort_titles_title">יצירה מחדש של כותרות מיון</string>
+    <string name="recreate_sort_titles_summary">חישוב מחדש של כותרות המיון עבור סרטים, סדרות ואוספים</string>
+    <string name="recreate_sort_titles_in_progress">מתבצעת יצירה מחדש של כותרות המיון</string>
+    <string name="recreate_sort_titles_done">כותרות המיון נוצרו מחדש</string>
     <string name="nfo_export_manual_title">ייצא את כל קבצי הוידאו שיש להם פרטי מדיה</string>
     <string name="nfo_export_manual_summary">ייצא קבצי NFO של כל קבצי הוידאו בעלי פרטי מדיה</string>
     <string name="db_export_manual_title">ייצוא מסד נתוני המדיה</string>
     <string name="db_export_manual_summary">ייצא קובץ media.db ל- sdcrad למטרות דיבאג</string>
     <string name="db_export_in_progress">ייצוא מסד הנתונים מתבצע</string>
+    <string name="media_library_export_title">ייצוא ספריית המדיה + פרטי התחברות + קיצורי דרך</string>
+    <string name="media_library_export_summary">ייצוא media.db, פרטי התחברות לרשת (SMB/FTP/SFTP), קיצורי דרך ברשת וכל התמונות השמורות בקובץ ZIP</string>
+    <string name="media_library_import_title">ייבוא ספריית המדיה + פרטי התחברות + קיצורי דרך</string>
+    <string name="media_library_import_summary">ייבוא media.db, פרטי התחברות לרשת, קיצורי דרך ברשת ותמונות שמורות מקובץ ZIP שיוצא קודם לכן</string>
+    <string name="media_library_export_in_progress">מייצא את ספריית המדיה, פרטי ההתחברות וקיצורי הדרך</string>
+    <string name="media_library_import_in_progress">מייבא את ספריית המדיה, פרטי ההתחברות וקיצורי הדרך</string>
+    <string name="media_library_export_success">ספריית המדיה, םרטי ההתחברות וקיצורי הדרך יוצאו בהצלחה ל:\n%s</string>
+    <string name="media_library_import_success">ספריית המדיה, םרטי ההתחברות וקיצורי הדרך יובאו בהצלחה. היישום יופעל מחדש&#8230;</string>
+    <string name="media_library_import_error">ייבוא ספריית מדיה נכשל.</string>
+    <string name="media_library_export_error">ייצוא ספריית מדיה נכשל.</string>
+    <string name="media_library_export_dir_not_found">תיקיית ייצוא לא נמצאה</string>
+    <string name="media_library_no_backup_found">לא נמצא גיבוי. אנא ייצא תחילה.</string>
+    <string name="media_library_backup_info">נמצא קובץ גיבוי: backup.zip\nגודל: %d MB\n\n⚠️ התוכן כולל: מטא-נתונים, פרטי התחברות, קיצורי דרך ותמונות\n\nלהמשיך בייבוא?</string>
+    <string name="media_library_import_dialog_title">ייבוא ספריית המדיה + פרטי התחברות + קיצורי דרך</string>
+    <string name="media_library_import_confirm_title">⚠️ אישור החלפה מלאה</string>
+    <string name="media_library_import_warning">⚠️ אזהרה: החלפה מלאה ⚠️\n\nפעולה זו תמחק לחלוטין את ספריית המדיה הנוכחית שלך ותחליף אותה בגיבוי.\n\nכל הנתונים הקיימים יאבדו לצמיתות:\n• כל המטא-נתונים של הסרטים והסדרות שנסרקו\n• כל הפוסטרים ותמונות הרקע שנשמרו במטמון\n• כל התקדמות הצפייה והיסטוריית הצפייה\n• כל פרטי ההתחברות לרשת (SMB/FTP/SFTP/WebDAV)\n• כל קיצורי הדרך והסימניות ברשת\n• כל העריכות וההגדרות המותאמות אישית\n\nלא ניתן לבטל פעולה זו!\n\nהיישום יופעל מחדש באופן אוטומטי לאחר הייבוא.\n\nהאם אתה בטוח לחלוטין שברצונך להמשיך?</string>
+    <string name="media_library_import_button_confirm">כן, מחק והחלף</string>
     <string name="system">מערכת</string>
     <string name="keep_setting">שמור הגדרה זו גלובלית</string>
     <string name="select_sub_file"><![CDATA[לא נמצאו כתוביות מדויקות עבור הקובץ <font color=#29b6f6><i>%s</i></font><br />אנא נסה מתוך הרשימה:]]></string>
@@ -828,27 +946,95 @@
     <string name="add_to_list">הוסף לרשימה</string>
     <string name="no_resume_available">אין נקודת המשך זמינה כרגע</string>
     <string name="no_list_detected">לא זוהתה רשימה. ניתן ליצור רשימה על ידי הוספת פריטים ישירות ממידע הוידאו, או על ידי סינכרון עם חשבון Trakt שלך.</string>
+    <string name="not_available_during_media_scanning">לא זמין במהלך סריקת המדיה.</string>
     <string name="remove_from_list">הסר מהרשימה</string>
     <string name="warning_swdec">אזהרה: פענוח בחומרה מושבת!</string>
+    <string name="video_software_fallback">פענוח בחומרה נכשל. נעשה שימוש בפענוח בתוכנה; ייתכן שהניגון לא יהיה חלק.</string>
+    <string name="video_dovi_color_fallback">פרופיל הצבעים של Dolby Vision אינו נתמך. הניגון יימשך, אך ייתכן שהצבעים לא יוצגו כראוי.</string>
     <string name="list_title">כותרת רשימה</string>
     <string name="loading">טוען…</string>
     <string name="refreshrate_failed">קביעת קצב הרענון המבוקש נכשלה</string>
     <string name="sponsor">תן חסות</string>
     <string name="enable_sponsor_title">אפשר קישור מתן חסות</string>
     <string name="enable_sponsor_summary">אפשר קישור מתן חסות עבור תרומות: כל תמיכה עוזרת.</string>
+    <string name="version_open_store_summary">בחר כדי לפתוח את החנות</string>
+    <string name="hdr_capability">יכולות HDR של המסך:</string>
+    <string name="hdmi_audio_capabilities">יכולות השמע של מקלט ה־HDMI:</string>
+    <string name="spdif_audio_capabilities">יכולות השמע של S/PDIF:</string>
+    <string name="max_audio_channels">מספר ערוצי השמע המרבי:</string>
+    <string name="supported_refresh_rates">קצבי רענון נתמכים:</string>
     <string name="upgrade_info">מידע שדרוג</string>
     <string name="v5_v6_upgrade_info">אזהרה: עדכון משמעותי זה דורש סריקה מחדש של כל אוסף הוידאו על מנת לאסוף את פרטי המדיה.
         מאד מומלץ להתחיל מחדש עם התקנה נקייה כדי למנוע בעיות. לפרטים ראה שאלות נפוצות.</string>
+    <string name="external_player_service_title">ניגון בנגן חיצוני</string>
+    <string name="external_player_service_description">Nova Video Player מספק תוכן לנגן חיצוני</string>
+    <string name="stop">עצור</string>
+    <string name="s_visual_impaired">לקויי ראייה</string>
+    <string name="s_audio_description">תיאור אודיו</string>
+    <string name="s_descriptions">תיאורים</string>
+    <string name="s_forced">כפוי</string>
+    <string name="s_original">מקורי</string>
+    <string name="s_translated">מתורגם</string>
+    <string name="s_dubbed">מדובב</string>
+    <string name="s_commentary">פרשנות</string>
+    <string name="s_lyrics">מילות שירים</string>
+    <string name="s_karaoke">קריוקי</string>
+    <string name="ui_choice_title">נראה שאתה משתמש ב־Nova Video Player בטלוויזיה.\nאם אכן כך, מומלץ להשתמש בממשק המשתמש החדש שלנו לטלוויזיה</string>
+    <string name="ui_choice_tv">ממשק טלוויזיה</string>
+    <string name="ui_choice_tablet">ממשק טאבלט</string>
+    <string name="ui_choice_help">תוכל לשנות את הבחירה שלך בהמשך בהגדרות האפליקציה</string>
+    <string name="workgroup">קבוצת עבודה</string>
     <!-- ===== Subtitle settings panel ===== -->
     <string name="subtitle_sample_text">\"דוגמא\"</string>
     <!-- Titles -->
+    <string name="subtitle_panel_title">הגדרות כתוביות</string>
+    <string name="subtitle_panel_advanced">מראה מתקדם</string>
     <!-- Style mode (pills) and what each one means -->
+    <string name="subtitle_panel_style">סגנון</string>
+    <string name="subtitle_panel_mode_file">סגנון קובץ</string>
+    <string name="subtitle_panel_mode_custom">מותאם אישית</string>
+    <string name="subtitle_panel_mode_scale">קנה מידה בלבד</string>
+    <string name="subtitle_panel_caption_file">משתמש בסגנון המקורי של קובץ הכתוביות. אין מה לשנות.</string>
+    <string name="subtitle_panel_caption_custom">הגופן, הצבעים והמיקום שבחרת מחליפים את אלה שבקובץ.</string>
+    <string name="subtitle_panel_caption_scale">שומר על סגנון הקובץ ורק משנה את קנה המידה של הטקסט.</string>
     <!-- Notes shown instead of rows when settings cannot apply -->
+    <string name="subtitle_panel_note_plain_text">כתוביות טקסט פשוטות תמיד משתמשות בסגנון שלך.</string>
+    <string name="subtitle_panel_note_graphic">ניתן לשנות את גודל כתוביות התמונה ולהזיז אותן אנכית. הן נשארות בתוך גבולות המסך ומעל פקדי הניגון, דבר שעשוי להגביל את אפשרויות ההתאמה.</string>
+    <string name="subtitle_panel_note_unsupported">אי אפשר לעצב פורמט כתוביות זה.</string>
+    <string name="subtitle_panel_note_none">לא נבחרו כתוביות.</string>
     <!-- Basic rows -->
+    <string name="subtitle_panel_font_size">גודל</string>
+    <string name="subtitle_panel_bold">מודגש</string>
+    <string name="subtitle_panel_background">רקע</string>
+    <string name="subtitle_panel_bg_off">כבוי</string>
+    <string name="subtitle_panel_bg_line">שורה</string>
+    <string name="subtitle_panel_bg_box">תיבה</string>
+    <string name="subtitle_panel_vertical_position">מיקום אנכי</string>
+    <string name="subtitle_panel_scale">קנה מידה</string>
+    <string name="subtitle_panel_reset">איפוס המראה</string>
+    <string name="subtitle_panel_reset_confirm_touch">הקש שוב לאיפוס</string>
+    <string name="subtitle_panel_reset_confirm_tv">לחץ OK שוב לאיפוס</string>
     <!-- Advanced sections and rows (the same stored value is "Padding" in Line and Box mode) -->
+    <string name="subtitle_panel_section_text">טקסט</string>
+    <string name="subtitle_panel_text_color">צבע טקסט</string>
+    <string name="subtitle_panel_outline_width">עובי המתאר</string>
+    <string name="subtitle_panel_outline_color">צבע המתאר</string>
+    <string name="subtitle_panel_shadow_width">עובי הצל</string>
+    <string name="subtitle_panel_shadow_color">צבע הצל</string>
+    <string name="subtitle_panel_background_color">צבע רקע</string>
+    <string name="subtitle_panel_background_opacity">שקיפות רקע</string>
+    <string name="subtitle_panel_padding">ריווח</string>
     <!-- Preview strip when the file's own style is in force (it cannot be known here) -->
+    <string name="subtitle_panel_preview_own_style">משתמש בסגנון של הקובץ</string>
     <!-- Color screen -->
+    <string name="subtitle_panel_red">אדום</string>
+    <string name="subtitle_panel_green">ירוק</string>
+    <string name="subtitle_panel_blue">כחול</string>
     <!-- Value formats -->
     <!-- Accessibility -->
+    <string name="subtitle_panel_decrease">הקטן</string>
+    <string name="subtitle_panel_increase">הגדל</string>
     <!-- Android TV Watch Next -->
+    <string name="preferences_enable_watch_next_title">המשך צפיה במסך הבית</string>
+    <string name="preferences_enable_watch_next_summary">הצג סרטונים שנצפו חלקית ואת הפרקים הבאים בשורת המשך צפיה בטלוויזיה</string>
 </resources>

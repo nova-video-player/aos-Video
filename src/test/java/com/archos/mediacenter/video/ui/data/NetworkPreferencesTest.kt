@@ -28,10 +28,13 @@ import com.archos.mediacenter.video.utils.TorrentBlocklist
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import com.archos.mediascraper.AutoScrapeService
 import com.sun.net.httpserver.HttpServer
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.util.zip.GZIPOutputStream
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -143,6 +146,26 @@ class NetworkPreferencesTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun cancellingDuringCopyPreservesTheInstalledBlocklistAndUrl() = runBlocking {
+        val file = app.getFileStreamPath(TorrentObserverService.BLOCKLIST)
+        val original = "https://example.org/installed"
+        TorrentBlocklist.install(app, original, "installed".byteInputStream())
+        val update = launch {
+            val stream = object : ByteArrayInputStream("replacement".toByteArray()) {
+                override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                    this@launch.cancel()
+                    return super.read(bytes, offset, length)
+                }
+            }
+            TorrentBlocklist.install(app, "https://example.org/new", stream)
+        }
+        update.join()
+        assertTrue(update.isCancelled)
+        assertEquals("installed", file.readText())
+        assertEquals(original, repo.snapshot().torrent.blocklistUrl)
     }
 
     @Test
