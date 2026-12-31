@@ -71,8 +71,15 @@ public class StreamChoicesTest {
         }
 
         @Override public boolean has(int key) { return values.containsKey(key); }
-        @Override public int getInt(int key) { return (Integer) values.get(key); }
-        @Override public String getString(int key) { return (String) values.get(key); }
+        // like the media metadata: asking for a key that is not there throws
+        @Override public int getInt(int key) {
+            if (!values.containsKey(key)) throw new RuntimeException("no key " + key);
+            return (Integer) values.get(key);
+        }
+        @Override public String getString(int key) {
+            if (!values.containsKey(key)) throw new RuntimeException("no key " + key);
+            return (String) values.get(key);
+        }
     }
 
     private static List<String> labels(Fake data) {
@@ -139,6 +146,34 @@ public class StreamChoicesTest {
         assertEquals("English", audio.get(0).label);
         assertEquals("Castellano", audio.get(1).label);
         assertEquals("#3", audio.get(2).label);
+    }
+
+    @Test
+    public void anAudioWithoutLanguageOrNameIsListed() {
+        // the engine leaves out empty strings
+        Fake data = new Fake().audios(3);
+        data.values.put(41000 + 4 * 1, "fr");
+        data.values.put(41000 + 4 * 1 + 2, 2);
+        data.values.put(41000 + 4 * 2 + 1, "Director");
+        data.values.put(41000 + 4 * 2 + 2, 3);
+        List<StreamChoices.Audio> audio = StreamChoices.audio(data);
+        assertEquals(3, audio.size());
+        assertEquals("", audio.get(0).language);
+        assertEquals("#1", audio.get(0).label);
+        assertEquals("fr", audio.get(1).language);
+        assertEquals("", audio.get(2).language);
+        assertEquals("Director", audio.get(2).label);
+    }
+
+    @Test
+    public void aQualityWithoutHeightOrCodecIsListed() {
+        Fake data = new Fake();
+        data.values.put(9003, 1);
+        data.values.put(40000 + 2, 500000);
+        List<StreamChoices.Quality> qualities = StreamChoices.qualities(data);
+        assertEquals(1, qualities.size());
+        assertEquals(0, qualities.get(0).height);
+        assertEquals(500000L, qualities.get(0).bandwidth);
     }
 
     @Test

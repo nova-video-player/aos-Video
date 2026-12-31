@@ -121,8 +121,8 @@ public final class StreamChoices {
         for (int i = 0; i < count; i++) {
             int key = KEY_QUALITY + i * QUALITY_FIELDS;
             if (!data.has(key + QUALITY_BANDWIDTH)) continue;
-            qualities.add(new Quality(data.getInt(key + QUALITY_HEIGHT),
-                    data.getInt(key + QUALITY_BANDWIDTH), codec(data.getInt(key + QUALITY_CODEC))));
+            qualities.add(new Quality(number(data, key + QUALITY_HEIGHT),
+                    number(data, key + QUALITY_BANDWIDTH), codec(number(data, key + QUALITY_CODEC))));
         }
         return qualities;
     }
@@ -138,10 +138,9 @@ public final class StreamChoices {
         List<Audio> audio = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             int key = KEY_AUDIO + i * AUDIO_FIELDS;
-            String language = orEmpty(data.getString(key + AUDIO_LANGUAGE));
+            String language = text(data, key + AUDIO_LANGUAGE);
             int track = data.has(key + AUDIO_TRACK) ? data.getInt(key + AUDIO_TRACK) : i + 1;
-            audio.add(new Audio(language, audioLabel(orEmpty(data.getString(key + AUDIO_NAME)),
-                    language, i), track));
+            audio.add(new Audio(language, audioLabel(text(data, key + AUDIO_NAME), language, i), track));
         }
         return audio;
     }
@@ -184,8 +183,16 @@ public final class StreamChoices {
         }
     }
 
-    private static String orEmpty(String text) {
+    // The engine leaves out the strings that are empty and the media metadata throws when a key
+    // is asked for that is not there: a language or a name of a track may well be missing.
+    private static String text(Metadata data, int key) {
+        if (!data.has(key)) return "";
+        String text = data.getString(key);
         return text != null ? text : "";
+    }
+
+    private static int number(Metadata data, int key) {
+        return data.has(key) ? data.getInt(key) : 0;
     }
 
     private static String audioLabel(String name, String language, int index) {
