@@ -128,4 +128,22 @@ public class NetworkStreamTest {
         assertEquals(42000, old.position);
         assertEquals("", old.subtitles);
     }
+
+    @Test
+    public void refererHasNeitherPasswordNorFragment() {
+        assertEquals("https://site.com/page?a=1",
+                NetworkStream.parse("http://a.com/v", "", "", "https://user:secret@site.com/page?a=1#frag").referer);
+        assertEquals("http://site.com:8080/",
+                NetworkStream.parse("http://a.com/v|Referer=http://me@site.com:8080/", "", "", "").referer);
+        // an @ outside of the host is not a password
+        assertEquals("http://site.com/a@b", NetworkStream.parse("http://a.com/v", "", "", "http://site.com/a@b").referer);
+    }
+
+    @Test
+    public void refererSavedEarlierWithPasswordIsCleanedWhenRead() {
+        String line = "http%3A%2F%2Fa.com%2Fv\t\t\thttp%3A%2F%2Fu%3Ap%40site.com%2F\t0";
+        NetworkStream stream = NetworkStream.deserialize(line);
+        assertEquals("http://site.com/", stream.referer);
+        assertFalse(stream.serialize().contains("p%40"));
+    }
 }

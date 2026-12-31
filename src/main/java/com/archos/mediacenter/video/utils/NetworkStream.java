@@ -48,7 +48,7 @@ public final class NetworkStream {
         this.url = url;
         this.name = clean(name);
         this.userAgent = clean(userAgent);
-        this.referer = clean(referer);
+        this.referer = cleanReferer(referer);
         this.subtitles = clean(subtitles);
         this.position = Math.max(position, 0);
     }
@@ -118,6 +118,24 @@ public final class NetworkStream {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /**
+     * A Referer holds neither the user name and password of its address nor a fragment (RFC 9110,
+     * 10.1.3), and it is saved in the history: they are left out.
+     */
+    static String cleanReferer(String value) {
+        String referer = clean(value);
+        int scheme = referer.indexOf("://");
+        if (scheme > 0) {
+            int authority = scheme + 3;
+            int end = authority;
+            while (end < referer.length() && "/?#".indexOf(referer.charAt(end)) < 0) end++;
+            int at = referer.lastIndexOf('@', end - 1);
+            if (at >= authority) referer = referer.substring(0, authority) + referer.substring(at + 1);
+        }
+        int fragment = referer.indexOf('#');
+        return fragment >= 0 ? referer.substring(0, fragment) : referer;
     }
 
     /** Headers and names must stay on one line: a line break could inject another header. */
