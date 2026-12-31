@@ -82,12 +82,11 @@ public class ScannerAndScraperProgress {
         mBadgeOpIdentify = context.getString(R.string.badge_op_identify);
         mBadgeOpExport = context.getString(R.string.badge_op_export);
         if (log.isDebugEnabled()) log.debug("ScannerAndScraperProgress: creation");
-        mRepeatHandler.post(mRepeatRunnable);
     }
 
     public void destroy() {
         if (log.isDebugEnabled()) log.debug("destroy");
-        // all things that need to be stopped are stopped in pause() already
+        mRepeatHandler.removeCallbacks(mRepeatRunnable);
     }
 
     public void resume() {
@@ -95,6 +94,7 @@ public class ScannerAndScraperProgress {
         mGeneralVisibility = View.VISIBLE;
         updateCount();
         updateVisibility();
+        mRepeatHandler.removeCallbacks(mRepeatRunnable);
         mRepeatHandler.post(mRepeatRunnable);
     }
 
