@@ -335,7 +335,7 @@ done
 ```
 
 Use `smb://` for the default jCIFS client and `smbj://` for SMBJ. Nova uses
-`com.github.courville:jcifs:v3.0.7-nova5`. To test unpublished changes, build
+`com.github.courville:jcifs:v3.0.7-nova6`. To test unpublished changes, build
 `ext/jcifs` as described in the workspace's `FileCoreLibrary/README.md`
 and pass `-PjcifsJar=/absolute/path/to/jcifs-3.0.7-SNAPSHOT.jar` to Gradle.
 Keep the upstream buffer at 1 MiB when comparing library builds. Server limits
