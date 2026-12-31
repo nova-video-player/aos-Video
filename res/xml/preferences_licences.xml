@@ -155,11 +155,11 @@
     </Preference>
     <Preference
         android:summary="LGPL v2.1"
-        android:title="jcifs-ng"
+        android:title="jCIFS"
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="https://github.com/AgNO3/jcifs-ng" />
+            android:data="https://github.com/courville/jcifs/tree/v3.0.7-nova4" />
     </Preference>
     <Preference
         android:summary="Apache License, Version 2.0"
