@@ -2261,6 +2261,16 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     /**
+     * The headers (authorization, cookies) and the subtitle addresses the player was launched with
+     * are for that video: another one does not get them, as it may be on another server.
+     */
+    private void dropLaunchExtrasUnlessSameVideo(Uri video) {
+        if (Objects.equals(video, mHttpHeadersUri)) return;
+        HttpHeaders.remove(mIntent);
+        LinkedSubtitles.remove(mIntent);
+    }
+
+    /**
      * Return to the previously played video, if any.
      */
     public void playPrevious() {
@@ -2273,6 +2283,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         stopAndSaveVideoState();
         mUri = previous.uri;
         mStreamingUri = mUri;
+        dropLaunchExtrasUnlessSameVideo(mUri);
         mIntent.setData(mUri);
         mIntent.putExtra(KEY_STREAMING_URI, mStreamingUri);
         mIntent.putExtra(RESUME, RESUME_FROM_LAST_POS);
@@ -2302,6 +2313,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private void startNextVideo(UpdateNextTask.Result next, boolean replacingFailedCopy) {
         Uri nextUri = next.uri;
         mStreamingUri = nextUri;
+        dropLaunchExtrasUnlessSameVideo(nextUri);
         mIntent.setData(nextUri);
         mIntent.putExtra(KEY_STREAMING_URI, nextUri);
         mIntent.putExtra(RESUME, RESUME_NO);

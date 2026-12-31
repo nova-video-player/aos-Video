@@ -103,6 +103,14 @@ public final class LinkedSubtitles {
         return links.size() > MAX_LINKS ? new ArrayList<>(links.subList(0, MAX_LINKS)) : links;
     }
 
+    /** Takes the subtitles out of an intent that is reused for another video. */
+    public static void remove(Intent intent) {
+        intent.removeExtra(EXTRA_SUBS);
+        intent.removeExtra(EXTRA_SUBS_NAME);
+        intent.removeExtra(EXTRA_SUBS_ENABLE);
+        intent.removeExtra(EXTRA_SUBTITLES_LOCATION);
+    }
+
     /** No file URIs: they could name the private files of the app. */
     private static boolean isSupported(Uri uri) {
         String scheme = uri.getScheme();
@@ -168,9 +176,9 @@ public final class LinkedSubtitles {
                 return HttpDownload.Result.of(HttpDownload.read(input, MAX_BYTES, deadline));
             }
         }
-        String host = video.getHost() != null ? video.getHost() : "";
+        // the credentials given for the video are for the server of the video only
         return HttpDownload.get(link.url,
-                headers != null ? headers : java.util.Collections.emptyMap(), host,
+                headers != null ? headers : java.util.Collections.emptyMap(), video.toString(),
                 MAX_BYTES, deadline);
     }
 

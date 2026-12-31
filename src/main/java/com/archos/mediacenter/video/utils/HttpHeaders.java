@@ -57,6 +57,11 @@ public final class HttpHeaders {
         return headers.isEmpty() ? null : headers;
     }
 
+    /** Takes the headers out of an intent that is reused for another video. */
+    public static void remove(Intent intent) {
+        intent.removeExtra(EXTRA);
+    }
+
     public static Bundle toBundle(Map<String, String> headers) {
         Bundle bundle = new Bundle();
         for (Map.Entry<String, String> header : headers.entrySet()) {

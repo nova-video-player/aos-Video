@@ -56,13 +56,16 @@ final class HttpDownload {
     private HttpDownload() {}
 
     /**
-     * @param headers HTTP headers to send; those holding credentials are only sent to the host
-     *                named by credentialsHost
+     * @param headers HTTP headers to send; those holding credentials are only sent to the origin
+     *                (scheme, host and port) of credentialsUrl, also after redirections, and never
+     *                over http when that is https
+     * @param credentialsUrl the address the credentials were given for
      * @param deadline in {@link SystemClock#elapsedRealtime} time
      */
-    static Result get(String address, Map<String, String> headers, String credentialsHost,
+    static Result get(String address, Map<String, String> headers, String credentialsUrl,
                       int maxBytes, long deadline) throws IOException {
         URL url = new URL(address);
+        String credentialsOrigin = origin(new URL(credentialsUrl));
         for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             try {
@@ -72,13 +75,13 @@ final class HttpDownload {
                 connection.setReadTimeout(timeout);
                 // followed by hand: HttpURLConnection stops at http to https redirections
                 connection.setInstanceFollowRedirects(false);
-                boolean sameHost = url.getHost().equalsIgnoreCase(credentialsHost);
+                boolean sameOrigin = origin(url).equals(credentialsOrigin);
                 for (Map.Entry<String, String> header : headers.entrySet()) {
-                    if (sameHost || !isCredential(header.getKey())) {
+                    if (sameOrigin || !isCredential(header.getKey())) {
                         connection.setRequestProperty(header.getKey(), header.getValue());
                     }
                 }
-                if (url.getUserInfo() != null) {
+                if (sameOrigin && url.getUserInfo() != null) {
                     connection.setRequestProperty("Authorization", "Basic " + Base64.encodeToString(
                             Uri.decode(url.getUserInfo()).getBytes(StandardCharsets.UTF_8),
                             Base64.NO_WRAP));
@@ -87,7 +90,8 @@ final class HttpDownload {
                 String location = connection.getHeaderField("Location");
                 if (code >= 300 && code < 400 && location != null) {
                     url = new URL(url, location);
-                    if (!url.getProtocol().startsWith("http")) throw new IOException("redirect");
+                    if (!url.getProtocol().equalsIgnoreCase("http") && !url.getProtocol().equalsIgnoreCase("https"))
+                        throw new IOException("redirect");
                     continue;
                 }
                 if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
@@ -112,6 +116,13 @@ final class HttpDownload {
             bytes.write(buffer, 0, count);
         }
         return bytes.toByteArray();
+    }
+
+    /** scheme://host:port in lower case, with the default port written out */
+    static String origin(URL url) {
+        int port = url.getPort() >= 0 ? url.getPort() : url.getDefaultPort();
+        return url.getProtocol().toLowerCase(Locale.ROOT) + "://"
+                + url.getHost().toLowerCase(Locale.ROOT) + ":" + port;
     }
 
     private static boolean isCredential(String header) {
