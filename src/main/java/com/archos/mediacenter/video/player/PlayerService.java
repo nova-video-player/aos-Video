@@ -348,6 +348,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt", "smi", "sami"};
     private boolean mCallOnDataUriOKWhenVideoInfoIsSet;
     private boolean mIsPreparingSubs;
+    private int mProvisionalSubtitleCount;
+    private int mManualNoneIndex = -1;
     private SubtitleManager mSubtitlePrefetch;
     private String mSubsFavoriteLanguage;
     private String mAudioTrackFavoriteLanguage;
@@ -960,7 +962,14 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             onStreamingUriOK();
     }
 
+    void onManualSubtitleSelection(int track, int count) {
+        mProvisionalSubtitleCount = 0;
+        mManualNoneIndex = track == count ? count : -1;
+    }
+
     private void cancelSubtitlePrefetch() {
+        mProvisionalSubtitleCount = 0;
+        mManualNoneIndex = -1;
         if (mSubtitlesReadyLatch != null) mSubtitlesReadyLatch.countDown();
         mSubtitlesReadyLatch = null;
         mIsPreparingSubs = false;
@@ -2430,6 +2439,16 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         // selection logic
         if (nbTrack != 0) {
             int noneTrack = nbTrack; // here it tracks mVideoInfo.subtitleTrack that are the tracks of the video (not the none from menu)
+            // None sits just past the last real track and moves as sidecars arrive.
+            if (mManualNoneIndex >= 0 && mVideoInfo.subtitleTrack == mManualNoneIndex) {
+                mManualNoneIndex = noneTrack;
+                mVideoInfo.subtitleTrack = noneTrack;
+                mVideoInfo.subtitleLanguage = null;
+            } else if (mProvisionalSubtitleCount > 0 && nbTrack > mProvisionalSubtitleCount) {
+                mProvisionalSubtitleCount = 0;
+                mVideoInfo.subtitleTrack = -1;
+                mVideoInfo.subtitleLanguage = null;
+            }
             // Validate saved subtitle language against current track at saved index
             if (mVideoInfo.subtitleTrack >= 0 && mVideoInfo.subtitleLanguage != null) {
                 VideoMetadata.SubtitleTrack trackAtIndex = vMetadata.getSubtitleTrack(mVideoInfo.subtitleTrack);
@@ -2451,6 +2470,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             }
             // do the scan for preferred lang at second call since onSubtitleMetadataUpdated is called twice and the first time it does not get all subtracks when there are a Subs/ dir with a lot of subs
             if (mVideoInfo.subtitleTrack == -1 && (firstTimeSubCalled || ! mIsPreparingSubs)) { // means no track has been selected before
+                if (mSubtitlesReadyLatch != null && mSubtitlesReadyLatch.getCount() > 0) {
+                    mProvisionalSubtitleCount = nbTrack;
+                }
                 String currentLocaleLanguage = Locale.getDefault().getLanguage();
                 boolean selectedAudioIsInCurrentLocale =
                         isSelectedAudioTrackInLanguage(vMetadata, currentLocaleLanguage);

@@ -36,6 +36,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * Dedicated unit tests verifying the Subtitle Display & Track Selection specification
@@ -69,6 +70,81 @@ public class SubtitleTrackSelectionPolicyTest {
     // -------------------------------------------------------------------------
     // Specification Examples Table (Video/doc/SUBTITLES.md lines 201-213)
     // -------------------------------------------------------------------------
+
+    private final CountDownLatch discovery = new CountDownLatch(1);
+    private final AudioFixture audio = new AudioFixture("Japanese", "jpn", 1, true);
+    private final SubFixture english = new SubFixture("English", "eng", "", 0, false, 0);
+
+    private VideoDbInfo startWithEmbeddedTrack(boolean hide, int savedTrack) throws Exception {
+        VideoDbInfo info = new VideoDbInfo();
+        info.audioTrack = 0;
+        info.subtitleTrack = savedTrack;
+        info.subtitleLanguage = savedTrack == 2 ? "es" : null;
+        // Startup deadline expired, but the network lookup has not finished.
+        setPrivateField(mService, "mUri", Uri.parse("smb://server/share/dummy.mkv"));
+        setPrivateField(mService, "mSubtitlesReadyLatch", discovery);
+        runSubtitleSelectionWithDbInfo(createMetadata(audio, english), info, "en", "fr", hide);
+        return info;
+    }
+
+    private void finishDiscovery() throws Exception {
+        discovery.countDown();
+        VideoMetadata all = createMetadata(audio, english,
+                new SubFixture("French", "fr", "/dummy.fr.srt", 0, false, 0),
+                new SubFixture("Spanish", "es", "/dummy.es.srt", 0, false, 0));
+        Mockito.when(mMockPlayer.getVideoMetadata()).thenReturn(all);
+        mService.onSubtitleMetadataUpdated(all, 1);
+    }
+
+    @Test
+    public void hiddenSubtitlesStayOffWhenSidecarsArrive() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(true, -1);
+        assertEquals(1, info.subtitleTrack);
+        finishDiscovery();
+        assertEquals(3, info.subtitleTrack);
+        Mockito.verify(mMockPlayer).setSubtitleTrack(3);
+    }
+
+    @Test
+    public void preferredSidecarReplacesProvisionalEnglish() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(false, -1);
+        assertEquals(0, info.subtitleTrack);
+        finishDiscovery();
+        assertEquals(1, info.subtitleTrack);
+        Mockito.verify(mMockPlayer).setSubtitleTrack(1);
+    }
+
+    @Test
+    public void manualNoneMovesPastNewSidecars() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(false, -1);
+        info.subtitleTrack = 1;
+        mService.onManualSubtitleSelection(1, 1);
+        finishDiscovery();
+        assertEquals(3, info.subtitleTrack);
+    }
+
+    @Test
+    public void manualEnglishWinsOverPreferredFrench() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(false, -1);
+        mService.onManualSubtitleSelection(0, 1);
+        finishDiscovery();
+        assertEquals(0, info.subtitleTrack);
+    }
+
+    @Test
+    public void savedEmbeddedTrackIsNotAnAutomaticFallback() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(false, 0);
+        finishDiscovery();
+        assertEquals(0, info.subtitleTrack);
+    }
+
+    @Test
+    public void savedSpanishSidecarWinsOverPreferredFrench() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(false, 2);
+        finishDiscovery();
+        assertEquals(2, info.subtitleTrack);
+        Mockito.verify(mMockPlayer).setSubtitleTrack(2);
+    }
 
     @Test
     public void selectsDeclaredLanguageFromMultilingualSidecar() throws Exception {
