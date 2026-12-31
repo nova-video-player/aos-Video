@@ -528,7 +528,7 @@ public class SubtitlesDownloaderActivity2 extends AppCompatActivity {
         }
 
         public void downloadSubtitles(String subUrl, String fileUrl, String name, String language){
-            if (log.isDebugEnabled()) log.debug("downloadSubtitles: subUrl={}, fileUrl={}, name={}, language={}", subUrl, fileUrl, name, language);
+            if (log.isDebugEnabled()) log.debug("downloadSubtitles: name={}, language={}", name, language);
             if (fileUrl == null) return;
             boolean canWrite = false;
             Uri parentUri = null;
@@ -576,13 +576,14 @@ public class SubtitlesDownloaderActivity2 extends AppCompatActivity {
                     canWrite = false;
                 }
             }
-            if (name == null || name.isEmpty())
+            if (name == null || name.isEmpty()) {
                 name = FileUtils.getFileNameWithoutExtension(Uri.parse(fileUrl));
+            }
             localSb = new StringBuilder();
             localSb.append(subsDir.getPath()).append('/').append(name).append('.').append(language).append('.').append("srt");
             if(!canWrite)
                 sb = localSb;
-            if (log.isDebugEnabled()) log.debug("downloadSubtitles: download to {} from {} because canwrite={}", sb.toString(), subUrl, canWrite);
+            if (log.isDebugEnabled()) log.debug("downloadSubtitles: download to {} because canwrite={}", sb.toString(), canWrite);
             String srtURl = sb.toString();
             sb = null;
             OutputStream f =null;
@@ -598,7 +599,6 @@ public class SubtitlesDownloaderActivity2 extends AppCompatActivity {
                 String userAgent = OpenSubtitlesApiHelper.getUserAgent();
                 if (log.isDebugEnabled()) log.debug("downloadSubtitles: userAgent={}", userAgent);
                 String apiKey = OpenSubtitlesApiHelper.getApiKey();
-                if (log.isDebugEnabled()) log.debug("downloadSubtitles: apiKey={}", apiKey);
                 if (userAgent != null) {
                     urlConnection.setRequestProperty("User-Agent", userAgent);
                     if (log.isDebugEnabled()) log.debug("downloadSubtitles: set User-Agent header");
@@ -616,7 +616,7 @@ public class SubtitlesDownloaderActivity2 extends AppCompatActivity {
                 }
                 if (log.isDebugEnabled()) log.debug("downloadSubtitles: headers set, getting response code");
                 int responseCode = urlConnection.getResponseCode();
-                if (log.isDebugEnabled()) log.debug("downloadSubtitles: HTTP response code={} for URL={}", responseCode, subUrl);
+                if (log.isDebugEnabled()) log.debug("downloadSubtitles: HTTP response code={}", responseCode);
                 if (responseCode != HttpURLConnection.HTTP_OK) {
                     log.error("downloadSubtitles: HTTP error {} - {}", responseCode, urlConnection.getResponseMessage());
                     throw new IOException("HTTP error code: " + responseCode);

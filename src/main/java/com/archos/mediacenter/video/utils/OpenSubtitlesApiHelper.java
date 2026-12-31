@@ -82,6 +82,8 @@ public class OpenSubtitlesApiHelper {
     private static int LAST_QUERY_RESULT = RESULT_CODE_OK;
     private static String LAST_QUERY_MESSAGE = "";
 
+    // Login carries the password in the request and a token in the response.
+    private static final OkHttpClient loginClient = new OkHttpClient();
     private static OkHttpClient httpClient;
     private static String baseUrl;
     private static String apiKey;
@@ -108,7 +110,9 @@ public class OpenSubtitlesApiHelper {
         if (log.isDebugEnabled()) log.debug("OpenSubtitlesApiHelper: USER_AGENT_VALUE = {}", USER_AGENT_VALUE);
         if (log.isTraceEnabled()) {
             HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-            logging.setLevel(HttpLoggingInterceptor.Level.BODY);
+            logging.redactHeader(AUTHORIZATION);
+            logging.redactHeader(API_KEY);
+            logging.setLevel(HttpLoggingInterceptor.Level.HEADERS);
             httpClient = new OkHttpClient.Builder()
                     .addInterceptor(logging)
                     .build();
@@ -198,10 +202,10 @@ public class OpenSubtitlesApiHelper {
                     .addHeader(USER_AGENT, USER_AGENT_VALUE)
                     .addHeader(API_KEY, apiKey);
             Request request = requestBuilder.build();
-            try (Response response = httpClient.newCall(request).execute()) {
+            try (Response response = loginClient.newCall(request).execute()) {
                 parseResponse(response);
                 if (! response.isSuccessful()) {
-                    log.error("logout: response is not successful, error code={}, error message={}", LAST_QUERY_RESULT, LAST_QUERY_MESSAGE);
+                    log.error("login: response is not successful, error code={}, error message={}", LAST_QUERY_RESULT, LAST_QUERY_MESSAGE);
                     invalidToken();
                     return false;
                 } else {
@@ -210,12 +214,11 @@ public class OpenSubtitlesApiHelper {
                     String responseBody = response.body().string();
                     JSONObject jsonResponse = new JSONObject(responseBody);
                     String authToken = jsonResponse.optString("token", "");
-                    if (authToken.isEmpty()) {
+                    if (jsonResponse.isNull("token") || authToken.trim().isEmpty()) {
                         log.warn("login: no token in response");
                         invalidToken();
                         return false;
                     }
-                    if (log.isDebugEnabled()) log.debug("login: token = {}", authToken);
                     // Check if "base_url" is present in the response
                     setBaseUrl(jsonResponse.optString("https://"+"base_url", API_BASE_URL));
                     // Check if "user" object is present in the response
@@ -230,7 +233,6 @@ public class OpenSubtitlesApiHelper {
                         if (log.isDebugEnabled()) log.debug("auth: allowed_downloads={}, level={}, vip={}", allowedDownloads, level, vip);
                     }
                     if (authToken != null) {
-                        if (log.isDebugEnabled()) log.debug("auth: authentication successful token={}", authToken);
                         setAuthToken(authToken);
                         authenticated = true;
                         return true;
@@ -240,7 +242,7 @@ public class OpenSubtitlesApiHelper {
                 }
             }
         } catch (JSONException e) {
-            log.error("login: caught JSONException", e);
+            log.warn("login: invalid response");
         }
         invalidToken();
         return false;
@@ -528,7 +530,6 @@ public class OpenSubtitlesApiHelper {
                     case RESULT_CODE_OK -> {
                         if (log.isDebugEnabled()) log.debug("getDownloadSubtitleLink: remaining downloads={}, number of downloads={}", remainingDownloads, numberDownloads);
                         String subtitleLink = jsonResponse.optString("link", null);
-                        if (log.isDebugEnabled()) log.debug("getDownloadSubtitleLink: found link {}", subtitleLink);
                         return subtitleLink;
                     }
                     case RESULT_CODE_TOKEN_EXPIRED -> {
