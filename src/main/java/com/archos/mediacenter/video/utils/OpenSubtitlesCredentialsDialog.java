@@ -23,7 +23,6 @@ import android.os.Looper;
 import android.text.method.HideReturnsTransformationMethod;
 import android.text.method.PasswordTransformationMethod;
 import android.view.View;
-import android.view.View.OnClickListener;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.Toast;
@@ -31,11 +30,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.DialogFragment;
 
-import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
@@ -43,19 +38,15 @@ import java.util.concurrent.Executors;
 
 public class OpenSubtitlesCredentialsDialog extends DialogFragment {
 
-    private static final Logger log = LoggerFactory.getLogger(OpenSubtitlesCredentialsDialog.class);
-
-    final public static String OPENSUBTITLES_USERNAME = "OPENSUBTITLES_USERNAME";
-    final public static String OPENSUBTITLES_PASSWORD = "OPENSUBTITLES_PASSWORD";
+    final public static String OPENSUBTITLES_USERNAME = OpenSubtitlesApiHelper.OPENSUBTITLES_USERNAME;
+    final public static String OPENSUBTITLES_PASSWORD = OpenSubtitlesApiHelper.OPENSUBTITLES_PASSWORD;
 
     final private static String USERNAME = "username";
     final private static String PASSWORD = "password";
 
-    private AlertDialog mDialog;
     private SharedPreferences mPreferences;
     private String mUsername = "";
     private String mPassword = "";
-    private OnClickListener mOnCancelClickListener;
 
     public OpenSubtitlesCredentialsDialog() {
     }
@@ -68,7 +59,7 @@ public class OpenSubtitlesCredentialsDialog extends DialogFragment {
             mPassword = args.getString(PASSWORD, "");
         }
 
-        mPreferences = getContext().getApplicationContext().getSharedPreferences("opensubtitles_credentials", Context.MODE_PRIVATE);
+        mPreferences = getContext().getApplicationContext().getSharedPreferences(OpenSubtitlesApiHelper.OS_PREFS_NAME, Context.MODE_PRIVATE);
 
         if(mUsername.isEmpty()) // get previous username if it exists
             mUsername = mPreferences.getString(OPENSUBTITLES_USERNAME, "");
@@ -86,69 +77,59 @@ public class OpenSubtitlesCredentialsDialog extends DialogFragment {
         usernameEt.setText(mUsername);
         passwordEt.setText(mPassword);
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(getActivity())
+        AlertDialog dialog = new AlertDialog.Builder(requireActivity())
                 .setTitle(R.string.dialog_subloader_credentials)
                 .setView(v)
-                .setNegativeButton(android.R.string.cancel, (dialogInterface, i) -> {
-                    if (mOnCancelClickListener != null)
-                        mOnCancelClickListener.onClick(null);
-                })
-                .setPositiveButton(android.R.string.ok, (dialog, id) -> {
-                    if (!usernameEt.getText().toString().isEmpty()) {
-                        final String username = usernameEt.getText().toString();
-                        final String password = passwordEt.getText().toString();
-                        new ValidateCredentialsTask(getActivity().getString(R.string.opensubtitles_api_key), username, password).execute();
-                    }
-                    if (usernameEt.getText().toString().isEmpty() || passwordEt.getText().toString().isEmpty())
-                        Toast.makeText(getActivity(), getString(R.string.dialog_subloader_credentials_empty), Toast.LENGTH_SHORT).show();
-                });
-        mDialog = builder.create();
-        return mDialog;
-    }
-
-    private void storeCredentials(String username, String password) {
-        mPreferences.edit().putString(OPENSUBTITLES_USERNAME, username).apply();
-        mPreferences.edit().putString(OPENSUBTITLES_PASSWORD, password).apply();
-    }
-
-    private class ValidateCredentialsTask {
-        private final String apiKey;
-        private final String username;
-        private final String password;
-        private final ExecutorService executor = Executors.newSingleThreadExecutor();
-        private final Handler handler = new Handler(Looper.getMainLooper());
-
-        ValidateCredentialsTask(String apiKey, String username, String password) {
-            this.apiKey = apiKey;
-            this.username = username;
-            this.password = password;
-        }
-
-        void execute() {
-            executor.execute(() -> {
-                boolean credentialsValid;
-                try {
-                    credentialsValid = OpenSubtitlesApiHelper.login(apiKey, username, password);
-                } catch (IOException e) {
-                    log.error("ValidateCredentialsTask: caught IOException");
-                    credentialsValid = false;
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            View ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            ok.setOnClickListener(button -> {
+                String username = usernameEt.getText().toString().trim();
+                String password = passwordEt.getText().toString();
+                if (username.isEmpty() || password.trim().isEmpty()) {
+                    Toast.makeText(requireContext(), R.string.dialog_subloader_credentials_empty, Toast.LENGTH_SHORT).show();
+                    return;
                 }
-                final boolean valid = credentialsValid;
-                handler.post(() -> {
-                    if (valid) {
-                        storeCredentials(username, password);
-                        OpenSubtitlesApiHelper.persistStatus(CustomApplication.getAppContext(),
-                                OpenSubtitlesApiHelper.OS_STATUS_OK, -1, -1, "");
-                    } else {
-                        storeCredentials("", "");
-                        OpenSubtitlesApiHelper.persistStatus(CustomApplication.getAppContext(),
-                                OpenSubtitlesApiHelper.OS_STATUS_BAD_CREDENTIALS, -1, -1, "");
-                        Toast.makeText(CustomApplication.getAppContext(), R.string.toast_subloader_login_failed, Toast.LENGTH_SHORT).show();
-                    }
-                });
-                executor.shutdown();
+                ok.setEnabled(false);
+                usernameEt.setEnabled(false);
+                passwordEt.setEnabled(false);
+                verify(dialog, usernameEt, passwordEt, username, password);
             });
-        }
+        });
+        return dialog;
     }
 
+    private void verify(AlertDialog dialog, EditText usernameEt, EditText passwordEt, String username, String password) {
+        String key = getString(R.string.opensubtitles_api_key);
+        Handler handler = new Handler(Looper.getMainLooper());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        executor.execute(() -> {
+            try {
+                OpenSubtitlesApiHelper.VerifiedLogin result = OpenSubtitlesApiHelper.verifyLogin(key, username, password);
+                handler.post(() -> {
+                    if (getDialog() != dialog || !dialog.isShowing()) return;
+                    if (result == null) {
+                        showError(dialog, usernameEt, passwordEt, R.string.toast_subloader_login_failed);
+                        return;
+                    }
+                    result.activate();
+                    OpenSubtitlesApiHelper.saveVerifiedAccount(mPreferences, username, password);
+                    dismissAllowingStateLoss();
+                });
+            } catch (IOException e) {
+                handler.post(() -> showError(dialog, usernameEt, passwordEt, R.string.opensubtitles_summary_service_unavailable));
+            }
+        });
+        executor.shutdown();
+    }
+
+    private void showError(AlertDialog dialog, EditText usernameEt, EditText passwordEt, int message) {
+        if (getDialog() != dialog || !dialog.isShowing()) return;
+        usernameEt.setEnabled(true);
+        passwordEt.setEnabled(true);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+        Toast.makeText(dialog.getContext(), message, Toast.LENGTH_SHORT).show();
+    }
 }
