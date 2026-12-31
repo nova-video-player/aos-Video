@@ -18,12 +18,13 @@ final class LibraryQueries {
 
     static String nonScrapedCount(String filters) {
         // Match the browser even when a scraper ID is stale or the linked show is missing.
-        return "SELECT COUNT(*) FROM files f WHERE " + VISIBLE
+        return "SELECT COUNT(*) FROM files f"
+                + " LEFT JOIN movie m ON m.video_id = f._id"
+                + " LEFT JOIN episode e ON e.video_id = f._id"
+                + " LEFT JOIN show s ON s._id = e.show_episode"
+                + " WHERE m._id IS NULL AND s._id IS NULL AND " + VISIBLE
                 + (filters.isEmpty() ? "" : " AND " + filters)
-                + " AND f._data NOT LIKE ?"
-                + " AND NOT EXISTS (SELECT 1 FROM movie m WHERE m.video_id = f._id)"
-                + " AND NOT EXISTS (SELECT 1 FROM episode e JOIN show s ON s._id = e.show_episode"
-                + " WHERE e.video_id = f._id)";
+                + " AND f._data NOT LIKE ?";
     }
 
     private static final String SHOW_ROWS = "group_concat(s._id) AS list, "
