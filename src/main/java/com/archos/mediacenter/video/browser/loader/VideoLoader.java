@@ -188,7 +188,7 @@ public abstract class VideoLoader extends CursorLoader implements CompatAndSDKCu
 
     });
     protected boolean mIsDetailed;
-    private boolean mForceHideVideos;
+    protected boolean mForceHideVideos;
     // used by BrowserAllTVShow and BrowserBySeason
 
     public static String[] concatTwoStringArrays(String[] s1, String[] s2){

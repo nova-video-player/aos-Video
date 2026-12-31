@@ -15,20 +15,27 @@
 package com.archos.mediacenter.video.browser.loader;
 
 import android.content.Context;
+import android.database.Cursor;
 import android.net.Uri;
 import android.util.Log;
+
+import androidx.loader.content.Loader;
 
 import com.archos.mediaprovider.video.LoaderUtils;
 import com.archos.mediaprovider.video.VideoStore;
 
 /**
- * Load the 100 latest videos
+ * Load the 50 latest videos
  * Created by vapillon on 10/04/15.
  */
 public class LastAddedLoader extends VideoLoader {
 
     private static final String TAG = "LastAddedLoader";
     private static final boolean DBG = false;
+
+    private static final int LIMIT = 50;
+    private static final int RECENT_WINDOW = 2048;
+    private final boolean smart = LoaderUtils.isSmartRecentlyRows();
 
     public LastAddedLoader(Context context) {
         super(context);
@@ -37,7 +44,7 @@ public class LastAddedLoader extends VideoLoader {
         // only updates the CursorLoader on data change every 10s since used only in MainFragment as nonScraped box presence
         if (VideoLoader.ALLVIDEO_THROTTLE) setUpdateThrottle(VideoLoader.ALLVIDEO_THROTTLE_DELAY);
         // When smart mode is enabled, add GROUP BY and HAVING via URI query parameters
-        if (LoaderUtils.isSmartRecentlyRows()) {
+        if (smart) {
             Uri baseUri = getUri();
             Uri.Builder builder = baseUri.buildUpon();
             builder.appendQueryParameter("group", "COALESCE(" + VideoStore.Video.VideoColumns.SCRAPER_M_IMDB_ID + ", " + VideoStore.Video.VideoColumns.SCRAPER_S_IMDB_ID + ")");
@@ -48,11 +55,46 @@ public class LastAddedLoader extends VideoLoader {
     }
 
     @Override
+    public Loader<Cursor> getV4CursorLoader(boolean detailed, boolean hideWatchedVideos) {
+        // Keep the same smart query and fallback for the phone browser.
+        mIsDetailed = detailed;
+        mForceHideVideos = hideWatchedVideos;
+        setProjection(getProjection());
+        setSelection(getSelection());
+        return this;
+    }
+
+    @Override
+    public Cursor loadInBackground() {
+        if (!smart) return super.loadInBackground();
+
+        // Use the date index before joining the full video view. Include the whole
+        // cutoff date so files from one bulk import cannot be split across the window.
+        String selection = getSelection();
+        setSelection(selection + " AND _id IN (SELECT _id FROM files WHERE date_added IS NOT NULL"
+                + " AND date_added >= (SELECT date_added FROM files WHERE date_added IS NOT NULL"
+                + " ORDER BY date_added DESC LIMIT 1 OFFSET " + (RECENT_WINDOW - 1) + "))");
+        Cursor recent;
+        try {
+            recent = super.loadInBackground();
+        } finally {
+            setSelection(selection);
+        }
+        // At 50 distinct eligible IMDb groups no older file can affect the result.
+        // Small libraries, sparse matches and many episodes of one show need the full query.
+        if (recent != null) {
+            if (recent.getCount() >= LIMIT) return recent;
+            recent.close();
+        }
+        return super.loadInBackground();
+    }
+
+    @Override
     public String getSelection() {
         StringBuilder sb = new StringBuilder();
         sb.append(super.getSelection());
 
-        if (LoaderUtils.isSmartRecentlyRows()) {
+        if (smart) {
             //If we have played it at all (watched or started), it's not new anymore - it will show in Last Played!
             if (sb.length() > 0) sb.append(" AND ");
             sb.append(VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED + "=0");
@@ -65,13 +107,13 @@ public class LastAddedLoader extends VideoLoader {
     @Override
     public String getSortOrder() {
         String sortOrder;
-        if (LoaderUtils.isSmartRecentlyRows()) {
+        if (smart) {
             sortOrder = "MAX(" + VideoStore.MediaColumns.DATE_ADDED + ") DESC, "
                     + "COALESCE(" + VideoStore.Video.VideoColumns.SCRAPER_M_RELEASE_DATE + ", "
                     + "date(" + VideoStore.Video.VideoColumns.SCRAPER_E_AIRED + "/1000, 'unixepoch')) DESC "
-                    + "LIMIT 50";
+                    + "LIMIT " + LIMIT;
         } else {
-            sortOrder = VideoStore.MediaColumns.DATE_ADDED + " DESC LIMIT 50";
+            sortOrder = VideoStore.MediaColumns.DATE_ADDED + " DESC LIMIT " + LIMIT;
         }
         if (DBG) Log.d(TAG, "getSortOrder() returned: " + sortOrder);
         return sortOrder;
