@@ -92,7 +92,7 @@ public class ScannerAndScraperProgress {
     public void resume() {
         if (log.isDebugEnabled()) log.debug("resume: view visible");
         mGeneralVisibility = View.VISIBLE;
-        updateCount();
+        updateCount(isNetworkScanInProgress());
         updateVisibility();
         mRepeatHandler.removeCallbacks(mRepeatRunnable);
         mRepeatHandler.post(mRepeatRunnable);
@@ -108,21 +108,27 @@ public class ScannerAndScraperProgress {
         }
     }
 
+    private static boolean isNetworkScanInProgress() {
+        // A rescan batch includes shares still connecting, before their SCAN_STARTED broadcast.
+        return AutoScrapeService.getNetworkScanCount() > 0 || NetworkScannerReceiver.isScannerWorking();
+    }
+
     private Runnable mRepeatRunnable = new Runnable() {
         @Override
         public void run() {
-            boolean scanningOnGoing = NetworkScannerReceiver.isScannerWorking()
+            boolean networkScan = isNetworkScanInProgress();
+            boolean scanningOnGoing = networkScan
                     || LoaderUtils.getScrapeInProgress()
                     || AutoScrapeService.isNfoExportInProgress()
                     || AllCollectionScrapeService.isCollectionScrapeInProgress()
                     || ImportState.VIDEO.isInitialImport()
                     || ImportState.VIDEO.isRegularImport();
             mStatusVisibility = scanningOnGoing ? View.VISIBLE : View.GONE;
-            if (log.isTraceEnabled()) log.trace("mRepeatRunnable: visibility {} because scanningOngoing {} due to networkScanner {} due to autoScrapeService {} due to nfoExport {} due to isInitialImport {} due to isRegularImport {}", mStatusVisibility, scanningOnGoing, NetworkScannerReceiver.isScannerWorking(), LoaderUtils.getScrapeInProgress(), AutoScrapeService.isNfoExportInProgress(), ImportState.VIDEO.isInitialImport(), ImportState.VIDEO.isRegularImport());
+            if (log.isTraceEnabled()) log.trace("mRepeatRunnable: visibility {} because scanningOngoing {} due to networkScanner {} due to autoScrapeService {} due to nfoExport {} due to isInitialImport {} due to isRegularImport {}", mStatusVisibility, scanningOnGoing, networkScan, LoaderUtils.getScrapeInProgress(), AutoScrapeService.isNfoExportInProgress(), ImportState.VIDEO.isInitialImport(), ImportState.VIDEO.isRegularImport());
             if (mContext instanceof Activity) {
                 ActiveOperationMonitor.updateKeepScreenOn((Activity) mContext);
             }
-            updateCount();
+            updateCount(networkScan);
             updateVisibility();
             mRepeatHandler.postDelayed(this, REPEAT_PERIOD_MS);
         }
@@ -139,12 +145,12 @@ public class ScannerAndScraperProgress {
     }
 
     /** update the counter TextView and badge */
-    private void updateCount() {
+    private void updateCount(boolean networkScan) {
         String badge = "";
         int count = 0;
         int textColor = mDefaultTextColor;
 
-        if (NetworkScannerReceiver.isScannerWorking()) {
+        if (networkScan) {
             if (NetworkScannerServiceVideo.isDeleting()) {
                 badge = mBadgeDomainNetwork + ":" + mBadgeOpDelete;
                 count = NetworkScannerServiceVideo.getRemainingDeletesCount();
