@@ -1038,4 +1038,6 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Продолжить просмотр на главном экране</string>
     <string name="preferences_enable_watch_next_summary">В строке «Продолжить просмотр» на Android TV / Google TV отображаются частично просмотренные видео и следующие серии</string>
+    <string name="select_audio_file">Выбрать аудиофайл</string>
+    <string name="no_audio_files">В этой папке нет аудиофайлов</string>
 </resources>

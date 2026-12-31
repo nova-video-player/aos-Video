@@ -499,7 +499,7 @@ public class SubtitleManager {
         return NUMBERED_COPY.matcher(stripExtensionFromName(suffix)).matches() || languageOnly(suffix);
     }
 
-    private static List<MetaFile2> listDirectory(Uri parent) {
+    static List<MetaFile2> listDirectory(Uri parent) {
         if (parent == null) return Collections.emptyList();
         try {
             List<MetaFile2> entries = RawListerFactoryWithUpnp.getRawListerForUrl(parent).getFileList();
@@ -510,7 +510,7 @@ public class SubtitleManager {
         return Collections.emptyList();
     }
 
-    private static boolean isLanguageDirectory(String name) {
+    static boolean isLanguageDirectory(String name) {
         return name != null && languageOnly(name + ".srt");
     }
 
@@ -530,7 +530,7 @@ public class SubtitleManager {
         List<String> otherVideos = new ArrayList<>();
         for (MetaFile2 entry : entries) {
             String mime = MimeUtils.guessMimeTypeFromExtension(entry.getExtension());
-            if (entry.isFile() && mime != null && mime.startsWith("video/")) {
+            if (entry.isFile() && !ExternalAudio.isAudioFile(entry) && mime != null && mime.startsWith("video/")) {
                 String other = stripExtensionFromName(entry.getName());
                 if (!other.equalsIgnoreCase(stem)) otherVideos.add(other);
             }

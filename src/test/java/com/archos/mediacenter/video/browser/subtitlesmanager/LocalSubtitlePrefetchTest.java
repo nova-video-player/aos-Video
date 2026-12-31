@@ -62,6 +62,24 @@ public class LocalSubtitlePrefetchTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
+    public void externalAudioUsesTheEpisodeStemAndShortLabels() throws Exception {
+        Uri video = Uri.fromFile(folder.newFile("Show.S01E01.mkv"));
+        folder.newFolder("en");
+        folder.newFile("en/Show.S01E01.ac3");
+        folder.newFile("en/Show.S01E02.ac3");
+        folder.newFile("Show.S01E01.Part2.mkv");
+        folder.newFile("en/Show.S01E01.Part2.eng.ac3");
+        folder.newFile("en/English.ac3");
+        folder.newFile("SHOW.S01E01.commentary.mka");
+        folder.newFile("Show.S01E01.eng.ac3");
+        folder.newFile("Show.S01E010.ac3");
+
+        assertEquals(new HashSet<>(Arrays.asList("en", "commentary", "eng")),
+                new HashSet<>(ExternalAudio.find(video).values()));
+        assertEquals(3, ExternalAudio.find(video).size());
+    }
+
+    @Test
     public void languageFoldersKeepSameNamedTracksSeparateAndStayWithinTheEpisode() throws Exception {
         Uri video = Uri.fromFile(folder.newFile("Show.S01E01.mkv"));
         folder.newFile("Show.S01E02.mkv");
