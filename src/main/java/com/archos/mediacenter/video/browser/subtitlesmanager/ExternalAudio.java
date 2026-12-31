@@ -19,6 +19,8 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class ExternalAudio {
+    // AVOS AUDIO_TRACK_MAX includes embedded streams.
+    private static final int MAX_AUDIO_FILES = 32;
     private static final List<String> EXTENSIONS = Arrays.asList("ac3", "eac3", "ec3", "dts", "dtshd",
             "mka", "m4a", "mp3", "flac", "wav", "aac", "ogg", "opus");
 
@@ -81,7 +83,7 @@ public final class ExternalAudio {
                 .thenComparing(MetaFile2::getName, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(MetaFile2::getName));
         for (MetaFile2 file : ordered) {
-            if (tracks.size() >= 16) return;
+            if (tracks.size() >= MAX_AUDIO_FILES) return;
             String name = Normalizer.normalize(file.getName(), Normalizer.Form.NFC);
             if (!VideoUtils.isSafeFileName(name) || name.startsWith(".")) continue;
             if (file.isDirectory()) {

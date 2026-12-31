@@ -50,6 +50,7 @@ import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -365,22 +366,28 @@ public class SubtitleManager {
 
     static Map<String, MetaFile2> cacheTargets(String stem, List<MetaFile2> subs) {
         Map<String, MetaFile2> targets = new LinkedHashMap<>();
-        for (MetaFile2 sub : subs) {
+        // Give explicit names priority and keep numbering stable across SMB listing orders.
+        List<MetaFile2> ordered = new ArrayList<>(subs);
+        ordered.sort(Comparator.comparing((MetaFile2 sub) -> !FileUtils.matchesSubtitleStem(sub.getName(), stem))
+                .thenComparing(sub -> sub.getUri().toString()));
+        Set<Uri> seen = new HashSet<>();
+        for (MetaFile2 sub : ordered) {
             String name = sub.getName();
-            if (!VideoUtils.isSafeFileName(name)) continue;
+            if (!VideoUtils.isSafeFileName(name) || !seen.add(sub.getUri())) continue;
             boolean named = FileUtils.matchesSubtitleStem(name, stem);
             String suffix = named ? name.substring(stem.length()) : "." + name;
             Uri parent = FileUtils.getParentUrl(sub.getUri());
-            if (parent != null && stripExtensionFromName(name).equalsIgnoreCase(stem)) {
-                String language = parent.getLastPathSegment();
-                if (isLanguageDirectory(language)) suffix = "." + language + suffix;
+            String language = parent == null ? null : parent.getLastPathSegment();
+            if (language != null && VideoUtils.isSafeFileName(language) && isLanguageDirectory(language)
+                    && !suffix.toLowerCase(Locale.ROOT).startsWith("." + language.toLowerCase(Locale.ROOT) + ".")) {
+                suffix = "." + language + suffix;
             }
             String target = stem + suffix;
-            // Prefer an explicitly named subtitle when it collides with a generic one.
-            MetaFile2 previous = targets.get(target);
-            if (previous == null || (named && !FileUtils.matchesSubtitleStem(previous.getName(), stem))) {
-                targets.put(target, sub);
+            int copy = 2;
+            while (targets.containsKey(target)) {
+                target = stripExtensionFromName(stem + suffix) + "." + copy++ + "." + sub.getExtension();
             }
+            targets.put(target, sub);
         }
         return targets;
     }

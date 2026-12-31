@@ -746,11 +746,11 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
             if (log.isDebugEnabled()) log.debug("onResume: mResumeFromPlayer");
             LoaderManager.getInstance(this).restartLoader(1, null, this);
 
-            if (mSubtitleFilesListerTask !=null) {
-                mSubtitleFilesListerTask.cancel();
-            }
-            mSubtitleFilesListerTask = new SubtitleFilesListerTask(getActivity());
-            mSubtitleFilesListerTask.execute(mVideo);
+        }
+
+        if (mVideo != null && mDetailsOverviewRow != null
+                && (mVideo.getMetadata() == null || !mSubtitleListCache.containsKey(mVideo.getFileUri()))) {
+            loadTrackDetails(mVideo);
         }
 
         // reset flags
@@ -1629,36 +1629,7 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
             mBackdropController.replace(video);
         }
 
-        // Check subtitles. Better to do it before VideoInfoTask because it should be quicker and it is displayed higher in the Fragment
-        if(mSubtitleListCache.get(video.getFileUri())==null) {
-            if (mSubtitleFilesListerTask == null || !mSubtitleFilesListerTask.isLoading(video)) {
-                if (mSubtitleFilesListerTask != null) mSubtitleFilesListerTask.cancel();
-                mSubtitleFilesListerTask = new SubtitleFilesListerTask(getActivity());
-                mSubtitleFilesListerTask.execute(video);
-            }
-        } else {
-            updateSubtitleRowWhenReady();
-        }
-
-        // Start the video info task only now that the DB UI is ready to setup
-        // special case : for upnp:// we need the streaming uri (http)
-        String path = video.getFilePath();
-        if(mVideoMetadateCache.containsKey(path)){
-            video.setMetadata(mVideoMetadateCache.get(path));
-            updateMetadataWhenReady();
-            updateSubtitleRowWhenReady();
-
-        }
-        // A DB/poster reload for the same URI can reuse the provisional overview's work.
-        if (mVideoInfoTask == null || !mVideoInfoTask.isLoading(video)) {
-            if (mVideoInfoTask != null) mVideoInfoTask.cancel();
-            // Do not execute file info task when torrent file.
-            if (video.getFileUri() == null || mLaunchedFromPlayer
-                    || !FileUtils.getName(video.getFileUri()).endsWith("torrent")) {
-                mVideoInfoTask = new VideoInfoTask();
-                mVideoInfoTask.execute(video);
-            }
-        }
+        loadTrackDetails(video);
 
         if (poster == null) {
             if (log.isDebugEnabled()) log.debug("fullyReloadVideo: no poster, generate it");
@@ -1783,6 +1754,39 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
         void cancel() {
             isCancelled = true;
             executor.shutdownNow();
+        }
+    }
+
+    private void loadTrackDetails(Video video) {
+        // Check subtitles. Better to do it before VideoInfoTask because it should be quicker and it is displayed higher in the Fragment
+        if(mSubtitleListCache.get(video.getFileUri())==null) {
+            if (mSubtitleFilesListerTask == null || !mSubtitleFilesListerTask.isLoading(video)) {
+                if (mSubtitleFilesListerTask != null) mSubtitleFilesListerTask.cancel();
+                mSubtitleFilesListerTask = new SubtitleFilesListerTask(getActivity());
+                mSubtitleFilesListerTask.execute(video);
+            }
+        } else {
+            updateSubtitleRowWhenReady();
+        }
+
+        // Start the video info task only now that the DB UI is ready to setup
+        // special case : for upnp:// we need the streaming uri (http)
+        String path = video.getFilePath();
+        if(mVideoMetadateCache.containsKey(path)){
+            video.setMetadata(mVideoMetadateCache.get(path));
+            updateMetadataWhenReady();
+            updateSubtitleRowWhenReady();
+
+        }
+        // A DB/poster reload for the same URI can reuse the provisional overview's work.
+        if (mVideoInfoTask == null || !mVideoInfoTask.isLoading(video)) {
+            if (mVideoInfoTask != null) mVideoInfoTask.cancel();
+            // Do not execute file info task when torrent file.
+            if (video.getFileUri() == null || mLaunchedFromPlayer
+                    || !FileUtils.getName(video.getFileUri()).endsWith("torrent")) {
+                mVideoInfoTask = new VideoInfoTask();
+                mVideoInfoTask.execute(video);
+            }
         }
     }
 

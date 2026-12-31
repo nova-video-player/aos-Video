@@ -62,6 +62,30 @@ public class LocalSubtitlePrefetchTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
+    public void audioDiscoveryIncludesFilesBeyondSixteen() throws Exception {
+        Uri video = Uri.fromFile(folder.newFile("Movie.mkv"));
+        for (int i = 0; i < 20; i++) folder.newFile("Movie.track" + i + ".ac3");
+        assertEquals(20, ExternalAudio.find(video).size());
+    }
+
+    @Test
+    public void identicalTaggedTracksKeepLanguageAndStableCopyNumbers() throws Exception {
+        Uri video = Uri.fromFile(folder.newFile("Show.S03E01.mkv"));
+        for (String language : Arrays.asList("ru", "en", "fr")) {
+            folder.newFolder(language);
+            folder.newFile(language + "/Show.S03E01.forced.srt");
+        }
+        folder.newFolder("Subs", "en");
+        folder.newFile("Subs/en/Show.S03E01.forced.srt");
+        List<MetaFile2> subs = SubtitleManager.getSubtitleList(video);
+        Map<String, MetaFile2> targets = SubtitleManager.cacheTargets("Show.S03E01", subs);
+        assertEquals(new HashSet<>(Arrays.asList("Show.S03E01.ru.forced.srt", "Show.S03E01.en.forced.srt",
+                "Show.S03E01.fr.forced.srt", "Show.S03E01.en.forced.2.srt")), targets.keySet());
+        Collections.reverse(subs);
+        assertEquals(targets, SubtitleManager.cacheTargets("Show.S03E01", subs));
+    }
+
+    @Test
     public void externalAudioUsesTheEpisodeStemAndShortLabels() throws Exception {
         Uri video = Uri.fromFile(folder.newFile("Show.S01E01.mkv"));
         folder.newFolder("en");
@@ -366,7 +390,8 @@ public class LocalSubtitlePrefetchTest {
         assertEquals(2, subs.size());
         for (int i = 0; i < 2; i++) {
             Map<String, MetaFile2> targets = SubtitleManager.cacheTargets("Movie", subs);
-            assertEquals(1, targets.size());
+            assertEquals(2, targets.size());
+            assertEquals("en.srt", targets.get("Movie.en.2.srt").getName());
             assertEquals("Movie.en.srt", targets.get("Movie.en.srt").getName());
             Collections.reverse(subs);
         }
