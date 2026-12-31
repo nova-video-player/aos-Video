@@ -41,7 +41,7 @@ public class LibraryQueriesTest {
         db.beginTransaction();
         previousHide = LoaderUtils.mMustHideWatchedVideo;
         LoaderUtils.mMustHideWatchedVideo = false;
-        for (String table : new String[]{"episode", "show", "movie", "movie_collection", "files"}) {
+        for (String table : new String[]{"belongs_show", "episode", "show", "movie", "movie_collection", "files", "genre"}) {
             db.delete(table, null, null);
         }
         db.execSQL("INSERT INTO files(_id,remote_id,_data,title,media_type,volume_hidden,Archos_hiddenByUser,"
