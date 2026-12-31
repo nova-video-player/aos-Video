@@ -510,6 +510,11 @@
     <string name="preferences_tv_refreshrate_switch_mode_selection">Sélection du mode d\'affichage correspondant aux fps de la vidéo</string>
     <string name="preferences_tv_refreshrate_switch_match_frame_rate">Fonctionnalité d\'Android 12+ d\'adaptation à la fréquence d\'images de la vidéo</string>
     <string name="preference_dolby_vision_mode">Mode Dolby Vision</string>
+    <string name="preference_adaptive_playback">Optimisation du décodeur matériel</string>
+    <string name="adaptive_playback_auto_summary">Automatique. Activer la lecture adaptative pour des appareils et des formats vidéo spécifiques.</string>
+    <string name="adaptive_playback_on_summary">Activé. Indiquer au décodeur la taille de la vidéo et la fréquence d’images précise, et informez-le lorsque la vitesse de lecture change.</string>
+    <string name="adaptive_playback_off_summary">Désactivé. Utiliser les paramètres de décodage standard. Essayez cette option si la lecture est saccadée ou si l\'image semble déformée.</string>
+    <string name="adaptive_playback_enabled">Activé</string>
     <string name="preference_force_dolby_vision">Forcer Dolby Vision</string>
     <string name="preference_remove_dolby_vision">Désactiver dolby vision</string>
     <string name="preference_cutout_short_edges">Vidéo plein écran même en présence d\'encoche</string>
@@ -805,6 +810,8 @@
     <string name="trakt_device_auth_error">Échec d\'authentification. Veuillez réessayer.</string>
     <string name="trakt_device_auth_invalid_code">Impossible d\'obtenir un code d\'appareil valide de Trakt. Veuillez réessayer.</string>
     <string name="trakt_device_auth_timeout">Le code a expiré. Veuillez réessayer.</string>
+    <string name="trakt_device_auth_denied">Autorisation refusée.</string>
+    <string name="trakt_device_auth_unavailable">Trakt est indisponible. Réessayer plus tard.</string>
     <string name="trakt_account_locked">Compte Trakt verrouillé. Déverrouillez sur trakt.tv ou essayez plus tard.</string>
     <string name="trakt_social_signin_unsupported">Connectez-vous avec Google/Facebook/Apple n\'est pas pris en charge ici. Veuillez vous connecter avec votre nom d\'utilisateur et votre mot de passe Trakt.</string>
     <string name="connect_trakt">Connexion à Trakt</string>
