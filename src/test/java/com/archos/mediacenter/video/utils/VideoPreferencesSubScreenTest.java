@@ -24,6 +24,7 @@ import android.app.Application;
 import android.content.SharedPreferences;
 
 import androidx.preference.CheckBoxPreference;
+import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceManager;
 import androidx.preference.PreferenceScreen;
@@ -114,6 +115,40 @@ public class VideoPreferencesSubScreenTest {
                 activity.getSupportFragmentManager().popBackStackImmediate();
                 assertEquals(app.getString(R.string.preferences), activity.getTitle().toString());
             }
+        }
+    }
+
+    @Test
+    public void adaptivePlaybackDefaultsToAutomaticAndFollowsTheSavedSelection() {
+        Application app = ApplicationProvider.getApplicationContext();
+        ArchosUtils.setGlobalContext(app);
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
+        String key = VideoPreferencesCommon.KEY_ADAPTIVE_PLAYBACK;
+        try (MockedStatic<CustomApplication> application = mockStatic(CustomApplication.class);
+             ActivityController<VideoPreferencesActivity> controller = Robolectric.buildActivity(VideoPreferencesActivity.class)) {
+            application.when(CustomApplication::getAppContext).thenReturn(app);
+            assertEquals(0, CodecDiscovery.getAdaptivePlaybackMode());
+            controller.setup();
+            VideoPreferencesActivity activity = controller.get();
+            var fragments = activity.getSupportFragmentManager();
+            var root = (VideoPreferencesFragment) fragments.findFragmentById(R.id.preferencesFragment);
+            activity.onPreferenceStartScreen(root, root.findPreference(VideoPreferencesCommon.KEY_VIDEO_CATEGORY));
+            fragments.executePendingTransactions();
+            var video = (VideoPreferencesFragment) fragments.findFragmentById(R.id.preferencesFragment);
+            ListPreference mode = video.findPreference(key);
+            assertTrue(mode.isVisible());
+            assertEquals("auto", mode.getValue());
+            int[] expected = {0, 1, -1};
+            int[] summaries = {R.string.adaptive_playback_auto_summary, R.string.adaptive_playback_on_summary,
+                    R.string.adaptive_playback_off_summary};
+            for (int i = 0; i < expected.length; i++) {
+                mode.setValueIndex(i);
+                assertEquals(mode.getValue(), prefs.getString(key, null));
+                assertEquals(expected[i], CodecDiscovery.getAdaptivePlaybackMode());
+                assertEquals(app.getString(summaries[i]), mode.getSummary());
+            }
+            prefs.edit().putString(key, "unknown").apply();
+            assertEquals(0, CodecDiscovery.getAdaptivePlaybackMode());
         }
     }
 
