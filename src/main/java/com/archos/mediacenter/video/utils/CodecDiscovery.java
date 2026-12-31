@@ -23,6 +23,7 @@ import android.media.MediaCodecList;
 import android.media.Spatializer;
 import android.os.Build;
 import android.view.Display;
+import androidx.preference.PreferenceManager;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -305,6 +306,17 @@ public class CodecDiscovery {
 
     public static void setPlaybackDisplay(Display display) {
         playbackDisplay = display;
+    }
+
+    // Called by AVOS when opening a decoder. Zero preserves the native device policy.
+    static int getAdaptivePlaybackMode() {
+        Context context = CustomApplication.getAppContext();
+        if (context == null) return 0;
+        String mode = PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(VideoPreferencesCommon.KEY_ADAPTIVE_PLAYBACK, "auto");
+        if ("on".equals(mode)) return 1;
+        if ("off".equals(mode)) return -1;
+        return 0;
     }
 
     private static int getPlaybackHdrCapabilities() {

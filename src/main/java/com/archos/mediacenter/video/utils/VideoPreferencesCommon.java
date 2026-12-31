@@ -145,6 +145,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String KEY_FORCE_AUDIO_PASSTHROUGH = "force_passthrough";
     public static final String KEY_PARSER_SYNC_MODE = "parser_sync_mode";
     public static final String KEY_DOLBY_VISION_MODE = "dolby_vision_mode";
+    public static final String KEY_ADAPTIVE_PLAYBACK = "adaptive_playback";
     public static final String KEY_DISABLE_DOLBY_VISION = "disable_dolby_vision";
     public static final String KEY_STREAM_BUFFER_SIZE = "stream_buffer_size";
     public static final String KEY_STREAM_MAX_IFRAME_SIZE = "stream_max_iframe_size";
@@ -694,8 +695,20 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         film.setSummary(available ? null : getString(R.string.film_50hz_requires_audio_speed));
     }
 
+    public static int adaptivePlaybackSummary(String mode) {
+        if ("on".equals(mode)) return R.string.adaptive_playback_on_summary;
+        if ("off".equals(mode)) return R.string.adaptive_playback_off_summary;
+        return R.string.adaptive_playback_auto_summary;
+    }
+
     private void setupVideoPreferences() {
         migrateDolbyVisionPreference(mSharedPreferences);
+
+        ListPreference adaptivePlayback = (ListPreference) findPreference(KEY_ADAPTIVE_PLAYBACK);
+        if (adaptivePlayback != null) {
+            adaptivePlayback.setSummaryProvider(preference ->
+                    getString(adaptivePlaybackSummary(adaptivePlayback.getValue())));
+        }
 
         mDecChoicePreferences = (ListPreference) findPreference(KEY_DEC_CHOICE);
         mForceSwDecPreferences = (CheckBoxPreference) findPreference(KEY_FORCE_SW);

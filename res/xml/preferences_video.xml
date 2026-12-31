@@ -63,6 +63,14 @@
             android:title="@string/preference_dolby_vision_mode"
             app:useSimpleSummaryProvider="true"
             app:iconSpaceReserved="false"/>
+        <ListPreference
+            android:defaultValue="auto"
+            android:dialogTitle="@string/preference_adaptive_playback"
+            android:entries="@array/pref_adaptive_playback_entries"
+            android:entryValues="@array/pref_adaptive_playback_values"
+            android:key="adaptive_playback"
+            android:title="@string/preference_adaptive_playback"
+            app:iconSpaceReserved="false"/>
         <CheckBoxPreference
             android:defaultValue="true"
             android:key="enable_cutout_mode_short_edges"

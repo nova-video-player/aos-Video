@@ -26,6 +26,7 @@ internal enum class SettingsChoice(val key: String) {
     UI_LANGUAGE(Classic.KEY_UI_LANG),
     REFRESH(Classic.KEY_ACTIVATE_REFRESHRATE_SWITCH),
     DOLBY_VISION(Classic.KEY_DOLBY_VISION_MODE),
+    ADAPTIVE_PLAYBACK(Classic.KEY_ADAPTIVE_PLAYBACK),
     VIDEO_DECODER(Classic.KEY_DEC_CHOICE),
     BUFFER(Classic.KEY_STREAM_BUFFER_SIZE),
     IFRAME(Classic.KEY_STREAM_MAX_IFRAME_SIZE),
@@ -72,6 +73,10 @@ internal fun SettingsState.options(context: Context, choice: SettingsChoice): Li
     val labels = context.resources.getStringArray(spec.labels)
     if (choice == SettingsChoice.ENCODING) labels[0] = PlaybackPreferences.defaultCodepageLabel(context)
     val values = context.resources.getStringArray(spec.values)
-    return values.zip(labels) { value, label -> SettingOption(value, label) }
+    return values.zip(labels) { value, label ->
+        val summary = if (choice == SettingsChoice.ADAPTIVE_PLAYBACK)
+            context.getString(Classic.adaptivePlaybackSummary(value)) else null
+        SettingOption(value, label, summary = summary)
+    }
         .filter { choice != SettingsChoice.PASSTHROUGH || audio.supports(it.value) }
 }

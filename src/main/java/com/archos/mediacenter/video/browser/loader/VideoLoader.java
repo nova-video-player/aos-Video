@@ -201,12 +201,6 @@ public abstract class VideoLoader extends CursorLoader implements CompatAndSDKCu
             result[tempIndex+i] = s2[i];
         return result;
     }
-    protected static String getTraktProjection(String traktType) {
-        return "CASE WHEN "
-                + "TOTAL(" + traktType + ") >= "
-                + "COUNT(" + VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE + ") "
-                + "THEN 1 ELSE 0 END AS " + traktType;
-    }
 
     public VideoLoader(Context context) {
         super(context);

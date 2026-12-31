@@ -239,6 +239,18 @@
         <item>Dolby Vision</item>
     </string-array>
 
+    <string-array name="pref_adaptive_playback_entries" translatable="false">
+        <item>@string/audio_decoder_auto</item>
+        <item>@string/adaptive_playback_enabled</item>
+        <item>@string/preferences_tv_refreshrate_switch_disabled</item>
+    </string-array>
+
+    <string-array name="pref_adaptive_playback_values" translatable="false">
+        <item>auto</item>
+        <item>on</item>
+        <item>off</item>
+    </string-array>
+
     <string-array name="pref_dolby_vision_mode_entries">
         <item>@string/ui_mode_auto</item>
         <item>@string/preference_remove_dolby_vision</item>

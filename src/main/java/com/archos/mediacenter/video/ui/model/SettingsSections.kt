@@ -131,6 +131,7 @@ internal fun SettingsSection.rows(state: SettingsState): List<SettingsRow> = bui
         SettingsSection.VIDEO -> {
             choice(SettingsChoice.REFRESH)
             choice(SettingsChoice.DOLBY_VISION)
+            choice(SettingsChoice.ADAPTIVE_PLAYBACK)
             toggle(SettingsToggle.PROJECTOR)
             if (state.isTv) toggle(SettingsToggle.AUTO_3D)
             if (state.advanced) {

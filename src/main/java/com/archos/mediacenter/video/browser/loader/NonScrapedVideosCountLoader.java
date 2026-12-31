@@ -25,13 +25,6 @@ import com.archos.mediaprovider.video.VideoStore;
  */
 public class NonScrapedVideosCountLoader extends VideoLoader {
 
-    private static final String TAG = "NonScrapedVideosCountLoader";
-
-    private static final String[] PROJECTION = {"count(*)"};
-
-    private static final String SELECTION = VideoStore.Video.VideoColumns.SCRAPER_MOVIE_ID + " IS NULL AND " +
-                                            VideoStore.Video.VideoColumns.SCRAPER_SHOW_ID + " IS NULL AND " +
-                                            VideoStore.MediaColumns.DATA + " NOT LIKE ?"; // not in camera path
     private static final String CAMERA_PATH_ARG = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).getPath() + "/Camera/%";
     private static final String[] SELECTION_ARGS = { CAMERA_PATH_ARG };
 
@@ -39,6 +32,7 @@ public class NonScrapedVideosCountLoader extends VideoLoader {
     public NonScrapedVideosCountLoader(Context context) {
         super(context);
         init();
+        setUri(VideoStore.RAW_QUERY);
         // cf. https://github.com/nova-video-player/aos-AVP/issues/134 reduce strain
         // only updates the CursorLoader on data change every 10s since used only in MainFragment as nonScraped box presence
         if (VideoLoader.NONSCRAPECOUNT_THROTTLE) setUpdateThrottle(VideoLoader.NONSCRAPECOUNT_THROTTLE_DELAY);
@@ -46,7 +40,7 @@ public class NonScrapedVideosCountLoader extends VideoLoader {
 
     @Override
     public String[] getProjection() {
-        return PROJECTION;
+        return null;
     }
 
     @Override
@@ -56,13 +50,7 @@ public class NonScrapedVideosCountLoader extends VideoLoader {
 
     @Override
     public String getSelection() {
-        StringBuilder sb = new StringBuilder();
-        sb.append(super.getSelection()); // get common selection from the parent
-        if (sb.length() > 0) {
-            sb.append(" AND ");
-        }
-        sb.append(SELECTION);
-        return sb.toString();
+        return LibraryQueries.nonScrapedCount(super.getSelection());
     }
 
     @Override

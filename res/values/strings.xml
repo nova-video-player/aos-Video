@@ -593,6 +593,11 @@
     <string name="preferences_tv_refreshrate_switch_mode_selection">Display mode selection matching video fps</string>
     <string name="preferences_tv_refreshrate_switch_match_frame_rate">Android 12+ frame rate matching feature</string>
     <string name="preference_dolby_vision_mode">Dolby Vision mode</string>
+    <string name="preference_adaptive_playback">Hardware decoder optimization</string>
+    <string name="adaptive_playback_auto_summary">Automatic. Enable adaptive playback for specific devices and video formats.</string>
+    <string name="adaptive_playback_on_summary">Enabled. Tell the decoder the video size and precise frame rate, and notify it when playback speed changes.</string>
+    <string name="adaptive_playback_off_summary">Disabled. Use standard decoder settings. Try this if playback stutters or the picture looks distorted.</string>
+    <string name="adaptive_playback_enabled">Enabled</string>
     <string name="preference_force_dolby_vision">Force Dolby Vision</string>
     <string name="preference_remove_dolby_vision">Disable dolby vision</string>
     <string name="preference_cutout_short_edges">Fullscreen video with display cutouts</string>

@@ -238,13 +238,21 @@ class TvSettingsScreenTest {
 
     @Test
     @Config(sdk = [30], qualifiers = "w960dp-h540dp-land-television")
-    fun numericEditorOnlyCommitsFromItsSaveButton() = onScreen {
+    fun videoChoicesCommitOnSelectAndNumericEditorOnlyOnSave() = onScreen {
         state = state.copy(advanced = true)
         settle()
         repeat(SettingsSection.VIDEO.ordinal) { press(DOWN) }
         press(RIGHT)
         val rows = SettingsSection.VIDEO.rows(state).filterNot { it.id in state.disabledKeys }
-        repeat(rows.indexOfFirst { it.id == SettingsChoice.BUFFER.key }) { press(DOWN) }
+        val choice = SettingsChoice.ADAPTIVE_PLAYBACK
+        val decoderRow = rows.indexOfFirst { it.id == choice.key }
+        repeat(decoderRow) { press(DOWN) }
+        press(OK)
+        press(DOWN)
+        assertEquals("auto", state.values[choice])
+        press(OK)
+        assertEquals("on", state.values[choice])
+        repeat(rows.indexOfFirst { it.id == SettingsChoice.BUFFER.key } - decoderRow) { press(DOWN) }
         press(OK)
         press(DOWN)
         press(DOWN)

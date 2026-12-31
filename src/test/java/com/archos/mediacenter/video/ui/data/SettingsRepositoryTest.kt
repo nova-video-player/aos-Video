@@ -248,6 +248,25 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun hardwareDecoderOptimizationUsesTheClassicKeyAndModeSummaries() {
+        val repo = SettingsRepository(app)
+        val choice = SettingsChoice.ADAPTIVE_PLAYBACK
+        assertEquals("auto", repo.snapshot().values[choice])
+        assertFalse(prefs.contains("adaptive_playback"))
+        val options = repo.snapshot().options(app, choice)
+        assertEquals(listOf("auto", "on", "off"), options.map { it.value })
+        assertEquals(listOf(R.string.adaptive_playback_auto_summary, R.string.adaptive_playback_on_summary,
+            R.string.adaptive_playback_off_summary).map { app.getString(it) }, options.map { it.summary })
+        prefs.edit().putString("adaptive_playback", "off").apply()
+        assertEquals("off", repo.snapshot().values[choice])
+        assertFalse(repo.select(choice, "invalid"))
+        for (value in listOf("on", "off", "auto")) {
+            assertTrue(repo.select(choice, value))
+            assertEquals(value, prefs.getString("adaptive_playback", null))
+        }
+    }
+
+    @Test
     fun videoSharesLegacyDolbyAndAdvancedPreferences() {
         prefs.edit().putBoolean("disable_dolby_vision", true).apply()
         val repo = SettingsRepository(app)

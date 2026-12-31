@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import com.archos.mediacenter.video.R
 import com.archos.mediacenter.video.ui.data.SettingsChoice
+import com.archos.mediacenter.video.utils.VideoPreferencesCommon as Classic
 import com.archos.mediacenter.video.ui.data.SettingsFiles
 import com.archos.mediacenter.video.ui.data.SettingsState
 import com.archos.mediacenter.video.ui.data.SettingsToggle
@@ -402,6 +403,9 @@ internal fun TvSettingsScreen(
 
 @Composable
 private fun SettingsRow.summaryText(state: SettingsState): String? {
+    if (id == SettingsChoice.ADAPTIVE_PLAYBACK.key) {
+        return stringResource(Classic.adaptivePlaybackSummary(state.values[SettingsChoice.ADAPTIVE_PLAYBACK]))
+    }
     if (this is SettingsRow.Account) return state.accountSummary
     if (this is SettingsRow.Trakt && action == TraktAction.SIGN_IN) return state.trakt.summary
     if (id == SettingsToggle.TRAKT_RESUME.key && state.trakt.signedIn && id in state.disabledKeys) {

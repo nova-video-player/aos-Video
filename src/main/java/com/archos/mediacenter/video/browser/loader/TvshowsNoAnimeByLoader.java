@@ -66,7 +66,7 @@ public abstract class TvshowsNoAnimeByLoader extends CursorLoader implements Com
     public Loader getV4CursorLoader(boolean detailed, boolean hideWatchedVideos){
         mForceHideVideos = hideWatchedVideos;
         return  new CursorLoader(getContext(),
-                getUri(), getProjection(), getSelection(), getSelectionArgs(),
+                getUri(), getProjection(), getSelection(getContext()), getSelectionArgs(),
                 getSortOrder());
     }
 }
