@@ -357,7 +357,8 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private Runnable mAutoSaveTask;
     private CountDownLatch mSubtitlesReadyLatch = null;
     private int mSourceRequestGeneration;
-    private static final long SUBTITLE_ENUMERATION_TIMEOUT_MS = 5000; // 5 second timeout for subtitle enumeration before starting video
+    private static final long SUBTITLE_ENUMERATION_TIMEOUT_MS = 5000;
+    private static final long NETWORK_SUBTITLE_WAIT_MS = 350;
 
     public enum PlayerState {
         INIT,
@@ -1017,17 +1018,19 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         final Player player = mPlayer;
         final Uri uri = mStreamingUri;
         final CountDownLatch subtitlesReady = mSubtitlesReadyLatch;
+        // Give fast sidecar lookups a chance to finish before track selection.
+        // Slow network copies can still refresh subtitles during playback.
+        final long waitMs = FileUtils.isLocal(mUri) || mTorrentFilePosition != -1
+                ? SUBTITLE_ENUMERATION_TIMEOUT_MS : NETWORK_SUBTITLE_WAIT_MS;
         new Thread(() -> {
-            // Wait for subtitle enumeration to complete before starting video playback
-            // This prevents glitches caused by subtitle track selection during playback
             if (subtitlesReady != null) {
                 try {
-                    if (log.isDebugEnabled()) log.debug("onStreamingUriOK: waiting for subtitles enumeration (timeout={}ms)", SUBTITLE_ENUMERATION_TIMEOUT_MS);
-                    boolean finished = subtitlesReady.await(SUBTITLE_ENUMERATION_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (log.isDebugEnabled()) log.debug("onStreamingUriOK: waiting for subtitles enumeration (timeout={}ms)", waitMs);
+                    boolean finished = subtitlesReady.await(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS);
                     if (finished) {
                         if (log.isDebugEnabled()) log.debug("onStreamingUriOK: subtitles enumeration completed successfully");
                     } else {
-                        log.warn("onStreamingUriOK: subtitles enumeration timeout after {}ms, proceeding with video start", SUBTITLE_ENUMERATION_TIMEOUT_MS);
+                        if (log.isDebugEnabled()) log.debug("onStreamingUriOK: starting video after {}ms while subtitle lookup continues", waitMs);
                     }
                 } catch (InterruptedException e) {
                     log.error("onStreamingUriOK: interrupted while waiting for subtitles", e);
