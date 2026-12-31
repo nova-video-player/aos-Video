@@ -58,11 +58,7 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     private ProgressBar mProgressBar;
     private Button mCancelButton;
 
-    private Trakt.deviceCode mDeviceCode;
-    private Handler mPollHandler;
-    private Runnable mPollRunnable;
-    private long mExpirationTime;
-    private boolean mIsPolling = false;
+    private TraktDevicePoll mDevicePoll;
     private boolean mUseDeviceCode;
     private OAuthDialog mOAuthDialog;
     private String mPhoneAuthState;
@@ -167,43 +163,23 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     }
 
     private void stopPolling() {
-        mIsPolling = false;
-        if (mPollHandler != null && mPollRunnable != null) {
-            mPollHandler.removeCallbacks(mPollRunnable);
+        if (mDevicePoll != null) {
+            mDevicePoll.cancel();
+            mDevicePoll = null;
         }
     }
 
-    private void startPolling() {
-        if (mDeviceCode == null) {
-            log.error("startPolling: device code is null");
-            return;
-        }
-
-        mIsPolling = true;
-        mExpirationTime = System.currentTimeMillis() + (mDeviceCode.expires_in * 1000L);
-        mPollHandler = new Handler(Looper.getMainLooper());
-
-        mPollRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (!mIsPolling) {
-                    return;
-                }
-
-                // Check if code expired
-                if (System.currentTimeMillis() >= mExpirationTime) {
-                    if (log.isDebugEnabled()) log.debug("Device code expired");
-                    onAuthenticationFailed(getString(R.string.trakt_device_auth_timeout));
-                    return;
-                }
-
-                // Poll for token
-                new ExchangeDeviceCodeTask().execute(mDeviceCode.device_code);
+    private void startPolling(Trakt.deviceCode code) {
+        stopPolling();
+        mDevicePoll = new TraktDevicePoll(Executors.newSingleThreadExecutor(), (token, error) -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (token != null) {
+                onAuthenticationSuccess(token);
+            } else {
+                onAuthenticationFailed(getString(error));
             }
-        };
-
-        // Start first poll after interval
-        mPollHandler.postDelayed(mPollRunnable, mDeviceCode.interval * 1000L);
+        });
+        mDevicePoll.start(code);
     }
 
     private void onAuthenticationSuccess(Trakt.accessToken token) {
@@ -238,7 +214,6 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
     private void onAuthenticationFailed(String message) {
         if (log.isDebugEnabled()) log.debug("onAuthenticationFailed: {}", message);
         stopPolling();
-        mDeviceCode = null;
 
         if (!mUseDeviceCode) {
             clearPhoneAuthState();
@@ -398,12 +373,11 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
                     }
                     final Trakt.deviceCode finalResult = result;
                     handler.post(() -> {
+                        if (isFinishing() || isDestroyed()) return;
                         if (finalResult != null) {
-                            mDeviceCode = finalResult;
-                            if (log.isDebugEnabled()) log.debug("Device code generated: user_code={}", finalResult.user_code);
                             mVerificationUrlText.setText(finalResult.verification_url);
                             mUserCodeText.setText(finalResult.user_code);
-                            startPolling();
+                            startPolling(finalResult);
                         } else {
                             resetDeviceCodeViews();
                             log.error("Failed to generate device code");
@@ -417,55 +391,6 @@ public class TraktDeviceAuthActivity extends AppCompatActivity {
                                 onAuthenticationFailed(getString(R.string.trakt_device_auth_invalid_code));
                             } else {
                                 onAuthenticationFailed(getString(R.string.trakt_device_auth_error));
-                            }
-                        }
-                    });
-                } finally {
-                    executor.shutdown();
-                }
-            });
-        }
-    }
-
-    private class ExchangeDeviceCodeTask {
-        private boolean mAccountLocked = false;
-        private boolean mForbidden = false;
-        private boolean mServiceUnavailable = false;
-        private final ExecutorService executor = Executors.newSingleThreadExecutor();
-        private final Handler handler = new Handler(Looper.getMainLooper());
-
-        void execute(String deviceCode) {
-            executor.execute(() -> {
-                try {
-                    Trakt.accessToken result = null;
-                    try {
-                        result = Trakt.exchangeDeviceCodeForAccessToken(deviceCode);
-                    } catch (Trakt.AccountLockedError e) {
-                        mAccountLocked = true;
-                    } catch (Trakt.ForbiddenError e) {
-                        mForbidden = true;
-                    } catch (Trakt.ServiceUnavailableError e) {
-                        mServiceUnavailable = true;
-                    }
-                    final Trakt.accessToken finalResult = result;
-                    handler.post(() -> {
-                        if (finalResult != null) {
-                            if (log.isDebugEnabled()) log.debug("Access token received");
-                            onAuthenticationSuccess(finalResult);
-                        } else {
-                            if (mAccountLocked) {
-                                onAuthenticationFailed(getString(R.string.trakt_account_locked));
-                            } else if (mForbidden) {
-                                onAuthenticationFailed("HTTP Error 403 - Forbidden");
-                            } else if (mServiceUnavailable) {
-                                onAuthenticationFailed("HTTP Error 503 - Service Unavailable (Trakt down?)");
-                            } else if (mIsPolling && System.currentTimeMillis() < mExpirationTime) {
-                                mPollHandler.postDelayed(mPollRunnable, mDeviceCode.interval * 1000L);
-                            } else if (!mIsPolling) {
-                                if (log.isDebugEnabled()) log.debug("Polling stopped");
-                            } else {
-                                if (log.isDebugEnabled()) log.debug("Code expired during polling");
-                                onAuthenticationFailed(getString(R.string.trakt_device_auth_timeout));
                             }
                         }
                     });
