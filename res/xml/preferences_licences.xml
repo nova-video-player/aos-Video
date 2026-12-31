@@ -159,7 +159,7 @@
         app:iconSpaceReserved="false">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="https://github.com/courville/jcifs/tree/v3.0.7-nova4" />
+            android:data="https://github.com/courville/jcifs/tree/v3.0.7-nova5" />
     </Preference>
     <Preference
         android:summary="Apache License, Version 2.0"

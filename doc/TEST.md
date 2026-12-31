@@ -335,7 +335,7 @@ done
 ```
 
 Use `smb://` for the default jCIFS client and `smbj://` for SMBJ. Nova uses
-`com.github.courville:jcifs:v3.0.7-nova4`. To test unpublished changes, build
+`com.github.courville:jcifs:v3.0.7-nova5`. To test unpublished changes, build
 `ext/jcifs` as described in the workspace's `FileCoreLibrary/README.md`
 and pass `-PjcifsJar=/absolute/path/to/jcifs-3.0.7-SNAPSHOT.jar` to Gradle.
 Keep the upstream buffer at 1 MiB when comparing library builds. Server limits
@@ -348,6 +348,13 @@ For signing coverage, use a named account on a server that requires signing
 dialect and signing on the server. Repeat on the target Android device with
 `speedtestStressIterations` set to at least 2 to exercise seeks near both ends
 of the file alongside directory listings and cancelled reads.
+
+For the Samba 3.6.5 regression, test SMB 2.0.2 with mandatory signing and
+`-Dnova.test.speedtestStressIterations=4`. Check the file size and HTTP range
+reads even if a sequential read passes. This server can return invalid signatures
+on compound replies. jCIFS sends each command separately for signed SMB 2.0.2
+and still verifies each reply. Repeat with unsigned SMB 2.0.2 and signed SMB 2.1
+or later to cover the compound request path.
 
 ### Test Reports
 - **HTML Report**: `FileCoreLibrary/build/reports/tests/testDebugUnitTest/index.html`
