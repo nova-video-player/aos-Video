@@ -19,7 +19,6 @@ package com.archos.mediacenter.video.utils;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.DialogInterface;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -192,7 +191,10 @@ public class NetworkPlaylistDialog extends DialogFragment {
             List<M3uPlaylist.Channel> channels = null;
             boolean failed = false;
             try {
-                channels = M3uPlaylist.parse(download(playlist), playlist.url);
+                HttpDownload.Result file = download(playlist);
+                // relative entries are relative to where the playlist was found, after redirections
+                channels = M3uPlaylist.parse(new String(file.content, StandardCharsets.UTF_8),
+                        file.location != null ? file.location : playlist.url);
             } catch (IOException | RuntimeException e) {
                 // the URL may hold credentials: log only the kind of failure
                 log.warn("could not load playlist: {}", e.getClass().getSimpleName());
@@ -222,9 +224,8 @@ public class NetworkPlaylistDialog extends DialogFragment {
         }
     }
 
-    private static String download(NetworkStream playlist) throws IOException {
-        return new String(HttpDownload.get(playlist.url, playlist.headers(),
-                Uri.parse(playlist.url).getHost(), MAX_BYTES,
-                SystemClock.elapsedRealtime() + BUDGET_MS).content, StandardCharsets.UTF_8);
+    private static HttpDownload.Result download(NetworkStream playlist) throws IOException {
+        return HttpDownload.get(playlist.url, playlist.headers(), playlist.url, MAX_BYTES,
+                SystemClock.elapsedRealtime() + BUDGET_MS);
     }
 }
