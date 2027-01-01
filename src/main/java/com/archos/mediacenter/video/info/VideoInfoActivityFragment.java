@@ -1647,15 +1647,11 @@ public class VideoInfoActivityFragment extends Fragment implements LoaderManager
                 final List<SubtitleManager.SubtitleFile> finalResult = result;
                 handler.post(() -> {
                     if (isCancelled) return;
-                    // Cache the subtitle files for this video to avoid re-enumeration on playback
-                    // Only cache for local files - remote files (SMB, FTP, etc.) require local copying during playback
-                    // Cache is invalidated when exiting this fragment
-                    // See: https://github.com/nova-video-player/aos-AVP/issues/1605
+                    // Only local files can reuse processed metadata. SubtitleManager
+                    // keeps remote matches separately so playback still copies the files.
                     if (FileUtils.isLocal(mCurrentVideo.getFileUri())) {
                         SubtitleManager.cacheSubtitleFiles(mCurrentVideo.getFileUri(), finalResult);
                         if (log.isDebugEnabled()) log.debug("SubtitleFilesListerTask: cached {} subtitles for local file {}", finalResult.size(), mCurrentVideo.getFileUri());
-                    } else {
-                        if (log.isDebugEnabled()) log.debug("SubtitleFilesListerTask: skipping cache for remote file (requires local copy): {}", mCurrentVideo.getFileUri());
                     }
                     updateSubtitleInfo(mCurrentVideo.getMetadata(), finalResult);
                 });

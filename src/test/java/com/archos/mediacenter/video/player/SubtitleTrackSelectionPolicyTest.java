@@ -39,7 +39,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Dedicated unit tests verifying the Subtitle Display & Track Selection specification
@@ -74,12 +73,7 @@ public class SubtitleTrackSelectionPolicyTest {
     // Specification Examples Table (Video/doc/SUBTITLES.md lines 201-213)
     // -------------------------------------------------------------------------
 
-    // Expire the startup wait immediately while keeping the real completion state.
-    private final CountDownLatch discovery = new CountDownLatch(1) {
-        @Override public boolean await(long timeout, TimeUnit unit) {
-            return getCount() == 0;
-        }
-    };
+    private final CountDownLatch discovery = new CountDownLatch(1);
     private final AudioFixture audio = new AudioFixture("Japanese", "jpn", 1, true);
     private final SubFixture english = new SubFixture("English", "eng", "", 0, false, 0);
 

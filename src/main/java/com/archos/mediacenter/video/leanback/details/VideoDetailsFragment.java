@@ -2162,15 +2162,11 @@ public class VideoDetailsFragment extends DetailsFragmentWithLessTopOffset imple
                     if (log.isDebugEnabled()) log.debug("SubtitleFilesListerTask: onPostExecute with {} subtitles", (finalResult != null ? finalResult.size() : 0));
                     mExternalSubtitles = finalResult;
 
-                    // Cache the subtitle files for this video to avoid re-enumeration on playback
-                    // Only cache for local files - remote files (SMB, FTP, etc.) require local copying during playback
-                    // Cache is invalidated when exiting this fragment
-                    // See: https://github.com/nova-video-player/aos-AVP/issues/1605
+                    // Only local files can reuse processed metadata. SubtitleManager
+                    // keeps remote matches separately so playback still copies the files.
                     if (finalResult != null && mVideo != null && FileUtils.isLocal(mVideo.getFileUri())) {
                         SubtitleManager.cacheSubtitleFiles(mVideo.getFileUri(), finalResult);
                         if (log.isDebugEnabled()) log.debug("SubtitleFilesListerTask: cached {} subtitles for local file {}", finalResult.size(), mVideo.getFileUri());
-                    } else if (finalResult != null && mVideo != null) {
-                        if (log.isDebugEnabled()) log.debug("SubtitleFilesListerTask: skipping cache for remote file (requires local copy): {}", mVideo.getFileUri());
                     }
 
                     if (log.isDebugEnabled()) log.debug("SubtitleFilesListerTask: onPostExecute calling updateSubtitleRowWhenReady");
