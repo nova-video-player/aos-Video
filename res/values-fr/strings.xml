@@ -815,6 +815,10 @@
     <string name="trakt_account_locked">Compte Trakt verrouillé. Déverrouillez sur trakt.tv ou essayez plus tard.</string>
     <string name="trakt_social_signin_unsupported">Connectez-vous avec Google/Facebook/Apple n\'est pas pris en charge ici. Veuillez vous connecter avec votre nom d\'utilisateur et votre mot de passe Trakt.</string>
     <string name="connect_trakt">Connexion à Trakt</string>
+    <plurals name="trakt_sync_elapsed_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
     <string name="trakt_sync_status_never">Pas encore synchronisé</string>
     <string name="trakt_sync_status_ok">Dernière synchronisation : il y a %1$s</string>
     <string name="trakt_sync_status_ok_skipped" tools:ignore="PluralsCandidate">Dernière synchronisation : Il y a %1$s · %2$d vidéo(s) en attente (durée inconnue)</string>

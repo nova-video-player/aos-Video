@@ -516,6 +516,11 @@
     <string name="preferences_tv_refreshrate_switch_mode_selection">בחירת קצב ריענון וידאו במצב תצוגה</string>
     <string name="preferences_tv_refreshrate_switch_match_frame_rate">תכונה של התאמת קצב ריענון באנדרואיד 12 ומעלה</string>
     <string name="preference_dolby_vision_mode">מצב Dolby Vision</string>
+    <string name="preference_adaptive_playback">מיטוב מפענח החומרה</string>
+    <string name="adaptive_playback_auto_summary">אוטומטי. אפשר ניגון אדפטיבי עבור מכשירים ופורמטי וידאו מסוימים.</string>
+    <string name="adaptive_playback_on_summary">מאופשר. מסור למפענח את גודל הווידאו ואת קצב הפריימים המדויק, והודע לו כאשר מהירות הניגון משתנה.</string>
+    <string name="adaptive_playback_off_summary">מושבת. השתמש בהגדרות ברירת המחדל של המפענח. נסה זאת אם הניגון מקרטע או שהתמונה נראית מעוותת.</string>
+    <string name="adaptive_playback_enabled">מאופשר</string>
     <string name="preference_force_dolby_vision">כפה Dolby Vision</string>
     <string name="preference_remove_dolby_vision">השבת Dolby vision</string>
     <string name="preference_cutout_short_edges">וידאו על מסך מלא עם חורים במסך</string>
@@ -811,25 +816,24 @@
     <string name="trakt_device_auth_error">האימות נכשל. אנא נסה שוב.</string>
     <string name="trakt_device_auth_invalid_code">לא ניתן לקבל קוד מכשיר תקף מ־Trakt. אנא נסה שוב.</string>
     <string name="trakt_device_auth_timeout">פג תוקפו של הקוד. אנא נסה שוב.</string>
+    <string name="trakt_device_auth_denied">ההרשאה נדחתה.</string>
+    <string name="trakt_device_auth_unavailable">Trakt אינו זמין. אנא נסה שוב מאוחר יותר.</string>
     <string name="trakt_account_locked">חשבון Trakt נעול. בטל את נעילת החשבון באתר trakt.tv או נסה שוב מאוחר יותר.</string>
     <string name="trakt_social_signin_unsupported">התחברות באמצעות Google/Facebook/Apple אינה נתמכת כאן. אנא התחבר באמצעות שם המשתמש והסיסמה שלך ב־Trakt במקום זאת.</string>
     <string name="connect_trakt">התחבר ל-Trakt</string>
     <plurals name="trakt_sync_elapsed_minutes">
         <item quantity="one">דקה</item>
         <item quantity="two">%1$d דקות</item>
-        <item quantity="many">%1$d דקות</item>
         <item quantity="other">%1$d דקות</item>
     </plurals>
     <plurals name="trakt_sync_elapsed_hours">
         <item quantity="one">שעה</item>
         <item quantity="two">%1$d שעות</item>
-        <item quantity="many">%1$d שעות</item>
         <item quantity="other">%1$d שעות</item>
     </plurals>
     <plurals name="trakt_sync_elapsed_days">
         <item quantity="one">יום</item>
         <item quantity="two">%1$d ימים</item>
-        <item quantity="many">%1$d ימים</item>
         <item quantity="other">%1$d ימים</item>
     </plurals>
     <string name="trakt_sync_status_never">עדיין לא סונכרן</string>
