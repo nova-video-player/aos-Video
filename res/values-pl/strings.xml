@@ -496,7 +496,7 @@
     <string name="preferences_enable_dynamic_audio_delay_title">Dynamiczne szacowanie opóźnienia audio/wideo</string>
     <string name="preferences_enable_dynamic_audio_delay_summary">Użyj dynamicznego szacowania opóźnienia dla lepszej synchronizacji audio/wideo (dla połączenia BT). Wyłącz, jeśli występują problemy z synchronizacją</string>
     <string name="preferences_enable_spatialization_title">Przestrzenność</string>
-    <string name="preferences_enable_spatialization_summary">Użyj spatializera do renderowania wielokanałowego dźwięku zamiast wymuszanego stereo (wymaga kompatybilnego sprzętu). Można przełączyć również w menu odtwarzania dźwięku.</string>
+    <string name="preferences_enable_spatialization_summary">Użyj systemowego narzędzia do przetwarzania dźwięku przestrzennego (spatializer), aby odtwarzać dźwięk wielokanałowy, zamiast miksować go do formatu stereo (wymaga zgodnego urządzenia oraz odpowiedniego wyjścia audio). Funkcję tę można również włączyć lub wyłączyć w menu ustawień dźwięku odtwarzacza.</string>
     <string name="preferences_disable_downmix_title">Wyłącz wymuszanie dźwięku stereo</string>
     <string name="preferences_disable_downmix_summary">Zawsze dekoduj wszystkie kanały i niech Android decyduje o sposobie miksowania (możliwa utrata kanałów dialogowych)</string>
     <string name="preferences_enable_downmix_androidtv_title">Wymuś dźwięk stereo</string>
@@ -518,6 +518,11 @@
     <string name="preferences_tv_refreshrate_switch_mode_selection">Wybór trybu wyświetlania dopasowany do liczby klatek na sekundę wideo</string>
     <string name="preferences_tv_refreshrate_switch_match_frame_rate">Funkcja dopasowywania szybkości klatek w systemie Android 12</string>
     <string name="preference_dolby_vision_mode">Tryb Dolby Vision</string>
+    <string name="preference_adaptive_playback">Optymalizacja dekodera sprzętowego</string>
+    <string name="adaptive_playback_auto_summary">Automatycznie. Włącz adaptacyjne odtwarzanie dla określonych urządzeń i formatów wideo.</string>
+    <string name="adaptive_playback_on_summary">Włączone. Przekaż dekoderowi informacje o rozmiarze wideo oraz dokładnej liczbie klatek na sekundę, a także powiadamiaj go o każdej zmianie prędkości odtwarzania.</string>
+    <string name="adaptive_playback_off_summary">Wyłączone. Użyj standardowych ustawień dekodera. Skorzystaj z tej opcji, jeśli odtwarzanie nie jest płynne lub obraz wygląda na zniekształcony.</string>
+    <string name="adaptive_playback_enabled">Włączone</string>
     <string name="preference_force_dolby_vision">Wymuś Dolby Vision</string>
     <string name="preference_remove_dolby_vision">Wyłącz Dolby Vision</string>
     <string name="preference_cutout_short_edges">Pełny ekran z przycięciem obrazu</string>
@@ -813,6 +818,8 @@
     <string name="trakt_device_auth_error">Uwierzytelnianie nieudane. Spróbuj ponownie.</string>
     <string name="trakt_device_auth_invalid_code">Nie udało się uzyskać poprawnego kodu urządzenia z Trakt. Spróbuj ponownie.</string>
     <string name="trakt_device_auth_timeout">Kod wygasł. Spróbuj ponownie.</string>
+    <string name="trakt_device_auth_denied">Autoryzacja odrzucona.</string>
+    <string name="trakt_device_auth_unavailable">Trakt jest niedostępny. Spróbuj ponownie później.</string>
     <string name="trakt_account_locked">Konto Trakt zablokowane. Odblokuj na Trakt.tv lub spróbuj później.</string>
     <string name="trakt_social_signin_unsupported">Logowanie za pomocą Google/Facebook/Apple nie jest obsługiwane. Zaloguj się za pomocą nazwy użytkownika i hasła z Trakt.</string>
     <string name="connect_trakt">Połącz z Trakt.tv</string>
