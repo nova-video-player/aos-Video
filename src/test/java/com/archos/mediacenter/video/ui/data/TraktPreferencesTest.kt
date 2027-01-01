@@ -136,7 +136,7 @@ class TraktPreferencesTest {
                 prefs.edit().putLong("trakt_last_sync", System.currentTimeMillis() / 1000 - 480)
                     .putInt(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_DURATION, 3)
                     .putInt(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_METADATA, 2).apply()
-                val age = app.getString(R.string.trakt_age_minutes, 8)
+                val age = app.resources.getQuantityString(R.plurals.trakt_sync_elapsed_minutes, 8, 8)
                 val skipped = app.getString(R.string.trakt_sync_status_ok_both_skipped, age, 3, 2)
                 while (!current!!.summary.contains(skipped)) yield()
                 prefs.edit().putInt(TraktService.PREFERENCE_TRAKT_LAST_SYNC_STATUS,

@@ -541,6 +541,11 @@
     <string name="preferences_tv_refreshrate_switch_mode_selection">Sélection du mode d\'affichage correspondant aux fps de la vidéo</string>
     <string name="preferences_tv_refreshrate_switch_match_frame_rate">Fonctionnalité d\'Android 12+ d\'adaptation à la fréquence d\'images de la vidéo</string>
     <string name="preference_dolby_vision_mode">Mode Dolby Vision</string>
+    <string name="preference_adaptive_playback">Optimisation du décodeur matériel</string>
+    <string name="adaptive_playback_auto_summary">Automatique. Activer la lecture adaptative pour des appareils et des formats vidéo spécifiques.</string>
+    <string name="adaptive_playback_on_summary">Activé. Indiquer au décodeur la taille de la vidéo et la fréquence d’images précise, et informez-le lorsque la vitesse de lecture change.</string>
+    <string name="adaptive_playback_off_summary">Désactivé. Utiliser les paramètres de décodage standard. Essayez cette option si la lecture est saccadée ou si l\'image semble déformée.</string>
+    <string name="adaptive_playback_enabled">Activé</string>
     <string name="preference_force_dolby_vision">Forcer Dolby Vision</string>
     <string name="preference_remove_dolby_vision">Désactiver dolby vision</string>
     <string name="preference_cutout_short_edges">Vidéo plein écran même en présence d\'encoche</string>
@@ -835,16 +840,28 @@
     <string name="trakt_device_auth_enter">Entrez ce code</string>
     <string name="trakt_device_auth_expires">Le code expire dans %1$s</string>
     <string name="trakt_device_auth_retry">Réessayer</string>
-    <string name="trakt_device_auth_denied">Autorisation refusée.</string>
-    <string name="trakt_device_auth_unavailable">Trakt est indisponible. Réessayez plus tard.</string>
     <string name="trakt_device_auth_waiting">En attente d\'autorisation…</string>
     <string name="trakt_device_auth_success">Connexion réussie !</string>
     <string name="trakt_device_auth_error">Échec d\'authentification. Veuillez réessayer.</string>
     <string name="trakt_device_auth_invalid_code">Impossible d\'obtenir un code d\'appareil valide de Trakt. Veuillez réessayer.</string>
     <string name="trakt_device_auth_timeout">Le code a expiré. Veuillez réessayer.</string>
+    <string name="trakt_device_auth_denied">Autorisation refusée.</string>
+    <string name="trakt_device_auth_unavailable">Trakt est indisponible. Réessayer plus tard.</string>
     <string name="trakt_account_locked">Compte Trakt verrouillé. Déverrouillez sur trakt.tv ou essayez plus tard.</string>
     <string name="trakt_social_signin_unsupported">Connectez-vous avec Google/Facebook/Apple n\'est pas pris en charge ici. Veuillez vous connecter avec votre nom d\'utilisateur et votre mot de passe Trakt.</string>
     <string name="connect_trakt">Connexion à Trakt</string>
+    <plurals name="trakt_sync_elapsed_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <plurals name="trakt_sync_elapsed_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
+    <plurals name="trakt_sync_elapsed_days">
+        <item quantity="one">%1$d j</item>
+        <item quantity="other">%1$d j</item>
+    </plurals>
     <string name="trakt_sync_status_never">Pas encore synchronisé</string>
     <string name="trakt_sync_status_ok">Dernière synchronisation : il y a %1$s</string>
     <string name="trakt_sync_status_ok_skipped" tools:ignore="PluralsCandidate">Dernière synchronisation : Il y a %1$s · %2$d vidéo(s) en attente (durée inconnue)</string>
@@ -853,9 +870,6 @@
     <string name="trakt_sync_status_error_network">La dernière synchronisation a échoué : erreur réseau</string>
     <string name="trakt_sync_status_error_auth">Erreur d\'authentification — veuillez vous reconnecter</string>
     <string name="trakt_sync_status_error_locked">Compte verrouillé - déverrouiller sur trakt.tv</string>
-    <string name="trakt_age_minutes">%1$d min</string>
-    <string name="trakt_age_hours">%1$d h</string>
-    <string name="trakt_age_days">%1$d j</string>
     <string name="tv_settings_trakt_requires_live">Activez « Scrobbler en temps réel » pour synchroniser les points de reprise.</string>
     <!-- Combined sign-in summary: "Signed in · <sync status>" -->
     <string name="trakt_signin_summary_logged_sync">Connecté · %1$s</string>

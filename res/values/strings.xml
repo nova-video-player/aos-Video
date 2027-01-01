@@ -937,6 +937,18 @@
     <string name="trakt_account_locked">Trakt account locked. Unlock on trakt.tv or try later.</string>
     <string name="trakt_social_signin_unsupported">Sign in with Google/Facebook/Apple is not supported here. Please sign in with your Trakt username and password instead.</string>
     <string name="connect_trakt">Connect to Trakt</string>
+    <plurals name="trakt_sync_elapsed_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <plurals name="trakt_sync_elapsed_hours">
+        <item quantity="one">%1$d hr</item>
+        <item quantity="other">%1$d hr</item>
+    </plurals>
+    <plurals name="trakt_sync_elapsed_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <string name="trakt_sync_status_never">Not yet synced</string>
     <string name="trakt_sync_status_ok">Last sync: %1$s ago</string>
     <string name="trakt_sync_status_ok_skipped" tools:ignore="PluralsCandidate">Last sync: %1$s ago · %2$d video(s) pending (unknown duration)</string>
@@ -945,9 +957,6 @@
     <string name="trakt_sync_status_error_network">Last sync failed: network error</string>
     <string name="trakt_sync_status_error_auth">Authentication error — please sign in again</string>
     <string name="trakt_sync_status_error_locked">Account locked — unlock on trakt.tv</string>
-    <string name="trakt_age_minutes">%1$d min</string>
-    <string name="trakt_age_hours">%1$d h</string>
-    <string name="trakt_age_days">%1$d d</string>
     <string name="tv_settings_trakt_requires_live">Turn on live scrobbling to sync resume positions.</string>
     <!-- Combined sign-in summary: "Signed in · <sync status>" -->
     <string name="trakt_signin_summary_logged_sync">Signed in · %1$s</string>

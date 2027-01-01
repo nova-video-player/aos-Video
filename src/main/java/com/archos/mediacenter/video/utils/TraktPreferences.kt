@@ -17,6 +17,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Resources
+import android.text.BidiFormatter
+import android.view.View
 import android.widget.Toast
 import androidx.preference.PreferenceManager
 import com.archos.mediacenter.utils.trakt.Trakt
@@ -81,11 +83,13 @@ object TraktPreferences {
         val last = prefs.getLong(LAST_SYNC, 0)
         if (last == 0L) return res.getString(R.string.trakt_sync_status_never)
         val seconds = System.currentTimeMillis() / 1000 - last
-        val elapsed = when {
-            seconds < 3600 -> res.getString(R.string.trakt_age_minutes, (seconds / 60).coerceAtLeast(1))
-            seconds < 86400 -> res.getString(R.string.trakt_age_hours, seconds / 3600)
-            else -> res.getString(R.string.trakt_age_days, seconds / 86400)
+        val (unit, quantity) = when {
+            seconds < 3600 -> R.plurals.trakt_sync_elapsed_minutes to (seconds / 60).coerceAtLeast(1).toInt()
+            seconds < 86400 -> R.plurals.trakt_sync_elapsed_hours to (seconds / 3600).toInt()
+            else -> R.plurals.trakt_sync_elapsed_days to (seconds / 86400).toInt()
         }
+        val isRtl = res.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val elapsed = BidiFormatter.getInstance(isRtl).unicodeWrap(res.getQuantityString(unit, quantity, quantity))
         val duration = prefs.getInt(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_DURATION, 0)
         val metadata = prefs.getInt(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_METADATA, 0)
         return when {
