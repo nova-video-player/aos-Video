@@ -35,6 +35,8 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.BidiFormatter;
+import android.view.View;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
@@ -2001,22 +2003,27 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             long elapsedSeconds = System.currentTimeMillis() / 1000L - lastSync;
             final String elapsed;
             if (elapsedSeconds < 120) {
-                elapsed = "1 min";
+                elapsed = res.getQuantityString(R.plurals.trakt_sync_elapsed_minutes, 1, 1);
             } else if (elapsedSeconds < 3600) {
-                elapsed = TimeUnit.SECONDS.toMinutes(elapsedSeconds) + " min";
+                int minutes = (int) TimeUnit.SECONDS.toMinutes(elapsedSeconds);
+                elapsed = res.getQuantityString(R.plurals.trakt_sync_elapsed_minutes, minutes, minutes);
             } else if (elapsedSeconds < 86400) {
-                elapsed = TimeUnit.SECONDS.toHours(elapsedSeconds) + " hr";
+                int hours = (int) TimeUnit.SECONDS.toHours(elapsedSeconds);
+                elapsed = res.getQuantityString(R.plurals.trakt_sync_elapsed_hours, hours, hours);
             } else {
-                elapsed = TimeUnit.SECONDS.toDays(elapsedSeconds) + " day(s)";
+                int days = (int) TimeUnit.SECONDS.toDays(elapsedSeconds);
+                elapsed = res.getQuantityString(R.plurals.trakt_sync_elapsed_days, days, days);
             }
+            boolean isRtl = res.getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            final String isolatedElapsed = BidiFormatter.getInstance(isRtl).unicodeWrap(elapsed);
             if (skippedDuration > 0 && skippedMeta > 0) {
-                statusPart = res.getString(R.string.trakt_sync_status_ok_both_skipped, elapsed, skippedDuration, skippedMeta);
+                statusPart = res.getString(R.string.trakt_sync_status_ok_both_skipped, isolatedElapsed, skippedDuration, skippedMeta);
             } else if (skippedDuration > 0) {
-                statusPart = res.getString(R.string.trakt_sync_status_ok_skipped, elapsed, skippedDuration);
+                statusPart = res.getString(R.string.trakt_sync_status_ok_skipped, isolatedElapsed, skippedDuration);
             } else if (skippedMeta > 0) {
-                statusPart = res.getString(R.string.trakt_sync_status_ok_meta_skipped, elapsed, skippedMeta);
+                statusPart = res.getString(R.string.trakt_sync_status_ok_meta_skipped, isolatedElapsed, skippedMeta);
             } else {
-                statusPart = res.getString(R.string.trakt_sync_status_ok, elapsed);
+                statusPart = res.getString(R.string.trakt_sync_status_ok, isolatedElapsed);
             }
         }
         mTraktSigninPreference.setSummary(res.getString(R.string.trakt_signin_summary_logged_sync, statusPart));

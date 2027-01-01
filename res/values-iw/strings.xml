@@ -814,6 +814,24 @@
     <string name="trakt_account_locked">חשבון Trakt נעול. בטל את נעילת החשבון באתר trakt.tv או נסה שוב מאוחר יותר.</string>
     <string name="trakt_social_signin_unsupported">התחברות באמצעות Google/Facebook/Apple אינה נתמכת כאן. אנא התחבר באמצעות שם המשתמש והסיסמה שלך ב־Trakt במקום זאת.</string>
     <string name="connect_trakt">התחבר ל-Trakt</string>
+    <plurals name="trakt_sync_elapsed_minutes">
+        <item quantity="one">דקה</item>
+        <item quantity="two">%1$d דקות</item>
+        <item quantity="many">%1$d דקות</item>
+        <item quantity="other">%1$d דקות</item>
+    </plurals>
+    <plurals name="trakt_sync_elapsed_hours">
+        <item quantity="one">שעה</item>
+        <item quantity="two">%1$d שעות</item>
+        <item quantity="many">%1$d שעות</item>
+        <item quantity="other">%1$d שעות</item>
+    </plurals>
+    <plurals name="trakt_sync_elapsed_days">
+        <item quantity="one">יום</item>
+        <item quantity="two">%1$d ימים</item>
+        <item quantity="many">%1$d ימים</item>
+        <item quantity="other">%1$d ימים</item>
+    </plurals>
     <string name="trakt_sync_status_never">עדיין לא סונכרן</string>
     <string name="trakt_sync_status_ok">סנכרון אחרון: לפני %1$s</string>
     <string name="trakt_sync_status_ok_skipped" tools:ignore="PluralsCandidate">סנכרון אחרון: לפני %1$s · %2$d סרטונים ממתינים (משך הזמן אינו ידוע)</string>
