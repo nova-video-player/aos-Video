@@ -50,6 +50,7 @@ import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -109,10 +110,10 @@ public class SubtitleManager {
         try {
             String stem = stripExtension(fileUri);
             List<MetaFile2> siblings = listDirectory(FileUtils.getParentUrl(fileUri));
-            for (MetaFile2 sub : findSubtitles(siblings, stem, false, true)) {
-                if (!VideoUtils.isAssociatedSubtitle(sub.getName(), stem)) continue;
-                // Even an exact match like Subs/fr.srt can be shared when deleting fr.mkv.
+            for (MetaFile2 sub : findSubtitles(siblings, stem, false, true, true)) {
+                // A language-only file can be shared, even when the video is named fr.mkv.
                 if (!siblings.contains(sub) && languageOnly(sub.getName())) continue;
+                if (!VideoUtils.isAssociatedSubtitle(sub.getName(), stem)) continue;
                 try {
                     sub.getFileEditorInstance(context).delete();
                 } catch (Exception e) {
@@ -365,13 +366,28 @@ public class SubtitleManager {
 
     static Map<String, MetaFile2> cacheTargets(String stem, List<MetaFile2> subs) {
         Map<String, MetaFile2> targets = new LinkedHashMap<>();
-        for (MetaFile2 sub : subs) {
+        // Give explicit names priority and keep numbering stable across SMB listing orders.
+        List<MetaFile2> ordered = new ArrayList<>(subs);
+        ordered.sort(Comparator.comparing((MetaFile2 sub) -> !FileUtils.matchesSubtitleStem(sub.getName(), stem))
+                .thenComparing(sub -> sub.getUri().toString()));
+        Set<Uri> seen = new HashSet<>();
+        for (MetaFile2 sub : ordered) {
             String name = sub.getName();
-            if (!VideoUtils.isSafeFileName(name)) continue;
+            if (!VideoUtils.isSafeFileName(name) || !seen.add(sub.getUri())) continue;
             boolean named = FileUtils.matchesSubtitleStem(name, stem);
-            String target = named ? name : stem + "." + name;
-            // Prefer a named subtitle over Subs/en.srt when both map to the same file.
-            if (named || !targets.containsKey(target)) targets.put(target, sub);
+            String suffix = named ? name.substring(stem.length()) : "." + name;
+            Uri parent = FileUtils.getParentUrl(sub.getUri());
+            String language = parent == null ? null : parent.getLastPathSegment();
+            if (language != null && VideoUtils.isSafeFileName(language) && isLanguageDirectory(language)
+                    && !suffix.toLowerCase(Locale.ROOT).startsWith("." + language.toLowerCase(Locale.ROOT) + ".")) {
+                suffix = "." + language + suffix;
+            }
+            String target = stem + suffix;
+            int copy = 2;
+            while (targets.containsKey(target)) {
+                target = stripExtensionFromName(stem + suffix) + "." + copy++ + "." + sub.getExtension();
+            }
+            targets.put(target, sub);
         }
         return targets;
     }
@@ -490,7 +506,7 @@ public class SubtitleManager {
         return NUMBERED_COPY.matcher(stripExtensionFromName(suffix)).matches() || languageOnly(suffix);
     }
 
-    private static List<MetaFile2> listDirectory(Uri parent) {
+    static List<MetaFile2> listDirectory(Uri parent) {
         if (parent == null) return Collections.emptyList();
         try {
             List<MetaFile2> entries = RawListerFactoryWithUpnp.getRawListerForUrl(parent).getFileList();
@@ -501,35 +517,62 @@ public class SubtitleManager {
         return Collections.emptyList();
     }
 
-    private static List<MetaFile2> findSubtitles(List<MetaFile2> entries, String stem, boolean manual, boolean includeFilesHere) {
+    static boolean isLanguageDirectory(String name) {
+        return name != null && languageOnly(name + ".srt");
+    }
+
+    private static boolean isSubtitleDirectory(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.equals("subs") || lower.equals("sub")
+                || lower.equals("subtitles") || lower.equals("subtitle");
+    }
+
+    private static List<MetaFile2> findSubtitles(List<MetaFile2> entries, String stem, boolean manual,
+                                                boolean includeFilesHere) {
+        return findSubtitles(entries, stem, manual, includeFilesHere, false);
+    }
+
+    private static List<MetaFile2> findSubtitles(List<MetaFile2> entries, String stem, boolean manual,
+                                                boolean includeFilesHere, boolean dedicatedFoldersOnly) {
+        List<String> otherVideos = new ArrayList<>();
+        for (MetaFile2 entry : entries) {
+            String mime = MimeUtils.guessMimeTypeFromExtension(entry.getExtension());
+            if (entry.isFile() && !ExternalAudio.isAudioFile(entry) && mime != null && mime.startsWith("video/")) {
+                String other = stripExtensionFromName(entry.getName());
+                if (!other.equalsIgnoreCase(stem)) otherVideos.add(other);
+            }
+        }
         List<MetaFile2> files = new ArrayList<>();
+        collectSubtitles(entries, stem, manual, includeFilesHere, false, 0,
+                otherVideos, files, dedicatedFoldersOnly);
+        return files;
+    }
+
+    private static void collectSubtitles(List<MetaFile2> entries, String stem, boolean manual,
+                                         boolean includeFilesHere, boolean subtitleDirectory, int depth,
+                                         List<String> otherVideos, List<MetaFile2> files, boolean dedicatedFoldersOnly) {
         for (MetaFile2 item : entries) {
             String name = item.getName();
             if (!VideoUtils.isSafeFileName(name)) continue;
             if (item.isDirectory()) {
-                String lower = name.toLowerCase(Locale.ROOT);
-                if (!lower.equals("subs") && !lower.equals("sub")
-                        && !lower.equals("subtitles") && !lower.equals("subtitle")) continue;
-                List<MetaFile2> nested = findSubtitles(listDirectory(item.getUri()), stem, true, true);
-                if (manual) {
-                    files.addAll(nested);
-                } else {
-                    int before = files.size();
-                    for (MetaFile2 sub : nested) {
-                        if (FileUtils.matchesSubtitleStem(sub.getName(), stem)) files.add(sub);
-                    }
-                    if (files.size() == before) {
-                        for (MetaFile2 sub : nested) {
-                            if (languageOnly(sub.getName())) files.add(sub);
-                        }
-                    }
+                // Search nearby folders without following an entire share or library tree.
+                if (depth >= 3 || name.startsWith(".")
+                        || (dedicatedFoldersOnly && !isSubtitleDirectory(name))) continue;
+                boolean dedicated = subtitleDirectory || isSubtitleDirectory(name) || isLanguageDirectory(name);
+                collectSubtitles(listDirectory(item.getUri()), stem, manual, true, dedicated, depth + 1,
+                        otherVideos, files, dedicatedFoldersOnly);
+            } else if (includeFilesHere && VideoUtils.getSubtitleExtensions().contains(item.getExtension())) {
+                boolean matches = FileUtils.matchesSubtitleStem(name, stem);
+                boolean belongsToOtherVideo = otherVideos.stream()
+                        .anyMatch(other -> (!matches || other.length() >= stem.length())
+                                && FileUtils.matchesSubtitleStem(name, other));
+                if ((manual && (depth == 0 || subtitleDirectory || matches))
+                        || (!belongsToOtherVideo && (matches
+                                || (subtitleDirectory && otherVideos.isEmpty() && languageOnly(name))))) {
+                    files.add(item);
                 }
-            } else if (includeFilesHere && (manual || FileUtils.matchesSubtitleStem(name, stem))
-                    && VideoUtils.getSubtitleExtensions().contains(item.getExtension())) {
-                files.add(item);
             }
         }
-        return files;
     }
 
     private static void addCachedSubtitles(List<MetaFile2> result, List<MetaFile2> cache,
@@ -679,17 +722,23 @@ public class SubtitleManager {
     public static String getSubLanguageFromSubPathAndVideoPath(Context context, String subPath, String videoPath) {
         String subFilenameWithoutExtension = stripExtensionFromName(getName(subPath));
         String videoFilenameWithoutExtension = stripExtensionFromName(getName(videoPath));
-        if (subFilenameWithoutExtension.equals(videoFilenameWithoutExtension)) {
+        if (subFilenameWithoutExtension.equalsIgnoreCase(videoFilenameWithoutExtension)) {
+            File directory = new File(subPath).getParentFile();
+            if (directory != null && !directory.equals(new File(videoPath).getParentFile())
+                    && isLanguageDirectory(directory.getName())) {
+                return getLanguageNameForLetterCode(context, directory.getName());
+            }
             String extension = MimeUtils.getExtension(getName(subPath));
             String formatName = extension != null ? extension.toUpperCase(Locale.US) : "SRT";
             if (log.isDebugEnabled()) log.debug("getSubLanguageFromSubPathAndVideoPath: video and sub have same name {} -> {}", subFilenameWithoutExtension, formatName);
             return formatName;
         }
         // subtract video name from sub name if they start the same (they should) but there could be Subs/en.srt too
-        String lastPart = null;
-        if (subFilenameWithoutExtension.startsWith(videoFilenameWithoutExtension + ".")) {
-            lastPart = subFilenameWithoutExtension.substring(videoFilenameWithoutExtension.length() + 1);
-        } else lastPart = subFilenameWithoutExtension;
+        String lastPart = subFilenameWithoutExtension;
+        if (FileUtils.matchesSubtitleStem(getName(subPath), videoFilenameWithoutExtension)) {
+            lastPart = subFilenameWithoutExtension.substring(videoFilenameWithoutExtension.length())
+                    .replaceFirst("^[. _-]+", "");
+        }
         if (log.isDebugEnabled()) log.debug("getSubLanguageFromSubPathAndVideoPath: ({} - {})={}", subPath, videoPath, lastPart);
         // treat yts Simplified.chi.srt Traditional.chi.srt Latin American.spa.srt English.srt Brazilian.por.srt and reuse s_ special strings for this
         String lang = convertYTSSubNamingExceptions(lastPart);
@@ -707,7 +756,7 @@ public class SubtitleManager {
             if (isSubtitleHearingImpaired(subFilenameWithoutExtension))
                 subLanguageName = subLanguageName + " (HI)";
         } else { // subLanguageName is likely subFilenameWithoutExtension but cannot compare here because video filename not available
-            subLanguageName = subFilenameWithoutExtension;
+            subLanguageName = lastPart;
         }
         if (log.isDebugEnabled()) log.debug("getSubLanguageFromSubPathAndVideoPath: {} -> {}", subPath, subLanguageName);
         return subLanguageName;

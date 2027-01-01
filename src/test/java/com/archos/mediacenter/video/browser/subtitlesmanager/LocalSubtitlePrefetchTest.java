@@ -62,6 +62,65 @@ public class LocalSubtitlePrefetchTest {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
+    public void audioDiscoveryIncludesFilesBeyondSixteen() throws Exception {
+        Uri video = Uri.fromFile(folder.newFile("Movie.mkv"));
+        for (int i = 0; i < 20; i++) folder.newFile("Movie.track" + i + ".ac3");
+        assertEquals(20, ExternalAudio.find(video).size());
+    }
+
+    @Test
+    public void identicalTaggedTracksKeepLanguageAndStableCopyNumbers() throws Exception {
+        Uri video = Uri.fromFile(folder.newFile("Show.S03E01.mkv"));
+        for (String language : Arrays.asList("ru", "en", "fr")) {
+            folder.newFolder(language);
+            folder.newFile(language + "/Show.S03E01.forced.srt");
+        }
+        folder.newFolder("Subs", "en");
+        folder.newFile("Subs/en/Show.S03E01.forced.srt");
+        List<MetaFile2> subs = SubtitleManager.getSubtitleList(video);
+        Map<String, MetaFile2> targets = SubtitleManager.cacheTargets("Show.S03E01", subs);
+        assertEquals(new HashSet<>(Arrays.asList("Show.S03E01.ru.forced.srt", "Show.S03E01.en.forced.srt",
+                "Show.S03E01.fr.forced.srt", "Show.S03E01.en.forced.2.srt")), targets.keySet());
+        Collections.reverse(subs);
+        assertEquals(targets, SubtitleManager.cacheTargets("Show.S03E01", subs));
+    }
+
+    @Test
+    public void externalAudioUsesTheEpisodeStemAndShortLabels() throws Exception {
+        Uri video = Uri.fromFile(folder.newFile("Show.S01E01.mkv"));
+        folder.newFolder("en");
+        folder.newFile("en/Show.S01E01.ac3");
+        folder.newFile("en/Show.S01E02.ac3");
+        folder.newFile("Show.S01E01.Part2.mkv");
+        folder.newFile("en/Show.S01E01.Part2.eng.ac3");
+        folder.newFile("en/English.ac3");
+        folder.newFile("SHOW.S01E01.commentary.mka");
+        folder.newFile("Show.S01E01.eng.ac3");
+        folder.newFile("Show.S01E010.ac3");
+
+        assertEquals(new HashSet<>(Arrays.asList("en", "commentary", "eng")),
+                new HashSet<>(ExternalAudio.find(video).values()));
+        assertEquals(3, ExternalAudio.find(video).size());
+    }
+
+    @Test
+    public void languageFoldersKeepSameNamedTracksSeparateAndStayWithinTheEpisode() throws Exception {
+        Uri video = Uri.fromFile(folder.newFile("Show.S01E01.mkv"));
+        folder.newFile("Show.S01E02.mkv");
+        folder.newFolder("ru");
+        folder.newFolder("Subs", "en");
+        folder.newFile("ru/Show.S01E01.srt");
+        folder.newFile("Subs/en/Show.S01E01.srt");
+        folder.newFile("Subs/en/Show.S01E02.srt");
+        folder.newFile("Subs/en/en.srt");
+
+        List<MetaFile2> subs = SubtitleManager.getSubtitleList(video);
+        assertEquals(2, subs.size());
+        assertEquals(new HashSet<>(Arrays.asList("Show.S01E01.ru.srt", "Show.S01E01.en.srt")),
+                SubtitleManager.cacheTargets("Show.S01E01", subs).keySet());
+    }
+
+    @Test
     public void onlyNestedFilesNeedPrefetchForEitherLocalUriForm() throws Exception {
         File video = folder.newFile("Clip one.mp4");
         folder.newFile("Clip one.sami");
@@ -331,7 +390,8 @@ public class LocalSubtitlePrefetchTest {
         assertEquals(2, subs.size());
         for (int i = 0; i < 2; i++) {
             Map<String, MetaFile2> targets = SubtitleManager.cacheTargets("Movie", subs);
-            assertEquals(1, targets.size());
+            assertEquals(2, targets.size());
+            assertEquals("en.srt", targets.get("Movie.en.2.srt").getName());
             assertEquals("Movie.en.srt", targets.get("Movie.en.srt").getName());
             Collections.reverse(subs);
         }

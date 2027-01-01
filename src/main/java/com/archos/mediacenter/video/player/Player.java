@@ -52,6 +52,8 @@ import android.view.WindowManager;
 import android.view.WindowManager.LayoutParams;
 
 import com.archos.environment.ArchosFeatures;
+import com.archos.filecorelibrary.MetaFile2;
+import com.archos.mediacenter.video.browser.subtitlesmanager.ExternalAudio;
 import com.archos.filecorelibrary.FileUtils;
 import com.archos.filecorelibrary.NetworkInitialization;
 import com.archos.mediacenter.video.CustomApplication;
@@ -70,7 +72,11 @@ import com.archos.mediaprovider.ArchosMediaCommon;
 
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.Set;
 import java.util.TreeSet;
@@ -108,6 +114,7 @@ public class Player implements IPlayerControl,
     private Uri         mUri;
     private Uri         mSaveUri;
     private Map<String, String> mExtraMap;
+    private Map<Uri, MetaFile2> mManualAudio;
     private int         mDuration;
 
     // all possible internal states
@@ -569,6 +576,7 @@ public class Player implements IPlayerControl,
         mHasAudio = false;
         mUri = uri;
         mExtraMap = extraMap;
+        synchronized (this) { mManualAudio = null; }
 
         // Custom subtitle fonts folder (MX Player / mpv-android style): re-read and re-push
         // on every new video rather than only once in the Player constructor, because
@@ -941,23 +949,55 @@ public class Player implements IPlayerControl,
         if (mDeferredNoisyCheck != null) mHandler.removeCallbacks(mDeferredNoisyCheck);
     }
 
+    boolean canAttachAudio() {
+        return mMediaPlayer instanceof AvosMediaPlayer && isInPlaybackState();
+    }
+
+    void attachAudio(MetaFile2 file) {
+        if (!canAttachAudio()) return;
+        synchronized (this) {
+            if (mManualAudio == null) mManualAudio = new LinkedHashMap<>();
+            if (mManualAudio.containsKey(file.getUri())) return;
+            mManualAudio.put(file.getUri(), file);
+        }
+        suspendForSurface();
+        openVideo();
+    }
+
     boolean setSourceIfCurrent(IMediaPlayer player, int generation, Uri uri,
                                Map<String, String> headers) throws IOException {
+        List<MetaFile2> manualAudio;
         synchronized (this) {
             if (generation != mOpenGeneration) return false;
             mSettingSource = player;
+            manualAudio = mManualAudio == null ? Collections.emptyList() : new ArrayList<>(mManualAudio.values());
         }
         boolean cancelled;
         try {
+            if (headers != null) {
+                headers = new HashMap<>(headers);
+                headers.keySet().removeIf(key -> key.regionMatches(true, 0, "extra_audio_", 0, 12));
+            }
             // The HTTP transport keeps its escaping. AVOS consumes extra_name locally.
             if (player instanceof AvosMediaPlayer && (headers == null || !headers.containsKey("extra_name"))) {
                 String name = VideoUtils.httpVideoName(uri);
                 if (name != null) {
-                    headers = headers == null ? new HashMap<>() : new HashMap<>(headers);
+                    if (headers == null) headers = new HashMap<>();
                     headers.put("extra_name", name);
                 }
             }
-            if (headers != null) player.setDataSource(mContext, uri, headers);
+            if (player instanceof AvosMediaPlayer avos) {
+                Map<MetaFile2, String> tracks = ExternalAudio.find(uri);
+                for (MetaFile2 file : manualAudio) {
+                    if (tracks.keySet().stream().noneMatch(track -> track.getUri().equals(file.getUri()))) {
+                        tracks.put(file, FileUtils.stripExtensionFromName(file.getName()));
+                    }
+                }
+                if (!tracks.isEmpty()) {
+                    avos.setDataSource(mContext, uri, headers, tracks);
+                } else if (headers != null) player.setDataSource(mContext, uri, headers);
+                else player.setDataSource(mContext, uri);
+            } else if (headers != null) player.setDataSource(mContext, uri, headers);
             else player.setDataSource(mContext, uri);
         } finally {
             synchronized (this) {

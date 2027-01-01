@@ -109,6 +109,9 @@ import com.archos.environment.ArchosIntents;
 import com.archos.environment.ArchosUtils;
 import com.archos.environment.NetworkState;
 import com.archos.filecorelibrary.FileUtils;
+import com.archos.filecorelibrary.MetaFile2;
+import com.archos.mediacenter.filecoreextension.UriUtils;
+import com.archos.mediacenter.video.browser.subtitlesmanager.ExternalAudio;
 import com.archos.mediacenter.utils.MediaUtils;
 import com.archos.mediacenter.utils.introdb.IntroSegments;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
@@ -158,6 +161,7 @@ import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -2105,6 +2109,14 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 }
 
                 mAudioTracksTVMenu.createAndAddSeparator();
+
+                Uri source = mUri == null ? null : VideoUtils.getFileUriFromMediaLibPath(mUri.toString());
+                if (source != null && UriUtils.isImplementedByFileCore(source)
+                        && mPlayer != null && mPlayer.canAttachAudio()) {
+                    mAudioTracksTVMenu.createAndAddTVMenuItem(getString(R.string.select_audio_file), false, false)
+                            .setOnClickListener(view -> browseAudioFiles(FileUtils.getParentUrl(source)));
+                    mAudioTracksTVMenu.createAndAddSeparator();
+                }
 
                 // Get passthrough mode to disable audio boost and night mode for passthrough modes 1 and 2 only
                 // Modes 0 (disabled) and 3 (recoding) support audio filters
@@ -4397,6 +4409,40 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             subIntent.putExtra(SubtitlesDownloaderActivity2.FILE_NAME, mTitle);
         }
         subtitleLauncher.launch(subIntent);
+    }
+
+    private void browseAudioFiles(Uri folder) {
+        if (folder == null) return;
+        Uri video = mUri;
+        new Thread(() -> {
+            List<MetaFile2> entries = ExternalAudio.browse(folder);
+            Uri parent = FileUtils.getParentUrl(folder);
+            boolean hasParent = parent != null && !parent.equals(folder)
+                    && UriUtils.isImplementedByFileCore(parent);
+            List<CharSequence> labels = new ArrayList<>();
+            if (hasParent) labels.add("..");
+            for (MetaFile2 entry : entries) {
+                labels.add(entry.getName() + (entry.isDirectory() ? "/" : ""));
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !video.equals(mUri)) return;
+                AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                        .setTitle(R.string.select_audio_file)
+                        .setNegativeButton(android.R.string.cancel, null);
+                if (labels.isEmpty()) dialog.setMessage(R.string.no_audio_files);
+                else dialog.setItems(labels.toArray(new CharSequence[0]), (ignored, position) -> {
+                    if (!video.equals(mUri)) return;
+                    if (hasParent && position == 0) {
+                        browseAudioFiles(parent);
+                        return;
+                    }
+                    MetaFile2 entry = entries.get(position - (hasParent ? 1 : 0));
+                    if (entry.isDirectory()) browseAudioFiles(entry.getUri());
+                    else if (mPlayer != null) mPlayer.attachAudio(entry);
+                });
+                dialog.show();
+            });
+        }, "BrowseExternalAudio").start();
     }
 
     private void chooseSubtitles() {
