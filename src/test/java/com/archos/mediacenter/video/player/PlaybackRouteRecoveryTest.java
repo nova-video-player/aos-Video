@@ -618,6 +618,110 @@ public class PlaybackRouteRecoveryTest {
         verify(media).pause();
     }
 
+    private DisplayManager.DisplayListener startDisplayListener() throws Exception {
+        Context context = mock(Context.class);
+        DisplayManager manager = mock(DisplayManager.class);
+        when(context.getSystemService(Context.DISPLAY_SERVICE)).thenReturn(manager);
+        set("mContext", context);
+        java.lang.reflect.Method start = Player.class.getDeclaredMethod("startHdmiObservation");
+        start.setAccessible(true);
+        start.invoke(player);
+        ArgumentCaptor<DisplayManager.DisplayListener> listener =
+                ArgumentCaptor.forClass(DisplayManager.DisplayListener.class);
+        verify(manager).registerDisplayListener(listener.capture(), same(handler));
+        return listener.getValue();
+    }
+
+    @Test
+    public void matchingDisplayCallbackConfirmsBeforeFirstPollOnlyOnce() throws Exception {
+        Display display = startRefreshCheck();
+        DisplayManager.DisplayListener listener = startDisplayListener();
+        long deadline = (long) get("mHdmiSwitchDeadline");
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(35));
+        changeMode(display, 19, 24000f / 1001);
+        listener.onDisplayChanged(99);
+        shadowOf(Looper.getMainLooper()).idle();
+        verifyNoInteractions(prepared);
+        listener.onDisplayChanged(0);
+        shadowOf(Looper.getMainLooper()).idle();
+        verify(prepared, only()).run();
+        assertEquals(deadline, get("mHdmiSwitchDeadline"));
+        assertEquals("23.98Hz", Player.getRefreshRate());
+        listener.onDisplayChanged(0);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        verify(prepared, only()).run();
+        verify((Window) get("mWindow")).setAttributes(any());
+    }
+
+    @Test
+    public void intermediateModeDoesNotAdvanceOrPostponeTheOriginalPoll() throws Exception {
+        Display display = startRefreshCheck();
+        DisplayManager.DisplayListener listener = startDisplayListener();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        changeMode(display, 3, 50f);
+        listener.onDisplayChanged(0);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(99));
+        verifyNoInteractions(prepared);
+        changeMode(display, 19, 24000f / 1001);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1));
+        verify(prepared, only()).run();
+    }
+
+    @Test
+    public void defaultDisplayDuringDetachmentCannotMoveTheNextPoll() throws Exception {
+        Display display = startRefreshCheck();
+        DisplayManager.DisplayListener listener = startDisplayListener();
+        Window window = (Window) get("mWindow");
+        WindowManager manager = mock(WindowManager.class);
+        when(window.getWindowManager()).thenReturn(manager);
+        when(manager.getDefaultDisplay()).thenReturn(display);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120));
+        when(window.getDecorView().getDisplay()).thenReturn(null);
+        changeMode(display, 19, 24000f / 1001);
+        listener.onDisplayChanged(0);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(79));
+        verifyNoInteractions(prepared);
+        when(window.getDecorView().getDisplay()).thenReturn(display);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1));
+        verify(prepared, only()).run();
+    }
+
+    @Test
+    public void lateVideoSizeCompletesPreparationOnceAfterRefreshConfirmation() throws Exception {
+        Display display = startRefreshCheck();
+        player.onVideoSizeChanged(media, 0, 0);
+        changeMode(display, 19, 24000f / 1001);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250));
+        assertEquals(3, get("mCurrentState"));
+        player.onVideoSizeChanged(mock(IMediaPlayer.class), 1920, 1080);
+        player.onVideoSizeChanged(media, 1920, 0);
+        shadowOf(Looper.getMainLooper()).idle();
+        verifyNoInteractions(prepared);
+        player.onVideoSizeChanged(media, 1920, 1080);
+        shadowOf(Looper.getMainLooper()).idle();
+        verify(prepared, only()).run();
+        player.onVideoSizeChanged(media, 1280, 720);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        verify(prepared, only()).run();
+    }
+
+    @Test
+    public void missingVideoSizeKeepsFallbackAndExitCancelsIt() throws Exception {
+        set("mCurrentState", 2);
+        player.checkRefreshRate();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(999));
+        verifyNoInteractions(prepared);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1));
+        verify(prepared, only()).run();
+        set("mCurrentState", 2);
+        player.checkRefreshRate();
+        player.beginPlaybackExit();
+        set("mSurfaceController", mock(SurfaceController.class));
+        player.onVideoSizeChanged(media, 1280, 720);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        verify(prepared, only()).run();
+    }
+
     @Test
     public void finalRefreshCheckAcceptsCompletedModeSwitch() throws Exception {
         Display display = startRefreshCheck();
@@ -917,22 +1021,14 @@ public class PlaybackRouteRecoveryTest {
     public void callbacksFollowOnlyPlaybackDisplayAndAreUnregisteredOnRelease() throws Exception {
         AudioManager audio = hdmiOutputs();
         Display display = observeDisplay();
-        Context context = mock(Context.class);
-        DisplayManager manager = mock(DisplayManager.class);
-        when(context.getSystemService(Context.DISPLAY_SERVICE)).thenReturn(manager);
-        set("mContext", context);
-        java.lang.reflect.Method start = Player.class.getDeclaredMethod("startHdmiObservation");
-        start.setAccessible(true);
-        start.invoke(player);
-        ArgumentCaptor<DisplayManager.DisplayListener> displayListener =
-                ArgumentCaptor.forClass(DisplayManager.DisplayListener.class);
+        DisplayManager.DisplayListener displayListener = startDisplayListener();
+        DisplayManager manager = (DisplayManager) get("mDisplayManager");
         ArgumentCaptor<AudioDeviceCallback> audioListener = ArgumentCaptor.forClass(AudioDeviceCallback.class);
-        verify(manager).registerDisplayListener(displayListener.capture(), same(handler));
         verify(audio).registerAudioDeviceCallback(audioListener.capture(), same(handler));
         changeMode(display, 2, 24f);
-        displayListener.getValue().onDisplayChanged(99);
+        displayListener.onDisplayChanged(99);
         assertEquals(0L, get("mHdmiSwitchDeadline"));
-        displayListener.getValue().onDisplayChanged(0);
+        displayListener.onDisplayChanged(0);
         assertEquals(true, get("mHdmiSwitchConfirmed"));
         doReturn(outputs()).when(audio).getDevices(AudioManager.GET_DEVICES_OUTPUTS);
         audioListener.getValue().onAudioDevicesRemoved(outputs(AudioDeviceInfo.TYPE_HDMI));
@@ -940,7 +1036,7 @@ public class PlaybackRouteRecoveryTest {
         doNothing().when(player).stopPlayback(); // Avoid unrelated native teardown in this harness.
         player.releasePlayer();
         player.releasePlayer();
-        verify(manager).unregisterDisplayListener(displayListener.getValue());
+        verify(manager).unregisterDisplayListener(displayListener);
         verify(audio).unregisterAudioDeviceCallback(audioListener.getValue());
     }
 

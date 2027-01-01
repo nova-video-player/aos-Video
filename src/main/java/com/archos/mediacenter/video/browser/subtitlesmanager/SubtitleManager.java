@@ -409,7 +409,6 @@ public class SubtitleManager {
     }
 
     void prefetchFiles(Uri video, File directory, List<String> files, boolean playback) throws Exception {
-        MediaUtils.removeLastSubs(mContext);
         String stem = stripExtension(video);
         if (!VideoUtils.isSafeFileName(stem)) return;
         // AVOS already scans filesystem siblings. Providers and network shares need a local copy.
@@ -420,7 +419,9 @@ public class SubtitleManager {
         Map<String, MetaFile2> targets = cacheTargets(stem, subs);
         // Remove stale episode-prefixed copies left by older versions. Do not remove
         // a current candidate before its replacement has been copied successfully.
+        if (cache.isCancelled()) return;
         File[] cached = directory.listFiles();
+        MediaUtils.trimSubtitleCache(cached);
         if (cached != null) {
             for (File entry : cached) {
                 if (cache.isCancelled()) return;
