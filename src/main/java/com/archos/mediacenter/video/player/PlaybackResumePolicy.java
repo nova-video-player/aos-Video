@@ -90,6 +90,16 @@ final class PlaybackResumePolicy {
         return 0;
     }
 
+    /**
+     * The MX Player API's "end_by" value, or null when it must be left out. With an unknown
+     * duration the reported one is a placeholder just past the position: a caller trusting it
+     * would mark a barely started video as watched.
+     */
+    static String externalResultEndBy(boolean finished, boolean durationKnown) {
+        if (finished) return "playback_completion";
+        return durationKnown ? "user" : null;
+    }
+
     static boolean isPausedSession(boolean userPaused, int checkpointPosition,
                                    String pausedUri, String currentUri) {
         return userPaused && checkpointPosition >= 0 && currentUri != null
