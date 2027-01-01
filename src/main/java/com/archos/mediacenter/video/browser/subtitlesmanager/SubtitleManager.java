@@ -23,6 +23,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import com.archos.filecorelibrary.AuthenticationException;
 import com.archos.filecorelibrary.FileEditorFactory;
@@ -59,6 +60,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -70,6 +72,7 @@ public class SubtitleManager {
     private static final Logger log = LoggerFactory.getLogger(SubtitleManager.class);
 
     private final SubtitleCache cache = new SubtitleCache();
+    private boolean removedSidecar;
 
     public void abort() {
         cache.cancel();
@@ -108,8 +111,10 @@ public class SubtitleManager {
         if (log.isDebugEnabled()) log.debug("deleteAssociatedSubs: {}", fileUri.toString());
         try {
             String stem = stripExtension(fileUri);
-            List<MetaFile2> siblings = listDirectory(FileUtils.getParentUrl(fileUri));
-            for (MetaFile2 sub : findSubtitles(siblings, stem, false, true)) {
+            discardListing(fileUri);
+            SubtitleScan scan = new SubtitleScan(fileUri);
+            List<MetaFile2> siblings = scan.listDirectory(FileUtils.getParentUrl(fileUri));
+            for (MetaFile2 sub : scan.findSubtitles(siblings, stem, false, true)) {
                 if (!VideoUtils.isAssociatedSubtitle(sub.getName(), stem)) continue;
                 // Even an exact match like Subs/fr.srt can be shared when deleting fr.mkv.
                 if (!siblings.contains(sub) && languageOnly(sub.getName())) continue;
@@ -250,6 +255,7 @@ public class SubtitleManager {
     public static void invalidateCache(Uri videoUri) {
         String uriKey = videoUri.toString();
         mSubtitleCache.remove(uriKey);
+        discardListing(videoUri);
         if (log.isDebugEnabled()) log.debug("invalidateCache: cleared cache for {}", uriKey);
     }
 
@@ -273,7 +279,14 @@ public class SubtitleManager {
                 if (delivered || cache.isCancelled()) return;
                 delivered = true;
                 prefetchedListOfSubs = new ArrayList<>(files);
-                if (mListener != null) mListener.onSuccess(video);
+                if (mListener == null) return;
+                // A late AVOS rescan can pause playback even when nothing changed.
+                if (!external && files.isEmpty() && !removedSidecar && !FileUtils.isLocal(source)
+                        && !"upnp".equalsIgnoreCase(video.getScheme())) {
+                    mListener.onNoSubtitlesFound(video);
+                } else {
+                    mListener.onSuccess(video);
+                }
             }
         };
         if (external && !FileUtils.isLocal(source)) mHandler.postDelayed(complete, 5000);
@@ -291,7 +304,7 @@ public class SubtitleManager {
                 } else if (UriUtils.isWebUri(source)) {
                     cache.fetchHttp(source, directory, files);
                 } else if (!"upnp".equals(source.getScheme()) && UriUtils.isImplementedByFileCore(source)) {
-                    prefetchFiles(source, directory, files);
+                    prefetchFiles(source, directory, files, !external);
                 }
             } catch (Exception e) {
                 log.warn("Subtitle prefetch failed ({})", e.getClass().getSimpleName());
@@ -376,30 +389,61 @@ public class SubtitleManager {
         return targets;
     }
 
-    private void prefetchFiles(Uri video, File directory, List<String> files) throws Exception {
-        MediaUtils.removeLastSubs(mContext);
+    // AVOS identifies an existing external track by path. Let a replacement
+    // finish before the initial scan when we already have a copy of that name.
+    public static boolean hasCachedSidecar(Context context, Uri source) {
+        String stem = stripExtension(source);
+        if (!VideoUtils.isSafeFileName(stem)) return false;
+        String[] names;
+        try {
+            names = MediaUtils.getSubsDir(context).list();
+        } catch (SecurityException unavailable) {
+            return true;
+        }
+        if (names == null) return true;
+        for (String name : names) {
+            if (FileUtils.matchesSubtitleStem(name, stem)
+                    && VideoUtils.getSubtitleExtensions().contains(MimeUtils.getExtension(name))) return true;
+        }
+        return false;
+    }
+
+    void prefetchFiles(Uri video, File directory, List<String> files, boolean playback) throws Exception {
         String stem = stripExtension(video);
         if (!VideoUtils.isSafeFileName(stem)) return;
         // AVOS already scans filesystem siblings. Providers and network shares need a local copy.
         boolean filesystem = video.getScheme() == null || "file".equalsIgnoreCase(video.getScheme());
-        List<MetaFile2> subs = filesystem ? getSubtitleListExcludingFirstLevelSubs(video) : getSubtitleList(video);
+        List<MetaFile2> subs = playback ? takeListing(video) : null;
+        boolean reused = subs != null;
+        if (!reused) subs = filesystem ? getSubtitleListExcludingFirstLevelSubs(video) : getSubtitleList(video);
         Map<String, MetaFile2> targets = cacheTargets(stem, subs);
         // Remove stale episode-prefixed copies left by older versions. Do not remove
         // a current candidate before its replacement has been copied successfully.
+        if (cache.isCancelled()) return;
         File[] cached = directory.listFiles();
+        MediaUtils.trimSubtitleCache(cached);
         if (cached != null) {
             for (File entry : cached) {
                 if (cache.isCancelled()) return;
                 String name = entry.getName();
                 if (name.startsWith(stem + ".") && !targets.containsKey(name)
                         && VideoUtils.getSubtitleExtensions().contains(MimeUtils.getExtension(name))
-                        && !isCachedSubtitle(name, stem)) entry.delete();
+                        && !isCachedSubtitle(name, stem) && entry.delete()) removedSidecar = true;
             }
         }
+        if (!copyTargets(targets, directory, files) && reused && !cache.isCancelled()) {
+            // A sidecar may have been replaced or renamed since opening details.
+            copyTargets(cacheTargets(stem, getSubtitleList(video)), directory, files);
+        }
+    }
+
+    private boolean copyTargets(Map<String, MetaFile2> targets, File directory, List<String> files) {
+        boolean complete = true;
         for (Map.Entry<String, MetaFile2> item : targets.entrySet()) {
-            if (cache.isCancelled()) return;
+            if (cache.isCancelled()) return false;
             MetaFile2 sub = item.getValue();
             File target = new File(directory, item.getKey());
+            if (files.contains(target.getPath())) continue;
             try {
                 long expected = sub.length();
                 cache.save(target, FileEditorFactory.getFileEditorForUrl(sub.getUri(), mContext).getInputStream(),
@@ -410,9 +454,11 @@ public class SubtitleManager {
                 mContext.sendBroadcast(intent);
             } catch (Exception e) {
                 // One missing or unreadable language must not hide the rest of the batch.
+                complete = false;
                 log.warn("Could not cache subtitle ({})", e.getClass().getSimpleName());
             }
         }
+        return complete;
     }
 
     private static String stripExtension(Uri video) {
@@ -438,12 +484,14 @@ public class SubtitleManager {
         if (log.isDebugEnabled()) log.debug("getSubtitleListExcludingFirstLevelSubs");
         // AVOS scans the video's directory. Decide by traversal depth: the player can
         // supply a bare path while the local file lister returns file:// URIs.
-        return findSubtitles(listDirectory(FileUtils.getParentUrl(video)), stripExtension(video), false, false);
+        SubtitleScan scan = new SubtitleScan(video);
+        return scan.findSubtitles(scan.listDirectory(FileUtils.getParentUrl(video)), stripExtension(video), false, false);
     }
 
     public static List<MetaFile2> getSubtitleList(Uri video, boolean addAllSubs) throws SftpException, AuthenticationException, JSchException, IOException {
         final Uri parentUri = FileUtils.getParentUrl(video);
-        return findSubtitles(listDirectory(parentUri), stripExtension(video), addAllSubs, true);
+        SubtitleScan scan = new SubtitleScan(video);
+        return scan.findSubtitles(scan.listDirectory(parentUri), stripExtension(video), addAllSubs, true);
     }
 
     // Build the display names only when a Subs folder needs language-only fallback.
@@ -490,46 +538,81 @@ public class SubtitleManager {
         return NUMBERED_COPY.matcher(stripExtensionFromName(suffix)).matches() || languageOnly(suffix);
     }
 
-    private static List<MetaFile2> listDirectory(Uri parent) {
-        if (parent == null) return Collections.emptyList();
-        try {
-            List<MetaFile2> entries = RawListerFactoryWithUpnp.getRawListerForUrl(parent).getFileList();
-            if (entries != null) return entries;
-        } catch (IOException | AuthenticationException | SftpException | JSchException e) {
-            log.warn("Subtitle listing failed ({})", e.getClass().getSimpleName());
-        }
-        return Collections.emptyList();
+    // Hand off one completed details scan to playback. Keep raw matches (including
+    // VobSub .idx files) separate from the UI list and from local AVOS metadata.
+    private static final long LISTING_TTL_MS = 30_000;
+    private static final long EMPTY_LISTING_TTL_MS = 5_000;
+    private static final AtomicReference<SubtitleScan> recentListing = new AtomicReference<>();
+
+    private static void discardListing(Uri video) {
+        SubtitleScan scan = recentListing.get();
+        if (scan != null && video.equals(scan.video)) recentListing.compareAndSet(scan, null);
     }
 
-    private static List<MetaFile2> findSubtitles(List<MetaFile2> entries, String stem, boolean manual, boolean includeFilesHere) {
-        List<MetaFile2> files = new ArrayList<>();
-        for (MetaFile2 item : entries) {
-            String name = item.getName();
-            if (!VideoUtils.isSafeFileName(name)) continue;
-            if (item.isDirectory()) {
-                String lower = name.toLowerCase(Locale.ROOT);
-                if (!lower.equals("subs") && !lower.equals("sub")
-                        && !lower.equals("subtitles") && !lower.equals("subtitle")) continue;
-                List<MetaFile2> nested = findSubtitles(listDirectory(item.getUri()), stem, true, true);
-                if (manual) {
-                    files.addAll(nested);
-                } else {
-                    int before = files.size();
-                    for (MetaFile2 sub : nested) {
-                        if (FileUtils.matchesSubtitleStem(sub.getName(), stem)) files.add(sub);
-                    }
-                    if (files.size() == before) {
+    private static List<MetaFile2> takeListing(Uri video) {
+        SubtitleScan scan = recentListing.get();
+        if (scan == null || !video.equals(scan.video) || !recentListing.compareAndSet(scan, null)) return null;
+        List<MetaFile2> files = scan.matches;
+        if (files == null) return null;
+        long lifetimeMs = files.isEmpty() ? EMPTY_LISTING_TTL_MS : LISTING_TTL_MS;
+        return SystemClock.elapsedRealtime() - scan.startedMs < lifetimeMs ? files : null;
+    }
+
+    private static final class SubtitleScan {
+        final Uri video;
+        final long startedMs = SystemClock.elapsedRealtime();
+        boolean complete = true;
+        volatile List<MetaFile2> matches;
+
+        SubtitleScan(Uri video) {
+            this.video = video;
+        }
+
+        private List<MetaFile2> listDirectory(Uri parent) {
+            if (parent == null) {
+                complete = false;
+                return Collections.emptyList();
+            }
+            try {
+                List<MetaFile2> entries = RawListerFactoryWithUpnp.getRawListerForUrl(parent).getFileList();
+                if (entries != null) return entries;
+            } catch (IOException | AuthenticationException | SftpException | JSchException e) {
+                log.warn("Subtitle listing failed ({})", e.getClass().getSimpleName());
+            }
+            complete = false;
+            return Collections.emptyList();
+        }
+
+        private List<MetaFile2> findSubtitles(List<MetaFile2> entries, String stem, boolean manual, boolean includeFilesHere) {
+            List<MetaFile2> files = new ArrayList<>();
+            for (MetaFile2 item : entries) {
+                String name = item.getName();
+                if (!VideoUtils.isSafeFileName(name)) continue;
+                if (item.isDirectory()) {
+                    String lower = name.toLowerCase(Locale.ROOT);
+                    if (!lower.equals("subs") && !lower.equals("sub")
+                            && !lower.equals("subtitles") && !lower.equals("subtitle")) continue;
+                    List<MetaFile2> nested = findSubtitles(listDirectory(item.getUri()), stem, true, true);
+                    if (manual) {
+                        files.addAll(nested);
+                    } else {
+                        int before = files.size();
                         for (MetaFile2 sub : nested) {
-                            if (languageOnly(sub.getName())) files.add(sub);
+                            if (FileUtils.matchesSubtitleStem(sub.getName(), stem)) files.add(sub);
+                        }
+                        if (files.size() == before) {
+                            for (MetaFile2 sub : nested) {
+                                if (languageOnly(sub.getName())) files.add(sub);
+                            }
                         }
                     }
+                } else if (includeFilesHere && (manual || FileUtils.matchesSubtitleStem(name, stem))
+                        && VideoUtils.getSubtitleExtensions().contains(item.getExtension())) {
+                    files.add(item);
                 }
-            } else if (includeFilesHere && (manual || FileUtils.matchesSubtitleStem(name, stem))
-                    && VideoUtils.getSubtitleExtensions().contains(item.getExtension())) {
-                files.add(item);
             }
+            return files;
         }
-        return files;
     }
 
     private static void addCachedSubtitles(List<MetaFile2> result, List<MetaFile2> cache,
@@ -573,11 +656,19 @@ public class SubtitleManager {
         List<SubtitleFile> subList = new LinkedList<SubtitleFile>();
 
         String stem = stripExtension(video);
+        SubtitleScan scan = new SubtitleScan(video);
+        boolean remoteDetails = addCache && !addAllSubs && !includeIdx && UriUtils.isImplementedByFileCore(video)
+                && !FileUtils.isLocal(video) && !"upnp".equals(video.getScheme());
+        if (remoteDetails) recentListing.set(scan);
         List<MetaFile2> siblings = UriUtils.isImplementedByFileCore(video)
-                ? listDirectory(FileUtils.getParentUrl(video)) : Collections.emptyList();
-        allFiles.addAll(findSubtitles(siblings, stem, addAllSubs, true));
+                ? scan.listDirectory(FileUtils.getParentUrl(video)) : Collections.emptyList();
+        List<MetaFile2> matches = scan.findSubtitles(siblings, stem, addAllSubs, true);
+        if (remoteDetails && scan.complete && !Thread.currentThread().isInterrupted()) {
+            scan.matches = matches;
+        }
+        allFiles.addAll(matches);
         if (addCache) {
-            List<MetaFile2> cached = listDirectory(Uri.fromFile(MediaUtils.getSubsDir(mContext)));
+            List<MetaFile2> cached = scan.listDirectory(Uri.fromFile(MediaUtils.getSubsDir(mContext)));
             if (addAllSubs) allFiles.addAll(cached);
             else addCachedSubtitles(allFiles, cached, siblings, stem);
         }

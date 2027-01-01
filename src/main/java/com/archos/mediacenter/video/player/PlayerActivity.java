@@ -4203,6 +4203,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 newSubtitleTrack, newSubtitlePosition, playerPosition);
         if (mPlayer.setSubtitleTrack(playerPosition)) {
             mVideoInfo.subtitleTrack = newSubtitleTrack;
+            mVideoInfo.subtitleLanguage = null;
+            notifyManualSubtitleSelection();
             if (newSubtitleTrack < mVideoInfo.nbSubtitles) mLastShownSubtitleTrack = newSubtitleTrack;
             mSubtitleInfoController.setTrack(subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles)); // +1 since none track is at position 0, for UI only
             if (mSubtitleInfoController.getTrack() == 0) { // 0 is nonePosition
@@ -4214,6 +4216,13 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: changed track={} -> {}", mVideoInfo.subtitleTrack, subTrackName);
             setSubtitleVpos("switchSubtitleTrack");
             mPlayerController.updateToast(getResources().getText(R.string.player_subtitle_track_toast) + " " + subTrackName);
+        }
+    }
+
+    private void notifyManualSubtitleSelection() {
+        PlayerService service = PlayerService.sPlayerService;
+        if (service != null) {
+            service.onManualSubtitleSelection(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles);
         }
     }
 
@@ -4322,11 +4331,15 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             }
         } else if (Objects.equals(trackInfoController, mSubtitleInfoController)) {
             if (log.isDebugEnabled()) log.debug("onTrackSelected: position={}, mVideoInfo.subtitleTrack={}, mVideoInfo.nbSubtitles={}, subtitleTrackToPosition={}", position, mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles, subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles));
-            if (position != subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles)) {
+            if (position == subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles)) {
+                // Confirming the provisional track is also an explicit choice.
+                notifyManualSubtitleSelection();
+            } else {
                 if (log.isDebugEnabled()) log.debug("onTrackSelected: position={}, old mVideoInfo.subtitleTrack={}", position, mVideoInfo.subtitleTrack);
                 ret = mPlayer.setSubtitleTrack(positionToPlayerSubtitleTrack(position, mVideoInfo.nbSubtitles));
                 if (ret) {
                     mVideoInfo.subtitleTrack = positionToSubtitleTrack(position, mVideoInfo.nbSubtitles);
+                    notifyManualSubtitleSelection();
                     if (log.isDebugEnabled()) log.debug("onTrackSelected: -> mVideoInfo.subtitleTrack={}", mVideoInfo.subtitleTrack);
                     // Extract and save the subtitle language for track validation on re-enumeration
                     if (mVideoInfo.subtitleTrack >= 0) {
@@ -4536,7 +4549,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             duration = mPlayer.getDuration();
         }
 
-        if (duration <= 0) {
+        boolean durationKnown = duration > 0;
+        if (!durationKnown) {
             duration = Math.max(currentPosition + 1000, 1000); // At least 1 second
         }
 
@@ -4549,9 +4563,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         resultIntent.putExtra("extra_position", (long) currentPosition);
         resultIntent.putExtra("extra_duration", (long) duration);
 
-        // Completion status
+        // Completion status: callers following the MX Player API drop a result without it
+        String endBy = PlaybackResumePolicy.externalResultEndBy(mVideoFinished, durationKnown);
+        if (endBy != null) resultIntent.putExtra("end_by", endBy);
         if (mVideoFinished) {
-            resultIntent.putExtra("end_by", "playback_completion");
             // Set position to duration for completed videos
             resultIntent.putExtra("position", duration);
             resultIntent.putExtra("extra_position", (long) duration);

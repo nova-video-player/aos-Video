@@ -10,6 +10,7 @@ import android.os.Looper;
 
 import androidx.preference.PreferenceManager;
 
+import com.archos.mediacenter.utils.MediaUtils;
 import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.medialib.IMediaPlayer;
@@ -17,18 +18,24 @@ import com.archos.mediaprovider.video.PlaybackScanGate;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.LooperMode;
 
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -38,6 +45,86 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(application = Application.class, manifest = Config.NONE, sdk = 30)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class PlaybackNetworkRetryTest {
+    @Test
+    public void networkPlaybackStartsWithoutWaitingForSidecars() throws Exception {
+        checkSubtitleWait("smb://server/share/movie.mkv", 0);
+        checkSubtitleWait("sftp://server/share/movie.mkv", 0);
+        checkSubtitleWait("https://server/movie.mkv", 0);
+    }
+
+    @Test
+    public void existingSidecarsAndRecycledUpnpNamesKeepTheirGracePeriod() throws Exception {
+        PlayerService service = Robolectric.buildService(PlayerService.class).get();
+        File cached = new File(MediaUtils.getSubsDir(service), "movie.en.srt");
+        assertTrue(cached.createNewFile());
+        try {
+            checkSubtitleWait("smb://server/share/movie.mkv", 350);
+            checkSubtitleWait("smb://server/share/movie2.mkv", 0);
+            checkSubtitleWait("upnp://server/123", 350);
+        } finally {
+            cached.delete();
+        }
+    }
+
+    @Test
+    public void localPlaybackRetainsItsSubtitleWait() throws Exception {
+        checkSubtitleWait("file:///storage/movie.mkv", 5000);
+    }
+
+    private void checkSubtitleWait(String source, long expectedMs) throws Exception {
+        PlayerService service = Robolectric.buildService(PlayerService.class).get();
+        Player player = mock(Player.class);
+        Handler handler = mock(Handler.class);
+        CountDownLatch subtitles = mock(CountDownLatch.class);
+        when(subtitles.getCount()).thenReturn(1L);
+        Uri uri = Uri.parse(source);
+        set(service, "mPlayer", player);
+        set(service, "mHandler", handler);
+        set(service, "mUri", uri);
+        set(service, "mStreamingUri", uri);
+        set(service, "mTorrentFilePosition", -1);
+        set(service, "mIsPreparingSubs", true);
+        set(service, "mSubtitlesReadyLatch", subtitles);
+
+        Method open = PlayerService.class.getDeclaredMethod("onStreamingUriOK");
+        open.setAccessible(true);
+        open.invoke(service);
+
+        ArgumentCaptor<Runnable> start = ArgumentCaptor.forClass(Runnable.class);
+        verify(handler, timeout(2000)).post(start.capture());
+        if (expectedMs == 0) verify(subtitles, never()).await(anyLong(), any());
+        else verify(subtitles).await(expectedMs, TimeUnit.MILLISECONDS);
+        start.getValue().run();
+        verify(player).setVideoURI(uri, null);
+    }
+
+    @Test
+    public void emptyHttpLookupDoesNotRescanDuringPlayback() throws Exception {
+        PlayerService service = Robolectric.buildService(PlayerService.class).get();
+        Player player = mock(Player.class);
+        try (MockWebServer server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(403));
+            server.start();
+            Uri video = Uri.parse(server.url("/Empty.mkv").toString());
+            set(service, "mPlayer", player);
+            set(service, "mUri", video);
+            set(service, "mStreamingUri", video);
+            Method prepare = PlayerService.class.getDeclaredMethod("prepareSubs");
+            prepare.setAccessible(true);
+            prepare.invoke(service);
+            CountDownLatch ready = (CountDownLatch) get(service, "mSubtitlesReadyLatch");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (ready.getCount() != 0 && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+                shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertEquals(1, server.getRequestCount());
+            assertEquals(0, ready.getCount());
+            assertNull(get(service, "mSubtitlePrefetch"));
+            verify(player, never()).checkSubtitles();
+        }
+    }
+
     @Test
     public void lateSubtitleCopyCannotRefreshAReopenedRemoteVideo() throws Exception {
         PlayerService service = Robolectric.buildService(PlayerService.class).get();

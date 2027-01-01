@@ -107,4 +107,16 @@ public class PlaybackResumePolicyTest {
         assertEquals("smb://server/other.mkv",
                 PlaybackResumePolicy.sessionUriAfterResolve("smb://server/other.mkv", launch, file));
     }
+
+    @Test
+    public void externalResultSaysWhoEndedPlayback() {
+        assertEquals("playback_completion", PlaybackResumePolicy.externalResultEndBy(true, true));
+        assertEquals("playback_completion", PlaybackResumePolicy.externalResultEndBy(true, false));
+        assertEquals("user", PlaybackResumePolicy.externalResultEndBy(false, true));
+    }
+
+    @Test
+    public void externalResultOmitsEndByWhenDurationIsAPlaceholder() {
+        assertEquals(null, PlaybackResumePolicy.externalResultEndBy(false, false));
+    }
 }

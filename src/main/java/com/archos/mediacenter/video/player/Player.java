@@ -291,7 +291,7 @@ public class Player implements IPlayerControl,
             mCurrentState = STATE_REFRESH_PREPARED;
             updateFilmSpeed();
 
-            if (mVideoWidth != 0 && mVideoHeight != 0) {
+            if (mVideoWidth > 0 && mVideoHeight > 0) {
                 mSurfaceController.setVideoSize(mVideoWidth, mVideoHeight, mVideoAspect);
                 if (mEffectRenderer != null)
                     mEffectRenderer.setVideoSize(mVideoWidth, mVideoHeight, mVideoAspect);
@@ -299,9 +299,8 @@ public class Player implements IPlayerControl,
                 mHandler.post(mPreparedAsync);
 
             } else {
-                // We don't know the video size yet, but should start anyway.
-                // The video size might be reported to us later, or not at all.
-                // Wait 1 second, and play a video with no surface (sound only).
+                // A valid size callback can finish preparation sooner. Keep the
+                // fallback for audio-only streams and decoders that never report one.
                 mHandler.postDelayed(mPreparedAsync, 1000);
             }
         }
@@ -770,7 +769,17 @@ public class Player implements IPlayerControl,
                 @Override public void onDisplayAdded(int id) { }
                 @Override public void onDisplayRemoved(int id) { }
                 @Override public void onDisplayChanged(int id) {
-                    if (id == mObservedDisplayId) observePlaybackDisplay();
+                    if (id != mObservedDisplayId) return;
+                    observePlaybackDisplay();
+                    // Only wake the existing verifier for the requested mode. Intermediate
+                    // HDMI events must not restart polling or extend the original deadline.
+                    if (mCurrentState == STATE_PREPARED && mRefreshRequest != null
+                            && id == mRefreshRequest.displayId && id == mObservedDisplayId
+                            && mObservedModeId == mRefreshRequest.target.getModeId()
+                            && mWindow.getDecorView().getDisplay() != null) {
+                        mHandler.removeCallbacks(mRefreshRateCheckerAsync);
+                        checkRefreshRate();
+                    }
                 }
             };
             mDisplayManager.registerDisplayListener(mPlaybackDisplayListener, mHandler);
@@ -1894,13 +1903,19 @@ public class Player implements IPlayerControl,
     }
     public double getVideoAspect() { return mVideoAspect; }
     public void onVideoSizeChanged(IMediaPlayer mp, int width, int height) {
-        if (mp != mMediaPlayer) return;
+        if (mp != mMediaPlayer || mPlaybackEnding) return;
+        boolean waitingForSize = mCurrentState == STATE_REFRESH_PREPARED
+                && (mVideoWidth <= 0 || mVideoHeight <= 0);
         mVideoWidth = width;
         mVideoHeight = height;
         if (log.isDebugEnabled()) log.debug("CONFIG OnVideoSizeChanged: {}x{}", mVideoWidth, mVideoHeight);
         mSurfaceController.setVideoSize(mVideoWidth, mVideoHeight, mVideoAspect);
         if (mEffectRenderer != null)
                 mEffectRenderer.setVideoSize(mVideoWidth, mVideoHeight, mVideoAspect);
+        if (waitingForSize && width > 0 && height > 0) {
+            mHandler.removeCallbacks(mPreparedAsync);
+            mHandler.post(mPreparedAsync);
+        }
     }
 
     public void onVideoAspectChanged(IMediaPlayer mp, double aspect) {
