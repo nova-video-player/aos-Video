@@ -17,6 +17,7 @@ import com.archos.mediaprovider.video.PlaybackScanGate;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
@@ -29,6 +30,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -38,6 +40,37 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(application = Application.class, manifest = Config.NONE, sdk = 30)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class PlaybackNetworkRetryTest {
+    @Test
+    public void slowSubtitleLookupOnlyGetsAShortWaitForNetworkPlayback() throws Exception {
+        checkSubtitleWait("smb://server/share/movie.mkv", 350);
+        checkSubtitleWait("file:///storage/movie.mkv", 5000);
+    }
+
+    private void checkSubtitleWait(String source, long expectedMs) throws Exception {
+        PlayerService service = new PlayerService();
+        Player player = mock(Player.class);
+        Handler handler = mock(Handler.class);
+        CountDownLatch subtitles = mock(CountDownLatch.class);
+        Uri uri = Uri.parse(source);
+        set(service, "mPlayer", player);
+        set(service, "mHandler", handler);
+        set(service, "mUri", uri);
+        set(service, "mStreamingUri", uri);
+        set(service, "mTorrentFilePosition", -1);
+        set(service, "mIsPreparingSubs", true);
+        set(service, "mSubtitlesReadyLatch", subtitles);
+
+        Method open = PlayerService.class.getDeclaredMethod("onStreamingUriOK");
+        open.setAccessible(true);
+        open.invoke(service);
+
+        ArgumentCaptor<Runnable> start = ArgumentCaptor.forClass(Runnable.class);
+        verify(handler, timeout(2000)).post(start.capture());
+        verify(subtitles).await(expectedMs, TimeUnit.MILLISECONDS);
+        start.getValue().run();
+        verify(player).setVideoURI(uri, null);
+    }
+
     @Test
     public void lateSubtitleCopyCannotRefreshAReopenedRemoteVideo() throws Exception {
         PlayerService service = Robolectric.buildService(PlayerService.class).get();
