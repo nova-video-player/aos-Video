@@ -4549,7 +4549,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             duration = mPlayer.getDuration();
         }
 
-        if (duration <= 0) {
+        boolean durationKnown = duration > 0;
+        if (!durationKnown) {
             duration = Math.max(currentPosition + 1000, 1000); // At least 1 second
         }
 
@@ -4562,9 +4563,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         resultIntent.putExtra("extra_position", (long) currentPosition);
         resultIntent.putExtra("extra_duration", (long) duration);
 
-        // Completion status
+        // Completion status: callers following the MX Player API drop a result without it
+        String endBy = PlaybackResumePolicy.externalResultEndBy(mVideoFinished, durationKnown);
+        if (endBy != null) resultIntent.putExtra("end_by", endBy);
         if (mVideoFinished) {
-            resultIntent.putExtra("end_by", "playback_completion");
             // Set position to duration for completed videos
             resultIntent.putExtra("position", duration);
             resultIntent.putExtra("extra_position", (long) duration);
