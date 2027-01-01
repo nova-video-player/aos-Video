@@ -44,6 +44,7 @@ import androidx.leanback.widget.ListRow;
 import androidx.leanback.widget.ListRowPresenter;
 import androidx.leanback.widget.ObjectAdapter;
 import androidx.leanback.widget.Presenter;
+import androidx.leanback.widget.PresenterSelector;
 import androidx.leanback.widget.Row;
 import androidx.leanback.widget.RowHeaderPresenter;
 import androidx.leanback.widget.RowPresenter;
@@ -102,6 +103,8 @@ import com.archos.mediacenter.video.leanback.overlay.Overlay;
 import com.archos.mediacenter.video.leanback.presenter.BoxItemPresenter;
 import com.archos.mediacenter.video.leanback.presenter.IconItemPresenter;
 import com.archos.mediacenter.video.leanback.presenter.PosterImageCardPresenter;
+import com.archos.mediacenter.video.leanback.presenter.PosterBoxItemPresenter;
+import com.archos.mediacenter.video.leanback.presenter.PosterCollageBuilder;
 import com.archos.mediacenter.video.leanback.search.VideoSearchActivity;
 import com.archos.mediacenter.video.leanback.tvshow.AllAnimeShowsGridActivity;
 import com.archos.mediacenter.video.leanback.tvshow.AllAnimeShowsIconBuilder;
@@ -185,9 +188,9 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
     private ArrayObjectAdapter mMoviesRowsAdapter;
     private ArrayObjectAdapter mAnimeRowAdapter;
     private ArrayObjectAdapter mTvshowRowAdapter;
-    private CursorObjectAdapter mMoviesAdapter;
+    private RowWithAllAdapter mMoviesAdapter;
     private CursorObjectAdapter mAnimesAdapter;
-    private CursorObjectAdapter mTvshowsAdapter;
+    private RowWithAllAdapter mTvshowsAdapter;
     private CursorObjectAdapter mWatchingUpNextAdapter;
     private CursorObjectAdapter mLastAddedAdapter;
     private CursorObjectAdapter mLastPlayedAdapter;
@@ -390,6 +393,8 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
     @Override
     public void onDestroyView() {
         if (log.isDebugEnabled()) log.debug("onDestroyView");
+        if (mMoviesAdapter != null) mMoviesAdapter.cancelCollage();
+        if (mTvshowsAdapter != null) mTvshowsAdapter.cancelCollage();
         mRowsSelectionHandler.removeCallbacks(mClearRowPendingSelection);
         mScannerBoxRefreshHandler.removeCallbacks(mRefreshBoxesAfterScannerQuietPeriod);
         mRowPendingSelection = null;
@@ -555,6 +560,19 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
             if (mShowMoviesRow) restartMoviesLoader = true;
             if (mShowTvshowsRow) restartTvshowsLoader = true;
             if (mShowAnimesRow && mSeparateAnimeFromShowMovie) restartAnimesLoader = true;
+        }
+
+        if (mMoviesAdapter != null && mMoviesAdapter.settingsChanged()) {
+            mMoviesRow = posterRow(ROW_ID_ALL_MOVIES, R.string.all_movies, mMoviesAdapter);
+            int index = getRowPosition(ROW_ID_ALL_MOVIES);
+            if (index >= 0) replaceRow(index, mMoviesRow);
+            if (mShowMoviesRow) mMoviesAdapter.updateCollage();
+        }
+        if (mTvshowsAdapter != null && mTvshowsAdapter.settingsChanged()) {
+            mTvshowsRow = posterRow(ROW_ID_ALL_TVSHOWS, R.string.all_tvshows, mTvshowsAdapter);
+            int index = getRowPosition(ROW_ID_ALL_TVSHOWS);
+            if (index >= 0) replaceRow(index, mTvshowsRow);
+            if (mShowTvshowsRow) mTvshowsAdapter.updateCollage();
         }
 
         boolean newShowMoviesRow = mPrefs.getBoolean(VideoPreferencesCommon.KEY_SHOW_ALL_MOVIES_ROW, VideoPreferencesCommon.SHOW_ALL_MOVIES_ROW_DEFAULT);
@@ -738,6 +756,8 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         // to create a dummy IconListRow that does nothing more than a regular ListRow
         ClassPresenterSelector rowsPresenterSelector = new ClassPresenterSelector();
         rowsPresenterSelector.addClassPresenter(ListRow.class, listRowPresenter);
+        rowsPresenterSelector.addClassPresenter(PosterListRow.class, new PosterRowsPresenter());
+        rowsPresenterSelector.addClassPresenter(AllPostersRow.class, new AllPostersPresenter());
         rowsPresenterSelector.addClassPresenter(IconListRow.class, iconItemRowPresenter);
 
         // Basic header presenter for both row presenters
@@ -802,14 +822,14 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         // initialize adapters even the ones not used but do not launch the loaders yet for performance considerations
 
         // this is for the all movies row not the movie row
-        mMoviesAdapter = new CursorObjectAdapter(new PosterImageCardPresenter(mActivity));
+        mMoviesAdapter = new RowWithAllAdapter(mAllMoviesBox, "movies");
         mMoviesAdapter.setMapper(new CompatibleCursorMapperConverter(new VideoCursorMapper()));
-        mMoviesRow = new ListRow(ROW_ID_ALL_MOVIES, new HeaderItem(getString(R.string.all_movies)), mMoviesAdapter);
+        mMoviesRow = posterRow(ROW_ID_ALL_MOVIES, R.string.all_movies, mMoviesAdapter);
 
         // this is for the all tv shows row not the tv show row
-        mTvshowsAdapter = new CursorObjectAdapter(new PosterImageCardPresenter(mActivity));
+        mTvshowsAdapter = new RowWithAllAdapter(mAllTvshowsBox, "tvshows");
         mTvshowsAdapter.setMapper(new CompatibleCursorMapperConverter(new TvshowCursorMapper()));
-        mTvshowsRow = new ListRow(ROW_ID_ALL_TVSHOWS, new HeaderItem(getString(R.string.all_tvshows)), mTvshowsAdapter);
+        mTvshowsRow = posterRow(ROW_ID_ALL_TVSHOWS, R.string.all_tvshows, mTvshowsAdapter);
 
         // this is for the all animes row not the animation row
         mAnimesAdapter = new CursorObjectAdapter(new PosterImageCardPresenter(mActivity));
@@ -855,6 +875,76 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
             if (log.isDebugEnabled()) log.debug("initial box refresh: waiting for active import to finish");
         } else {
             scheduleBoxRefreshAfterScannerQuietPeriod("initial rows attached");
+        }
+    }
+
+    private ListRow posterRow(int id, int title, RowWithAllAdapter adapter) {
+        HeaderItem header = new HeaderItem(getString(title));
+        if ("all".equals(adapter.mode)) return new AllPostersRow(id, header, adapter);
+        if ("1".equals(adapter.mode)) return new ListRow(id, header, adapter);
+        return new PosterListRow(id, header, adapter, adapter.mode);
+    }
+
+    /** Keeps a remote-accessible entry to the full grid before the poster cursor. */
+    private class RowWithAllAdapter extends CursorObjectAdapter {
+        private final Box allBox;
+        private final String key;
+        private boolean showCard;
+        private String mode;
+
+        RowWithAllAdapter(Box box, String key) {
+            super(new PresenterSelector() {
+                private final Presenter boxPresenter = new PosterBoxItemPresenter();
+                private final Presenter posterPresenter = new PosterImageCardPresenter(mActivity);
+
+                @Override
+                public Presenter getPresenter(Object item) {
+                    return item instanceof Box ? boxPresenter : posterPresenter;
+                }
+            });
+            allBox = new Box(box.getBoxId(), box.getName(), box.getIconResId());
+            this.key = key;
+            settingsChanged();
+        }
+
+        boolean settingsChanged() {
+            String rows = mPrefs.getString(key + "_poster_rows", "1");
+            boolean card = mPrefs.getBoolean(key + "_show_all_card", false);
+            if (card == showCard && rows.equals(mode)) return false;
+            mode = rows;
+            showCard = card;
+            notifyChanged();
+            return true;
+        }
+
+        private BuildBoxIconTask collageTask;
+
+        void cancelCollage() {
+            if (collageTask != null) collageTask.cancel();
+            collageTask = null;
+        }
+
+        void updateCollage() {
+            cancelCollage();
+            if (!showCard || getCursor() == null || getCursor().getCount() == 0) return;
+            String column = allBox.getBoxId() == Box.ID.ALL_MOVIES
+                    ? VideoLoader.COLUMN_COVER_PATH : VideoStore.Video.VideoColumns.SCRAPER_S_COVER;
+            var paths = PosterCollageBuilder.coverPaths(getCursor(), column);
+            collageTask = new BuildBoxIconTask();
+            collageTask.execute(() -> PosterCollageBuilder.build(paths), bitmap -> {
+                allBox.setBitmap(bitmap);
+                if (showCard) notifyItemRangeChanged(0, 1);
+            });
+        }
+
+        @Override
+        public int size() {
+            return super.size() + (showCard ? 1 : 0);
+        }
+
+        @Override
+        public Object get(int position) {
+            return showCard && position == 0 ? allBox : super.get(position - (showCard ? 1 : 0));
         }
     }
 
@@ -1131,8 +1221,10 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
 
     private void updateMoviesRow(Cursor cursor, Boolean updateBox) {
         if (log.isDebugEnabled()) log.debug("updateMoviesRow: updateBox {}", updateBox);
-        if (cursor != null) mMoviesAdapter.changeCursor(cursor);
-        else cursor = mMoviesAdapter.getCursor();
+        if (cursor != null) {
+            mMoviesAdapter.changeCursor(cursor);
+            mMoviesAdapter.updateCollage();
+        } else cursor = mMoviesAdapter.getCursor();
         int currentPosition = getRowPosition(ROW_ID_ALL_MOVIES);
         if (log.isDebugEnabled()) log.debug("updateMoviesRow: current position of all movies row {}", currentPosition);
         if (cursor == null || cursor.getCount() == 0 || !mShowMoviesRow) { // NOT ALL MOVIES
@@ -1189,8 +1281,10 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
 
     private void updateTvShowsRow(Cursor cursor, Boolean updateBox) {
         if (log.isDebugEnabled()) log.debug("updateTvShowsRow: updateBox {}", updateBox);
-        if (cursor != null) mTvshowsAdapter.changeCursor(cursor);
-        else cursor = mTvshowsAdapter.getCursor();
+        if (cursor != null) {
+            mTvshowsAdapter.changeCursor(cursor);
+            mTvshowsAdapter.updateCollage();
+        } else cursor = mTvshowsAdapter.getCursor();
         int currentPosition = getRowPosition(ROW_ID_ALL_TVSHOWS);
         if (log.isDebugEnabled()) log.debug("updateTvShowsRow: current position of all tvshows row {}", currentPosition);
         if (cursor == null || cursor.getCount() == 0 || !mShowTvshowsRow) {

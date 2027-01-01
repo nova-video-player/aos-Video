@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_movies_rows">Movie poster rows</string>
+    <string name="home_movies_card">Show “All movies” card</string>
+    <string name="home_tvshows_rows">TV show poster rows</string>
+    <string name="home_tvshows_card">Show “All TV shows” card</string>
+    <string name="home_poster_rows_dialog">Number of rows</string>
+    <string-array name="home_poster_row_entries"><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>All rows</item></string-array>
+    <string-array name="home_poster_row_values" translatable="false"><item>1</item><item>2</item><item>3</item><item>4</item><item>5</item><item>all</item></string-array>
+</resources>
