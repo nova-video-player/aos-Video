@@ -17,6 +17,7 @@ package com.archos.mediacenter.video.player;
 import static org.junit.Assert.assertEquals;
 
 import android.net.Uri;
+import android.os.Handler;
 
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
 import com.archos.mediacenter.video.utils.VideoMetadata;
@@ -25,6 +26,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
@@ -37,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Dedicated unit tests verifying the Subtitle Display & Track Selection specification
@@ -71,18 +74,43 @@ public class SubtitleTrackSelectionPolicyTest {
     // Specification Examples Table (Video/doc/SUBTITLES.md lines 201-213)
     // -------------------------------------------------------------------------
 
-    private final CountDownLatch discovery = new CountDownLatch(1);
+    // Expire the startup wait immediately while keeping the real completion state.
+    private final CountDownLatch discovery = new CountDownLatch(1) {
+        @Override public boolean await(long timeout, TimeUnit unit) {
+            return getCount() == 0;
+        }
+    };
     private final AudioFixture audio = new AudioFixture("Japanese", "jpn", 1, true);
     private final SubFixture english = new SubFixture("English", "eng", "", 0, false, 0);
 
     private VideoDbInfo startWithEmbeddedTrack(boolean hide, int savedTrack) throws Exception {
+        return startWithEmbeddedTrack(hide, savedTrack, false);
+    }
+
+    private VideoDbInfo startWithEmbeddedTrack(boolean hide, int savedTrack, boolean copiedDuringPrepare)
+            throws Exception {
+        Uri video = Uri.parse("smb://server/share/dummy.mkv");
+        Handler handler = Mockito.mock(Handler.class);
+        setPrivateField(mService, "mHandler", handler);
+        setPrivateField(mService, "mUri", video);
+        setPrivateField(mService, "mStreamingUri", video);
+        setPrivateField(mService, "mTorrentFilePosition", -1);
+        setPrivateField(mService, "mIsPreparingSubs", true);
+        setPrivateField(mService, "mSubtitlesReadyLatch", discovery);
+        Method open = PlayerService.class.getDeclaredMethod("onStreamingUriOK");
+        open.setAccessible(true);
+        open.invoke(mService);
+        ArgumentCaptor<Runnable> start = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(handler, Mockito.timeout(2000)).post(start.capture());
+        start.getValue().run();
+        Mockito.verify(mMockPlayer).setVideoURI(video, null);
+
+        // The copy can finish before AVOS reports its embedded-only snapshot.
+        if (copiedDuringPrepare) discovery.countDown();
         VideoDbInfo info = new VideoDbInfo();
         info.audioTrack = 0;
         info.subtitleTrack = savedTrack;
         info.subtitleLanguage = savedTrack == 2 ? "es" : null;
-        // Startup deadline expired, but the network lookup has not finished.
-        setPrivateField(mService, "mUri", Uri.parse("smb://server/share/dummy.mkv"));
-        setPrivateField(mService, "mSubtitlesReadyLatch", discovery);
         runSubtitleSelectionWithDbInfo(createMetadata(audio, english), info, "en", "fr", hide);
         return info;
     }
@@ -112,6 +140,32 @@ public class SubtitleTrackSelectionPolicyTest {
         finishDiscovery();
         assertEquals(1, info.subtitleTrack);
         Mockito.verify(mMockPlayer).setSubtitleTrack(1);
+    }
+
+    @Test
+    public void hiddenSubtitlesStayOffWhenCopyFinishesDuringPrepare() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(true, -1, true);
+        assertEquals(1, info.subtitleTrack);
+        finishDiscovery();
+        assertEquals(3, info.subtitleTrack);
+        Mockito.verify(mMockPlayer).setSubtitleTrack(3);
+    }
+
+    @Test
+    public void preferredSidecarWinsWhenCopyFinishesDuringPrepare() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(false, -1, true);
+        assertEquals(0, info.subtitleTrack);
+        finishDiscovery();
+        assertEquals(1, info.subtitleTrack);
+        Mockito.verify(mMockPlayer).setSubtitleTrack(1);
+    }
+
+    @Test
+    public void manualChoiceWinsWhenCopyFinishesDuringPrepare() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(false, -1, true);
+        mService.onManualSubtitleSelection(0, 1);
+        finishDiscovery();
+        assertEquals(0, info.subtitleTrack);
     }
 
     @Test

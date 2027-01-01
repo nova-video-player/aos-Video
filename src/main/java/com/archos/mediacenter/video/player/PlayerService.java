@@ -348,6 +348,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt", "smi", "sami"};
     private boolean mCallOnDataUriOKWhenVideoInfoIsSet;
     private boolean mIsPreparingSubs;
+    private boolean mSubtitleWaitTimedOut;
     private int mProvisionalSubtitleCount;
     private int mManualNoneIndex = -1;
     private SubtitleManager mSubtitlePrefetch;
@@ -963,11 +964,13 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     void onManualSubtitleSelection(int track, int count) {
+        mSubtitleWaitTimedOut = false;
         mProvisionalSubtitleCount = 0;
         mManualNoneIndex = track == count ? count : -1;
     }
 
     private void cancelSubtitlePrefetch() {
+        mSubtitleWaitTimedOut = false;
         mProvisionalSubtitleCount = 0;
         mManualNoneIndex = -1;
         if (mSubtitlesReadyLatch != null) mSubtitlesReadyLatch.countDown();
@@ -1032,10 +1035,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         final long waitMs = FileUtils.isLocal(mUri) || mTorrentFilePosition != -1
                 ? SUBTITLE_ENUMERATION_TIMEOUT_MS : NETWORK_SUBTITLE_WAIT_MS;
         new Thread(() -> {
+            final boolean finished;
             if (subtitlesReady != null) {
                 try {
                     if (log.isDebugEnabled()) log.debug("onStreamingUriOK: waiting for subtitles enumeration (timeout={}ms)", waitMs);
-                    boolean finished = subtitlesReady.await(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    finished = subtitlesReady.await(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS);
                     if (finished) {
                         if (log.isDebugEnabled()) log.debug("onStreamingUriOK: subtitles enumeration completed successfully");
                     } else {
@@ -1046,11 +1050,14 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     Thread.currentThread().interrupt();
                     return;
                 }
+            } else {
+                finished = true;
             }
             mHandler.post(() -> {
                 if (!mDestroyed && generation == mSourceRequestGeneration && player == mPlayer) {
-                    // The deadline releases startup only. Keep the completion callback
-                    // alive so AVOS can discover files that arrive during playback.
+                    // The copy can finish during prepare, before AVOS reports its
+                    // initial tracks. Only the later rescan may see the sidecars.
+                    mSubtitleWaitTimedOut = !finished;
                     mIsPreparingSubs = false;
                     player.setVideoURI(uri, null);
                 }
@@ -2470,8 +2477,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             }
             // do the scan for preferred lang at second call since onSubtitleMetadataUpdated is called twice and the first time it does not get all subtracks when there are a Subs/ dir with a lot of subs
             if (mVideoInfo.subtitleTrack == -1 && (firstTimeSubCalled || ! mIsPreparingSubs)) { // means no track has been selected before
-                if (mSubtitlesReadyLatch != null && mSubtitlesReadyLatch.getCount() > 0) {
+                if (mSubtitleWaitTimedOut) {
                     mProvisionalSubtitleCount = nbTrack;
+                    mSubtitleWaitTimedOut = false;
                 }
                 String currentLocaleLanguage = Locale.getDefault().getLanguage();
                 boolean selectedAudioIsInCurrentLocale =
