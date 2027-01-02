@@ -664,6 +664,7 @@
     <string name="format_169">16:9</string>
     <string name="format_185">1.85:1</string>
     <string name="format_239">2.39:1</string>
+    <string name="background_dimmer">Background dimmer</string>
     <string name="zoom">Zoom</string>
     <string name="zoom_reset">Reset</string>
     <string name="zoom_osd">Zoom %1$d%%</string>
