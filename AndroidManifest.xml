@@ -169,6 +169,29 @@
                 android:resource="@xml/shortcuts" />
         </activity-alias>
 
+        <!--
+        Custom URI entry point so external controllers (Home Assistant / Android TV Remote,
+        Tasker, voice assistants, custom launchers) can open NOVA by deep link, e.g.
+        nova:// or nova://home, instead of relying on the market://launch?id=<package> intent
+        that many Android TV launchers can no longer resolve (#2104).
+        It targets EntryActivity, so the filter stays fully isolated from PlayerActivity's
+        media handling, and the link reaches whichever UI the user selected (leanback or
+        phone/tablet). The name is deliberately outside the launcher-alias set, so it can
+        never be picked up as a launcher icon.
+        -->
+        <activity-alias
+            android:name=".browser.NovaUriLauncher"
+            android:exported="true"
+            android:enabled="true"
+            android:targetActivity=".EntryActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nova" />
+            </intent-filter>
+        </activity-alias>
+
         <activity-alias
             android:name=".browser.MainActivityStereo"
             android:targetActivity=".browser.MainActivity">
