@@ -270,7 +270,7 @@ public class TvSpeakerPassthroughTest {
         preferences.edit().putBoolean(VideoPreferencesCommon.KEY_PASSTHROUGH_SPDIF_FORMATS_ONLY, true).commit();
         nativeApi.clearInvocations();
         CustomApplication.applyAudioOutputToNative(context);
-        nativeApi.verify(() -> LibAvos.setPassthrough(1));
+        nativeApi.verify(() -> LibAvos.setPassthrough(4));
         nativeApi.verify(() -> LibAvos.setHdmiSupportedAudioCodecs(flags(AudioFormat.ENCODING_PCM_16BIT,
                 AudioFormat.ENCODING_PCM_8BIT, AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_AC3,
                 AudioFormat.ENCODING_DTS, AudioFormat.ENCODING_IEC61937)));

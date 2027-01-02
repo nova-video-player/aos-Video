@@ -282,6 +282,7 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
         android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         int mode = isPassthroughSupported() ? Integer.parseInt(prefs.getString("force_audio_passthrough_multiple", "0")) : 0;
         if (!isPassthroughModeSupported(mode)) mode = 0;
+        int nativeMode = mode;
         long codecs = getNativeAudioCodecsFlag();
         // A TV's speaker-labelled endpoint may accept compressed audio without
         // exposing a digital connector. Only trust its advertised formats.
@@ -297,11 +298,13 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
         // force mode assumes. Without DTS-HD support the native side sends the DTS core.
         if (mode != 0 && prefs.getBoolean(VideoPreferencesCommon.KEY_PASSTHROUGH_SPDIF_FORMATS_ONLY, false)) {
             codecs &= spdifAudioCodecs;
+            // Surround tracks in any other format are recoded to AC3
+            if (mode == 1) nativeMode = PASSTHROUGH_AUTO_RECODE;
         }
         LibAvos.setMaxPcmChannels(getEffectiveMaxPcmChannels());
         LibAvos.setPcmChannelMasks(getHdmiChannelMasks());
         LibAvos.setHdmiSupportedAudioCodecs(codecs);
-        LibAvos.setPassthrough(mode);
+        LibAvos.setPassthrough(nativeMode);
         if (VideoPreferencesCommon.isAutomaticFilmSpeedSelected(prefs)) {
             // Re-evaluate the route on every open, including HDMI recovery.
             // Start at unity until Player confirms the film rate and display.
@@ -334,6 +337,8 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
     private static int spatializerCapabilities = 0;
     private static boolean spatializerCapabilitiesInitialized = false;
     public static final long allHdmiAudioCodecs = 0b11111111111111111111111111111111;
+    // Native passthrough mode: as mode 1, with AC3 recoding of unsupported surround tracks
+    private static final int PASSTHROUGH_AUTO_RECODE = 4;
     // PCM, IEC61937 and the compressed formats that fit in a 2 channel 48kHz S/PDIF link
     private static final long spdifAudioCodecs = (1L << AudioFormat.ENCODING_PCM_16BIT)
             | (1L << AudioFormat.ENCODING_PCM_8BIT) | (1L << AudioFormat.ENCODING_PCM_FLOAT)
