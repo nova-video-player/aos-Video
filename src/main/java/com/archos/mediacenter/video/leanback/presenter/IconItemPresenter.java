@@ -14,6 +14,7 @@
 
 package com.archos.mediacenter.video.leanback.presenter;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -24,6 +25,7 @@ import androidx.core.content.ContextCompat;
 import androidx.leanback.widget.BaseCardView;
 import androidx.leanback.widget.Presenter;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -37,7 +39,20 @@ import com.archos.mediacenter.video.leanback.adapter.object.Icon;
  */
 public class IconItemPresenter extends Presenter {
 
+    public interface SettingsTouchListener {
+        boolean onSettingsTouch(View view, MotionEvent event);
+    }
+
     ColorFilter mDimColorFilter = new PorterDuffColorFilter(0x90000000, PorterDuff.Mode.SRC_ATOP);
+    private final SettingsTouchListener mSettingsTouchListener;
+
+    public IconItemPresenter() {
+        this(null);
+    }
+
+    public IconItemPresenter(SettingsTouchListener settingsTouchListener) {
+        mSettingsTouchListener = settingsTouchListener;
+    }
 
 
     public class ViewHolder extends Presenter.ViewHolder {
@@ -124,15 +139,23 @@ public class IconItemPresenter extends Presenter {
         return new ViewHolder(parent);
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     @Override
     public void onBindViewHolder(Presenter.ViewHolder viewHolder, Object item) {
         ViewHolder vh = (ViewHolder)viewHolder;
         Icon icon = (Icon)item;
         vh.mImageView.setImageResource(icon.getIconResId());
         vh.mTitleView.setText(icon.getName());
+        if (mSettingsTouchListener != null && icon.getId() == Icon.ID.PREFERENCES) {
+            vh.mBaseCard.setOnTouchListener((v, event) -> mSettingsTouchListener.onSettingsTouch(v, event));
+        } else {
+            vh.mBaseCard.setOnTouchListener(null);
+        }
     }
 
     @Override
     public void onUnbindViewHolder(Presenter.ViewHolder viewHolder) {
+        ViewHolder vh = (ViewHolder)viewHolder;
+        vh.mBaseCard.setOnTouchListener(null);
     }
 }

@@ -153,6 +153,7 @@ public class TVMenuAdapter {
                         width = mcv.getOriginalWidth();
                         currentOffset+=width+mGapBetweenCards;
                         mcv.setVisibility(View.VISIBLE);
+                        if(mcv.getSlaveView()!=null)mcv.getSlaveView().setVisibility(View.VISIBLE);
                         mcv.setFocusable(true);
                     }
                 }

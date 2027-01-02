@@ -22,6 +22,7 @@ import androidx.leanback.widget.SparseArrayObjectAdapter;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.adapters.object.Collection;
 import com.archos.mediacenter.video.browser.adapters.object.Tvshow;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 
 import java.util.ArrayList;
 
@@ -46,7 +47,10 @@ public class CollectionActionAdapter extends SparseArrayObjectAdapter {
     }
 
     public void update(Collection collection, boolean displayConfirmDelete) {
-        if (!displayConfirmDelete) {
+        if (SimplifiedModeManager.shouldDisableDelete(mContext)) {
+            clear(ACTION_DELETE);
+            clear(ACTION_CONFIRM_DELETE);
+        } else if (!displayConfirmDelete) {
             clear(ACTION_CONFIRM_DELETE);
             set(ACTION_DELETE, new Action(ACTION_DELETE, mContext.getString(R.string.delete)));
         } else {

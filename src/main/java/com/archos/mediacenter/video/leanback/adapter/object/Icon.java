@@ -24,6 +24,7 @@ public class Icon {
         RESCAN,
         PRIVATE_MODE,
         LEGACY_UI,
+        REACTIVATE_SIMPLE_MODE,
         HELP_FAQ,
         SPONSOR
     }

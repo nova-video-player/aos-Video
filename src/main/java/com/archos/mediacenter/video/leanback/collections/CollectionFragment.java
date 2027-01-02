@@ -269,10 +269,24 @@ public class CollectionFragment extends DetailsFragmentWithLessTopOffset impleme
                     }
                 }
                 else if (action.getId() == CollectionActionAdapter.ACTION_DELETE) {
+                    if (com.archos.mediacenter.video.utils.SimplifiedModeManager.shouldDisableDelete(getActivity())) {
+                        mShouldDisplayConfirmDelete = false;
+                        if (mDetailsOverviewRow != null && mDetailsOverviewRow.getActionsAdapter() instanceof CollectionActionAdapter) {
+                            ((CollectionActionAdapter) mDetailsOverviewRow.getActionsAdapter()).update(mCollection, false);
+                        }
+                        return;
+                    }
                     mShouldDisplayConfirmDelete = true;
                     ((CollectionActionAdapter)mDetailsOverviewRow.getActionsAdapter()).update(mCollection, mShouldDisplayConfirmDelete);
                 }
                 else if (action.getId() == CollectionActionAdapter.ACTION_CONFIRM_DELETE) {
+                    if (com.archos.mediacenter.video.utils.SimplifiedModeManager.shouldDisableDelete(getActivity())) {
+                        mShouldDisplayConfirmDelete = false;
+                        if (mDetailsOverviewRow != null && mDetailsOverviewRow.getActionsAdapter() instanceof CollectionActionAdapter) {
+                            ((CollectionActionAdapter) mDetailsOverviewRow.getActionsAdapter()).update(mCollection, false);
+                        }
+                        return;
+                    }
                     ArrayList<Uri> uris = new ArrayList<Uri>();
                     for(String filePath : DbUtils.getFilePaths(getActivity(), mCollection)) {
                         Uri uri = VideoUtils.getFileUriFromMediaLibPath(filePath);

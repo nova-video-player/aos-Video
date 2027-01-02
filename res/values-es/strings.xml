@@ -1031,4 +1031,48 @@
     <!-- Android TV Watch Next -->
     <string name="preferences_enable_watch_next_title">Continuar viéndolo en la pantalla de inicio</string>
     <string name="preferences_enable_watch_next_summary">Mostrar en Android TV / Google TV vídeos parcialmente vistos y episodios siguientes en la fila Seguir Viendo</string>
+
+    <!-- Modo de Interfaz Simplificado -->
+    <string name="preferences_simplified_interface_title">Modo de Interfaz Simplificado</string>
+    <string name="preferences_simplified_interface_summary">Restringe menús avanzados y acciones destructivas para evitar errores de uso</string>
+    <string name="preferences_simplified_interface_enable_title">Activar Modo de Interfaz Simplificado</string>
+    <string name="preferences_simplified_interface_enable_summary">Mantén pulsado OK o el dedo durante 4 segundos sobre el icono Ajustes para desactivarlo temporalmente durante 5 minutos</string>
+    <string name="preferences_simplified_interface_customize_title">Personalizar Modo Interfaz Simplificado</string>
+    <string name="preferences_simplified_interface_customize_summary">Elige qué funciones se ocultan o desactivan cuando está activo</string>
+    <string name="simple_mode_cat_navigation">Navegación / Pantalla principal</string>
+    <string name="simple_mode_hide_network_title">Ocultar Red</string>
+    <string name="simple_mode_hide_network_summary">Oculta carpetas y servidores de red (SMB, UPnP, FTP, etc.)</string>
+    <string name="simple_mode_hide_usb_sd_title">Ocultar USB / SD externos</string>
+    <string name="simple_mode_hide_usb_sd_summary">Oculta discos USB, tarjetas SD y otros almacenamientos externos</string>
+    <string name="simple_mode_hide_internal_unscraped_title">Ocultar Almacenamiento interno y sin identificar</string>
+    <string name="simple_mode_hide_internal_unscraped_summary">Oculta carpetas internas locales y vídeos sin identificar</string>
+    <string name="simple_mode_hide_legacy_ui_title">Ocultar Interfaz legacy</string>
+    <string name="simple_mode_hide_legacy_ui_summary">Oculta el icono de Interfaz legacy de la pantalla principal</string>
+    <string name="simple_mode_hide_private_mode_title">Ocultar Modo privado</string>
+    <string name="simple_mode_hide_private_mode_summary">Oculta el icono de Modo privado de la pantalla principal</string>
+    <string name="simple_mode_hide_lists_title">Ocultar Listas</string>
+    <string name="simple_mode_hide_lists_summary">Oculta las listas de vídeos y acciones de listas</string>
+    <string name="simple_mode_cat_actions">Acciones sobre vídeos y series</string>
+    <string name="simple_mode_disable_delete_title">Desactivar Eliminar archivo</string>
+    <string name="simple_mode_disable_delete_summary">Impide borrar archivos de vídeo del disco o la red</string>
+    <string name="simple_mode_disable_edit_scrape_title">Desactivar Editar info / Re-scrapear / Buscar metadatos</string>
+    <string name="simple_mode_disable_edit_scrape_summary">Oculta las acciones de scrapear, quitar metadatos, indexar y editar información</string>
+    <string name="simple_mode_disable_hide_title">Desactivar Ocultar elemento</string>
+    <string name="simple_mode_disable_hide_summary">Impide ocultar vídeos o series de la biblioteca</string>
+    <string name="simple_mode_disable_mark_show_watched_title">Desactivar Marcar serie completa como vista</string>
+    <string name="simple_mode_disable_mark_show_watched_summary">Oculta marcar como vista/no vista en la ficha de serie, manteniéndolo en episodios sueltos</string>
+    <string name="simple_mode_disable_mark_video_watched_title">Desactivar Marcar como visto en vídeos / episodios</string>
+    <string name="simple_mode_disable_mark_video_watched_summary">Oculta marcar como visto/no visto en la ficha de películas y episodios individuales</string>
+    <string name="simple_mode_hide_subtitle_actions_title">Ocultar descarga / selección de subtítulos</string>
+    <string name="simple_mode_hide_subtitle_actions_summary">Oculta los botones de obtener subtítulos online y seleccionar subtítulos en almacenamiento en la ficha del vídeo</string>
+    <string name="simple_mode_cat_player">Reproductor / Ajustes</string>
+    <string name="simple_mode_hide_player_advanced_title">Ocultar opciones avanzadas del reproductor</string>
+    <string name="simple_mode_hide_player_advanced_summary">Oculta ajustes/retardo de subtítulos, retardo/velocidad/filtros de audio, info técnica, formato y ajustes en el reproductor</string>
+    <string name="simple_mode_bypass_dialog_title">Modo de Interfaz Simplificado</string>
+    <string name="simple_mode_bypass_dialog_message">¿Deseas desactivar el modo de interfaz simplificado durante 5 minutos?</string>
+    <string name="simple_mode_bypass_confirm">Desactivar 5 min</string>
+    <string name="simple_mode_bypass_activated">Modo de interfaz simplificado desactivado durante 5 minutos</string>
+    <string name="simple_mode_reactivate_title">Reactivar modo simplificado</string>
+    <string name="simple_mode_reactivated">Modo de interfaz simplificado reactivado</string>
+    <string name="simple_mode_settings_hold_hint">Mantén pulsado Ajustes durante 4 segundos para desactivar el modo simplificado (5 min)</string>
 </resources>

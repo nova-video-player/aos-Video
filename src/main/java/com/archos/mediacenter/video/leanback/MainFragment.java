@@ -31,6 +31,7 @@ import android.os.Bundle;
 import android.os.Process;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.core.content.ContextCompat;
 import androidx.leanback.app.BackgroundManager;
@@ -115,6 +116,7 @@ import com.archos.mediacenter.video.leanback.tvshow.TvshowsByRatingActivity;
 import com.archos.mediacenter.video.player.PrivateMode;
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries;
 import com.archos.mediacenter.video.utils.PrivateModeUIHelper;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 import com.archos.mediacenter.video.utils.ThemeManager;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
 import com.archos.mediacenter.video.utils.WebUtils;
@@ -206,6 +208,17 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
     private ListRow mMovieRow; // row for movie tiles
     private ListRow mAnimeRow; // row for anime tiles
     private ListRow mTvshowRow; // row for tvshow tiles
+    private ListRow mFilesRow; // row for files/network/lists
+    private int mLastNonScrapedCount = 0;
+    private Boolean mLastHideNetwork = null;
+    private Boolean mLastHideUsbSd = null;
+    private Boolean mLastHideInternalUnscraped = null;
+    private Boolean mLastHideLists = null;
+    private Boolean mLastHideLegacyUi = null;
+    private Boolean mLastHidePrivateMode = null;
+    private Boolean mLastPrivateModeForIcon = null;
+    private Boolean mLastBypassActiveForIcon = null;
+    private boolean mIsPreferencesIconSelected = false;
 
     private Box mAllMoviesBox;
     private Box mAllAnimesBox;
@@ -259,6 +272,10 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
     private BuildBoxIconTask mBuildAllAnimeShowsBoxTask;
 
     private final Handler mScannerBoxRefreshHandler = new Handler(Looper.getMainLooper());
+    private final Handler mBypassExpiryHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mBypassExpiryRunnable = () -> {
+        refreshSimplifiedModeState();
+    };
     private final Runnable mRefreshBoxesAfterScannerQuietPeriod = () -> {
         // ImportState can turn true after rows are attached but before the startup fallback
         // reaches its debounce deadline.  In that case the scan-finished broadcast will schedule
@@ -392,6 +409,7 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         if (log.isDebugEnabled()) log.debug("onDestroyView");
         mRowsSelectionHandler.removeCallbacks(mClearRowPendingSelection);
         mScannerBoxRefreshHandler.removeCallbacks(mRefreshBoxesAfterScannerQuietPeriod);
+        mBypassExpiryHandler.removeCallbacks(mBypassExpiryRunnable);
         mRowPendingSelection = null;
         if (mBuildAllMoviesBoxTask != null) mBuildAllMoviesBoxTask.cancel();
         if (mBuildAllAnimesBoxTask != null) mBuildAllAnimesBoxTask.cancel();
@@ -473,6 +491,33 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
             else // this will add or remove row if no allAnimesRow
                 updateAnimesRow(null, false);
         }
+
+        if (mFileBrowsingRowAdapter != null) {
+            boolean hideNetwork = SimplifiedModeManager.shouldHideNetwork(mActivity);
+            boolean hideUsbSd = SimplifiedModeManager.shouldHideUsbAndSd(mActivity);
+            boolean hideInternalUnscraped = SimplifiedModeManager.shouldHideInternalAndUnscraped(mActivity);
+            boolean hideLists = SimplifiedModeManager.shouldHideLists(mActivity);
+            if (!Boolean.valueOf(hideNetwork).equals(mLastHideNetwork)
+                    || !Boolean.valueOf(hideUsbSd).equals(mLastHideUsbSd)
+                    || !Boolean.valueOf(hideInternalUnscraped).equals(mLastHideInternalUnscraped)
+                    || !Boolean.valueOf(hideLists).equals(mLastHideLists)) {
+                updateUsbAndSdcardVisibility();
+            }
+        }
+        if (mPreferencesRowAdapter != null) {
+            boolean hideLegacyUi = SimplifiedModeManager.shouldHideLegacyUi(mActivity);
+            boolean hidePrivateMode = SimplifiedModeManager.shouldHidePrivateMode(mActivity);
+            boolean privateActive = PrivateMode.isActive();
+            boolean bypassActive = SimplifiedModeManager.isEnabledInPrefs(mActivity)
+                    && SimplifiedModeManager.isTemporaryBypassActive(mActivity);
+            if (!Boolean.valueOf(hideLegacyUi).equals(mLastHideLegacyUi)
+                    || !Boolean.valueOf(hidePrivateMode).equals(mLastHidePrivateMode)
+                    || (hidePrivateMode && !Boolean.valueOf(privateActive).equals(mLastPrivateModeForIcon))
+                    || !Boolean.valueOf(bypassActive).equals(mLastBypassActiveForIcon)) {
+                rebuildPreferencesRowAdapter();
+            }
+        }
+        scheduleBypassExpiryRefresh();
 
         boolean newShowWatchingUpNextRow = mPrefs.getBoolean(VideoPreferencesCommon.KEY_SHOW_WATCHING_UP_NEXT_ROW, VideoPreferencesCommon.SHOW_WATCHING_UP_NEXT_ROW_DEFAULT);
         if (! FEATURE_WATCH_UP_NEXT) newShowWatchingUpNextRow = mShowWatchingUpNextRow;
@@ -633,8 +678,10 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
     @Override
     public void onPause() {
         super.onPause();
+        mIsPreferencesIconSelected = false;
         mOverlay.pause();
         mScannerBoxRefreshHandler.removeCallbacks(mRefreshBoxesAfterScannerQuietPeriod);
+        mBypassExpiryHandler.removeCallbacks(mBypassExpiryRunnable);
 
         // be sure to reload loaders and iconBoxes in onResume after an onPause
         wasInPause = true;
@@ -724,6 +771,19 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
             }
         });
         if (mActivity != null) setOnItemViewClickedListener(new MainViewClickedListener(mActivity));
+        setOnItemViewSelectedListener((itemViewHolder, item, rowViewHolder, row) ->
+                mIsPreferencesIconSelected = (item instanceof Icon) && ((Icon) item).getId() == Icon.ID.PREFERENCES);
+    }
+
+    public boolean isPreferencesIconSelected() {
+        return mIsPreferencesIconSelected;
+    }
+
+    public void refreshSimplifiedModeState() {
+        if (mActivity == null || !isAdded()) return;
+        if (mFileBrowsingRowAdapter != null) updateUsbAndSdcardVisibility();
+        if (mPreferencesRowAdapter != null) rebuildPreferencesRowAdapter();
+        scheduleBypassExpiryRefresh();
     }
 
     private void loadRows() {
@@ -817,30 +877,17 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         mAnimesRow = new ListRow(ROW_ID_ALL_ANIMES, new HeaderItem(getString(R.string.all_animes_row)), mAnimesAdapter);
 
         mFileBrowsingRowAdapter = new ArrayObjectAdapter(new BoxItemPresenter());
-        mFileBrowsingRowAdapter.add(new Box(Box.ID.NETWORK, getString(R.string.network_storage), R.drawable.filetype_new_server));
-        mFileBrowsingRowAdapter.add(new Box(Box.ID.FOLDERS, getString(R.string.internal_storage), R.drawable.filetype_new_folder));
-        mFileBrowsingRowAdapter.add(new Box(Box.ID.VIDEOS_BY_LISTS, getString(R.string.video_lists), R.drawable.filetype_new_playlist));
-
         mNonScrapedVideosItem = new Box(Box.ID.NON_SCRAPED_VIDEOS, getString(R.string.non_scraped_videos), R.drawable.filetype_new_unscraped_video);
-        // Add USB and SDcard items at init ?depending of their availability
+        mFilesRow = new ListRow(ROW_ID_FILES,
+                new HeaderItem(getString(R.string.leanback_browsing)),
+                mFileBrowsingRowAdapter);
+        // Add items depending on availability and simplified mode (also inserts mFilesRow when non-empty)
         updateUsbAndSdcardVisibility();
 
-        mRowsAdapter.add(new ListRow(ROW_ID_FILES,
-                new HeaderItem(getString(R.string.leanback_browsing)),
-                mFileBrowsingRowAdapter));
-
-        mPreferencesRowAdapter = new ArrayObjectAdapter(new IconItemPresenter());
-        mPreferencesRowAdapter.add(new Icon(Icon.ID.PREFERENCES, getString(R.string.preferences), R.drawable.ic_cog_outline));
-        mPreferencesRowAdapter.add(new Icon(Icon.ID.RESCAN, getString(R.string.rescan), R.drawable.filetype_new_rescan));
-        mPreferencesRowAdapter.add(new Icon(Icon.ID.PRIVATE_MODE, getString(R.string.private_mode_is_on), getString(R.string.private_mode_is_off),
-                                            R.drawable.ic_incognito,  R.drawable.ic_incognito_off, PrivateMode.isActive()));
-        mPreferencesRowAdapter.add(new Icon(Icon.ID.LEGACY_UI, getString(R.string.leanback_legacy_ui), R.drawable.ic_tablet_cellphone));
-        mPreferencesRowAdapter.add(new Icon(Icon.ID.HELP_FAQ, getString(R.string.help_faq), R.drawable.ic_help_circle));
-
-        if (BuildConfig.ENABLE_SPONSOR) mEnableSponsor = mPrefs.getBoolean(VideoPreferencesCommon.KEY_ENABLE_SPONSOR, VideoPreferencesCommon.ENABLE_SPONSOR_DEFAULT) && BuildConfig.ENABLE_SPONSOR;
-        if (((! ArchosUtils.isInstalledfromPlayStore(getActivity().getApplicationContext())) || mEnableSponsor) && BuildConfig.ENABLE_SPONSOR) {
-            mPreferencesRowAdapter.add(new Icon(Icon.ID.SPONSOR, getString(R.string.sponsor), R.drawable.piggy_bank_256));
-        }
+        mPreferencesRowAdapter = new ArrayObjectAdapter(new IconItemPresenter((view, event) ->
+                (mActivity instanceof MainActivityLeanback)
+                        && ((MainActivityLeanback) mActivity).handleSettingsIconTouch(view, event)));
+        rebuildPreferencesRowAdapter();
         // Must use an IconListRow to have the dedicated presenter used (see ClassPresenterSelector above)
         mRowsAdapter.add(new IconListRow(ROW_ID_PREFERENCES,
                 new HeaderItem(getString(R.string.preferences)),
@@ -1333,7 +1380,8 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
     }
 
     private void updateNonScrapedVideosVisibility(Cursor cursor) {
-        int count = NonScrapedVideosCountLoader.getNonScrapedVideoCount(cursor);
+        mLastNonScrapedCount = NonScrapedVideosCountLoader.getNonScrapedVideoCount(cursor);
+        int count = SimplifiedModeManager.shouldHideInternalAndUnscraped(mActivity) ? 0 : mLastNonScrapedCount;
         int currentIndex = mFileBrowsingRowAdapter.indexOf(mNonScrapedVideosItem);
         if (log.isDebugEnabled()) log.debug("updateNonScrapedVideosVisibility: count={}, currentIndex={}", count, currentIndex);
         if (count > 0) {
@@ -1735,15 +1783,28 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
         ExtStorageManager storageManager = ExtStorageManager.getExtStorageManager();
         final boolean hasExternal = storageManager.hasExtStorage();
 
-        // Remember if non-scraped box was present before clearing
-        boolean nonScrapedWasPresent = mFileBrowsingRowAdapter.indexOf(mNonScrapedVideosItem) >= 0;
-        if (log.isDebugEnabled()) log.debug("updateUsbAndSdcardVisibility: nonScrapedWasPresent={}", nonScrapedWasPresent);
+        boolean hideNetwork = SimplifiedModeManager.shouldHideNetwork(mActivity);
+        boolean hideUsbSd = SimplifiedModeManager.shouldHideUsbAndSd(mActivity);
+        boolean hideInternalUnscraped = SimplifiedModeManager.shouldHideInternalAndUnscraped(mActivity);
+        boolean hideLists = SimplifiedModeManager.shouldHideLists(mActivity);
+        mLastHideNetwork = hideNetwork;
+        mLastHideUsbSd = hideUsbSd;
+        mLastHideInternalUnscraped = hideInternalUnscraped;
+        mLastHideLists = hideLists;
+
+        // Remember if non-scraped box should be shown
+        boolean showNonScraped = !hideInternalUnscraped
+                && (mLastNonScrapedCount > 0 || mFileBrowsingRowAdapter.indexOf(mNonScrapedVideosItem) >= 0);
+        if (log.isDebugEnabled()) log.debug("updateUsbAndSdcardVisibility: showNonScraped={}", showNonScraped);
 
         mFileBrowsingRowAdapter.clear();
-        mFileBrowsingRowAdapter.add(new Box(Box.ID.NETWORK, getString(R.string.network_storage), R.drawable.filetype_new_server));
-        mFileBrowsingRowAdapter.add(new Box(Box.ID.FOLDERS, getString(R.string.internal_storage), R.drawable.filetype_new_folder));
-
-        if (hasExternal) {
+        if (!hideNetwork) {
+            mFileBrowsingRowAdapter.add(new Box(Box.ID.NETWORK, getString(R.string.network_storage), R.drawable.filetype_new_server));
+        }
+        if (!hideInternalUnscraped) {
+            mFileBrowsingRowAdapter.add(new Box(Box.ID.FOLDERS, getString(R.string.internal_storage), R.drawable.filetype_new_folder));
+        }
+        if (!hideUsbSd && hasExternal) {
             for(String s : storageManager.getExtSdcards()) {
                 Box item = new Box(Box.ID.SDCARD, getString(R.string.sd_card_storage) + getVolumeDescription(s), R.drawable.filetype_new_sdcard, s);
                 mFileBrowsingRowAdapter.add(item);
@@ -1757,14 +1818,75 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
                 mFileBrowsingRowAdapter.add(item);
             }
         }
-
         // Re-add non-scraped box if it was present before
-        if (nonScrapedWasPresent) {
+        if (showNonScraped) {
             if (log.isDebugEnabled()) log.debug("updateUsbAndSdcardVisibility: re-adding non-scraped box");
             mFileBrowsingRowAdapter.add(mNonScrapedVideosItem);
         }
 
-        mFileBrowsingRowAdapter.add(new Box(Box.ID.VIDEOS_BY_LISTS, getString(R.string.video_lists), R.drawable.filetype_new_playlist));
+        if (!hideLists) {
+            mFileBrowsingRowAdapter.add(new Box(Box.ID.VIDEOS_BY_LISTS, getString(R.string.video_lists), R.drawable.filetype_new_playlist));
+        }
+
+        if (mFilesRow != null && mRowsAdapter != null) {
+            int filesPos = getRowPosition(ROW_ID_FILES);
+            if (mFileBrowsingRowAdapter.size() == 0) {
+                if (filesPos >= 0) {
+                    removeRows(filesPos, 1);
+                }
+            } else if (filesPos < 0) {
+                int prefsPos = getRowPosition(ROW_ID_PREFERENCES);
+                if (prefsPos >= 0) {
+                    addRow(prefsPos, mFilesRow);
+                } else {
+                    mRowsAdapter.add(mFilesRow);
+                }
+            }
+        }
+    }
+
+    private void scheduleBypassExpiryRefresh() {
+        mBypassExpiryHandler.removeCallbacks(mBypassExpiryRunnable);
+        if (mActivity == null) return;
+        if (SimplifiedModeManager.isEnabledInPrefs(mActivity)) {
+            long remainingMs = SimplifiedModeManager.getRemainingBypassMs(mActivity);
+            if (remainingMs > 0L) {
+                mBypassExpiryHandler.postDelayed(mBypassExpiryRunnable, remainingMs + 250L);
+            }
+        }
+    }
+
+    private void rebuildPreferencesRowAdapter() {
+        if (mPreferencesRowAdapter == null || mActivity == null || !isAdded()) return;
+        boolean hideLegacyUi = SimplifiedModeManager.shouldHideLegacyUi(mActivity);
+        boolean hidePrivateMode = SimplifiedModeManager.shouldHidePrivateMode(mActivity);
+        boolean privateActive = PrivateMode.isActive();
+        boolean bypassActive = SimplifiedModeManager.isEnabledInPrefs(mActivity)
+                && SimplifiedModeManager.isTemporaryBypassActive(mActivity);
+        mLastHideLegacyUi = hideLegacyUi;
+        mLastHidePrivateMode = hidePrivateMode;
+        mLastPrivateModeForIcon = privateActive;
+        mLastBypassActiveForIcon = bypassActive;
+        mPreferencesRowAdapter.clear();
+        if (bypassActive) {
+            mPreferencesRowAdapter.add(new Icon(Icon.ID.REACTIVATE_SIMPLE_MODE, getString(R.string.simple_mode_reactivate_title), R.drawable.ic_menu_locked));
+        }
+        mPreferencesRowAdapter.add(new Icon(Icon.ID.PREFERENCES, getString(R.string.preferences), R.drawable.ic_cog_outline));
+        mPreferencesRowAdapter.add(new Icon(Icon.ID.RESCAN, getString(R.string.rescan), R.drawable.filetype_new_rescan));
+        // Keep Private Mode toggle visible if it is currently active so the user is never trapped in it.
+        if (!hidePrivateMode || privateActive) {
+            mPreferencesRowAdapter.add(new Icon(Icon.ID.PRIVATE_MODE, getString(R.string.private_mode_is_on), getString(R.string.private_mode_is_off),
+                    R.drawable.ic_incognito, R.drawable.ic_incognito_off, privateActive));
+        }
+        if (!hideLegacyUi) {
+            mPreferencesRowAdapter.add(new Icon(Icon.ID.LEGACY_UI, getString(R.string.leanback_legacy_ui), R.drawable.ic_tablet_cellphone));
+        }
+        mPreferencesRowAdapter.add(new Icon(Icon.ID.HELP_FAQ, getString(R.string.help_faq), R.drawable.ic_help_circle));
+
+        if (BuildConfig.ENABLE_SPONSOR) mEnableSponsor = mPrefs.getBoolean(VideoPreferencesCommon.KEY_ENABLE_SPONSOR, VideoPreferencesCommon.ENABLE_SPONSOR_DEFAULT) && BuildConfig.ENABLE_SPONSOR;
+        if (((! ArchosUtils.isInstalledfromPlayStore(mActivity.getApplicationContext())) || mEnableSponsor) && BuildConfig.ENABLE_SPONSOR) {
+            mPreferencesRowAdapter.add(new Icon(Icon.ID.SPONSOR, getString(R.string.sponsor), R.drawable.piggy_bank_256));
+        }
     }
 
     private String getVolumeDescription(String s) {
@@ -1868,7 +1990,18 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
             else if (item instanceof Icon) {
                 Icon icon = (Icon)item;
                 switch (icon.getId()) {
+                    case REACTIVATE_SIMPLE_MODE:
+                        SimplifiedModeManager.clearTemporaryBypass(vActivity);
+                        mBypassExpiryHandler.removeCallbacks(mBypassExpiryRunnable);
+                        Toast.makeText(vActivity, R.string.simple_mode_reactivated, Toast.LENGTH_SHORT).show();
+                        if (mFileBrowsingRowAdapter != null) updateUsbAndSdcardVisibility();
+                        rebuildPreferencesRowAdapter();
+                        break;
                     case PREFERENCES:
+                        if (SimplifiedModeManager.isActive(vActivity)) {
+                            Toast.makeText(vActivity, R.string.simple_mode_settings_hold_hint, Toast.LENGTH_LONG).show();
+                            break;
+                        }
                         if (vActivity instanceof MainActivityLeanback)
                             ((MainActivityLeanback)vActivity).startPreferencesActivity(); // I know this is ugly (and i'm ashamed...)
                         else

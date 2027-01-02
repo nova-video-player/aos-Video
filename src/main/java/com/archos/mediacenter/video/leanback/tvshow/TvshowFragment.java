@@ -85,6 +85,7 @@ import com.archos.mediacenter.video.leanback.scrapping.ManualShowScrappingActivi
 import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries;
 import com.archos.mediacenter.video.utils.PlayUtils;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 import com.archos.environment.NetworkState;
 import com.archos.mediaprovider.video.VideoStore;
 import com.archos.mediascraper.ShowTags;
@@ -248,6 +249,10 @@ public class TvshowFragment extends DetailsFragmentWithLessTopOffset implements 
                             TvshowMoreDetailsFragment.SHARED_ELEMENT_NAME));
                 }
                 else if (action.getId() == TvshowActionAdapter.ACTION_MARK_SHOW_AS_WATCHED) {
+                    if (SimplifiedModeManager.shouldDisableMarkShowWatched(getActivity())) {
+                        refreshTvshowActions();
+                        return;
+                    }
                     Intent intent = new Intent(getActivity(), SeasonActivity.class);
                     intent.putExtra(SeasonFragment.EXTRA_ACTION_ID, action.getId());
                     intent.putExtra(SeasonFragment.EXTRA_TVSHOW_ID, mTvshow.getTvshowId());
@@ -256,6 +261,10 @@ public class TvshowFragment extends DetailsFragmentWithLessTopOffset implements 
                     markWatchedLauncher.launch(intent);
                 }
                 else if (action.getId() == TvshowActionAdapter.ACTION_UNINDEX) {
+                    if (SimplifiedModeManager.shouldDisableHide(getActivity())) {
+                        refreshTvshowActions();
+                        return;
+                    }
                     Intent intent = new Intent(getActivity(), SeasonActivity.class);
                     intent.putExtra(SeasonFragment.EXTRA_ACTION_ID, action.getId());
                     intent.putExtra(SeasonFragment.EXTRA_TVSHOW_ID, mTvshow.getTvshowId());
@@ -264,6 +273,10 @@ public class TvshowFragment extends DetailsFragmentWithLessTopOffset implements 
                     startActivity(intent);
                 }
                 else if (action.getId() == TvshowActionAdapter.ACTION_CHANGE_INFO) {
+                    if (SimplifiedModeManager.shouldDisableEditAndScrape(getActivity())) {
+                        refreshTvshowActions();
+                        return;
+                    }
                     if (!NetworkState.isNetworkConnected(getActivity())) {
                         Toast.makeText(getActivity(), R.string.scrap_no_network, Toast.LENGTH_SHORT).show();
                     } else {
@@ -274,6 +287,10 @@ public class TvshowFragment extends DetailsFragmentWithLessTopOffset implements 
                     }
                 }
                 else if (action.getId() == TvshowActionAdapter.ACTION_DELETE) {
+                    if (SimplifiedModeManager.shouldDisableDelete(getActivity())) {
+                        refreshTvshowActions();
+                        return;
+                    }
                     Intent intent = new Intent(getActivity(), SeasonActivity.class);
                     intent.putExtra(SeasonFragment.EXTRA_ACTION_ID, action.getId());
                     intent.putExtra(SeasonFragment.EXTRA_TVSHOW_ID, mTvshow.getTvshowId());
@@ -383,6 +400,7 @@ public class TvshowFragment extends DetailsFragmentWithLessTopOffset implements 
         super.onResume();
         mOverlay.resume();
         mBackdropController.restoreIfNeeded();
+        refreshTvshowActions();
         // Start loading the detailed info about the show if needed
         if (mTvshow.getShowTags()==null) {
             if (DBG) Log.d(TAG, "onResume: mTvshow.getShowTags()==null -> FullScraperTagsTask");
@@ -392,6 +410,13 @@ public class TvshowFragment extends DetailsFragmentWithLessTopOffset implements 
             mFullScraperTagsTask = new FullScraperTagsTask();
             mFullScraperTagsTask.execute(mTvshow);
         } else mBackdropController.loadIfIdle(mTvshow.getShowTags());
+    }
+
+    private void refreshTvshowActions() {
+        if (mTvshow != null && mDetailsOverviewRow != null
+                && mDetailsOverviewRow.getActionsAdapter() instanceof TvshowActionAdapter) {
+            ((TvshowActionAdapter) mDetailsOverviewRow.getActionsAdapter()).update(mTvshow);
+        }
     }
 
     @Override

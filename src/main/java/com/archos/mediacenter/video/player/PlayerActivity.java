@@ -137,6 +137,7 @@ import com.archos.mediacenter.video.player.tvmenu.TimerDelayTVPicker;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
 import com.archos.mediacenter.video.utils.CodecDiscovery;
 import com.archos.mediacenter.video.utils.MiscUtils;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 import com.archos.mediacenter.video.utils.SubtitlesDownloaderActivity2;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoMetadata.AudioTrack;
@@ -466,6 +467,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private TVCardView mAudioTracksTVCardView;
     private TVCardDialog mAudioSpeedCard;
     private TVCardView mPlayModeTVCardView;
+    private TVCardView m3DTVCardView;
+    private TVCardView mInfoTVCardView;
+    private TVCardView mFormatTVCardView;
+    private TVCardView mNotificationsTVCardView;
+    private TVCardView mPreferencesTVCardView;
     private TVMenu mAudioTracksTVMenu;
     private TVMenu mPlayModeTVMenu;
     private TVMenuItem mPlayModeAutoSkipMenuItem;
@@ -1182,6 +1188,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             registerReceiver(mClockReceiver, new IntentFilter(Intent.ACTION_TIME_TICK));
         }
         PlayerBrightnessManager.getInstance().restoreBrightness(this);
+        refreshSimplifiedModePlayerUI();
 
         // Safety net for the rare case where Android genuinely killed the process while
         // backgrounded (memory pressure) and a fresh Player/SubtitleEngine had to be created:
@@ -1715,7 +1722,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 }
                 break;
             case KeyEvent.KEYCODE_I:
-                showVideoInfos();
+                if (!(isTVMode || TVUtils.isTV(this)) || !SimplifiedModeManager.shouldHidePlayerAdvanced(this)) {
+                    showVideoInfos();
+                }
                 handled = true;
                 break;
         }
@@ -2047,49 +2056,55 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
             if (log.isDebugEnabled()) log.debug("refreshSubtitleTVMenu: mSubtitleInfoController.getTrackCount()={}", mSubtitleInfoController.getTrackCount());
 
-            mPlayerController.getTVMenuAdapter().setCardViewVisibility(View.VISIBLE, mSubtitleTVCardView);
+            boolean hideAdvanced = SimplifiedModeManager.shouldHidePlayerAdvanced(this);
+            boolean hasSubtitleItems = mSubtitleInfoController.getTrackCount() > 0 || !hideAdvanced;
+            mPlayerController.getTVMenuAdapter().setCardViewVisibility(hasSubtitleItems ? View.VISIBLE : View.GONE, mSubtitleTVCardView);
 
             if(mSubtitleInfoController.getTrackCount()>0) {
                 for (int i = 0; i < mSubtitleInfoController.getTrackCount(); i++) {
                     mSubtitleTVMenu.createAndAddTVMenuItem(mSubtitleInfoController.getTrackNameAt(i).toString(), true, mSubtitleInfoController.getTrack() == i);
                 }
-                mSubtitleTVMenu.createAndAddSeparator();
-                mSubtitleDelayMenuItem = mSubtitleTVMenu.createAndAddTVMenuItem(getText(R.string.player_pref_subtitle_delay_title).toString(), false, false);
-                mSubtitleDelayMenuItem.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        // TODO Auto-generated method stub
-                        createTVSubtitleDialog();
-                    }
-                });
+                if (!hideAdvanced) {
+                    mSubtitleTVMenu.createAndAddSeparator();
+                    mSubtitleDelayMenuItem = mSubtitleTVMenu.createAndAddTVMenuItem(getText(R.string.player_pref_subtitle_delay_title).toString(), false, false);
+                    mSubtitleDelayMenuItem.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            // TODO Auto-generated method stub
+                            createTVSubtitleDialog();
+                        }
+                    });
 
-                if (log.isDebugEnabled()) log.debug("refreshSubtitleTVMenu: isCurrentSubtrackNone={}", isCurrentSubtrackNone());
-                disableSubtitleDelayTVMenuItem(isCurrentSubtrackNone());
+                    if (log.isDebugEnabled()) log.debug("refreshSubtitleTVMenu: isCurrentSubtrackNone={}", isCurrentSubtrackNone());
+                    disableSubtitleDelayTVMenuItem(isCurrentSubtrackNone());
 
-                // Never disabled: the panel explains when settings cannot apply (no track, image or unsupported format).
-                mSubtitleTVMenu.createAndAddTVMenuItem(getText(R.string.menu_player_settings).toString(), false, false).setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        TvSubtitleSettings.show(mContext, mPlayerController, mSubtitleManager, mPreferences);
-                    }
-                });
-            }
-            mSubtitleTVMenu.createAndAddTVMenuItem(getText(R.string.get_subtitles_online).toString(), false, false).setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    downloadSubtitles();
+                    // Never disabled: the panel explains when settings cannot apply (no track, image or unsupported format).
+                    mSubtitleTVMenu.createAndAddTVMenuItem(getText(R.string.menu_player_settings).toString(), false, false).setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            TvSubtitleSettings.show(mContext, mPlayerController, mSubtitleManager, mPreferences);
+                        }
+                    });
                 }
-            });
-
-            Uri uri = VideoUtils.getFileUriFromMediaLibPath(mUri.toString());
-
-            if (uri.getScheme().equals("file") || uri.getScheme().startsWith("smb") || uri.getScheme().equals("sshj") || uri.getScheme().equals("sftp")) {
-                mSubtitleTVMenu.createAndAddTVMenuItem(getText(R.string.get_subtitles_on_drive).toString(), false, false).setOnClickListener(new View.OnClickListener() {
+            }
+            if (!hideAdvanced) {
+                mSubtitleTVMenu.createAndAddTVMenuItem(getText(R.string.get_subtitles_online).toString(), false, false).setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        chooseSubtitles();
+                        downloadSubtitles();
                     }
                 });
+
+                Uri uri = VideoUtils.getFileUriFromMediaLibPath(mUri.toString());
+
+                if (uri.getScheme().equals("file") || uri.getScheme().startsWith("smb") || uri.getScheme().equals("sshj") || uri.getScheme().equals("sftp")) {
+                    mSubtitleTVMenu.createAndAddTVMenuItem(getText(R.string.get_subtitles_on_drive).toString(), false, false).setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            chooseSubtitles();
+                        }
+                    });
+                }
             }
         }
     }
@@ -2104,66 +2119,68 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                     mAudioTracksTVMenu.createAndAddTVMenuItem(mAudioInfoController.getTrackNameAt(i).toString(), true, mAudioInfoController.getTrack() == i);
                 }
 
-                mAudioTracksTVMenu.createAndAddSeparator();
+                if (!SimplifiedModeManager.shouldHidePlayerAdvanced(this)) {
+                    mAudioTracksTVMenu.createAndAddSeparator();
 
-                // Get passthrough mode to disable audio boost and night mode for passthrough modes 1 and 2 only
-                // Modes 0 (disabled) and 3 (recoding) support audio filters
-                int passthroughMode = Integer.parseInt(mPreferences.getString("force_audio_passthrough_multiple", "0"));
-                boolean isPassthroughActive = passthroughMode == 1 || passthroughMode == 2;
+                    // Get passthrough mode to disable audio boost and night mode for passthrough modes 1 and 2 only
+                    // Modes 0 (disabled) and 3 (recoding) support audio filters
+                    int passthroughMode = Integer.parseInt(mPreferences.getString("force_audio_passthrough_multiple", "0"));
+                    boolean isPassthroughActive = passthroughMode == 1 || passthroughMode == 2;
 
-                final TVMenuItem tvmi = mAudioTracksTVMenu.createAndAddTVSwitchableMenuItem(getResources().getString(R.string.pref_audio_filt_title), PlayerService.sPlayerService.mAudioFilt > 0);
-                tvmi.setDisabled(isPassthroughActive);
-                tvmi.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        // TODO Auto-generated method stub
-                        PlayerService.sPlayerService.setAudioFilt(PlayerService.sPlayerService.mAudioFilt > 0 ? 0 : 3);
-                        tvmi.setChecked(PlayerService.sPlayerService.mAudioFilt > 0);
-                    }
-                });
-
-                final TVMenuItem tvmi2 = mAudioTracksTVMenu.createAndAddTVSwitchableMenuItem(getResources().getString(R.string.pref_audio_filt_night_mode), PlayerService.sPlayerService.mNightModeOn);
-                tvmi2.setDisabled(isPassthroughActive);
-                tvmi2.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        // TODO Auto-generated method stub
-                        PlayerService.sPlayerService.setNightMode(!PlayerService.sPlayerService.mNightModeOn);
-                        tvmi2.setChecked(PlayerService.sPlayerService.mNightModeOn);
-                    }
-                });
-
-                final TVMenuItem tvmiSpatialization = mAudioTracksTVMenu.createAndAddTVSwitchableMenuItem(
-                        getResources().getString(R.string.spatialization_capabilities),
-                        isSpatializationEnabledForPlayback());
-                tvmiSpatialization.setDisabled(!isSpatializationToggleAvailable());
-                tvmiSpatialization.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        toggleSpatializationPreference();
-                        tvmiSpatialization.setChecked(isSpatializationEnabledForPlayback());
-                    }
-                });
-
-                mAudioTracksTVMenu.createAndAddSeparator();
-
-                final TVMenuItem tvmi3 = mAudioTracksTVMenu.createAndAddTVMenuItem(getText(R.string.player_pref_subtitle_delay_title).toString(), false, false);
-                tvmi3.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        createTVAudioDelayDialog();
-                    }
-                });
-
-                // disable playback speed if audio speed is disabled (passthrough, MediaCodec audio decoder, or API < 23)
-                if (VideoPreferencesCommon.isAudioSpeedEnabled(mPreferences)) {
-                    final TVMenuItem tvmi4 = mAudioTracksTVMenu.createAndAddTVMenuItem(getText(R.string.player_pref_audio_speed_title).toString(), false, false);
-                    tvmi4.setOnClickListener(new View.OnClickListener() {
+                    final TVMenuItem tvmi = mAudioTracksTVMenu.createAndAddTVSwitchableMenuItem(getResources().getString(R.string.pref_audio_filt_title), PlayerService.sPlayerService.mAudioFilt > 0);
+                    tvmi.setDisabled(isPassthroughActive);
+                    tvmi.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            createTVAudioSpeedDialog();
+                            // TODO Auto-generated method stub
+                            PlayerService.sPlayerService.setAudioFilt(PlayerService.sPlayerService.mAudioFilt > 0 ? 0 : 3);
+                            tvmi.setChecked(PlayerService.sPlayerService.mAudioFilt > 0);
                         }
                     });
+
+                    final TVMenuItem tvmi2 = mAudioTracksTVMenu.createAndAddTVSwitchableMenuItem(getResources().getString(R.string.pref_audio_filt_night_mode), PlayerService.sPlayerService.mNightModeOn);
+                    tvmi2.setDisabled(isPassthroughActive);
+                    tvmi2.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            // TODO Auto-generated method stub
+                            PlayerService.sPlayerService.setNightMode(!PlayerService.sPlayerService.mNightModeOn);
+                            tvmi2.setChecked(PlayerService.sPlayerService.mNightModeOn);
+                        }
+                    });
+
+                    final TVMenuItem tvmiSpatialization = mAudioTracksTVMenu.createAndAddTVSwitchableMenuItem(
+                            getResources().getString(R.string.spatialization_capabilities),
+                            isSpatializationEnabledForPlayback());
+                    tvmiSpatialization.setDisabled(!isSpatializationToggleAvailable());
+                    tvmiSpatialization.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            toggleSpatializationPreference();
+                            tvmiSpatialization.setChecked(isSpatializationEnabledForPlayback());
+                        }
+                    });
+
+                    mAudioTracksTVMenu.createAndAddSeparator();
+
+                    final TVMenuItem tvmi3 = mAudioTracksTVMenu.createAndAddTVMenuItem(getText(R.string.player_pref_subtitle_delay_title).toString(), false, false);
+                    tvmi3.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            createTVAudioDelayDialog();
+                        }
+                    });
+
+                    // disable playback speed if audio speed is disabled (passthrough, MediaCodec audio decoder, or API < 23)
+                    if (VideoPreferencesCommon.isAudioSpeedEnabled(mPreferences)) {
+                        final TVMenuItem tvmi4 = mAudioTracksTVMenu.createAndAddTVMenuItem(getText(R.string.player_pref_audio_speed_title).toString(), false, false);
+                        tvmi4.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                createTVAudioSpeedDialog();
+                            }
+                        });
+                    }
                 }
             } else {
                 mPlayerController.getTVMenuAdapter().setCardViewVisibility(View.GONE, mAudioTracksTVCardView);
@@ -2554,9 +2571,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             refreshAudioTracksTVMenu();
             //[/audiotrack]
 
+            m3DTVCardView = null;
             if (isStereoEffectOn()) {
                 TVCardView cv = tma.createAndAddView(ResourcesCompat.getDrawable(getResources(), R.drawable.tv_3d, null), null,
                         getResources().getString(R.string.pref_s3d_mode_title));
+                m3DTVCardView = cv;
                 final TVMenu tvm3d = tma.createTVMenu();
                 int dialogInitItem = (mPlayer.getEffectMode() != 0) ? Integer.numberOfTrailingZeros(mPlayer.getEffectMode()) : 0;
                 tvm3d.setItems(R.array.pref_s3d_mode_entries_tv, dialogInitItem, true);
@@ -2579,6 +2598,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             //[infomenu]
             TVCardView tcv = tma.createAndAddView(null, ResourcesCompat.getDrawable(getResources(),R.drawable.tv_info, null),
                     getResources().getString(R.string.menu_info));
+            mInfoTVCardView = tcv;
             String decoder = VideoInfoCommonClass.getShortDecoder(mPlayer.getVideoMetadata(), getResources(), mPlayer.getType());
 
             tcv.setText(decoder);
@@ -2605,6 +2625,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             // Scale (format) type
             tcv = tma.createAndAddView(ResourcesCompat.getDrawable(getResources(), R.drawable.tv_format, null), null,
                                        getResources().getString( R.string.pref_format_mode_title));
+            mFormatTVCardView = tcv;
             final TVMenu tvmFormat = tma.createTVMenu();
 
             tvmFormat.setItems(R.array.pref_format_mode_entries, mSurfaceController.getCurrentFormat(), true);
@@ -2746,9 +2767,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             */
 
             // Do not display notification menu on Android TV devices because they have no actual "notifications"
+            mNotificationsTVCardView = null;
             if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
                 TVCardView cv = tma.createAndAddView(null, ResourcesCompat.getDrawable(getResources(), R.drawable.tv_notifications, null),
                                                      getResources().getString(R.string.notification_mode));
+                mNotificationsTVCardView = cv;
                 final TVMenu tvm2 = tma.createTVMenu();
                 tvm2.setOnItemClickListener(new View.OnClickListener() {
                     @Override
@@ -2768,6 +2791,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             final AppCompatActivity mActivity = this;
             tcv = tma.createAndAddView(null, ResourcesCompat.getDrawable(getResources(), R.drawable.tv_settings, null),
                                        getResources().getString(R.string.preferences));
+            mPreferencesTVCardView = tcv;
             tcv.setOnSwitchClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -2777,6 +2801,23 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                     startActivity(p);
                 }
             });
+            refreshSimplifiedModePlayerUI();
+        }
+    }
+
+    private void refreshSimplifiedModePlayerUI() {
+        boolean hideAdvanced = SimplifiedModeManager.shouldHidePlayerAdvanced(this);
+        if (mPlayerController != null && mPlayerController.getTVMenuAdapter() != null) {
+            TVMenuAdapter tma = mPlayerController.getTVMenuAdapter();
+            int vis = hideAdvanced ? View.GONE : View.VISIBLE;
+            if (m3DTVCardView != null) tma.setCardViewVisibility(vis, m3DTVCardView);
+            if (mInfoTVCardView != null) tma.setCardViewVisibility(vis, mInfoTVCardView);
+            if (mFormatTVCardView != null) tma.setCardViewVisibility(vis, mFormatTVCardView);
+            if (mPlayModeTVCardView != null) tma.setCardViewVisibility(vis, mPlayModeTVCardView);
+            if (mNotificationsTVCardView != null) tma.setCardViewVisibility(vis, mNotificationsTVCardView);
+            if (mPreferencesTVCardView != null) tma.setCardViewVisibility(vis, mPreferencesTVCardView);
+            refreshSubtitleTVMenu();
+            refreshAudioTracksTVMenu();
         }
     }
 
@@ -2913,18 +2954,6 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 menuItem.setIcon(R.drawable.ic_menu_3d);
                 menuItem.setShowAsAction(!isPluggedOnTv()? MenuItem.SHOW_AS_ACTION_NEVER:MenuItem.SHOW_AS_ACTION_ALWAYS);
             }
-            // Check if the brightness item can be enabled
-            /*if (mBrightnessMenuItem != null) {
-                int brightnessMode = 0;
-                if (ArchosFeatures.hasLightSensor()) {
-                    try {
-                         brightnessMode = Settings.System.getInt(getContentResolver(),
-                                         Settings.System.SCREEN_BRIGHTNESS_MODE);
-                    } catch (SettingNotFoundException e) {
-                    }
-                }
-                mBrightnessMenuItem.setVisible(brightnessMode == 0);
-            }*/
             menu.add(MENU_OTHER_GROUP, MENU_WINDOW_MODE, Menu.NONE, R.string.player_window_mode);
             // Always add a link to the general application preferences
             menu.add(MENU_OTHER_GROUP, MENU_PREFERENCES, Menu.NONE, R.string.preferences)

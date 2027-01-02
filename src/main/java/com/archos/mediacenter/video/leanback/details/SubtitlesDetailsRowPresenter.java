@@ -33,6 +33,7 @@ import android.widget.TextView;
 
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager;
+import com.archos.mediacenter.video.utils.SimplifiedModeManager;
 import com.archos.mediacenter.video.browser.adapters.object.Video;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
@@ -163,19 +164,25 @@ public class SubtitlesDetailsRowPresenter extends FullWidthRowPresenter implemen
             isTorrentFile = uri.getLastPathSegment().endsWith(".torrent");
         }
 
+        boolean hideSubtitleActions = SimplifiedModeManager.shouldHideSubtitleActions(c);
         if (videoMetadata!=null || isTorrentFile) {
-            vh.mDownloadSubsButton.setVisibility(View.VISIBLE);
-
-            if (uri != null && (uri.getScheme().equals("file") || uri.getScheme().equals("smb")))
-                vh.mChooseSubsButton.setVisibility(View.VISIBLE);
-            else
+            if (hideSubtitleActions) {
+                vh.mDownloadSubsButton.setVisibility(View.GONE);
                 vh.mChooseSubsButton.setVisibility(View.GONE);
+            } else {
+                vh.mDownloadSubsButton.setVisibility(View.VISIBLE);
+
+                if (uri != null && (uri.getScheme().equals("file") || uri.getScheme().equals("smb")))
+                    vh.mChooseSubsButton.setVisibility(View.VISIBLE);
+                else
+                    vh.mChooseSubsButton.setVisibility(View.GONE);
+            }
 
             vh.mProgress.setVisibility(View.GONE);
         }
         else {
             // I leave the button visible here so that it catches the focus even if the video info is not loaded yet
-            vh.mDownloadSubsButton.setVisibility(View.VISIBLE);
+            vh.mDownloadSubsButton.setVisibility(hideSubtitleActions ? View.GONE : View.VISIBLE);
             vh.mChooseSubsButton.setVisibility(View.GONE);
             vh.mProgress.setVisibility(View.VISIBLE);
         }
