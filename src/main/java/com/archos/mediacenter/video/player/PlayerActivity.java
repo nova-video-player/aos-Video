@@ -451,6 +451,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private TVMenuItem mSubtitleDelayMenuItem;
     private TVMenuItem mZoomMenuItem; // TV Format menu entry, shows the zoom value when active
     private TVMenu mFormatMenu; // TV Format menu, built once and kept: see refreshFormatMenu()
+    private int mDimmerLevel; // black drawn between the video and the subtitles, 0 to 255
     // Per-video zoom persistence (see VideoZoomStore): saved shortly after the last change so a
     // pinch does not write on every event, flushed when leaving the video or the activity.
     private static final long ZOOM_SAVE_DELAY_MS = 500;
@@ -2611,6 +2612,24 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             mFormatMenu = tvmFormat;
             refreshFormatMenu();
             tvmFormat.createAndAddSeparator();
+            tvmFormat.createAndAddTVMenuItem(getString(R.string.background_dimmer), false);
+            SeekBar dimmer = new SeekBar(this);
+            dimmer.setMax(255);
+            dimmer.setProgress(mDimmerLevel);
+            dimmer.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onStartTrackingTouch(SeekBar sb) {}
+                @Override
+                public void onStopTrackingTouch(SeekBar sb) {}
+                @Override
+                public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                    mDimmerLevel = progress;
+                    findViewById(R.id.video_dimmer).setBackgroundColor(Color.argb(progress, 0, 0, 0));
+                }
+            });
+            // up/down move in the menu, left/right move the slider
+            dimmer.setOnKeyListener((v, keyCode, event) -> event.getAction() == KeyEvent.ACTION_DOWN && tvmFormat.onKeyDown(keyCode, event));
+            tvmFormat.addTVMenuItem(dimmer);
             mZoomMenuItem = tvmFormat.createAndAddTVMenuItem(getString(R.string.zoom), false, false);
             updateZoomMenuItem();
             final View vZoom = mZoomMenuItem;
