@@ -1,0 +1,16 @@
+<resources>
+    <string name="profile_title">Profiles</string>
+    <string name="profile_main">Main</string>
+    <string name="profile_add">Add profile</string>
+    <string name="profile_rename">Rename current profile</string>
+    <string name="profile_ask">Ask at launch</string>
+    <string name="profile_name">Profile name</string>
+    <string name="profile_invalid">Enter a unique name</string>
+    <string name="profile_error">Could not save profile</string>
+    <string name="profile_info">Each profile has its own sources and watch history. Switching restarts NOVA.</string>
+    <string name="profile_active">Active profile</string>
+    <string name="profile_rename_action">Rename</string>
+    <string name="profile_backup_busy">Wait for the library import or export to finish before switching profiles.</string>
+    <string name="profile_pin">Add profile shortcut</string>
+    <string name="profile_pin_error">Could not add shortcut</string>
+</resources>

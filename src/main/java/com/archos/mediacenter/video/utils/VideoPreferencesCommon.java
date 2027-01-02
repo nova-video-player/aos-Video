@@ -14,6 +14,8 @@
 package com.archos.mediacenter.video.utils;
 
 import android.annotation.SuppressLint;
+import com.archos.filecorelibrary.ProfileStorage;
+
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -199,7 +201,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String KEY_VIDEO_OS = "preferences_video_os";
     public static final String KEY_TMDB = "preferences_video_tmdb";
     public static final String KEY_TRAKT = "preferences_video_trakt";
-    public static final String KEY_TRAKT_SYNC_PROGRESS = "trakt_sync_resume";
+    public static final String KEY_TRAKT_SYNC_PROGRESS = Trakt.KEY_TRAKT_SYNC_RESUME;
     public static final String KEY_LICENCES = "preferences_video_licences";
 
     public static final String KEY_UI_LANG = "ui_lang";
@@ -227,8 +229,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String KEY_TRAKT_GETFULL = "trakt_getfull";
     public static final String KEY_TRAKT_SIGNIN = "trakt_signin";
     public static final String KEY_TRAKT_WIPE = "trakt_wipe";
-    public static final String KEY_TRAKT_LIVE_SCROBBLING = "trakt_live_scrobbling";
-    public static final String KEY_TRAKT_SYNC_COLLECTION = "trakt_sync_collection";
+    public static final String KEY_TRAKT_LIVE_SCROBBLING = Trakt.KEY_TRAKT_LIVE_SCROBBLING;
+    public static final String KEY_TRAKT_SYNC_COLLECTION = Trakt.KEY_TRAKT_SYNC_COLLECTION;
     public static final String KEY_HIDE_WATCHED = "hide_watched";
     public static final String KEY_SORT_IGNORE_ARTICLES = "sort_ignore_articles";
     public static final String KEY_CREATE_REMOTE_THUMBS = VideoProvider.PREFERENCE_CREATE_REMOTE_THUMBS;
@@ -858,6 +860,9 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mSharedPreferences = getPreferenceManager().getSharedPreferences();
         // Load the preferences for the requested rootKey (null = top-level screen)
         setPreferencesFromResource(R.xml.preferences_video, rootKey);
+        if (rootKey == null) {
+            com.archos.mediacenter.video.Profiles.bind(getContext(), findPreference("nova_profiles"));
+        }
 
         mSharedPreferences = getPreferenceManager().getSharedPreferences();
         mSharedPreferences.registerOnSharedPreferenceChangeListener(this);
@@ -1611,7 +1616,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         Preference rescrapeCollectionsPref = findPreference(getString(R.string.rescrap_all_collections_prefkey));
         if (rescrapeCollectionsPref != null) {
             rescrapeCollectionsPref.setOnPreferenceClickListener(preference -> {
-                Intent intent = new Intent(AllCollectionScrapeService.INTENT_RESCRAPE_ALL_COLLECTIONS, null, getActivity(), AllCollectionScrapeService.class);
+                Intent intent = ProfileStorage.tagCommand(new Intent(AllCollectionScrapeService.INTENT_RESCRAPE_ALL_COLLECTIONS, null, getActivity(), AllCollectionScrapeService.class));
                 getContext().startService(intent);
                 Toast.makeText(getActivity(), R.string.rescrap_collections_in_progress, Toast.LENGTH_SHORT).show();
                 return true;
@@ -1648,7 +1653,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                     LoaderUtils.setScrapeInProgress(false);
                 }
                 Toast.makeText(getActivity(), R.string.media_library_export_in_progress, Toast.LENGTH_SHORT).show();
-                Intent intent = new Intent(MediaLibraryBackupService.ACTION_EXPORT, null, getActivity(), MediaLibraryBackupService.class);
+                Intent intent = ProfileStorage.tagCommand(new Intent(MediaLibraryBackupService.ACTION_EXPORT, null, getActivity(), MediaLibraryBackupService.class));
                 getContext().startService(intent);
                 return true;
             });
@@ -1669,7 +1674,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                 if (LoaderUtils.getScrapeInProgress()) {
                     LoaderUtils.setScrapeInProgress(false);
                 }
-                backupDatabase(getContext(), "media.db");
+                backupDatabase(getContext(), ProfileStorage.name("media.db"));
                 Toast.makeText(getActivity(), R.string.db_export_in_progress, Toast.LENGTH_SHORT).show();
                 return true;
             });
@@ -1981,7 +1986,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         // Guard: if the sign-in flow itself reported an auth error, leave that summary untouched.
         if (mTraktStatus == Trakt.Status.ERROR_AUTH) return;
         Resources res = getResources();
-        long lastSync = mSharedPreferences.getLong("trakt_last_sync", 0);
+        long lastSync = mSharedPreferences.getLong(TraktService.PREFERENCE_TRAKT_LAST_SYNC, 0);
         int status = mSharedPreferences.getInt(TraktService.PREFERENCE_TRAKT_LAST_SYNC_STATUS, -1);
         int skippedDuration = mSharedPreferences.getInt(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_DURATION, 0);
         int skippedMeta = mSharedPreferences.getInt(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_METADATA, 0);
@@ -2225,7 +2230,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
             return;
         }
 
-        File backupFile = new File(exportDir, "backup.zip");
+        File backupFile = LibraryBackup.file(exportDir);
         if (!backupFile.exists()) {
             Toast.makeText(getActivity(), R.string.media_library_no_backup_found, Toast.LENGTH_LONG).show();
             return;
@@ -2250,7 +2255,8 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                 .setTitle(R.string.media_library_import_confirm_title)
                 .setMessage(R.string.media_library_import_warning)
                 .setPositiveButton(R.string.media_library_import_button_confirm, (dialog, which) -> {
-                    Intent intent = new Intent(MediaLibraryBackupService.ACTION_IMPORT, null, getActivity(), MediaLibraryBackupService.class);
+                    Intent intent = ProfileStorage.tagCommand(
+                            new Intent(MediaLibraryBackupService.ACTION_IMPORT, null, getActivity(), MediaLibraryBackupService.class));
                     intent.putExtra(MediaLibraryBackupService.EXTRA_IMPORT_FILE, importFilePath);
                     getContext().startService(intent);
                     Toast.makeText(getActivity(), R.string.media_library_import_in_progress, Toast.LENGTH_LONG).show();
@@ -2275,7 +2281,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         } else if (key.equals(TraktService.PREFERENCE_TRAKT_LAST_SYNC_STATUS)
                 || key.equals(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_DURATION)
                 || key.equals(TraktService.PREFERENCE_TRAKT_SKIPPED_NO_METADATA)
-                || key.equals("trakt_last_sync")) {
+                || key.equals(TraktService.PREFERENCE_TRAKT_LAST_SYNC)) {
             updateTraktSyncStatus();
         } else if (key.equals(KEY_TRAKT_SYNC_COLLECTION)) {
             if (Trakt.isTraktV2Enabled(getActivity(), mSharedPreferences)) {

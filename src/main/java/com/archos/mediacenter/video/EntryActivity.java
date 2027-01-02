@@ -24,6 +24,7 @@ import com.archos.mediacenter.video.browser.MainActivity;
 import com.archos.mediacenter.video.leanback.MainActivityLeanback;
 import com.archos.mediacenter.video.utils.ThemeManager;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
+import com.archos.mediaprovider.video.NetworkAutoRefresh;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,11 +38,17 @@ import java.util.Locale;
  */
 public class EntryActivity extends AppCompatActivity {
 
+    static final String PROFILE_RESTART = "com.archos.mediacenter.video.PROFILE_RESTART";
+
     private static final Logger log = LoggerFactory.getLogger(EntryActivity.class);
     private SharedPreferences.OnSharedPreferenceChangeListener mThemeChangeListener;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (getIntent().getBooleanExtra(PROFILE_RESTART, false)) {
+            NetworkAutoRefresh.checkAfterProfileSwitch();
+            getIntent().removeExtra(PROFILE_RESTART);
+        }
         // Apply theme before super.onCreate() to avoid visual flash
         ThemeManager themeManager = ThemeManager.getInstance(this);
         // EntryActivity uses launcher theme which is already neutral black
@@ -53,6 +60,20 @@ public class EntryActivity extends AppCompatActivity {
         themeManager.applyWindowTheme(this);
 
         if (log.isDebugEnabled()) log.debug("onCreate");
+
+        if (Profiles.OPEN.equals(getIntent().getAction())) {
+            startActivity(new Intent(this, ProfileActivity.class)
+                    .putExtra(Profiles.LAUNCH, true)
+                    .putExtra(Profiles.TARGET, getIntent().getIntExtra(Profiles.TARGET, -1)));
+            finish();
+            return;
+        }
+
+        if (Intent.ACTION_MAIN.equals(getIntent().getAction()) && Profiles.ask(this)) {
+            startActivity(new Intent(this, ProfileActivity.class).putExtra(Profiles.LAUNCH, true));
+            finish();
+            return;
+        }
 
         Class activityToLaunch = null;
         if (UiChoiceDialog.applicationIsInLeanbackMode(this)) {

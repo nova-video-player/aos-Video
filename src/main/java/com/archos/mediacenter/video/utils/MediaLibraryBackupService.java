@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.utils;
 
+import com.archos.filecorelibrary.ProfileStorage;
+
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
@@ -68,12 +70,16 @@ public class MediaLibraryBackupService extends Service {
     private static final String SHORTCUTS_DB_NAME = "shortcuts_db";
     private static final String SHORTCUTS2_DB_NAME = "shortcuts2_db";
     private static final String VERSION_FILE = "db_version.txt";
-    private static final String BACKUP_FILENAME = "backup.zip";
     private static final int BUFFER_SIZE = 8192;
 
     private NotificationManager nm;
     private NotificationCompat.Builder nb;
     private Thread mThread;
+    private static volatile boolean busy;
+
+    public static boolean isBusy() {
+        return busy;
+    }
 
     @Override
     public void onCreate() {
@@ -101,6 +107,12 @@ public class MediaLibraryBackupService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && (!ProfileStorage.ownsCommand(intent)
+                || getSharedPreferences(ProfileStorage.REGISTRY, MODE_PRIVATE)
+                        .getInt(ProfileStorage.ACTIVE, 0) != ProfileStorage.current())) {
+            stopSelfResult(startId);
+            return START_NOT_STICKY;
+        }
         if (log.isDebugEnabled()) log.debug("onStartCommand: intent={}", intent);
 
         //startForeground(NOTIFICATION_ID, nb.build());
@@ -141,10 +153,12 @@ public class MediaLibraryBackupService extends Service {
                 log.error("startExport: error exporting media library", e);
                 showToast(getString(R.string.media_library_export_error));
             } finally {
+                busy = false;
                 ServiceCompat.stopForeground(MediaLibraryBackupService.this, ServiceCompat.STOP_FOREGROUND_REMOVE);
                 stopSelf();
             }
         });
+        busy = true;
         mThread.start();
     }
 
@@ -173,10 +187,12 @@ public class MediaLibraryBackupService extends Service {
                 log.error("startImport: error importing media library", e);
                 showToast(getString(R.string.media_library_import_error));
             } finally {
+                busy = false;
                 ServiceCompat.stopForeground(MediaLibraryBackupService.this, ServiceCompat.STOP_FOREGROUND_REMOVE);
                 stopSelf();
             }
         });
+        busy = true;
         mThread.start();
     }
 
@@ -193,36 +209,30 @@ public class MediaLibraryBackupService extends Service {
         if (log.isDebugEnabled()) log.debug("exportMediaLibrary: flushing database WAL");
         flushDatabaseWAL();
 
-        // Create export zip file (fixed name, will overwrite previous backup)
-        File zipFile = new File(exportDir, BACKUP_FILENAME);
-
-        // Delete old backup if it exists
-        if (zipFile.exists()) {
-            if (log.isDebugEnabled()) log.debug("exportMediaLibrary: deleting existing backup file: {}", zipFile.getAbsolutePath());
-            if (!zipFile.delete()) {
-                log.warn("exportMediaLibrary: failed to delete existing backup file");
-            }
+        File zipFile = LibraryBackup.file(exportDir);
+        File directory = zipFile.getParentFile();
+        if (!directory.isDirectory() && !directory.mkdirs()) {
+            throw new IOException("Cannot create backup directory");
         }
-
-        if (log.isDebugEnabled()) log.debug("exportMediaLibrary: creating new backup file: {}", zipFile.getAbsolutePath());
-
-        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zipFile))) {
+        // Keep the previous backup until the replacement has been closed successfully.
+        File pending = new File(directory, "backup.zip.tmp");
+        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(pending))) {
             // Export database version first
             int dbVersion = VideoOpenHelper.getDatabaseVersion();
             if (log.isDebugEnabled()) log.debug("exportMediaLibrary: adding database version={}", dbVersion);
             addVersionToZip(zos, dbVersion);
 
             // Export media database
-            File dbFile = getDatabasePath(DATABASE_NAME);
+            File dbFile = getDatabasePath(ProfileStorage.name(DATABASE_NAME));
             if (dbFile.exists()) {
                 if (log.isDebugEnabled()) log.debug("exportMediaLibrary: exporting media database");
                 addFileToZip(zos, dbFile, DATABASE_NAME);
             } else {
-                log.warn("exportMediaLibrary: media database file not found: {}", dbFile.getAbsolutePath());
+                throw new IOException("Missing media database");
             }
 
             // Export credentials database (SMB/FTP/SFTP/WebDAV credentials)
-            File credentialsDbFile = getDatabasePath(CREDENTIALS_DB_NAME);
+            File credentialsDbFile = getDatabasePath(ProfileStorage.name(CREDENTIALS_DB_NAME));
             if (credentialsDbFile.exists()) {
                 if (log.isDebugEnabled()) log.debug("exportMediaLibrary: exporting credentials database");
                 addFileToZip(zos, credentialsDbFile, CREDENTIALS_DB_NAME);
@@ -231,7 +241,7 @@ public class MediaLibraryBackupService extends Service {
             }
 
             // Export shortcuts database (network shortcuts/bookmarks)
-            File shortcutsDbFile = getDatabasePath(SHORTCUTS_DB_NAME);
+            File shortcutsDbFile = getDatabasePath(ProfileStorage.name(SHORTCUTS_DB_NAME));
             if (shortcutsDbFile.exists()) {
                 if (log.isDebugEnabled()) log.debug("exportMediaLibrary: exporting shortcuts database");
                 addFileToZip(zos, shortcutsDbFile, SHORTCUTS_DB_NAME);
@@ -240,7 +250,7 @@ public class MediaLibraryBackupService extends Service {
             }
 
             // Export shortcuts2 database (newer network shortcuts/bookmarks)
-            File shortcuts2DbFile = getDatabasePath(SHORTCUTS2_DB_NAME);
+            File shortcuts2DbFile = getDatabasePath(ProfileStorage.name(SHORTCUTS2_DB_NAME));
             if (shortcuts2DbFile.exists()) {
                 if (log.isDebugEnabled()) log.debug("exportMediaLibrary: exporting shortcuts2 database");
                 addFileToZip(zos, shortcuts2DbFile, SHORTCUTS2_DB_NAME);
@@ -267,6 +277,10 @@ public class MediaLibraryBackupService extends Service {
             }
         }
 
+        LibraryBackup.validate(pending);
+        if (!pending.renameTo(zipFile)) {
+            throw new IOException("Cannot replace backup");
+        }
         if (log.isDebugEnabled()) log.debug("exportMediaLibrary: export completed to {}", zipFile.getAbsolutePath());
         return zipFile.getAbsolutePath();
     }
@@ -282,6 +296,12 @@ public class MediaLibraryBackupService extends Service {
         if (!zipFile.exists()) {
             throw new IOException("Import file not found: " + importFilePath);
         }
+
+        File root = getExternalFilesDir(null);
+        if (root == null || !LibraryBackup.file(root).equals(zipFile)) {
+            throw new IOException("Backup does not belong to the active profile");
+        }
+        LibraryBackup.validate(zipFile);
 
         // STEP 1: Check database version compatibility
         if (log.isDebugEnabled()) log.debug("importMediaLibrary: checking database version compatibility");
@@ -334,6 +354,7 @@ public class MediaLibraryBackupService extends Service {
 
                 while ((entry = zis.getNextEntry()) != null) {
                     String fileName = entry.getName();
+                    LibraryBackup.checkPath(fileName);
                     if (log.isDebugEnabled()) log.debug("importMediaLibrary: extracting {}", fileName);
 
                     // Skip version file
@@ -345,13 +366,13 @@ public class MediaLibraryBackupService extends Service {
                     File outputFile = null;
 
                     if (fileName.equals(DATABASE_NAME)) {
-                        outputFile = getDatabasePath(DATABASE_NAME);
+                        outputFile = getDatabasePath(ProfileStorage.name(DATABASE_NAME));
                     } else if (fileName.equals(CREDENTIALS_DB_NAME)) {
-                        outputFile = getDatabasePath(CREDENTIALS_DB_NAME);
+                        outputFile = getDatabasePath(ProfileStorage.name(CREDENTIALS_DB_NAME));
                     } else if (fileName.equals(SHORTCUTS_DB_NAME)) {
-                        outputFile = getDatabasePath(SHORTCUTS_DB_NAME);
+                        outputFile = getDatabasePath(ProfileStorage.name(SHORTCUTS_DB_NAME));
                     } else if (fileName.equals(SHORTCUTS2_DB_NAME)) {
-                        outputFile = getDatabasePath(SHORTCUTS2_DB_NAME);
+                        outputFile = getDatabasePath(ProfileStorage.name(SHORTCUTS2_DB_NAME));
                     } else if (fileName.startsWith("scraper_posters/")) {
                         String relativePath = fileName.substring("scraper_posters/".length());
                         outputFile = new File(MediaScraper.getPosterDirectory(this), relativePath);
@@ -391,7 +412,7 @@ public class MediaLibraryBackupService extends Service {
 
     private void flushDatabaseWAL() {
         try {
-            File dbFile = getDatabasePath(DATABASE_NAME);
+            File dbFile = getDatabasePath(ProfileStorage.name(DATABASE_NAME));
             if (dbFile.exists()) {
                 if (log.isDebugEnabled()) log.debug("flushDatabaseWAL: opening database for WAL checkpoint");
                 SQLiteDatabase db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null,
@@ -430,7 +451,7 @@ public class MediaLibraryBackupService extends Service {
         ShortcutDbAdapter.VIDEO.close();
 
         // Delete media database files
-        File dbFile = getDatabasePath(DATABASE_NAME);
+        File dbFile = getDatabasePath(ProfileStorage.name(DATABASE_NAME));
         File dbWalFile = new File(dbFile.getAbsolutePath() + "-wal");
         File dbShmFile = new File(dbFile.getAbsolutePath() + "-shm");
 
@@ -448,7 +469,7 @@ public class MediaLibraryBackupService extends Service {
         }
 
         // Delete credentials database files
-        File credentialsDbFile = getDatabasePath(CREDENTIALS_DB_NAME);
+        File credentialsDbFile = getDatabasePath(ProfileStorage.name(CREDENTIALS_DB_NAME));
         File credentialsDbWalFile = new File(credentialsDbFile.getAbsolutePath() + "-wal");
         File credentialsDbShmFile = new File(credentialsDbFile.getAbsolutePath() + "-shm");
 
@@ -466,7 +487,7 @@ public class MediaLibraryBackupService extends Service {
         }
 
         // Delete shortcuts database files
-        File shortcutsDbFile = getDatabasePath(SHORTCUTS_DB_NAME);
+        File shortcutsDbFile = getDatabasePath(ProfileStorage.name(SHORTCUTS_DB_NAME));
         File shortcutsDbWalFile = new File(shortcutsDbFile.getAbsolutePath() + "-wal");
         File shortcutsDbShmFile = new File(shortcutsDbFile.getAbsolutePath() + "-shm");
 
@@ -484,7 +505,7 @@ public class MediaLibraryBackupService extends Service {
         }
 
         // Delete shortcuts2 database files
-        File shortcuts2DbFile = getDatabasePath(SHORTCUTS2_DB_NAME);
+        File shortcuts2DbFile = getDatabasePath(ProfileStorage.name(SHORTCUTS2_DB_NAME));
         File shortcuts2DbWalFile = new File(shortcuts2DbFile.getAbsolutePath() + "-wal");
         File shortcuts2DbShmFile = new File(shortcuts2DbFile.getAbsolutePath() + "-shm");
 

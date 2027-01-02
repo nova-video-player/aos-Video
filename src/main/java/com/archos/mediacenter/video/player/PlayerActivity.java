@@ -17,6 +17,8 @@ package com.archos.mediacenter.video.player;
 import java.util.Locale;
 
 import android.annotation.SuppressLint;
+import com.archos.filecorelibrary.ProfileStorage;
+
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.PictureInPictureParams;
@@ -1091,7 +1093,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     @SuppressWarnings("deprecation") // Bundle.get(key) is required for the untyped external header bundle.
     private void postOnPlayerServiceBind() {
         if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind: START, mResumeFromLast={}", mResumeFromLast);
-        if (!mResumeFromLast && getSharedPreferences("player", 0).getInt("lastintent", 0) == getIntent().hashCode()) {
+        if (!mResumeFromLast && getSharedPreferences(ProfileStorage.name("player"), 0).getInt("lastintent", 0) == getIntent().hashCode()) {
             /* resume video if last intent == current intent
              * (when resumed from history for example)
              * NOTE: Skip this check when used as external player with position extras to respect caller's position
@@ -1350,7 +1352,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         mLaunchFloatingPlayer = false;
         mResumeFromLast = true;
 
-        Editor editor = getSharedPreferences("player", 0).edit();
+        Editor editor = getSharedPreferences(ProfileStorage.name("player"), 0).edit();
         editor.putInt("lastintent", getIntent().hashCode());
         editor.apply();
         unregisterReceiver(mReceiver);

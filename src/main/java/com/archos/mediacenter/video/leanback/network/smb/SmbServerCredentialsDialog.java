@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.leanback.network.smb;
 
+import com.archos.filecorelibrary.ProfileStorage;
+
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
@@ -39,7 +41,7 @@ import com.archos.mediacenter.video.R;
 
 public class SmbServerCredentialsDialog extends DialogFragment {
 
-    final private static String SMB_LATEST_USERNAME = "SMB_LATEST_USERNAME";
+    final private static String SMB_LATEST_USERNAME = ProfileStorage.name("SMB_LATEST_USERNAME");
 
     final public static String USERNAME = "username";
     final public static String PASSWORD = "password";

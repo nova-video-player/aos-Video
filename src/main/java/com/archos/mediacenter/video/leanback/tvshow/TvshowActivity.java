@@ -14,6 +14,8 @@
 
 package com.archos.mediacenter.video.leanback.tvshow;
 
+import com.archos.filecorelibrary.ProfileStorage;
+import com.archos.mediacenter.video.Profiles;
 import android.os.Bundle;
 import android.transition.Slide;
 import android.view.Gravity;
@@ -32,6 +34,12 @@ public class TvshowActivity extends LeanbackActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // A launcher can retain a card after its library has been replaced.
+        if (Profiles.CHANNEL_CARD.equals(getIntent().getAction())
+                && !ProfileStorage.ownsCommand(getIntent())) {
+            finish();
+            return;
+        }
         // Set the enter animation only when asked
         if (getIntent().getBooleanExtra(SLIDE_TRANSITION_EXTRA, false)) {
             int direction = getIntent().getIntExtra(SLIDE_DIRECTION_EXTRA, Gravity.END);

@@ -14,6 +14,9 @@
 
 package com.archos.mediacenter.video.utils;
 
+import com.archos.filecorelibrary.ProfileStorage;
+
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Environment;
@@ -32,7 +35,7 @@ public class VideoPreferencesActivity extends AppCompatActivity
 	final public static boolean ALLOW_3RD_PARTY_PLAYER_DEFAULT = false;
     private SharedPreferences.OnSharedPreferenceChangeListener mThemeChangeListener;
 
-    final public static String FOLDER_BROWSING_DEFAULT_FOLDER = "folder_browsing_default_folder";
+    final public static String FOLDER_BROWSING_DEFAULT_FOLDER = ProfileStorage.name("folder_browsing_default_folder");
     final public static String FOLDER_BROWSING_DEFAULT_FOLDER_DEFAULT = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES).getPath();
     public final static int    FOLDER_PICKER_REQUEST_CODE=2;
     public static final String EXTRA_LAUNCH_INAPP_PURCHASE = "extra_launch_inapp_purchase";

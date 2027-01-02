@@ -15,6 +15,7 @@
 package com.archos.mediacenter.video.leanback.network.ftp;
 
 import com.archos.filecorelibrary.NetworkHost;
+import com.archos.filecorelibrary.ProfileStorage;
 
 import android.app.Dialog;
 import android.content.DialogInterface;
@@ -55,10 +56,10 @@ public class FtpServerCredentialsDialog extends DialogFragment {
     private int mType=-1;
     private String mRemote="";
     private onConnectClickListener mOnConnectClick;
-    final private static String FTP_LATEST_TYPE = "FTP_LATEST_TYPE";
-    final private static String FTP_LATEST_ADDRESS = "FTP_LATEST_ADDRESS";
-    final private static String FTP_LATEST_PORT = "FTP_LATEST_PORT";
-    final private static String FTP_LATEST_USERNAME = "FTP_LATEST_USERNAME";
+    final private static String FTP_LATEST_TYPE = ProfileStorage.name("FTP_LATEST_TYPE");
+    final private static String FTP_LATEST_ADDRESS = ProfileStorage.name("FTP_LATEST_ADDRESS");
+    final private static String FTP_LATEST_PORT = ProfileStorage.name("FTP_LATEST_PORT");
+    final private static String FTP_LATEST_USERNAME = ProfileStorage.name("FTP_LATEST_USERNAME");
 
     final public static String USERNAME = "username";
     final public static String REMOTE = "remote_address";

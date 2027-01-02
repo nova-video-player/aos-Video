@@ -15,6 +15,7 @@
 package com.archos.mediacenter.video.browser;
 
 import com.archos.filecorelibrary.NetworkHost;
+import com.archos.filecorelibrary.ProfileStorage;
 
 import android.app.Dialog;
 import android.content.DialogInterface;
@@ -60,9 +61,9 @@ public abstract class ServerCredentialsDialog extends DialogFragment {
     private onConnectClickListener mOnConnectClick;
     // protocol shown in the spinner; -1 until the initial selection callback has run
     private int mSelectedTypePosition = -1;
-    final private static String FTP_LATEST_USERNAME = "FTP_LATEST_USERNAME";
-    final private static String FTP_LATEST_URI = "FTP_LATEST_URI";
-    final private static String FTP_LATEST_DOMAIN = "FTP_LATEST_DOMAIN";
+    final private static String FTP_LATEST_USERNAME = ProfileStorage.name("FTP_LATEST_USERNAME");
+    final private static String FTP_LATEST_URI = ProfileStorage.name("FTP_LATEST_URI");
+    final private static String FTP_LATEST_DOMAIN = ProfileStorage.name("FTP_LATEST_DOMAIN");
 
     final public static String USERNAME = "username";
     final public static String PASSWORD = "password";
