@@ -2447,7 +2447,10 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (nbTrack != 0) {
             int noneTrack = nbTrack; // here it tracks mVideoInfo.subtitleTrack that are the tracks of the video (not the none from menu)
             // None sits just past the last real track and moves as sidecars arrive.
-            if (mManualNoneIndex >= 0 && mVideoInfo.subtitleTrack == mManualNoneIndex) {
+            if ((mManualNoneIndex >= 0 && mVideoInfo.subtitleTrack == mManualNoneIndex)
+                    || (firstTimeSubCalled && mVideoInfo.nbSubtitles > 0
+                        && mVideoInfo.subtitleTrack == mVideoInfo.nbSubtitles
+                        && mVideoInfo.subtitleLanguage == null)) {
                 mManualNoneIndex = noneTrack;
                 mVideoInfo.subtitleTrack = noneTrack;
                 mVideoInfo.subtitleLanguage = null;
@@ -2456,24 +2459,17 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 mVideoInfo.subtitleTrack = -1;
                 mVideoInfo.subtitleLanguage = null;
             }
-            // Validate saved subtitle language against current track at saved index
-            if (mVideoInfo.subtitleTrack >= 0 && mVideoInfo.subtitleLanguage != null) {
-                VideoMetadata.SubtitleTrack trackAtIndex = vMetadata.getSubtitleTrack(mVideoInfo.subtitleTrack);
-                if (trackAtIndex != null) {
-                    String currentLanguage = null;
-                    if (trackAtIndex.isExternal) {
-                        currentLanguage = getExternalTrackLanguage(getApplicationContext(), trackAtIndex, vMetadata.getFile().getPath());
-                    } else {
-                        currentLanguage = ISO639codes.getLanguageNameForLetterCode(trackAtIndex.language);
-                    }
-                    String currentLang2Letter = extractLanguageCode(currentLanguage).toLowerCase(Locale.ROOT);
-                    String savedLang2Letter = mVideoInfo.subtitleLanguage.toLowerCase(Locale.ROOT);
-                    if (!savedLang2Letter.equals(currentLang2Letter)) {
-                        if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: subtitle language mismatch at index {}: saved={}, current={}", mVideoInfo.subtitleTrack, savedLang2Letter, currentLang2Letter);
-                        mVideoInfo.subtitleTrack = -1;
-                        mVideoInfo.subtitleLanguage = null;
-                    }
-                }
+            if (!mIsPreparingSubs && !mSubtitleWaitTimedOut && (mVideoInfo.subtitleTrack > nbTrack
+                    || (mVideoInfo.subtitleTrack == nbTrack && mVideoInfo.subtitleLanguage != null))) {
+                mVideoInfo.subtitleTrack = -1;
+                mVideoInfo.subtitleLanguage = null;
+            } else if (mVideoInfo.subtitleTrack >= 0 && mVideoInfo.subtitleTrack < nbTrack
+                    && mVideoInfo.subtitleLanguage != null && !mVideoInfo.subtitleLanguage.isEmpty()
+                    && !mVideoInfo.subtitleLanguage.equalsIgnoreCase(getSubtitleLanguageCode(
+                            getApplicationContext(), vMetadata, mVideoInfo.subtitleTrack))) {
+                log.debug("onSubtitleMetadataUpdated: saved language does not match track {}", mVideoInfo.subtitleTrack);
+                mVideoInfo.subtitleTrack = -1;
+                mVideoInfo.subtitleLanguage = null;
             }
             // do the scan for preferred lang at second call since onSubtitleMetadataUpdated is called twice and the first time it does not get all subtracks when there are a Subs/ dir with a lot of subs
             if (mVideoInfo.subtitleTrack == -1 && (firstTimeSubCalled || ! mIsPreparingSubs)) { // means no track has been selected before
@@ -2635,33 +2631,20 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         mVideoInfo.subtitleTrack = noneTrack;
                     }
                 }
-                // Extract and save the selected track's language for future validation on re-enumeration
-                if (mVideoInfo.subtitleTrack >= 0 && mVideoInfo.subtitleTrack < nbTrack) {
-                    VideoMetadata.SubtitleTrack track = vMetadata.getSubtitleTrack(mVideoInfo.subtitleTrack);
-                    if (track != null) {
-                        String language = null;
-                        if (track.isExternal) {
-                            language = getExternalTrackLanguage(getApplicationContext(), track, vMetadata.getFile().getPath());
-                        } else {
-                            language = ISO639codes.getLanguageNameForLetterCode(track.language);
-                        }
-                        mVideoInfo.subtitleLanguage = extractLanguageCode(language).toLowerCase(Locale.ROOT);
-                        if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: auto-selected track {} with language={}", mVideoInfo.subtitleTrack, mVideoInfo.subtitleLanguage);
-                    }
-                } else {
-                    // None track selected or invalid, clear language
-                    mVideoInfo.subtitleLanguage = null;
-                    if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: none track or invalid selected, clearing language");
-                }
+                mVideoInfo.subtitleLanguage = getSubtitleLanguageCode(
+                        getApplicationContext(), vMetadata, mVideoInfo.subtitleTrack);
             }
             // application logic
             // mVideoInfo.subtitleTrack is the track number without the none track 0<=mVideoInfo.subtitleTrack<=nbTrack, nbTrack is the noneTrack position
             if (mVideoInfo.subtitleTrack >= 0 && mVideoInfo.subtitleTrack <= nbTrack) {
                 if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: newSubtitleTrack={}, mVideoInfo.subtitleTrack={}", newSubtitleTrack, mVideoInfo.subtitleTrack);
 
-                if (!mPlayer.setSubtitleTrack(mVideoInfo.subtitleTrack)) {
+                int playerTrack = mVideoInfo.subtitleTrack == noneTrack ? -1 : mVideoInfo.subtitleTrack;
+                if (!mPlayer.setSubtitleTrack(playerTrack) && playerTrack >= 0) {
                     if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: setSubtitleTrack failed, setting none track");
+                    mPlayer.setSubtitleTrack(-1);
                     mVideoInfo.subtitleTrack = noneTrack;
+                    mVideoInfo.subtitleLanguage = null;
                 } else {
                     if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: setSubtitleTrack done to track {}", mVideoInfo.subtitleTrack);
                 }
@@ -2817,6 +2800,18 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     getApplicationContext(), subtitleTrack, videoMetadata.getFile().getPath());
         }
         return ISO639codes.isFavoriteLanguageMatch(language, extractLanguageCode(subtitleLanguage));
+    }
+
+    static String getSubtitleLanguageCode(Context context, VideoMetadata metadata, int index) {
+        VideoMetadata.SubtitleTrack track = metadata.getSubtitleTrack(index);
+        if (track == null) {
+            return null;
+        }
+        String language = track.isExternal
+                ? getExternalTrackLanguage(context, track, metadata.getFile().getPath())
+                : ISO639codes.getLanguageNameForLetterCode(track.language);
+        String code = extractLanguageCode(language);
+        return code.isEmpty() ? null : code;
     }
 
     private static boolean isGenericTextSubtitleFormat(String lang) {

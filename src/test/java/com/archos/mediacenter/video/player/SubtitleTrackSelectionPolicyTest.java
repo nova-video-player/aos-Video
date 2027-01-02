@@ -83,6 +83,11 @@ public class SubtitleTrackSelectionPolicyTest {
 
     private VideoDbInfo startWithEmbeddedTrack(boolean hide, int savedTrack, boolean copiedDuringPrepare)
             throws Exception {
+        return startWithEmbeddedTrack(hide, savedTrack, copiedDuringPrepare, 0);
+    }
+
+    private VideoDbInfo startWithEmbeddedTrack(boolean hide, int savedTrack, boolean copiedDuringPrepare,
+            int savedTrackCount) throws Exception {
         Uri video = Uri.parse("smb://server/share/dummy.mkv");
         Handler handler = Mockito.mock(Handler.class);
         setPrivateField(mService, "mHandler", handler);
@@ -104,6 +109,7 @@ public class SubtitleTrackSelectionPolicyTest {
         VideoDbInfo info = new VideoDbInfo();
         info.audioTrack = 0;
         info.subtitleTrack = savedTrack;
+        info.nbSubtitles = savedTrackCount;
         info.subtitleLanguage = savedTrack == 2 ? "es" : null;
         runSubtitleSelectionWithDbInfo(createMetadata(audio, english), info, "en", "fr", hide);
         return info;
@@ -124,7 +130,7 @@ public class SubtitleTrackSelectionPolicyTest {
         assertEquals(1, info.subtitleTrack);
         finishDiscovery();
         assertEquals(3, info.subtitleTrack);
-        Mockito.verify(mMockPlayer).setSubtitleTrack(3);
+        Mockito.verify(mMockPlayer, Mockito.atLeastOnce()).setSubtitleTrack(-1);
     }
 
     @Test
@@ -142,7 +148,7 @@ public class SubtitleTrackSelectionPolicyTest {
         assertEquals(1, info.subtitleTrack);
         finishDiscovery();
         assertEquals(3, info.subtitleTrack);
-        Mockito.verify(mMockPlayer).setSubtitleTrack(3);
+        Mockito.verify(mMockPlayer, Mockito.atLeastOnce()).setSubtitleTrack(-1);
     }
 
     @Test
@@ -177,6 +183,15 @@ public class SubtitleTrackSelectionPolicyTest {
         mService.onManualSubtitleSelection(0, 1);
         finishDiscovery();
         assertEquals(0, info.subtitleTrack);
+    }
+
+    @Test
+    public void savedNoneStaysOffAsSidecarsArrive() throws Exception {
+        VideoDbInfo info = startWithEmbeddedTrack(false, 3, false, 3);
+        assertEquals(1, info.subtitleTrack);
+        finishDiscovery();
+        assertEquals(3, info.subtitleTrack);
+        Mockito.verify(mMockPlayer, Mockito.times(2)).setSubtitleTrack(-1);
     }
 
     @Test

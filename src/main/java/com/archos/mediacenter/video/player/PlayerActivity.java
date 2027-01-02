@@ -169,7 +169,6 @@ import static com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleMana
 import static com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager.isSamiTrack;
 import static com.archos.mediacenter.video.utils.MiscUtils.isEmulator;
 
-import com.archos.mediacenter.utils.ISO639codes;
 import static com.archos.mediacenter.video.utils.VideoPreferencesCommon.DEFAULT_MAX_IFRAME_SIZE;
 import static com.archos.mediacenter.video.utils.VideoPreferencesCommon.DEFAULT_STREAM_BUFFER_SIZE;
 import static com.archos.mediacenter.video.utils.VideoPreferencesCommon.KEY_PARSER_SYNC_MODE;
@@ -301,7 +300,6 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     // from WindowManagerPolicy.java ; should be aligned in case of change
     private static final String ACTION_HDMI_PLUGGED = "android.intent.action.HDMI_PLUGGED";
     private static final String EXTRA_HDMI_PLUGGED_STATE = "state";
-    private static final String[] GENERIC_TEXT_SUBTITLE_FORMATS = {"srt", "vtt", "smi", "sami"};
 
     private final ActivityResultLauncher<Intent> subtitleLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -3734,6 +3732,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         local.bookmark = network.bookmark;
         local.audioTrack = network.audioTrack;
         local.subtitleTrack = network.subtitleTrack;
+        local.nbSubtitles = network.nbSubtitles;
         local.subtitleDelay = network.subtitleDelay;
         local.subtitleRatio = network.subtitleRatio;
         local.subtitleLanguage = network.subtitleLanguage;
@@ -4202,10 +4201,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: {}/{} -> (track,position)=({},{}), playerPosition={}", mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles,
                 newSubtitleTrack, newSubtitlePosition, playerPosition);
         if (mPlayer.setSubtitleTrack(playerPosition)) {
-            mVideoInfo.subtitleTrack = newSubtitleTrack;
-            mVideoInfo.subtitleLanguage = null;
-            notifyManualSubtitleSelection();
-            if (newSubtitleTrack < mVideoInfo.nbSubtitles) mLastShownSubtitleTrack = newSubtitleTrack;
+            rememberSubtitleTrack(newSubtitleTrack);
             mSubtitleInfoController.setTrack(subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles)); // +1 since none track is at position 0, for UI only
             if (mSubtitleInfoController.getTrack() == 0) { // 0 is nonePosition
                 if (log.isDebugEnabled()) log.debug("switchSubtitleTrack: disableSubtitleDelayTVMenuItem(true) because nonePosition");
@@ -4231,7 +4227,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             int newAudioTrack = (mVideoInfo.audioTrack + 1) % mAudioInfoController.getTrackCount();
             if (log.isDebugEnabled()) log.debug("switchAudioTrack: circular increment from {} to  {}", mVideoInfo.audioTrack, newAudioTrack);
             if (setPlayerAudioTrack(newAudioTrack)) {
-                mVideoInfo.audioTrack = newAudioTrack;
+                rememberAudioTrack(newAudioTrack);
                 mAudioInfoController.setTrack(mVideoInfo.audioTrack);
                 mPlayerController.updateToast(getResources().getText(R.string.player_audio_track_toast) + " " +
                         mAudioInfoController.getTrackNameAt(mVideoInfo.audioTrack));
@@ -4307,6 +4303,26 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         }
     }
 
+    private void rememberAudioTrack(int track) {
+        mVideoInfo.audioTrack = track;
+        saveTrackSelection();
+    }
+
+    private void rememberSubtitleTrack(int track) {
+        mVideoInfo.subtitleTrack = track;
+        notifyManualSubtitleSelection();
+        if (track < mVideoInfo.nbSubtitles) mLastShownSubtitleTrack = track;
+        mVideoInfo.subtitleLanguage = PlayerService.getSubtitleLanguageCode(
+                getApplicationContext(), mPlayer.getVideoMetadata(), track);
+        saveTrackSelection();
+    }
+
+    private void saveTrackSelection() {
+        if (!PrivateMode.isActive()) {
+            persistVideoInfo();
+        }
+    }
+
     /* TrackInfoAdapter.OnTrackInfoListener */
     public boolean onTrackSelected(TrackInfoController trackInfoController, int position, CharSequence name,
             CharSequence summary) {
@@ -4320,10 +4336,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             if (at != null && at.supported) {
                 ret = setPlayerAudioTrack(position);
                 if (ret) {
-                    mVideoInfo.audioTrack = position;
-                    // Save the audio track selection to the database for persistence across resume
-                    persistVideoInfo();
-                    if (log.isDebugEnabled()) log.debug("onTrackSelected: saved audioTrack {} to database", mVideoInfo.audioTrack);
+                    rememberAudioTrack(position);
                 }
             } else if (at == null || !at.supported){
                 mErrorMsg = (at != null) ? at.format : "";
@@ -4333,34 +4346,13 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             if (log.isDebugEnabled()) log.debug("onTrackSelected: position={}, mVideoInfo.subtitleTrack={}, mVideoInfo.nbSubtitles={}, subtitleTrackToPosition={}", position, mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles, subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles));
             if (position == subtitleTrackToPosition(mVideoInfo.subtitleTrack, mVideoInfo.nbSubtitles)) {
                 // Confirming the provisional track is also an explicit choice.
-                notifyManualSubtitleSelection();
+                rememberSubtitleTrack(positionToSubtitleTrack(position, mVideoInfo.nbSubtitles));
             } else {
                 if (log.isDebugEnabled()) log.debug("onTrackSelected: position={}, old mVideoInfo.subtitleTrack={}", position, mVideoInfo.subtitleTrack);
                 ret = mPlayer.setSubtitleTrack(positionToPlayerSubtitleTrack(position, mVideoInfo.nbSubtitles));
                 if (ret) {
-                    mVideoInfo.subtitleTrack = positionToSubtitleTrack(position, mVideoInfo.nbSubtitles);
-                    notifyManualSubtitleSelection();
-                    if (log.isDebugEnabled()) log.debug("onTrackSelected: -> mVideoInfo.subtitleTrack={}", mVideoInfo.subtitleTrack);
-                    // Extract and save the subtitle language for track validation on re-enumeration
-                    if (mVideoInfo.subtitleTrack >= 0) {
-                        SubtitleTrack track = mPlayer.getVideoMetadata().getSubtitleTrack(mVideoInfo.subtitleTrack);
-                        if (track != null) {
-                            String language = null;
-                            if (track.isExternal) {
-                                language = getExternalTrackLanguage(getApplicationContext(), track, mUri.toString());
-                            } else {
-                                language = ISO639codes.getLanguageNameForLetterCode(track.language);
-                            }
-                            mVideoInfo.subtitleLanguage = extractLanguageCode(language).toLowerCase(Locale.ROOT);
-                            if (log.isDebugEnabled()) log.debug("onTrackSelected: saved subtitleLanguage={} for track {}", mVideoInfo.subtitleLanguage, mVideoInfo.subtitleTrack);
-                        }
-                    } else {
-                        mVideoInfo.subtitleLanguage = null;
-                    }
+                    rememberSubtitleTrack(positionToSubtitleTrack(position, mVideoInfo.nbSubtitles));
                     setSubtitleVpos("onTrackSelected");
-                    // Save the subtitle track selection to the database for persistence across resume
-                    persistVideoInfo();
-                    if (log.isDebugEnabled()) log.debug("onTrackSelected: saved subtitleTrack {} to database", mVideoInfo.subtitleTrack);
                     updateSubtitleLayoutMode();
                 } else {
                     if (log.isDebugEnabled()) log.debug("onTrackSelected: player failed to get to subtitletrack {}", positionToSubtitleTrack(position, mVideoInfo.nbSubtitles));
@@ -4419,42 +4411,6 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         subIntent.setClass(mContext, SubtitlesWizardActivity.class);
         subIntent.setData(uri);
         subtitleLauncher.launch(subIntent);
-    }
-
-    private static boolean isGenericTextSubtitleFormat(String lang) {
-        if (lang == null) return false;
-        for (String format : GENERIC_TEXT_SUBTITLE_FORMATS) {
-            if (format.equalsIgnoreCase(lang)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Extract 2-letter ISO 639-1 language code from a language name or code string.
-     * Uses ISO639codes utility to handle conversions from full names or different code formats.
-     * Returns lowercase 2-letter code or empty string if unable to extract.
-     */
-    private static String extractLanguageCode(String languageStr) {
-        if (languageStr == null || languageStr.isEmpty()) {
-            return "";
-        }
-        // Handle special cases for known subtitle formats (e.g. SRT, VTT)
-        if (isGenericTextSubtitleFormat(languageStr)) {
-            return languageStr.toLowerCase(Locale.ROOT);
-        }
-        // Use ISO639codes utility to convert any format (2-letter, 3-letter, or full name) to 2-letter code
-        String code = com.archos.mediacenter.utils.ISO639codes.getISO6391ForLetterCode(languageStr);
-        if (code != null && !code.isEmpty()) {
-            return code.toLowerCase(Locale.ROOT);
-        }
-        // Fallback: if it's already a 2-letter code, use it
-        if (languageStr.length() == 2 && !languageStr.contains(" ")) {
-            return languageStr.toLowerCase(Locale.ROOT);
-        }
-        // Last resort: return first 2 chars
-        return languageStr.substring(0, Math.min(2, languageStr.length())).toLowerCase(Locale.ROOT);
     }
 
     protected boolean forceExitOnTouch() {
