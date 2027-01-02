@@ -32,6 +32,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
@@ -88,6 +91,61 @@ public class RemoteSubtitleListingTest {
         List<String> files = new ArrayList<>();
         new SubtitleManager(context, null).prefetchFiles(uri, folder.getRoot(), files, true);
         return files;
+    }
+
+    @Test
+    public void playbackJoinsAnInProgressDetailsListing() throws Exception {
+        checkOverlappingScan(ScanResult.MATCH);
+    }
+
+    @Test
+    public void stalledDetailsScanFallsBackAndCannotRepopulateCache() throws Exception {
+        checkOverlappingScan(ScanResult.STALL);
+    }
+
+    @Test
+    public void invalidationDuringScanForcesFreshPlaybackListing() throws Exception {
+        checkOverlappingScan(ScanResult.INVALIDATE);
+    }
+
+    private enum ScanResult { MATCH, STALL, INVALIDATE }
+
+    private void checkOverlappingScan(ScanResult result) throws Exception {
+        CountDownLatch listing = new CountDownLatch(1);
+        CountDownLatch playing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        MetaFile2 match = entry("Film.srt", 2);
+        RawLister inProgress = mock(RawLister.class);
+        when(inProgress.getFileList()).thenAnswer(call -> {
+            listing.countDown();
+            assertTrue(playing.await(5, TimeUnit.SECONDS));
+            // Return during the handoff, or stay blocked until playback has fallen back.
+            release.await(result == ScanResult.STALL ? 5000 : 40, TimeUnit.MILLISECONDS);
+            if (result == ScanResult.INVALIDATE) SubtitleManager.invalidateCache(video);
+            return Collections.singletonList(match);
+        });
+        when(parent.getFileList()).thenReturn(Collections.emptyList());
+        FutureTask<?> task = new FutureTask<>(() -> {
+            // Static mocks only apply on the thread that installed them.
+            try (MockedStatic<RawListerFactoryWithUpnp> worker = mockStatic(RawListerFactoryWithUpnp.class)) {
+                worker.when(() -> RawListerFactoryWithUpnp.getRawListerForUrl(any())).thenAnswer(call ->
+                        FileUtils.isLocal(call.getArgument(0)) ? call.callRealMethod() : inProgress);
+                return details();
+            }
+        });
+        new Thread(task, "SubtitleDetailsTest").start();
+        int freshListings = result == ScanResult.MATCH ? 0 : 1;
+        try {
+            assertTrue(listing.await(5, TimeUnit.SECONDS));
+            playing.countDown();
+            assertEquals(result == ScanResult.MATCH ? 1 : 0, play(video).size());
+            verify(parent, times(freshListings)).getFileList();
+        } finally {
+            release.countDown();
+            task.get(5, TimeUnit.SECONDS);
+        }
+        assertTrue(play(video).isEmpty());
+        verify(parent, times(freshListings + 1)).getFileList();
     }
 
     @Test

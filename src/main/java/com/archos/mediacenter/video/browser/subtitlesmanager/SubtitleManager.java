@@ -60,6 +60,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -413,7 +415,9 @@ public class SubtitleManager {
         if (!VideoUtils.isSafeFileName(stem)) return;
         // AVOS already scans filesystem siblings. Providers and network shares need a local copy.
         boolean filesystem = video.getScheme() == null || "file".equalsIgnoreCase(video.getScheme());
+        if (cache.isCancelled()) return;
         List<MetaFile2> subs = playback ? takeListing(video) : null;
+        if (cache.isCancelled()) return;
         boolean reused = subs != null;
         if (!reused) subs = filesystem ? getSubtitleListExcludingFirstLevelSubs(video) : getSubtitleList(video);
         Map<String, MetaFile2> targets = cacheTargets(stem, subs);
@@ -538,20 +542,35 @@ public class SubtitleManager {
         return NUMBERED_COPY.matcher(stripExtensionFromName(suffix)).matches() || languageOnly(suffix);
     }
 
-    // Hand off one completed details scan to playback. Keep raw matches (including
+    // Hand off one details scan to playback. Keep raw matches (including
     // VobSub .idx files) separate from the UI list and from local AVOS metadata.
     private static final long LISTING_TTL_MS = 30_000;
     private static final long EMPTY_LISTING_TTL_MS = 5_000;
+    private static final long LISTING_WAIT_MS = 200;
     private static final AtomicReference<SubtitleScan> recentListing = new AtomicReference<>();
 
     private static void discardListing(Uri video) {
         SubtitleScan scan = recentListing.get();
-        if (scan != null && video.equals(scan.video)) recentListing.compareAndSet(scan, null);
+        if (scan != null && video.equals(scan.video) && recentListing.compareAndSet(scan, null)) {
+            scan.ready.countDown();
+        }
     }
 
     private static List<MetaFile2> takeListing(Uri video) {
         SubtitleScan scan = recentListing.get();
-        if (scan == null || !video.equals(scan.video) || !recentListing.compareAndSet(scan, null)) return null;
+        if (scan == null || !video.equals(scan.video)) return null;
+        // Only the subtitle worker waits. A slow server must not hold up a fresh
+        // lookup indefinitely or change PlayerService's playback deadline.
+        boolean ready;
+        try {
+            ready = scan.ready.await(LISTING_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+        // Invalidation or a newer details request may have won while we waited.
+        // Consume a timed-out scan too so its late result cannot be reused.
+        if (!recentListing.compareAndSet(scan, null) || !ready) return null;
         List<MetaFile2> files = scan.matches;
         if (files == null) return null;
         long lifetimeMs = files.isEmpty() ? EMPTY_LISTING_TTL_MS : LISTING_TTL_MS;
@@ -562,7 +581,8 @@ public class SubtitleManager {
         final Uri video;
         final long startedMs = SystemClock.elapsedRealtime();
         boolean complete = true;
-        volatile List<MetaFile2> matches;
+        final CountDownLatch ready = new CountDownLatch(1);
+        List<MetaFile2> matches;
 
         SubtitleScan(Uri video) {
             this.video = video;
@@ -660,11 +680,18 @@ public class SubtitleManager {
         boolean remoteDetails = addCache && !addAllSubs && !includeIdx && UriUtils.isImplementedByFileCore(video)
                 && !FileUtils.isLocal(video) && !"upnp".equals(video.getScheme());
         if (remoteDetails) recentListing.set(scan);
-        List<MetaFile2> siblings = UriUtils.isImplementedByFileCore(video)
-                ? scan.listDirectory(FileUtils.getParentUrl(video)) : Collections.emptyList();
-        List<MetaFile2> matches = scan.findSubtitles(siblings, stem, addAllSubs, true);
-        if (remoteDetails && scan.complete && !Thread.currentThread().isInterrupted()) {
-            scan.matches = matches;
+        List<MetaFile2> siblings;
+        List<MetaFile2> matches;
+        try {
+            siblings = UriUtils.isImplementedByFileCore(video)
+                    ? scan.listDirectory(FileUtils.getParentUrl(video)) : Collections.emptyList();
+            matches = scan.findSubtitles(siblings, stem, addAllSubs, true);
+            if (remoteDetails && scan.complete && !Thread.currentThread().isInterrupted()) {
+                scan.matches = matches;
+            }
+        } finally {
+            // Playback only needs the remote entries, before local cache and UI processing.
+            if (remoteDetails) scan.ready.countDown();
         }
         allFiles.addAll(matches);
         if (addCache) {
