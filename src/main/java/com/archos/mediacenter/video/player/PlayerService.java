@@ -77,6 +77,7 @@ import com.archos.mediacenter.video.leanback.channels.ChannelManager;
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager;
 import com.archos.mediacenter.video.utils.MiscUtils;
 import com.archos.mediacenter.video.utils.SubtitleLink;
+import com.archos.mediacenter.video.utils.LinkedSubtitleChoice;
 import com.archos.mediacenter.video.utils.LinkedSubtitles;
 import com.archos.mediacenter.video.utils.StreamChoices;
 import com.archos.mediacenter.video.utils.StreamQualities;
@@ -372,8 +373,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private boolean mCallOnDataUriOKWhenVideoInfoIsSet;
     private boolean mIsPreparingSubs;
     private boolean mSubtitleLookupPendingAtOpen;
-    // subtitles linked to the video came after the first choice of a track: choose them unless the user did
-    private boolean mReselectForLinkedSubtitles;
+    // subtitles linked to the video can come after the first choice of a track: they are chosen
+    // unless the user has chosen a track (or none) for this video
+    private final LinkedSubtitleChoice mLinkedSubtitleChoice = new LinkedSubtitleChoice();
     private int mProvisionalSubtitleCount;
     private int mManualNoneIndex = -1;
     private SubtitleManager mSubtitlePrefetch;
@@ -999,14 +1001,14 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     void onManualSubtitleSelection(int track, int count) {
-        mReselectForLinkedSubtitles = false;
+        mLinkedSubtitleChoice.onUserChoice(mUri != null ? mUri.toString() : null);
         mSubtitleLookupPendingAtOpen = false;
         mProvisionalSubtitleCount = 0;
         mManualNoneIndex = track == count ? count : -1;
     }
 
     private void cancelSubtitlePrefetch() {
-        mReselectForLinkedSubtitles = false;
+        mLinkedSubtitleChoice.onOpen();
         mSubtitleLookupPendingAtOpen = false;
         mProvisionalSubtitleCount = 0;
         mManualNoneIndex = -1;
@@ -1090,7 +1092,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mAudioChoice = 0;
         }
         mLinkedSubtitleFile = null;
-        mReselectForLinkedSubtitles = false;
+        mLinkedSubtitleChoice.onOpen();
         new Thread(() -> {
             if (subtitlesReady != null && subtitlesReady.getCount() != 0) {
                 // Start network playback alongside discovery. AVOS may reuse an old
@@ -1158,13 +1160,15 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                     return;
                 }
                 mLinkedSubtitleFile = subtitles.fileName;
-                mReselectForLinkedSubtitles = true;
+                // not chosen if the user has chosen a track for this video meanwhile
+                mLinkedSubtitleChoice.onArrived(video.toString());
                 player.checkSubtitles();
             });
         }, "linked-subtitles").start();
     }
 
     private int preferredStreamHeight() {
+        if (mPreferences == null) return StreamQualities.DEFAULT_MAX_HEIGHT;
         try {
             return Integer.parseInt(mPreferences.getString(
                     VideoPreferencesCommon.KEY_STREAM_MAX_HEIGHT,
@@ -2662,9 +2666,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 mVideoInfo.subtitleTrack = noneTrack;
                 mVideoInfo.subtitleLanguage = null;
             } else if ((mProvisionalSubtitleCount > 0 && nbTrack > mProvisionalSubtitleCount)
-                    || (mReselectForLinkedSubtitles && selectLinkedSubtitleTrack(vMetadata) != null)) {
+                    || (mLinkedSubtitleChoice.isWanted() && selectLinkedSubtitleTrack(vMetadata) != null)) {
                 mProvisionalSubtitleCount = 0;
-                mReselectForLinkedSubtitles = false;
+                mLinkedSubtitleChoice.done();
                 mVideoInfo.subtitleTrack = -1;
                 mVideoInfo.subtitleLanguage = null;
             }
