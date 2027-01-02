@@ -40,4 +40,22 @@ public class HttpDownloadTest {
         assertNotEquals(HttpDownload.origin(page), HttpDownload.origin(new URL("https://a.com:8443/x")));
         assertNotEquals(HttpDownload.origin(page), HttpDownload.origin(new URL("https://cdn.a.com/x")));
     }
+
+    @Test
+    public void aVideoOnAnotherProtocolHasAnOriginNoHttpAddressHas() {
+        // subtitles linked to an rtsp video used to end in a MalformedURLException
+        String video = HttpDownload.origin("rtsp://user:pw@cam.local:8554/stream");
+        assertEquals("rtsp://cam.local:8554", video);
+        assertNotEquals(video, HttpDownload.origin("http://cam.local:8554/sub.srt"));
+        assertNotEquals(video, HttpDownload.origin("https://cam.local/sub.srt"));
+    }
+
+    @Test
+    public void originOfAddressesThatAreNotOnTheWeb() {
+        assertEquals("udp://239.1.1.1:1234", HttpDownload.origin("udp://239.1.1.1:1234"));
+        assertEquals("http://[::1]:8080", HttpDownload.origin("http://[::1]:8080/x"));
+        assertEquals(null, HttpDownload.origin("no scheme"));
+        assertEquals(null, HttpDownload.origin("http:///path"));
+        assertEquals(null, HttpDownload.origin((String) null));
+    }
 }

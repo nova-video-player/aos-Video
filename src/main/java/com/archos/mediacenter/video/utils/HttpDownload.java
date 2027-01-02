@@ -65,7 +65,8 @@ final class HttpDownload {
     static Result get(String address, Map<String, String> headers, String credentialsUrl,
                       int maxBytes, long deadline) throws IOException {
         URL url = new URL(address);
-        String credentialsOrigin = origin(new URL(credentialsUrl));
+        // the video may be on another protocol (rtsp, udp...): its origin is then one no http address has
+        String credentialsOrigin = origin(credentialsUrl);
         for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             try {
@@ -75,7 +76,7 @@ final class HttpDownload {
                 connection.setReadTimeout(timeout);
                 // followed by hand: HttpURLConnection stops at http to https redirections
                 connection.setInstanceFollowRedirects(false);
-                boolean sameOrigin = origin(url).equals(credentialsOrigin);
+                boolean sameOrigin = credentialsOrigin != null && credentialsOrigin.equals(origin(url));
                 for (Map.Entry<String, String> header : headers.entrySet()) {
                     if (sameOrigin || !isCredential(header.getKey())) {
                         connection.setRequestProperty(header.getKey(), header.getValue());
@@ -120,9 +121,36 @@ final class HttpDownload {
 
     /** scheme://host:port in lower case, with the default port written out */
     static String origin(URL url) {
-        int port = url.getPort() >= 0 ? url.getPort() : url.getDefaultPort();
-        return url.getProtocol().toLowerCase(Locale.ROOT) + "://"
-                + url.getHost().toLowerCase(Locale.ROOT) + ":" + port;
+        return origin(url.toString());
+    }
+
+    /**
+     * The same for an address of any scheme, as the one of an rtsp video that subtitles are
+     * linked to. User name and password are not part of it.
+     *
+     * @return the origin, or null when the address has no host
+     */
+    static String origin(String address) {
+        if (address == null) return null;
+        int separator = address.indexOf("://");
+        if (separator <= 0) return null;
+        String scheme = address.substring(0, separator).toLowerCase(Locale.ROOT);
+        int start = separator + 3;
+        int end = start;
+        while (end < address.length() && "/?#".indexOf(address.charAt(end)) < 0) end++;
+        String authority = address.substring(start, end);
+        int at = authority.lastIndexOf('@');
+        if (at >= 0) authority = authority.substring(at + 1);
+        String host = authority;
+        String port = "";
+        int colon = authority.lastIndexOf(':');
+        if (colon > authority.lastIndexOf(']')) {
+            host = authority.substring(0, colon);
+            port = authority.substring(colon + 1);
+        }
+        if (host.isEmpty()) return null;
+        if (port.isEmpty()) port = scheme.equals("http") ? "80" : scheme.equals("https") ? "443" : "";
+        return scheme + "://" + host.toLowerCase(Locale.ROOT) + ":" + port;
     }
 
     private static boolean isCredential(String header) {
