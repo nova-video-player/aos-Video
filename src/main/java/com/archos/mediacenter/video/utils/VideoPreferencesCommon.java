@@ -164,6 +164,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     public static final String KEY_SUBTITILES_CREDENTIALS= "subtitles_credentials";
     public static final String KEY_FORCE_SW = "force_software_decoding";
     public static final String KEY_FORCE_AUDIO_PASSTHROUGH = "force_passthrough";
+    public static final String KEY_PASSTHROUGH_SPDIF_FORMATS_ONLY = "passthrough_spdif_formats_only";
     public static final String KEY_PARSER_SYNC_MODE = "parser_sync_mode";
     public static final String KEY_DOLBY_VISION_MODE = "dolby_vision_mode";
     public static final String KEY_ADAPTIVE_PLAYBACK = "adaptive_playback";
@@ -280,6 +281,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
     private ListPreference mAudioDecoderChoicePreferences = null;
     private CheckBoxPreference mForceSwDecPreferences = null;
     private CheckBoxPreference mForceAudioPassthrough = null;
+    private CheckBoxPreference mPassthroughSpdifFormatsOnly = null;
     private ListPreference mAudioSpeedMode = null;
     private CheckBoxPreference mEnableDynamicAudioDelay = null;
     private CheckBoxPreference mEnableSpatialization = null;
@@ -1053,6 +1055,7 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mAudioDecoderChoicePreferences = (ListPreference) findPreference(KEY_AUDIO_DECODER_CHOICE);
         mParserSyncMode = (ListPreference) findPreference(KEY_PARSER_SYNC_MODE);
         mForceAudioPassthrough = (CheckBoxPreference) findPreference(KEY_FORCE_AUDIO_PASSTHROUGH);
+        mPassthroughSpdifFormatsOnly = (CheckBoxPreference) findPreference(KEY_PASSTHROUGH_SPDIF_FORMATS_ONLY);
         mAudioSpeedMode = (ListPreference) findPreference(KEY_AUDIO_SPEED_MODE);
         mEnableDynamicAudioDelay = (CheckBoxPreference) findPreference(KEY_ENABLE_DYNAMIC_AUDIO_DELAY);
         mEnableSpatialization = (CheckBoxPreference) findPreference("player_spatialization_enabled");
@@ -2100,6 +2103,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
         mForceAudioPassthrough.setEnabled(isPassthroughSupported);
         mForceAudioPassthroughMultiple.setEnabled(isPassthroughSupported);
         mForceAudioPassthrough.setSelectable(isPassthroughSupported);
+        if (mPassthroughSpdifFormatsOnly != null) {
+            mPassthroughSpdifFormatsOnly.setEnabled(isPassthroughSupported);
+            mPassthroughSpdifFormatsOnly.setSelectable(isPassthroughSupported);
+        }
         mForceAudioPassthroughMultiple.setSelectable(isPassthroughSupported);
 
         // Remove Mode 1 (IEC61937 manual wrapping) from options if not supported by device.
@@ -2136,6 +2143,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                     && CustomApplication.isPassthroughModeSupported(Integer.parseInt(passthroughMode));
             mForceAudioPassthrough.setEnabled(passthroughEnabled);
             mForceAudioPassthrough.setSelectable(passthroughEnabled);
+            if (mPassthroughSpdifFormatsOnly != null) {
+                mPassthroughSpdifFormatsOnly.setEnabled(passthroughEnabled);
+                mPassthroughSpdifFormatsOnly.setSelectable(passthroughEnabled);
+            }
             updateAudioSpeedState(passthroughEnabled);
             updateAudioDecoderChoiceState(passthroughEnabled);
             updateSpatializationPreferenceState(isSpatializationSupportedByPlatform, passthroughEnabled);
@@ -2147,6 +2158,10 @@ public class VideoPreferencesCommon implements OnSharedPreferenceChangeListener 
                 boolean newPassthroughEnabled = !"0".equals(newValue.toString());
                 mForceAudioPassthrough.setEnabled(newPassthroughEnabled);
                 mForceAudioPassthrough.setSelectable(newPassthroughEnabled);
+                if (mPassthroughSpdifFormatsOnly != null) {
+                    mPassthroughSpdifFormatsOnly.setEnabled(newPassthroughEnabled);
+                    mPassthroughSpdifFormatsOnly.setSelectable(newPassthroughEnabled);
+                }
                 updateAudioSpeedState(newPassthroughEnabled);
                 updateAudioDecoderChoiceState(newPassthroughEnabled);
                 updateSpatializationPreferenceState(isSpatializationSupportedByPlatform, newPassthroughEnabled);

@@ -199,6 +199,13 @@
             app:iconSpaceReserved="false"/>
         <CheckBoxPreference
             android:defaultValue="false"
+            android:key="passthrough_spdif_formats_only"
+            android:persistent="true"
+            android:summary="@string/preferences_passthrough_spdif_formats_only_summary"
+            android:title="@string/preferences_passthrough_spdif_formats_only"
+            app:iconSpaceReserved="false"/>
+        <CheckBoxPreference
+            android:defaultValue="false"
             android:key="player_spatialization_enabled"
             android:persistent="true"
             android:summary="@string/preferences_enable_spatialization_summary"
