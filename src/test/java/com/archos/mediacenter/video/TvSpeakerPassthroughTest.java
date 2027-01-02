@@ -256,6 +256,27 @@ public class TvSpeakerPassthroughTest {
     }
 
     @Test
+    public void spdifReceiverOptionForcesDtsAndAc3ButNeverHighBitrateFormats() {
+        // A box that does not report the DTS support of the receiver behind its optical output
+        AudioDeviceInfo output = device(3, AudioDeviceInfo.TYPE_HDMI,
+                AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_IEC61937);
+        nativeApi.when(LibAvos::getRoutedAudioDevice).thenReturn(output);
+        refresh("trackRoute", output);
+        preferences.edit().putString("force_audio_passthrough_multiple", "1")
+                .putBoolean(VideoPreferencesCommon.KEY_FORCE_AUDIO_PASSTHROUGH, true).commit();
+        CustomApplication.applyAudioOutputToNative(context);
+        nativeApi.verify(() -> LibAvos.setHdmiSupportedAudioCodecs(CustomApplication.allHdmiAudioCodecs));
+
+        preferences.edit().putBoolean(VideoPreferencesCommon.KEY_PASSTHROUGH_SPDIF_FORMATS_ONLY, true).commit();
+        nativeApi.clearInvocations();
+        CustomApplication.applyAudioOutputToNative(context);
+        nativeApi.verify(() -> LibAvos.setPassthrough(1));
+        nativeApi.verify(() -> LibAvos.setHdmiSupportedAudioCodecs(flags(AudioFormat.ENCODING_PCM_16BIT,
+                AudioFormat.ENCODING_PCM_8BIT, AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_AC3,
+                AudioFormat.ENCODING_DTS, AudioFormat.ENCODING_IEC61937)));
+    }
+
+    @Test
     public void jocOnlySpeakerQualifiesWithoutAssumingOtherDolbyFormats() {
         AudioDeviceInfo speaker = device(2, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioFormat.ENCODING_E_AC3_JOC);
         nativeApi.when(LibAvos::getRoutedAudioDevice).thenReturn(speaker);

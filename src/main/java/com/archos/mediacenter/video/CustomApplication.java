@@ -293,6 +293,11 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
                     ? probedAudioEncodingFlag : allHdmiAudioCodecs;
             if (!isIecEncapsulationCapable) codecs &= ~(1L << 13);
         }
+        // S/PDIF receivers cannot take high-bitrate formats, whatever Android reports or
+        // force mode assumes. Without DTS-HD support the native side sends the DTS core.
+        if (mode != 0 && prefs.getBoolean(VideoPreferencesCommon.KEY_PASSTHROUGH_SPDIF_FORMATS_ONLY, false)) {
+            codecs &= spdifAudioCodecs;
+        }
         LibAvos.setMaxPcmChannels(getEffectiveMaxPcmChannels());
         LibAvos.setPcmChannelMasks(getHdmiChannelMasks());
         LibAvos.setHdmiSupportedAudioCodecs(codecs);
@@ -329,6 +334,10 @@ public class CustomApplication extends Application implements DefaultLifecycleOb
     private static int spatializerCapabilities = 0;
     private static boolean spatializerCapabilitiesInitialized = false;
     public static final long allHdmiAudioCodecs = 0b11111111111111111111111111111111;
+    // PCM, IEC61937 and the compressed formats that fit in a 2 channel 48kHz S/PDIF link
+    private static final long spdifAudioCodecs = (1L << AudioFormat.ENCODING_PCM_16BIT)
+            | (1L << AudioFormat.ENCODING_PCM_8BIT) | (1L << AudioFormat.ENCODING_PCM_FLOAT)
+            | (1L << AudioFormat.ENCODING_AC3) | (1L << AudioFormat.ENCODING_DTS) | (1L << 13);
     private static boolean hasManageExternalStoragePermissionInManifest = false;
     public static boolean isManageExternalStoragePermissionInManifest() { return hasManageExternalStoragePermissionInManifest; }
 
