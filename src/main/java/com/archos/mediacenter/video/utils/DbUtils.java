@@ -24,6 +24,10 @@ import androidx.preference.PreferenceManager;
 import android.util.Log;
 import android.widget.Toast;
 
+import android.content.ContentUris;
+import com.archos.mediacenter.utils.simkl.Simkl;
+import com.archos.mediascraper.BaseTags;
+import java.util.List;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.video.R;
@@ -62,6 +66,7 @@ public class DbUtils {
         }
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
+        final boolean simklSync = Simkl.isSimklEnabled(context, prefs);
 
         final ContentValues values = PlaybackWatched.manualChange(true, traktSync);
 
@@ -73,6 +78,9 @@ public class DbUtils {
 
         if (traktSync) {
             syncTrakt(context, video);
+        }
+        if (simklSync) {
+            syncSimkl(context, video, true);
         }
     }
 
@@ -100,6 +108,8 @@ public class DbUtils {
         if (traktSync) {
             syncTrakt(context, video);
         }
+        // SIMKL /sync/history/remove also removes items from the Watchlist; cancel any pending local mark instead.
+        syncSimkl(context, video, false);
     }
 
     static private void syncTrakt(Context context, Base object) {
@@ -115,6 +125,304 @@ public class DbUtils {
         new TraktService.Client(context, null, false).sync(flags);
         Toast.makeText(context, R.string.trakt_toast_syncing, Toast.LENGTH_SHORT).show();
     }
+
+    static public void syncSimkl(final Context context, final Base object, final boolean watched) {
+        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        if (!Simkl.isSimklEnabled(context, prefs)) {
+            return;
+        }
+        if (!watched) {
+            // SIMKL /sync/history/remove also removes items from the Watchlist; only cancel pending local uploads.
+            cancelSimklPending(context, object, prefs);
+            return;
+        }
+
+        if (object instanceof Movie) {
+            long tmdbId = ((Movie) object).getOnlineId();
+            if (tmdbId > 0) {
+                Simkl.markMovieAsWatched(tmdbId, watched, prefs);
+                            } else {
+                syncSimklForGenericVideo(context, ((Movie) object).getId(), watched, prefs);
+            }
+        } else if (object instanceof Episode) {
+            Episode ep = (Episode) object;
+            long showTmdbId = getShowOnlineIdForVideo(context, ep.getId());
+            if (showTmdbId > 0) {
+                Simkl.markEpisodeAsWatched(showTmdbId, ep.getSeasonNumber(), ep.getEpisodeNumber(), watched, prefs);
+                            }
+        } else if (object instanceof Season) {
+            Season season = (Season) object;
+            long showTmdbId = getShowOnlineId(context, season.getShowId());
+            if (showTmdbId > 0) {
+                List<Integer> indexedEpisodes = getIndexedEpisodesForSeason(context, season.getShowId(), season.getSeasonNumber());
+                if (!indexedEpisodes.isEmpty()) {
+                    Simkl.markSeasonEpisodesAsWatched(showTmdbId, season.getSeasonNumber(), indexedEpisodes, watched, prefs);
+                }
+            }
+        } else if (object instanceof Tvshow) {
+            Tvshow tvshow = (Tvshow) object;
+            long showTmdbId = getShowOnlineId(context, tvshow.getTvshowId());
+            if (showTmdbId > 0) {
+                Simkl.markShowAsWatched(showTmdbId, watched, prefs);
+                            }
+        } else if (object instanceof Collection) {
+            Collection coll = (Collection) object;
+            List<Long> movieTmdbIds = getMovieOnlineIdsForCollection(context, coll.getCollectionId());
+            if (!movieTmdbIds.isEmpty()) {
+                Simkl.markMoviesAsWatched(movieTmdbIds, watched, prefs);
+                            }
+        } else if (object instanceof Video) {
+            syncSimklForGenericVideo(context, ((Video) object).getId(), watched, prefs);
+        }
+    }
+
+    private static List<Integer> getIndexedEpisodesForSeason(Context context, long showId, int seasonNumber) {
+        List<Integer> list = new ArrayList<>();
+        final String where = "_id IN (SELECT video_id FROM episode e JOIN show s ON e.show_episode=s._id WHERE s._id=? AND e.season_episode=?)";
+        final String[] selectionArgs = new String[]{Long.toString(showId), Integer.toString(seasonNumber)};
+        try (Cursor c = context.getContentResolver().query(
+                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                new String[]{ VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE },
+                where, selectionArgs, null)) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    int ep = c.getInt(0);
+                    if (ep >= 0 && !list.contains(ep)) {
+                        list.add(ep);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getIndexedEpisodesForSeason error", e);
+        }
+        return list;
+    }
+
+    private static long getShowOnlineId(Context context, long showId) {
+        long onlineId = -1;
+        try (Cursor c = context.getContentResolver().query(
+                ContentUris.withAppendedId(ScraperStore.Show.URI.ID, showId),
+                new String[]{ ScraperStore.Show.ONLINE_ID }, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                onlineId = c.getLong(0);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getShowOnlineId error", e);
+        }
+        return onlineId;
+    }
+
+    private static long getShowOnlineIdForVideo(Context context, long videoId) {
+        long showOnlineId = -1;
+        try (Cursor c = context.getContentResolver().query(
+                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                new String[]{ VideoStore.Video.VideoColumns.SCRAPER_S_ONLINE_ID },
+                VideoStore.Video.VideoColumns._ID + " = ?",
+                new String[]{ Long.toString(videoId) },
+                null)) {
+            if (c != null && c.moveToFirst()) {
+                showOnlineId = c.getLong(0);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getShowOnlineIdForVideo error", e);
+        }
+        return showOnlineId;
+    }
+
+    private static List<Long> getMovieOnlineIdsForCollection(Context context, long collectionId) {
+        List<Long> list = new ArrayList<>();
+        try (Cursor c = context.getContentResolver().query(
+                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                new String[]{ VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID },
+                "_id IN (SELECT video_id FROM movie m WHERE m.m_coll_id=?)",
+                new String[]{ Long.toString(collectionId) },
+                null)) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    long id = c.getLong(0);
+                    if (id > 0) {
+                        list.add(id);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "getMovieOnlineIdsForCollection error", e);
+        }
+        return list;
+    }
+
+    private static void syncSimklForGenericVideo(Context context, long videoId, boolean watched, SharedPreferences prefs) {
+        try (Cursor c = context.getContentResolver().query(
+                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                new String[]{
+                        VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE,
+                        VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID,
+                        VideoStore.Video.VideoColumns.SCRAPER_S_ONLINE_ID,
+                        VideoStore.Video.VideoColumns.SCRAPER_E_SEASON,
+                        VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE
+                },
+                VideoStore.Video.VideoColumns._ID + " = ?",
+                new String[]{ Long.toString(videoId) },
+                null)) {
+            if (c != null && c.moveToFirst()) {
+                int scraperType = c.getInt(0);
+                if (scraperType == BaseTags.MOVIE) {
+                    long tmdbId = c.getLong(1);
+                    if (tmdbId > 0) {
+                        Simkl.markMovieAsWatched(tmdbId, watched, prefs);
+                                            }
+                } else if (scraperType == BaseTags.TV_SHOW) {
+                    long showTmdbId = c.getLong(2);
+                    int season = c.getInt(3);
+                    int episode = c.getInt(4);
+                    if (showTmdbId > 0 && season >= 0 && episode >= 0) {
+                        Simkl.markEpisodeAsWatched(showTmdbId, season, episode, watched, prefs);
+                                            }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "syncSimklForGenericVideo error", e);
+        }
+    }
+
+    private static void cancelSimklPending(final Context context, final Base object, final SharedPreferences prefs) {
+        if (object instanceof Movie) {
+            long tmdbId = ((Movie) object).getOnlineId();
+            if (tmdbId > 0) {
+                Simkl.cancelPendingMovie(tmdbId, prefs);
+            } else {
+                cancelSimklForGenericVideo(context, ((Movie) object).getId(), prefs);
+            }
+        } else if (object instanceof Episode) {
+            Episode ep = (Episode) object;
+            long showTmdbId = getShowOnlineIdForVideo(context, ep.getId());
+            if (showTmdbId > 0) {
+                Simkl.cancelPendingEpisode(showTmdbId, ep.getSeasonNumber(), ep.getEpisodeNumber(), prefs);
+            }
+        } else if (object instanceof Season) {
+            Season season = (Season) object;
+            long showTmdbId = getShowOnlineId(context, season.getShowId());
+            if (showTmdbId > 0) {
+                Simkl.cancelPendingSeason(showTmdbId, season.getSeasonNumber(), prefs);
+            }
+        } else if (object instanceof Tvshow) {
+            Tvshow tvshow = (Tvshow) object;
+            long showTmdbId = getShowOnlineId(context, tvshow.getTvshowId());
+            if (showTmdbId > 0) {
+                Simkl.cancelPendingShow(showTmdbId, prefs);
+            }
+        } else if (object instanceof Collection) {
+            Collection coll = (Collection) object;
+            List<Long> movieTmdbIds = getMovieOnlineIdsForCollection(context, coll.getCollectionId());
+            if (!movieTmdbIds.isEmpty()) {
+                Simkl.cancelPendingMovies(movieTmdbIds, prefs);
+            }
+        } else if (object instanceof Video) {
+            cancelSimklForGenericVideo(context, ((Video) object).getId(), prefs);
+        }
+    }
+
+    private static void cancelSimklForGenericVideo(Context context, long videoId, SharedPreferences prefs) {
+        try (Cursor c = context.getContentResolver().query(
+                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                new String[]{
+                        VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE,
+                        VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID,
+                        VideoStore.Video.VideoColumns.SCRAPER_S_ONLINE_ID,
+                        VideoStore.Video.VideoColumns.SCRAPER_E_SEASON,
+                        VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE
+                },
+                VideoStore.Video.VideoColumns._ID + " = ?",
+                new String[]{ Long.toString(videoId) },
+                null)) {
+            if (c != null && c.moveToFirst()) {
+                int scraperType = c.getInt(0);
+                if (scraperType == BaseTags.MOVIE) {
+                    long tmdbId = c.getLong(1);
+                    if (tmdbId > 0) {
+                        Simkl.cancelPendingMovie(tmdbId, prefs);
+                    }
+                } else if (scraperType == BaseTags.TV_SHOW) {
+                    long showTmdbId = c.getLong(2);
+                    int season = c.getInt(3);
+                    int episode = c.getInt(4);
+                    if (showTmdbId > 0 && season >= 0 && episode >= 0) {
+                        Simkl.cancelPendingEpisode(showTmdbId, season, episode, prefs);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "cancelSimklForGenericVideo error", e);
+        }
+    }
+
+    /**
+     * Collects all locally watched scraped movies and episodes for a push-only SIMKL upload.
+     * Matches stored watched entries (ARCHOS_TRAKT_SEEN = 1) and Nova's PlaybackWatched.reached
+     * rule (credits marker, EOF marker BOOKMARK = -2, and 90% fallback), excluding entries
+     * explicitly unmarked locally (ARCHOS_TRAKT_SEEN = 2).
+     * Read-only: never modifies media.db or Trakt columns.
+     */
+    public static List<Simkl.WatchedItem> collectLocallyWatchedForSimkl(Context context) {
+        List<Simkl.WatchedItem> items = new ArrayList<>();
+        if (context == null) return items;
+        try (Cursor c = context.getContentResolver().query(
+                VideoStore.Video.Media.EXTERNAL_CONTENT_URI,
+                new String[]{
+                        VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE,
+                        VideoStore.Video.VideoColumns.SCRAPER_ONLINE_ID,
+                        VideoStore.Video.VideoColumns.SCRAPER_S_ONLINE_ID,
+                        VideoStore.Video.VideoColumns.SCRAPER_E_SEASON,
+                        VideoStore.Video.VideoColumns.SCRAPER_E_EPISODE,
+                        VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED,
+                        VideoStore.Video.VideoColumns.BOOKMARK,
+                        VideoStore.Video.VideoColumns.DURATION,
+                        VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN,
+                        VideoStore.Video.VideoColumns.CREDITS_START_MS
+                },
+                "(" + VideoStore.Video.VideoColumns.ARCHOS_TRAKT_SEEN + " = 1 OR " +
+                        VideoStore.Video.VideoColumns.BOOKMARK + " = -2 OR (" +
+                        VideoStore.Video.VideoColumns.BOOKMARK + " > 0 AND " +
+                        VideoStore.Video.VideoColumns.DURATION + " > 0)) AND " +
+                        VideoStore.Video.VideoColumns.ARCHOS_MEDIA_SCRAPER_TYPE + " > 0",
+                null,
+                null)) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    long bookmark = c.getLong(6);
+                    long duration = c.getLong(7);
+                    int traktSeen = c.getInt(8);
+                    long creditsStartMs = c.getLong(9);
+                    // ARCHOS_TRAKT_SEEN == 2 means explicitly unmarked locally pending Trakt sync.
+                    boolean isWatched = traktSeen == 1
+                            || (traktSeen != 2 && PlaybackWatched.reached(
+                                    (int) bookmark, duration, creditsStartMs, bookmark == -2));
+                    if (!isWatched) continue;
+
+                    int scraperType = c.getInt(0);
+                    long lastPlayedSec = c.getLong(5);
+                    long watchedAtMs = lastPlayedSec > 0 ? lastPlayedSec * 1000L : 0L;
+                    if (scraperType == BaseTags.MOVIE) {
+                        long tmdbId = c.getLong(1);
+                        if (tmdbId > 0) {
+                            items.add(Simkl.WatchedItem.movie(tmdbId, watchedAtMs));
+                        }
+                    } else if (scraperType == BaseTags.TV_SHOW) {
+                        long showTmdbId = c.getLong(2);
+                        int season = c.getInt(3);
+                        int episode = c.getInt(4);
+                        if (showTmdbId > 0 && season >= 0 && episode >= 0) {
+                            items.add(Simkl.WatchedItem.episode(showTmdbId, season, episode, watchedAtMs));
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "collectLocallyWatchedForSimkl error", e);
+        }
+        return items;
+    }
+
 
     public static void deleteScraperInfo(Context context,Video video) {
         // Reset the scraper fields for this item in the medialib
@@ -172,6 +480,7 @@ public class DbUtils {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
+        final boolean simklSync = Simkl.isSimklEnabled(context, prefs);
 
         final ContentValues values = PlaybackWatched.manualChange(true, traktSync);
 
@@ -183,6 +492,9 @@ public class DbUtils {
 
         if (traktSync) {
             syncTrakt(context, season);
+        }
+        if (simklSync) {
+            syncSimkl(context, season, true);
         }
     }
 
@@ -210,6 +522,8 @@ public class DbUtils {
         if (traktSync) {
             syncTrakt(context, season);
         }
+        // SIMKL /sync/history/remove also removes items from the Watchlist; cancel any pending local mark instead.
+        syncSimkl(context, season, false);
     }
 
     /**
@@ -223,6 +537,7 @@ public class DbUtils {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
+        final boolean simklSync = Simkl.isSimklEnabled(context, prefs);
 
         final ContentValues values = PlaybackWatched.manualChange(true, traktSync);
 
@@ -234,6 +549,9 @@ public class DbUtils {
 
         if (traktSync) {
             syncTrakt(context, collection);
+        }
+        if (simklSync) {
+            syncSimkl(context, collection, true);
         }
     }
 
@@ -262,6 +580,8 @@ public class DbUtils {
         if (traktSync) {
             syncTrakt(context, collection);
         }
+        // SIMKL /sync/history/remove also removes items from the Watchlist; cancel any pending local mark instead.
+        syncSimkl(context, collection, false);
     }
     
     public static void markAsHiddenByUser(final Context context, final Season season) {
@@ -341,6 +661,7 @@ public class DbUtils {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
 
         final boolean traktSync = Trakt.isTraktV2Enabled(context, prefs);
+        final boolean simklSync = Simkl.isSimklEnabled(context, prefs);
 
         final ContentValues values = PlaybackWatched.manualChange(false, traktSync);
         values.put(VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED, 0);
@@ -350,6 +671,9 @@ public class DbUtils {
 
         if (traktSync) {
             syncTrakt(context);
+        }
+        if (simklSync) {
+            Simkl.cancelAllPending(prefs);
         }
     }
 

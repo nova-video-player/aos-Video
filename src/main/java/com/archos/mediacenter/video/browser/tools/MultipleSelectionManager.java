@@ -129,7 +129,7 @@ public class MultipleSelectionManager implements ActionMode.Callback {
                             else
                                 markAsUnWatched = true;
                         } else if (areFiles) {
-                            if (video.getResumeMs() != PlayerActivity.LAST_POSITION_END) {
+                            if (!video.isWatched() && video.getResumeMs() != PlayerActivity.LAST_POSITION_END) {
                                 markAsWatched = true;
                             } else {
                                 markAsUnWatched = true;

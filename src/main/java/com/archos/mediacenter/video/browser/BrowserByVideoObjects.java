@@ -16,6 +16,7 @@
 package com.archos.mediacenter.video.browser;
 
 import android.app.Activity;
+import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 
@@ -37,6 +38,9 @@ import com.archos.filecorelibrary.FileUtils;
 import com.archos.mediacenter.utils.MediaUtils;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
+import com.archos.mediacenter.video.leanback.channels.WatchNextManager;
+import com.archos.mediacenter.video.utils.DbUtils;
+import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
 import com.archos.mediacenter.utils.videodb.XmlDb;
 import com.archos.mediacenter.video.CustomApplication;
@@ -190,7 +194,7 @@ public abstract class BrowserByVideoObjects extends Browser implements CommonPre
                 else
                     menu.add(0, R.string.mark_as_not_watched, 0, R.string.mark_as_not_watched);
             } else {
-                if (resumePosition != PlayerActivity.LAST_POSITION_END)
+                if (!video.isWatched() && resumePosition != PlayerActivity.LAST_POSITION_END)
                     menu.add(0, R.string.mark_as_watched, 0, R.string.mark_as_watched);
                 else
                     menu.add(0, R.string.mark_as_not_watched, 0, R.string.mark_as_not_watched);
@@ -347,6 +351,43 @@ public abstract class BrowserByVideoObjects extends Browser implements CommonPre
         new TraktService.Client(mContext, null, false).sync(flags);
     }
 
+    @Override
+    protected void syncSimkl(final int position, final boolean watched) {
+        Video video = mAdapterByVideoObjects.getVideoItem(position);
+        if (video != null) {
+            DbUtils.syncSimkl(mContext, video, watched);
+        }
+    }
+
+
+    @Override
+    protected boolean markUnwatchedInDb(final int position, boolean traktSync) {
+        Object item = mBrowserAdapter.getItem(position);
+        long id = -1;
+        if (item instanceof Video) {
+            id = ((Video) item).getId();
+        }
+        if (id == -1) {
+            return false;
+        }
+        // Apply the same local watched-state update as DbUtils.markAsNotRead() so ARCHOS_TRAKT_SEEN,
+        // WATCH_REVISION, ARCHOS_TRAKT_RESUME, RESUME_ACCOUNT, and ARCHOS_LAST_TIME_PLAYED are cleared
+        // even when Trakt is disconnected.
+        final ContentValues values = PlaybackWatched.manualChange(false, traktSync);
+        values.put(VideoStore.Video.VideoColumns.ARCHOS_LAST_TIME_PLAYED, 0);
+        ContentResolver cr = mContext != null ? mContext.getContentResolver() : getActivity().getContentResolver();
+        cr.update(VideoStore.Video.Media.EXTERNAL_CONTENT_URI, values,
+                VideoStore.Video.VideoColumns._ID + " = ?",
+                new String[]{Long.toString(id)});
+        if (mContext != null) {
+            WatchNextManager.refreshWatchNext(mContext);
+        }
+        VideoDbInfo info = VideoDbInfo.fromId(cr, id);
+        if (info != null) {
+            XmlDb.getInstance().writeXmlRemote(info);
+        }
+        return true;
+    }
 
     @Override
     protected boolean updateDbXml(int position, UpdateDbXmlType type, int value) {

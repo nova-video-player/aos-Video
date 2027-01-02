@@ -59,6 +59,7 @@ import com.archos.mediacenter.utils.ISO639codes;
 import com.archos.mediacenter.utils.introdb.IntroDbManager;
 import com.archos.mediacenter.utils.introdb.IntroDbQueryParams;
 import com.archos.mediacenter.utils.introdb.IntroSegments;
+import com.archos.mediacenter.utils.simkl.Simkl;
 import com.archos.mediacenter.utils.trakt.Trakt;
 import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
@@ -327,6 +328,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     private boolean mNetworkBookmarksEnabled;
     private final PlaybackSession mPlaybackSession = new PlaybackSession();
+    private boolean mSimklStopped = false;
     private boolean mIsChangingSurface;
     private int mResume;
     private boolean firstTimeSubCalled = true;
@@ -708,6 +710,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 pushPrevious(normalizedPreviousUri, previousVideoId);
             }
             mPlaybackSession.reset(mUri, launchGeneration);
+            mSimklStopped = false;
             resetIntroLookup();
         }
         PlaybackResumePolicy.StartupSource startupSource = PlaybackResumePolicy.chooseStartupSource(
@@ -1308,6 +1311,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             if ((mPlayerState != PlayerState.INIT && mPlayerState != PlayerState.PREPARING)) {
                 if (log.isDebugEnabled()) log.debug("stopAndSaveVideoState: stopTrakt");
                 stopTrakt(!mIsChangingSurface);
+                stopSimkl(isSimklWatched(!mIsChangingSurface));
             }
             saveVideoStateIfReady();
             if (!mIsChangingSurface) {
@@ -1483,6 +1487,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mHandler.removeCallbacks(mTraktWatchingRunnable);
             mTraktWatching = false;
             if (account != null) TraktService.playbackWatched(this);
+            stopSimkl(true);
         } else {
             VideoDbInfo latest = VideoDbInfo.fromId(getContentResolver(), mVideoInfo.id);
             mPlaybackSession.watchSuperseded = latest == null || latest.watchRevision != mVideoInfo.watchRevision
@@ -1496,6 +1501,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         // onStart/onPlay will pause the scanners again.
         if (mPlayer == null || !mPlayer.isPlaying()) mScanGate.playbackStopped();
         stopTrakt(false);
+        if (mSimklStopped || isSimklWatched(false)) {
+            stopSimkl(true);
+        } else {
+            pauseSimkl();
+        }
     }
 
     private void stopTrakt(boolean exiting) {
@@ -1547,6 +1557,92 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             }
         }
     };
+
+    /*
+        SIMKL
+     */
+    private void startSimkl() {
+        if (mSimklStopped) {
+            return;
+        }
+        log.info("startSimkl: checking enabled");
+        if (!PrivateMode.isActive() && Simkl.isLiveScrobblingEnabled(mPreferences)) {
+            if (mVideoInfo == null) {
+                log.info("startSimkl: mVideoInfo is null, cannot start SIMKL yet!");
+                return;
+            }
+            int progress = getPlayerProgress();
+            log.info("startSimkl: dispatching start, progress={}", progress);
+            Simkl.scrobbleStart(mVideoInfo, progress, mPreferences);
+        } else {
+            log.info("startSimkl: not active (privateMode={} or enabled={})", PrivateMode.isActive(), Simkl.isLiveScrobblingEnabled(mPreferences));
+        }
+    }
+
+    private boolean isSimklWatched(boolean exiting) {
+        if (mVideoInfo != null && mVideoInfo.id >= 0) {
+            // For indexed videos, only report watched when NOVA accepted this viewing
+            // (so a newer manual edit that superseded the session always wins).
+            return mPlaybackSession.watched;
+        }
+        if (mPlaybackSession.watched) return true;
+        if (mPlaybackSession.watchSuperseded) return false;
+        if (mPlaybackSession.completed) return true;
+        if (mVideoInfo == null || !mPlaybackSession.played || mPlaybackSession.seeking || mPlayer == null
+                || (!mPlayer.isInPlaybackState() && !mPlayer.hasSuspendedPosition())
+                || (mIntroLookupPending && !exiting && getCreditsStartMs() <= 0
+                        && mPreferences.getBoolean(KEY_INTRODB_ENABLED, DEFAULT_INTRODB_ENABLED))) {
+            return false;
+        }
+        int position = mPlayer.getCurrentPosition();
+        long duration = getEffectiveDurationMs();
+        long marker = getCreditsStartMs();
+        return PlaybackWatched.reached(position, duration, marker, false);
+    }
+
+    private void stopSimkl(boolean watched) {
+        if (mSimklStopped) {
+            return;
+        }
+        log.info("stopSimkl: checking enabled");
+        if (!PrivateMode.isActive() && Simkl.isLiveScrobblingEnabled(mPreferences)) {
+            if (mVideoInfo == null) {
+                log.warn("stopSimkl: mVideoInfo is null");
+                return;
+            }
+            int progress = getPlayerProgress();
+            if (watched) {
+                // Ensure SIMKL's min_progress=90 rule marks items watched when NOVA's credits/EOF rule triggers below 90%.
+                int stopProgress = Math.max(progress, Simkl.SCROBBLE_THRESHOLD);
+                log.info("stopSimkl: dispatching stop (watched), progress={}", stopProgress);
+                Simkl.scrobbleStop(mVideoInfo, stopProgress, mPreferences);
+                mSimklStopped = true;
+            } else {
+                log.info("stopSimkl: dispatching pause (not yet watched by NOVA), progress={}", progress);
+                Simkl.scrobblePause(mVideoInfo, progress, mPreferences);
+            }
+        }
+    }
+
+    private void pauseSimkl() {
+        if (mSimklStopped) {
+            return;
+        }
+        log.info("pauseSimkl: checking enabled");
+        if (!PrivateMode.isActive() && Simkl.isLiveScrobblingEnabled(mPreferences)) {
+            if (mVideoInfo == null) {
+                log.warn("pauseSimkl: mVideoInfo is null");
+                return;
+            }
+            if (isSimklWatched(false)) {
+                stopSimkl(true);
+                return;
+            }
+            int progress = getPlayerProgress();
+            log.info("pauseSimkl: dispatching pause, progress={}", progress);
+            Simkl.scrobblePause(mVideoInfo, progress, mPreferences);
+        }
+    }
 
     /*
         Indexing
@@ -1665,6 +1761,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         indexPlayingVideo(mVideoInfo);
         if (!PrivateMode.isActive()) {
             updateNowPlayingMetadata();
+        }
+        if (mPlayerState == PlayerState.PLAYING) {
+            startSimkl();
         }
         if(mCallOnDataUriOKWhenVideoInfoIsSet)
             onDataUriOK();
@@ -2239,6 +2338,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             if (log.isDebugEnabled()) log.debug("onPlay: PlayerController.STATE_NORMAL -> startTrakt()");
             mPlaybackSession.played = true;
             startTrakt();
+            startSimkl();
         } else {
             if (log.isDebugEnabled()) log.debug("onPlay: !PlayerController.STATE_NORMAL -> not startTrakt()!");
         }
@@ -2259,6 +2359,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         if (state == PlayerController.STATE_NORMAL) {
             if (log.isDebugEnabled()) log.debug("onPause: normal state thus pauseTrakt()!");
             pauseTrakt();
+            pauseSimkl();
         } else {
             if (log.isDebugEnabled()) log.debug("onPause: other/seek state thus not doing pauseTrakt()!");
         }
