@@ -138,6 +138,7 @@ import com.archos.mediacenter.video.player.tvmenu.TVMenuItem;
 import com.archos.mediacenter.video.player.tvmenu.TVUtils;
 import com.archos.mediacenter.video.player.tvmenu.TimerDelayTVPicker;
 import com.archos.mediacenter.video.utils.HttpHeaders;
+import com.archos.mediacenter.video.utils.LaunchExtras;
 import com.archos.mediacenter.video.utils.LinkedSubtitles;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
 import com.archos.mediacenter.video.utils.CodecDiscovery;
@@ -720,6 +721,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         isTVMode = TVUtils.isTV(this);
 
         ensureLaunchGeneration(getIntent());
+        // headers and subtitle links of the launch are for the video launched only
+        LaunchExtras.bind(getIntent());
 
         // Detect if we're being used as an external player
         detectExternalPlayerMode();
@@ -1625,6 +1628,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         super.onNewIntent(intent);
         if (log.isDebugEnabled()) log.debug("onNewIntent: {}", intent);
         ensureLaunchGeneration(intent);
+        LaunchExtras.bind(intent);
         if (intent.getData() != null && !intent.getData().equals(getIntent().getData())) {
             mExtraMap = null;
         }
@@ -3509,13 +3513,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             }
         }
         // Forward HTTP headers so the info activity can probe the stream with the same headers
-        if (mExtraMap != null && !mExtraMap.isEmpty()) {
-            Bundle headersBundle = new Bundle();
-            for (java.util.Map.Entry<String, String> entry : mExtraMap.entrySet()) {
-                headersBundle.putString(entry.getKey(), entry.getValue());
-            }
-            intent.putExtra("headers", headersBundle);
-            if (log.isDebugEnabled()) log.debug("showVideoInfos: forwarding {} headers to info activity", mExtraMap.size());
+        // (only those given for this video: they can hold a token, and not for another server)
+        Map<String, String> launchHeaders = HttpHeaders.from(getIntent());
+        if (launchHeaders != null) {
+            intent.putExtra("headers", HttpHeaders.toBundle(launchHeaders));
+            if (log.isDebugEnabled()) log.debug("showVideoInfos: forwarding {} headers to info activity", launchHeaders.size());
         }
         startActivity(intent);
         mIsInfoActivityDisplayed = true;
@@ -3743,12 +3745,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
             if (getIntent() != null && mUri != null) {
                 // headers and subtitles given at launch do not apply to another video
-                if (!mUri.equals(getIntent().getData())) {
-                    for (String extra : new String[] {HttpHeaders.EXTRA, LinkedSubtitles.EXTRA_SUBS,
-                            "subs.name", "subs.enable", "subtitles_location"}) {
-                        getIntent().removeExtra(extra);
-                    }
-                }
+                if (!mUri.equals(getIntent().getData())) LaunchExtras.clear(getIntent());
                 getIntent().setData(mUri);
                 getIntent().removeExtra("title");
                 getIntent().removeExtra(Intent.EXTRA_TITLE);

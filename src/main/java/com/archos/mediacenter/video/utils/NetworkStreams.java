@@ -54,6 +54,7 @@ public final class NetworkStreams {
             intent.putExtra(LinkedSubtitles.EXTRA_SUBS,
                     new Parcelable[] {Uri.parse(stream.subtitles)});
         }
+        LaunchExtras.bind(intent);
         NetworkStream known = NetworkStreamHistory.find(context, stream.url);
         if (known != null && known.position > 0) intent.putExtra("position", known.position);
         context.startActivity(intent);

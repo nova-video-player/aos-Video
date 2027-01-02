@@ -36,7 +36,8 @@ public final class HttpHeaders {
      * @return the headers, or null when there are none
      */
     public static Map<String, String> from(Intent intent) {
-        if (intent == null) return null;
+        // only for the video they were given for (LaunchExtras)
+        if (!LaunchExtras.applies(intent)) return null;
         Bundle extras = intent.getExtras();
         if (extras == null) return null;
         @SuppressWarnings("deprecation") // the type of the value is what has to be found out

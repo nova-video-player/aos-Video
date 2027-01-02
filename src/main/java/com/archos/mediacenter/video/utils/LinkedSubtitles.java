@@ -77,7 +77,8 @@ public final class LinkedSubtitles {
     /** @return the subtitles the intent asks for, the one to show first */
     public static List<SubtitleLink> from(Intent intent) {
         List<SubtitleLink> links = new ArrayList<>();
-        Bundle extras = intent != null ? intent.getExtras() : null;
+        // only for the video they were given for (LaunchExtras)
+        Bundle extras = LaunchExtras.applies(intent) ? intent.getExtras() : null;
         if (extras == null) return links;
         Parcelable[] subs = extras.getParcelableArray(EXTRA_SUBS);
         if (subs != null) {
@@ -123,7 +124,7 @@ public final class LinkedSubtitles {
      * the player would no longer find the subtitle files sitting next to them.
      */
     public static boolean canAttachTo(Uri video) {
-        String scheme = video.getScheme();
+        String scheme = video != null ? video.getScheme() : null;
         return scheme != null && (scheme.startsWith("http") || scheme.startsWith("rtsp")
                 || scheme.startsWith("rtmp") || scheme.startsWith("mms")
                 || scheme.equals("rtp") || scheme.equals("udp"));
