@@ -98,6 +98,7 @@ import com.archos.mediacenter.video.browser.filebrowsing.BrowserByVideoFolder;
 import com.archos.mediacenter.video.info.SingleVideoLoader;
 import com.archos.mediacenter.video.player.PlayerActivity;
 import com.archos.mediacenter.video.player.PrivateMode;
+import com.archos.mediacenter.video.utils.NetworkStreamDialog;
 import com.archos.mediacenter.video.utils.ActiveOperationMonitor;
 import com.archos.mediacenter.video.utils.ExternalPlayerResultListener;
 import com.archos.mediacenter.video.utils.ExternalPlayerWithResultStarter;
@@ -144,6 +145,8 @@ public class MainActivity extends BrowserActivity implements ExternalPlayerWithR
 
     private static final int MENU_PRIVATE_MODE_GROUP = 7;
     private static final int MENU_PRIVATE_MODE_ITEM = 33;
+    private static final int MENU_STREAM_GROUP = 8;
+    private static final int MENU_STREAM_ITEM = 34;
     private static final int PERMISSION_REQUEST = 1;
     private static final int PLAY_ACTIVITY_REQUEST_CODE = 900;
     public static String LAUNCH_DIALOG = "LAUNCH_DIALOG";
@@ -720,6 +723,9 @@ public class MainActivity extends BrowserActivity implements ExternalPlayerWithR
         menuItem.setIcon(R.drawable.ic_menu_private_mode);
         menuItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
 
+        menuItem = menu.add(MENU_STREAM_GROUP, MENU_STREAM_ITEM, Menu.NONE, R.string.open_network_stream);
+        menuItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+
         return ret;
     }
 
@@ -763,6 +769,9 @@ public class MainActivity extends BrowserActivity implements ExternalPlayerWithR
                 PrivateMode.toggle(this);
                 setBackground();
                 //setHomeButton();
+                break;
+            case MENU_STREAM_ITEM:
+                NetworkStreamDialog.show(this);
                 break;
             case android.R.id.home:
                 boolean drawerHandled = false;

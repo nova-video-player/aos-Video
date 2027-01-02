@@ -130,10 +130,16 @@ import com.archos.mediacenter.video.player.tvmenu.SubtitleDelayTVPicker;
 import com.archos.mediacenter.video.player.tvmenu.TVCardDialog;
 import com.archos.mediacenter.video.player.tvmenu.TVCardView;
 import com.archos.mediacenter.video.player.tvmenu.TVMenu;
+import com.archos.mediacenter.video.utils.StreamChoices;
+import java.util.Collections;
+import java.util.List;
 import com.archos.mediacenter.video.player.tvmenu.TVMenuAdapter;
 import com.archos.mediacenter.video.player.tvmenu.TVMenuItem;
 import com.archos.mediacenter.video.player.tvmenu.TVUtils;
 import com.archos.mediacenter.video.player.tvmenu.TimerDelayTVPicker;
+import com.archos.mediacenter.video.utils.HttpHeaders;
+import com.archos.mediacenter.video.utils.LaunchExtras;
+import com.archos.mediacenter.video.utils.LinkedSubtitles;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
 import com.archos.mediacenter.video.utils.CodecDiscovery;
 import com.archos.mediacenter.video.utils.MiscUtils;
@@ -278,6 +284,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private static final int MENU_AUDIO_SPEED_ID = 307;
     private static final int MENU_SPATIALIZATION_ID = 308;
     private static final int MENU_ZOOM_ID = 309;
+    private static final int MENU_STREAM_QUALITY_ID = 310;
 
     // Notification types (keep in sync with res/values/arrays.xml:pref_notification_mode_entries)
     private static final int NOTIFICATION_MODE_ALL = 0;
@@ -468,6 +475,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     private TVCardView mPlayModeTVCardView;
     private TVMenu mAudioTracksTVMenu;
     private TVMenu mPlayModeTVMenu;
+    private TVCardView mStreamQualityTVCardView;
+    private TVMenu mStreamQualityTVMenu;
+    private List<StreamChoices.Quality> mStreamQualityTVItems; // what the menu lists
+    private StreamChoices.Quality mStreamQualityTVChoice;
     private TVMenuItem mPlayModeAutoSkipMenuItem;
     private TVMenuItem mPlayModeAutoSkipAlwaysMenuItem;
     private TVMenuItem mIntroSummaryMenuItem;
@@ -710,6 +721,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         isTVMode = TVUtils.isTV(this);
 
         ensureLaunchGeneration(getIntent());
+        // headers and subtitle links of the launch are for the video launched only
+        LaunchExtras.bind(getIntent());
 
         // Detect if we're being used as an external player
         detectExternalPlayerMode();
@@ -1127,20 +1140,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         mIsReadytoStart = false;
         if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind() ");
 
-        // Read HTTP headers passed by external apps (MX Player API / Stremio)
-        Bundle headersBundle = getIntent().getBundleExtra("headers");
-        if (headersBundle != null && !headersBundle.isEmpty()) {
-            mExtraMap = new java.util.HashMap<>();
-            for (String key : headersBundle.keySet()) {
-                Object value = headersBundle.get(key);
-                if (value instanceof String) {
-                    mExtraMap.put(key, (String) value);
-                }
-            }
-            if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind: found {} HTTP headers from external intent: {}", mExtraMap.size(), mExtraMap.keySet());
-        } else {
-            if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind: no HTTP headers in external intent");
-        }
+        // HTTP headers passed by external apps (MX Player API / Stremio), sent by PlayerService
+        Map<String, String> headers = HttpHeaders.from(getIntent());
+        if (headers != null) mExtraMap = headers;
         // Header values may contain bearer tokens; log only their names.
         if (log.isDebugEnabled()) log.debug("postOnPlayerServiceBind: uri={} headerNames={}",
                 getIntent().getData(), mExtraMap != null ? mExtraMap.keySet() : null);
@@ -1626,6 +1628,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         super.onNewIntent(intent);
         if (log.isDebugEnabled()) log.debug("onNewIntent: {}", intent);
         ensureLaunchGeneration(intent);
+        LaunchExtras.bind(intent);
+        if (intent.getData() != null && !intent.getData().equals(getIntent().getData())) {
+            mExtraMap = null;
+        }
         setIntent(intent);
         if(mWasInPictureInPicture) {
             if (PlayerService.sPlayerService != null) {
@@ -2504,9 +2510,132 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         }
     }
 
+    private List<StreamChoices.Quality> streamQualities() {
+        return PlayerService.sPlayerService != null
+                ? PlayerService.sPlayerService.getStreamQualities() : Collections.emptyList();
+    }
+
+    /** @return the entries of the quality menus, the automatic one first */
+    private CharSequence[] streamQualityNames(List<StreamChoices.Quality> qualities) {
+        List<CharSequence> names = new ArrayList<>();
+        names.add(getString(R.string.stream_quality_auto));
+        names.addAll(StreamChoices.labels(qualities));
+        return names.toArray(new CharSequence[0]);
+    }
+
+    private void showStreamQualityDialog() {
+        final List<StreamChoices.Quality> qualities = streamQualities();
+        if (qualities.isEmpty()) return;
+        int checked = qualities.indexOf(PlayerService.sPlayerService.getStreamQuality()) + 1;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.stream_quality)
+                .setSingleChoiceItems(streamQualityNames(qualities), checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    switchStreamQuality(which == 0 ? null : qualities.get(which - 1));
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /**
+     * The audio of a stream that the engine cannot play without opening it again (HLS renditions
+     * of another group, DASH audio of another codec). The languages it can switch to while
+     * playing are ordinary audio tracks.
+     */
+    private List<StreamChoices.Audio> audioAlternatives() {
+        PlayerService service = PlayerService.sPlayerService;
+        return service != null && mPlayer != null ? service.getAudioAlternatives() : Collections.emptyList();
+    }
+
+    /** @return the number of audio tracks the engine plays, they come first in the audio menu */
+    private int engineAudioTracks() {
+        return mPlayer != null && mPlayer.getVideoMetadata() != null
+                ? mPlayer.getVideoMetadata().getAudioTrackNb() : 0;
+    }
+
+    /** Adds the audio that needs the stream to be opened again after the tracks of the engine. */
+    private void showAudioAlternatives() {
+        List<StreamChoices.Audio> alternatives = audioAlternatives();
+        if (alternatives.isEmpty() || mAudioInfoController == null) return;
+        int engineTracks = engineAudioTracks();
+        if (engineTracks == 0 || mAudioInfoController.getTrackCount() != engineTracks) return;
+        for (StreamChoices.Audio track : alternatives) {
+            mAudioInfoController.addTrack(track.label, "", false);
+        }
+        refreshAudioTracksTVMenu();
+    }
+
+    /** Opens the stream again, at the same position, with another audio of the manifest. */
+    private void switchAudioAlternative(int alternative) {
+        PlayerService service = PlayerService.sPlayerService;
+        if (service == null || !service.selectAudioAlternative(alternative)) return;
+        stop();
+        mResumeFromLast = true;
+        start();
+        service.retryPlayback();
+    }
+
+    /** Opens the stream again, at the same position, with another quality. */
+    private void switchStreamQuality(StreamChoices.Quality quality) {
+        PlayerService service = PlayerService.sPlayerService;
+        if (service == null || !service.selectStreamQuality(quality)) return;
+        stop();
+        mResumeFromLast = true;
+        start();
+        service.retryPlayback();
+    }
+
+    /**
+     * Keeps the TV quality tile in line with the stream. The tile is only there for streams
+     * offering a choice, which is known some time after they start.
+     */
+    public void refreshStreamQualityTVMenu() {
+        if (mPlayerController == null) return;
+        TVMenuAdapter tma = mPlayerController.getTVMenuAdapter();
+        if (tma == null || !tma.isCreated()) return;
+        final List<StreamChoices.Quality> qualities = streamQualities();
+        if (qualities.isEmpty()) {
+            if (mStreamQualityTVCardView != null) {
+                tma.setCardViewVisibility(View.GONE, mStreamQualityTVCardView);
+            }
+            return;
+        }
+        if (mStreamQualityTVCardView == null) {
+            mStreamQualityTVCardView = tma.createAndAddView(null,
+                    ContextCompat.getDrawable(this, R.drawable.tv_quality),
+                    getString(R.string.stream_quality));
+            mStreamQualityTVMenu = tma.createTVMenu();
+            mStreamQualityTVCardView.addOtherView(mStreamQualityTVMenu);
+            mStreamQualityTVItems = null;
+        }
+        tma.setCardViewVisibility(View.VISIBLE, mStreamQualityTVCardView);
+        StreamChoices.Quality choice = PlayerService.sPlayerService.getStreamQuality();
+        if (qualities.equals(mStreamQualityTVItems)
+                && Objects.equals(choice, mStreamQualityTVChoice)) {
+            return;
+        }
+        mStreamQualityTVItems = qualities;
+        mStreamQualityTVChoice = choice;
+        mStreamQualityTVMenu.clean();
+        CharSequence[] names = streamQualityNames(qualities);
+        for (int i = 0; i < names.length; i++) {
+            final StreamChoices.Quality quality = i == 0 ? null : qualities.get(i - 1);
+            mStreamQualityTVMenu.createAndAddTVMenuItem(names[i].toString(), true,
+                    Objects.equals(quality, choice))
+                    .setOnClickListener(v -> v.postDelayed(() -> {
+                        mStreamQualityTVItems = null; // the click may have toggled the mark
+                        mPlayerController.showTVMenu(false);
+                        switchStreamQuality(quality);
+                    }, 20)); // or the same key press pauses the player
+        }
+    }
+
     public void createPlayerTVMenu() {
         if (mPlayerController != null && mPlayerController.getTVMenuAdapter() != null) {
             TVMenuAdapter tma = mPlayerController.getTVMenuAdapter();
+            // added by refreshStreamQualityTVMenu() when the menu is shown
+            mStreamQualityTVCardView = null;
+            mStreamQualityTVMenu = null;
 
             //[subtitles]
             mSubtitleTVCardView = tma.createAndAddView(null, ResourcesCompat.getDrawable(getResources(), R.drawable.tv_subtitles, null),
@@ -2894,6 +3023,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             }
             menu.add(MENU_OTHER_GROUP, MENU_ZOOM_ID, Menu.NONE, R.string.zoom)
                     .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+            menu.add(MENU_OTHER_GROUP, MENU_STREAM_QUALITY_ID, Menu.NONE, R.string.stream_quality)
+                    .setVisible(!streamQualities().isEmpty())
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
             menuItem = menu.add(MENU_OTHER_GROUP, MENU_AUDIO_SPEED_ID, Menu.NONE, R.string.player_pref_audio_speed_title);
             if (menuItem != null) {
                 menuItem.setIcon(R.drawable.ic_baseline_speed_24);
@@ -2955,6 +3087,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             menu.findItem(MENU_SPATIALIZATION_ID).setChecked(isSpatializationEnabledForPlayback());
             menu.findItem(MENU_SPATIALIZATION_ID).setEnabled(isSpatializationToggleAvailable());
         }
+        if (menu.findItem(MENU_STREAM_QUALITY_ID) != null)
+            menu.findItem(MENU_STREAM_QUALITY_ID).setVisible(!streamQualities().isEmpty());
         /*if(menu.findItem(MENU_WINDOW_MODE)!=null)
             menu.findItem(MENU_WINDOW_MODE).setVisible(mPreferences.getBoolean(KEY_ADVANCED_VIDEO_ENABLED, false));*/
         return super.onPrepareOptionsMenu(menu);
@@ -3197,6 +3331,9 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             case MENU_ZOOM_ID:
                 myShowDialog(DIALOG_ZOOM);
                 return true;
+            case MENU_STREAM_QUALITY_ID:
+                showStreamQualityDialog();
+                return true;
             case MENU_AUDIO_SPEED_ID: {
                 myShowDialog(DIALOG_AUDIO_SPEED);
                 return true;
@@ -3376,13 +3513,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             }
         }
         // Forward HTTP headers so the info activity can probe the stream with the same headers
-        if (mExtraMap != null && !mExtraMap.isEmpty()) {
-            Bundle headersBundle = new Bundle();
-            for (java.util.Map.Entry<String, String> entry : mExtraMap.entrySet()) {
-                headersBundle.putString(entry.getKey(), entry.getValue());
-            }
-            intent.putExtra("headers", headersBundle);
-            if (log.isDebugEnabled()) log.debug("showVideoInfos: forwarding {} headers to info activity", mExtraMap.size());
+        // (only those given for this video: they can hold a token, and not for another server)
+        Map<String, String> launchHeaders = HttpHeaders.from(getIntent());
+        if (launchHeaders != null) {
+            intent.putExtra("headers", HttpHeaders.toBundle(launchHeaders));
+            if (log.isDebugEnabled()) log.debug("showVideoInfos: forwarding {} headers to info activity", launchHeaders.size());
         }
         startActivity(intent);
         mIsInfoActivityDisplayed = true;
@@ -3609,6 +3744,8 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
             if (log.isDebugEnabled()) log.debug("setVideoInfo mVideoId: {}", mVideoId);
 
             if (getIntent() != null && mUri != null) {
+                // headers and subtitles given at launch do not apply to another video
+                if (!mUri.equals(getIntent().getData())) LaunchExtras.clear(getIntent());
                 getIntent().setData(mUri);
                 getIntent().removeExtra("title");
                 getIntent().removeExtra(Intent.EXTRA_TITLE);
@@ -4227,8 +4364,10 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
     }
 
     public void switchAudioTrack() {
-        if (mAudioInfoController.getTrackCount() > 1) {
-            int newAudioTrack = (mVideoInfo.audioTrack + 1) % mAudioInfoController.getTrackCount();
+        // the audio that needs the stream to be opened again is only picked in the menu
+        int tracks = Math.min(mAudioInfoController.getTrackCount(), engineAudioTracks());
+        if (tracks > 1) {
+            int newAudioTrack = (mVideoInfo.audioTrack + 1) % tracks;
             if (log.isDebugEnabled()) log.debug("switchAudioTrack: circular increment from {} to  {}", mVideoInfo.audioTrack, newAudioTrack);
             if (setPlayerAudioTrack(newAudioTrack)) {
                 mVideoInfo.audioTrack = newAudioTrack;
@@ -4314,6 +4453,11 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
         if (mPlayer.isBusy())
             return false;
         log.info("onTrackSelected(" + position + "): " + name);
+        if (Objects.equals(trackInfoController, mAudioInfoController)
+                && position >= engineAudioTracks() && !audioAlternatives().isEmpty()) {
+            switchAudioAlternative(position - engineAudioTracks());
+            return false;
+        }
         if (Objects.equals(trackInfoController, mAudioInfoController)) {
             if (log.isDebugEnabled()) log.debug("onTrackSelected: position={}, mVideoInfo.audioTrack={}", position, mVideoInfo.audioTrack);
             AudioTrack at = mPlayer.getVideoMetadata().getAudioTrack(position);
@@ -4634,6 +4778,13 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
 
      */
     public class PlayerListener implements PlayerService.PlayerFrontend {
+        @Override
+        public void onStreamQualitiesChanged() {
+            showAudioAlternatives();
+            invalidateOptionsMenu();
+            refreshStreamQualityTVMenu();
+        }
+
 
         public void onPrepared() {
             if (log.isDebugEnabled()) log.debug("onPrepared");
@@ -4825,6 +4976,7 @@ public class PlayerActivity extends AppCompatActivity implements PlayerControlle
                 mAudioInfoController.addTrack(name, summary, false);
             }
             mAudioInfoController.setTrack(mVideoInfo.audioTrack);
+            showAudioAlternatives();
         }
 
         public void onSubtitleMetadataUpdated(VideoMetadata vMetadata, int newSubtitleTrack) {

@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -86,9 +87,17 @@ final class SubtitleCache {
         }
     }
 
+    // A playlist or manifest carries its own subtitles, and each name tried is a request before the video starts.
+    static boolean isStreamPlaylist(Uri uri) {
+        String name = uri.getLastPathSegment();
+        if (name == null) return false;
+        name = name.toLowerCase(Locale.ROOT);
+        return name.endsWith(".m3u8") || name.endsWith(".m3u") || name.endsWith(".mpd");
+    }
+
     void fetchHttp(Uri video, File directory, List<String> files) {
         String name = VideoUtils.httpVideoName(video);
-        if (name == null) return;
+        if (name == null || isStreamPlaylist(video)) return;
         String stem = FileUtils.stripExtensionFromName(name);
         String path = video.getEncodedPath();
         // Keep the encoded directory. A video query may be signed or contain slashes.

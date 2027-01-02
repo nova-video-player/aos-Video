@@ -64,6 +64,9 @@ import com.archos.mediacenter.utils.trakt.TraktService;
 import com.archos.mediacenter.utils.videodb.IndexHelper;
 import com.archos.mediacenter.utils.videodb.PlaybackWatched;
 import com.archos.mediacenter.utils.videodb.VideoDbInfo;
+import com.archos.mediacenter.video.utils.HttpHeaders;
+import com.archos.mediacenter.video.utils.LaunchExtras;
+import com.archos.mediacenter.video.utils.NetworkStreamHistory;
 import com.archos.mediacenter.video.CustomApplication;
 import com.archos.mediacenter.video.R;
 import com.archos.mediacenter.video.browser.BootupRecommandationService;
@@ -73,6 +76,11 @@ import com.archos.mediacenter.video.browser.subtitlesmanager.SubtitleManager;
 import com.archos.mediacenter.video.leanback.channels.ChannelManager;
 import com.archos.mediacenter.video.leanback.channels.WatchNextManager;
 import com.archos.mediacenter.video.utils.MiscUtils;
+import com.archos.mediacenter.video.utils.SubtitleLink;
+import com.archos.mediacenter.video.utils.LinkedSubtitleChoice;
+import com.archos.mediacenter.video.utils.LinkedSubtitles;
+import com.archos.mediacenter.video.utils.StreamChoices;
+import com.archos.mediacenter.video.utils.StreamQualities;
 import com.archos.mediacenter.video.utils.VideoMetadata;
 import com.archos.mediacenter.video.utils.VideoUtils;
 import com.archos.mediacenter.video.utils.AdditionalServiceSingleton;
@@ -84,8 +92,10 @@ import com.archos.environment.ArchosUtils;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -337,6 +347,20 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private int mNewSubtitleTrack;
     private boolean mAudioSubtitleNeedUpdate;
     private Intent mIntent;
+    // HTTP headers given by whoever started the playback, only valid for the URI they came with
+    private Map<String, String> mHttpHeaders;
+    private Uri mHttpHeadersUri;
+    // the qualities the web stream being played offers, and the one the user picked
+    private Uri mStreamQualityUri;
+    // what the engine reported for mStreamQualityUri. Kept, as the engine reports them only while
+    // it reads the manifest itself, which it does not once a fixed quality is played
+    private List<StreamChoices.Quality> mStreamQualities = Collections.emptyList();
+    private StreamChoices.Quality mStreamQuality; // null: automatic
+    private List<StreamChoices.Audio> mAudioAlternatives = Collections.emptyList();
+    private int mAudioChoice; // extra_audio_track asked for when the stream was opened, 0 for the default
+    // subtitle addresses given in the same way, and the file downloaded from the first one
+    private List<SubtitleLink> mSubtitleLinks = Collections.emptyList();
+    private String mLinkedSubtitleFile;
     public int mPlayMode=0;
     private int mAudioDelay;
     private float mAudioSpeed = 1.0f;
@@ -349,6 +373,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private boolean mCallOnDataUriOKWhenVideoInfoIsSet;
     private boolean mIsPreparingSubs;
     private boolean mSubtitleLookupPendingAtOpen;
+    // subtitles linked to the video can come after the first choice of a track: they are chosen
+    // unless the user has chosen a track (or none) for this video
+    private final LinkedSubtitleChoice mLinkedSubtitleChoice = new LinkedSubtitleChoice();
     private int mProvisionalSubtitleCount;
     private int mManualNoneIndex = -1;
     private SubtitleManager mSubtitlePrefetch;
@@ -710,6 +737,16 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             mPlaybackSession.reset(mUri, launchGeneration);
             resetIntroLookup();
         }
+        Map<String, String> headers = HttpHeaders.from(intent);
+        List<SubtitleLink> subtitleLinks = LinkedSubtitles.from(intent);
+        // a frontend handoff of the same playback may come without them
+        if (headers != null || !subtitleLinks.isEmpty() || !continuingSession) {
+            mHttpHeaders = headers;
+            mSubtitleLinks = subtitleLinks;
+            mHttpHeadersUri = mUri;
+        }
+        // a new viewing starts again with the automatic quality
+        if (!continuingSession) mStreamQualityUri = null;
         PlaybackResumePolicy.StartupSource startupSource = PlaybackResumePolicy.chooseStartupSource(
                 continuingSession, sessionPosition, explicitPosition,
                 mPlaybackSession.lastKnownPositionMs);
@@ -964,12 +1001,14 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     void onManualSubtitleSelection(int track, int count) {
+        mLinkedSubtitleChoice.onUserChoice(mUri != null ? mUri.toString() : null);
         mSubtitleLookupPendingAtOpen = false;
         mProvisionalSubtitleCount = 0;
         mManualNoneIndex = track == count ? count : -1;
     }
 
     private void cancelSubtitlePrefetch() {
+        mLinkedSubtitleChoice.onOpen();
         mSubtitleLookupPendingAtOpen = false;
         mProvisionalSubtitleCount = 0;
         mManualNoneIndex = -1;
@@ -1037,6 +1076,23 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         final CountDownLatch subtitlesReady = mSubtitlesReadyLatch;
         final boolean localOrTorrent = FileUtils.isLocal(mUri) || mTorrentFilePosition != -1;
         final boolean upnp = mUri != null && "upnp".equals(mUri.getScheme());
+        final Uri videoUri = mUri;
+        // headers and subtitle links are for the video they were given for, never for none
+        final boolean launched = videoUri != null && Objects.equals(videoUri, mHttpHeadersUri);
+        final Map<String, String> headers = launched ? mHttpHeaders : null;
+        final List<SubtitleLink> links = launched && LinkedSubtitles.canAttachTo(videoUri)
+                ? mSubtitleLinks : Collections.emptyList();
+        // the name the player looks for the files with, known before they are downloaded
+        final String linkedStem = links.isEmpty() ? null : SubtitleLink.stem(videoUri.toString(), links);
+        if (!Objects.equals(videoUri, mStreamQualityUri)) {
+            mStreamQualityUri = videoUri;
+            mStreamQualities = Collections.emptyList();
+            mStreamQuality = null;
+            mAudioAlternatives = Collections.emptyList();
+            mAudioChoice = 0;
+        }
+        mLinkedSubtitleFile = null;
+        mLinkedSubtitleChoice.onOpen();
         new Thread(() -> {
             if (subtitlesReady != null && subtitlesReady.getCount() != 0) {
                 // Start network playback alongside discovery. AVOS may reuse an old
@@ -1054,15 +1110,154 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 }
             }
             mHandler.post(() -> {
-                if (!mDestroyed && generation == mSourceRequestGeneration && player == mPlayer) {
-                    // The copy can finish during prepare, before AVOS reports its
-                    // initial tracks. Only the later rescan may see the sidecars.
-                    mSubtitleLookupPendingAtOpen = subtitlesReady != null && subtitlesReady.getCount() != 0;
-                    mIsPreparingSubs = false;
-                    player.setVideoURI(uri, null);
+                if (mDestroyed || generation != mSourceRequestGeneration || player != mPlayer)
+                    return;
+                // The copy can finish during prepare, before AVOS reports its
+                // initial tracks. Only the later rescan may see the sidecars.
+                mSubtitleLookupPendingAtOpen = subtitlesReady != null && subtitlesReady.getCount() != 0;
+                mIsPreparingSubs = false;
+                Map<String, String> extras = headers;
+                if (linkedStem != null) {
+                    extras = new HashMap<>();
+                    if (headers != null) extras.putAll(headers);
+                    // the name the engine matches subtitle files against, not sent to the server
+                    extras.put("extra_name", linkedStem);
                 }
+                if (StreamQualities.isWeb(videoUri)) {
+                    extras = StreamQualities.options(extras, preferredStreamHeight(), mStreamQuality,
+                            mAudioChoice);
+                }
+                player.setVideoURI(uri, extras);
+                // the subtitles linked to the video are downloaded once it plays
+                if (linkedStem != null) downloadLinkedSubtitles(generation, player, videoUri, links, headers);
             });
         }).start();
+    }
+
+    /**
+     * Gets the subtitles linked to the video while it plays, so a slow server does not hold the
+     * start back. The player looks again for subtitle files when they are there, and the one
+     * asked for is chosen, unless the user has chosen another one meanwhile.
+     */
+    private void downloadLinkedSubtitles(int generation, Player player, Uri video,
+            List<SubtitleLink> links, Map<String, String> headers) {
+        new Thread(() -> {
+            LinkedSubtitles.Result downloaded = null;
+            try {
+                downloaded = LinkedSubtitles.download(this, video, links, headers);
+            } catch (RuntimeException e) {
+                log.warn("downloadLinkedSubtitles: could not get the subtitles", e);
+            }
+            final LinkedSubtitles.Result subtitles = downloaded;
+            mHandler.post(() -> {
+                // another video, or the end of the player, came meanwhile
+                if (mDestroyed || generation != mSourceRequestGeneration || player != mPlayer) return;
+                if (subtitles == null || subtitles.fileName == null) {
+                    if (subtitles != null && subtitles.failed) {
+                        Toast.makeText(this, R.string.open_network_stream_subtitle_failed,
+                                Toast.LENGTH_LONG).show();
+                    }
+                    return;
+                }
+                mLinkedSubtitleFile = subtitles.fileName;
+                // not chosen if the user has chosen a track for this video meanwhile
+                mLinkedSubtitleChoice.onArrived(video.toString());
+                player.checkSubtitles();
+            });
+        }, "linked-subtitles").start();
+    }
+
+    private int preferredStreamHeight() {
+        if (mPreferences == null) return StreamQualities.DEFAULT_MAX_HEIGHT;
+        try {
+            return Integer.parseInt(mPreferences.getString(
+                    VideoPreferencesCommon.KEY_STREAM_MAX_HEIGHT,
+                    String.valueOf(StreamQualities.DEFAULT_MAX_HEIGHT)));
+        } catch (NumberFormatException e) {
+            return StreamQualities.DEFAULT_MAX_HEIGHT;
+        }
+    }
+
+    @Override
+    public void onStreamChoicesUpdated(List<StreamChoices.Quality> qualities,
+                                       List<StreamChoices.Audio> audio) {
+        if (mDestroyed || !Objects.equals(mUri, mStreamQualityUri)) return;
+        boolean changed = false;
+        if (qualities != null && !qualities.isEmpty() && !qualities.equals(mStreamQualities)) {
+            mStreamQualities = qualities;
+            changed = true;
+        }
+        if (audio != null && !audio.isEmpty() && !audio.equals(mAudioAlternatives)) {
+            mAudioAlternatives = audio;
+            changed = true;
+        }
+        if (log.isDebugEnabled()) log.debug("onStreamChoicesUpdated: {} qualities, {} audio languages, changed {}",
+                mStreamQualities.size(), mAudioAlternatives.size(), changed);
+        if (changed && mPlayerFrontend != null) mPlayerFrontend.onStreamQualitiesChanged();
+    }
+
+    /** @return the qualities to choose from, empty when the video offers no choice */
+    public List<StreamChoices.Quality> getStreamQualities() {
+        return Objects.equals(mUri, mStreamQualityUri) && mStreamQualities.size() > 1
+                ? mStreamQualities : Collections.emptyList();
+    }
+
+    /**
+     * @return the audio the engine can only play by opening the stream again, empty when there is
+     *         none. The other languages of the stream are audio tracks of the engine.
+     */
+    public List<StreamChoices.Audio> getAudioAlternatives() {
+        return Objects.equals(mUri, mStreamQualityUri) ? mAudioAlternatives : Collections.emptyList();
+    }
+
+    /**
+     * Picks one of {@link #getAudioAlternatives()}. The video must be opened again for it.
+     *
+     * @return true if the caller has to stop its frontend and call {@link #retryPlayback()}
+     */
+    public boolean selectAudioAlternative(int position) {
+        List<StreamChoices.Audio> alternatives = getAudioAlternatives();
+        if (position < 0 || position >= alternatives.size() || mPlayer == null || mVideoInfo == null) {
+            return false;
+        }
+        int track = alternatives.get(position).track;
+        if (track == mAudioChoice) return false;
+        if (mPlayer.getDuration() > 0) {
+            prepareRetryFromCurrentPosition();
+        } else {
+            mPlaybackSession.select(ResumeSource.LIVE, 0);
+        }
+        mAudioChoice = track;
+        // the engine reports what it cannot switch to again when it has opened the stream
+        mAudioAlternatives = Collections.emptyList();
+        if (log.isDebugEnabled()) log.debug("selectAudioAlternative: audio track {} of the manifest", track);
+        return true;
+    }
+
+    /** @return the quality the user picked, or null when it is chosen automatically */
+    public StreamChoices.Quality getStreamQuality() {
+        return mStreamQuality;
+    }
+
+    /**
+     * Picks a quality, null for the automatic one. The video must be opened again for it.
+     *
+     * @return true if the caller has to stop its frontend and call {@link #retryPlayback()}
+     */
+    public boolean selectStreamQuality(StreamChoices.Quality quality) {
+        if (Objects.equals(quality, mStreamQuality) || mPlayer == null || mVideoInfo == null
+                || getStreamQualities().isEmpty()) {
+            return false;
+        }
+        // live streams have no position to come back to
+        if (mPlayer.getDuration() > 0) {
+            prepareRetryFromCurrentPosition();
+        } else {
+            mPlaybackSession.select(ResumeSource.LIVE, 0);
+        }
+        mStreamQuality = quality;
+        if (log.isDebugEnabled()) log.debug("selectStreamQuality: {}", quality != null ? quality.height + "p " + quality.bandwidth + " bit/s" : "automatic");
+        return true;
     }
 
     public void setPlayer(){
@@ -1085,6 +1280,9 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
 
     public interface PlayerFrontend extends Player.Listener{
         void onAudioError(boolean isNotSupported, String msg);
+
+        /** The qualities of the stream became known. */
+        default void onStreamQualitiesChanged() {}
 
         void onVideoDb(VideoDbInfo info, VideoDbInfo remoteInfo);
 
@@ -1251,6 +1449,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         : captureCurrentPosition(mPlayer != null && !mPlayer.isPaused());
                 if (log.isDebugEnabled()) log.debug("saveVideoStateIfReady: source={} position={} completed={}",
                         mPlaybackSession.selectedSource, resumePosition, mPlaybackSession.completed);
+                // streams are not in the media database, their position is kept with their history
+                if (mUri != null && mPlayer != null) {
+                    NetworkStreamHistory.savePosition(this, mUri.toString(), resumePosition,
+                            mPlayer.getDuration(), mPlaybackSession.completed);
+                }
                 if (mVideoInfo != null && !PrivateMode.isActive()) {
                     mVideoInfo.resume = resumePosition;
                     mVideoInfo.creditsStartMs = getCreditsStartMs();
@@ -2089,6 +2292,15 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     }
 
     /**
+     * The headers (authorization, cookies) and the subtitle addresses the player was launched with
+     * are for that video: another one does not get them, as it may be on another server.
+     */
+    private void dropLaunchExtrasUnlessSameVideo(Uri video) {
+        if (Objects.equals(video, mHttpHeadersUri)) return;
+        LaunchExtras.clear(mIntent);
+    }
+
+    /**
      * Return to the previously played video, if any.
      */
     public void playPrevious() {
@@ -2101,6 +2313,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
         stopAndSaveVideoState();
         mUri = previous.uri;
         mStreamingUri = mUri;
+        dropLaunchExtrasUnlessSameVideo(mUri);
         mIntent.setData(mUri);
         mIntent.putExtra(KEY_STREAMING_URI, mStreamingUri);
         mIntent.putExtra(RESUME, RESUME_FROM_LAST_POS);
@@ -2130,6 +2343,7 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
     private void startNextVideo(UpdateNextTask.Result next, boolean replacingFailedCopy) {
         Uri nextUri = next.uri;
         mStreamingUri = nextUri;
+        dropLaunchExtrasUnlessSameVideo(nextUri);
         mIntent.setData(nextUri);
         mIntent.putExtra(KEY_STREAMING_URI, nextUri);
         mIntent.putExtra(RESUME, RESUME_NO);
@@ -2451,8 +2665,10 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                 mManualNoneIndex = noneTrack;
                 mVideoInfo.subtitleTrack = noneTrack;
                 mVideoInfo.subtitleLanguage = null;
-            } else if (mProvisionalSubtitleCount > 0 && nbTrack > mProvisionalSubtitleCount) {
+            } else if ((mProvisionalSubtitleCount > 0 && nbTrack > mProvisionalSubtitleCount)
+                    || (mLinkedSubtitleChoice.isWanted() && selectLinkedSubtitleTrack(vMetadata) != null)) {
                 mProvisionalSubtitleCount = 0;
+                mLinkedSubtitleChoice.done();
                 mVideoInfo.subtitleTrack = -1;
                 mVideoInfo.subtitleLanguage = null;
             }
@@ -2488,7 +2704,11 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
                         isSelectedAudioTrackOutsideLanguage(vMetadata, currentLocaleLanguage);
                 Integer defaultExternalTextTrack = mHideSubtitles ? null
                         : selectDefaultExternalTextSubtitleTrack(vMetadata);
-                if (mHideSubtitles) {
+                Integer linkedTrack = selectLinkedSubtitleTrack(vMetadata);
+                if (linkedTrack != null) {
+                    // asked for explicitly, so shown whatever the preferences say
+                    mVideoInfo.subtitleTrack = linkedTrack;
+                } else if (mHideSubtitles) {
                     Integer forcedTrack = selectForcedSubtitleTrack(vMetadata);
                     mVideoInfo.subtitleTrack = Objects.requireNonNullElse(forcedTrack, noneTrack);
                     if (log.isDebugEnabled()) log.debug("onSubtitleMetadataUpdated: hide regular subtitles -> selected forced track {}", mVideoInfo.subtitleTrack);
@@ -2747,6 +2967,19 @@ public class PlayerService extends Service implements Player.Listener, IndexHelp
             }
         }
         return null;
+    }
+
+    /** @return the track of the subtitles given with the video, or null */
+    private @Nullable Integer selectLinkedSubtitleTrack(VideoMetadata videoMetadata) {
+        if (mLinkedSubtitleFile == null) return null;
+        Integer other = null;
+        for (int i = 0; i < videoMetadata.getSubtitleTrackNb(); i++) {
+            VideoMetadata.SubtitleTrack track = videoMetadata.getSubtitleTrack(i);
+            if (track == null || !track.isExternal || track.path == null) continue;
+            if (track.path.endsWith("/" + mLinkedSubtitleFile)) return i;
+            if (other == null && track.path.contains(SubtitleLink.PREFIX)) other = i;
+        }
+        return other;
     }
 
     private @Nullable Integer selectForcedSubtitleTrack(VideoMetadata videoMetadata) {

@@ -832,9 +832,14 @@ Each external text-format parser translates its own dialect into
 ASS-compatible plain text (or real `{\...}` override blocks) *before* the cue
 reaches `Source/sub_format_srt.c`'s shared tag layer, `srt_text_to_ass()`:
 
-- `subtitle_vtt.c`: `<v Speaker>` → `"Speaker: "` prefix, `<c.class>`/`<lang>`
-  unwrapped to plain text; shared `<b>`/`<i>`/`<u>`/`<font>` tags are left
-  alone for the shared layer to handle.
+- `subtitle_vtt.c`: the whole cue text goes through `sub_vtt_cue_to_ass()`
+  (`Source/sub_text.c`) at once, so a tag can span lines: `<v Speaker>` →
+  `"Speaker: "` prefix, `<b>`/`<i>`/`<u>` → `{\b1}`/`{\i1}`/`{\u1}` blocks,
+  `<c.yellow>` (the colour classes) → `{\c&HBBGGRR&}`, other classes and
+  `<lang>` unwrapped, entities decoded, and the cue settings `line`,
+  `position` and `align` → `{\an1}`–`{\an9}`. Literal braces become full width
+  ones so they cannot start an override block. The same function serves the
+  subtitles of a manifest (below).
 - `subtitle_sub.c` (MicroDVD): `{y:i/b/u/s}` → `{\i1}`/`{\b1}`/`{\u1}`/`{\s1}`,
   `{c:$BBGGRR}` → `{\c&HBBGGRR&}`; `{f:...}`/`{s:...}`/`{H:...}` are dropped
   (no reliable ASS equivalent).
@@ -857,6 +862,23 @@ Text size, color, outline, shadow, and background are no longer per-cue Java
 `TextView` properties — they're global style preferences forwarded through
 `SubtitleManager`'s setters to `SubtitleEngine`'s native `SUB_STYLE` (see
 "JNI bridge for the subtitle engine" above), applied by `libass` uniformly.
+
+## Subtitles of a manifest
+
+The subtitle tracks listed by an HLS, DASH or Smooth Streaming manifest
+(WebVTT, TTML, MP4 `wvtt`/`stpp`) are not handled by the app: the native
+stream writes each one as a WebVTT file named like the video
+(`name.lang.vtt`) in a hidden directory beside the subtitle directory the app
+gave, from `stream_sub_ext.c` (`_materialize_manifest_subtitles()`, on the
+discovery worker, once per stream). That directory is one more search root, so
+the tracks are external subtitle files in every respect: they are detected,
+get their language from the file name, appear in the subtitle menu, can be
+selected and delayed, and are parsed and fed like any `.vtt` file, with
+`sub_vtt_cue_to_ass()` doing the styling. The directory is removed with the
+stream (`stream_sub_ext_manifest_cleanup()`). Java does nothing for them.
+
+The engine's `doc/network_streams.md` (aos-avos) describes the writing side:
+which manifest forms are read and which are not.
 
 ## Graphic subtitle rendering
 

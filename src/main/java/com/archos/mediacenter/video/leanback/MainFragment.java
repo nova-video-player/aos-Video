@@ -114,6 +114,7 @@ import com.archos.mediacenter.video.leanback.tvshow.TvshowsByGenreActivity;
 import com.archos.mediacenter.video.leanback.tvshow.TvshowsByRatingActivity;
 import com.archos.mediacenter.video.player.PrivateMode;
 import com.archos.mediacenter.video.tvshow.TvshowSortOrderEntries;
+import com.archos.mediacenter.video.utils.NetworkStreamDialog;
 import com.archos.mediacenter.video.utils.PrivateModeUIHelper;
 import com.archos.mediacenter.video.utils.ThemeManager;
 import com.archos.mediacenter.video.utils.VideoPreferencesCommon;
@@ -1741,6 +1742,7 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
 
         mFileBrowsingRowAdapter.clear();
         mFileBrowsingRowAdapter.add(new Box(Box.ID.NETWORK, getString(R.string.network_storage), R.drawable.filetype_new_server));
+        mFileBrowsingRowAdapter.add(new Box(Box.ID.OPEN_NETWORK_STREAM, getString(R.string.open_network_stream), R.drawable.filetype_new_stream));
         mFileBrowsingRowAdapter.add(new Box(Box.ID.FOLDERS, getString(R.string.internal_storage), R.drawable.filetype_new_folder));
 
         if (hasExternal) {
@@ -1847,6 +1849,8 @@ public class MainFragment extends BrowseSupportFragment implements LoaderManager
                     }
                     case NETWORK ->
                             vActivity.startActivity(new Intent(vActivity, NetworkRootActivity.class));
+                    case OPEN_NETWORK_STREAM ->
+                            NetworkStreamDialog.show(getActivity());
                     case NON_SCRAPED_VIDEOS ->
                             vActivity.startActivity(new Intent(vActivity, NonScrapedVideosActivity.class));
                     case ALL_TVSHOWS ->

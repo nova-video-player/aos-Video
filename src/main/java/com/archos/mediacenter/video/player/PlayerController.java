@@ -3121,6 +3121,7 @@ public class PlayerController implements View.OnTouchListener, OnGenericMotionLi
     public void showTVMenu(boolean show){
         if (show && mContext instanceof PlayerActivity) {
             ((PlayerActivity) mContext).refreshPlayModeIntroSummary();
+            ((PlayerActivity) mContext).refreshStreamQualityTVMenu();
         }
         if (mTVMenuView != null) {
             mTVMenuView.setVisibility(show ? View.VISIBLE : View.GONE);
