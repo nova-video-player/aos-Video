@@ -81,7 +81,14 @@ public class NetworkStreamDialog extends DialogFragment {
 
         // on rotation the dialog restores what was typed, the clipboard must not replace it
         if (savedInstanceState == null) {
-            mUrl.setText(urlFromClipboard());
+            NetworkStream copied = streamFromClipboard();
+            if (copied != null) {
+                mUrl.setText(copied.url);
+                // the headers that came after the address belong in their fields, or they are lost
+                mUserAgent.setText(copied.userAgent);
+                mReferer.setText(copied.referer);
+                if (!copied.userAgent.isEmpty() || !copied.referer.isEmpty()) showOptions(true);
+            }
             mUrl.selectAll();
         }
         mUrl.setOnEditorActionListener((v, actionId, event) -> {
@@ -262,14 +269,13 @@ public class NetworkStreamDialog extends DialogFragment {
                 .setVisibility(visibility);
     }
 
-    /** @return the clipboard content if it is a stream URL, or an empty string */
-    private String urlFromClipboard() {
+    /** @return the stream in the clipboard, read like a shared text (with its headers), or null */
+    private NetworkStream streamFromClipboard() {
         ClipboardManager clipboard =
                 (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard == null || !clipboard.hasPrimaryClip()) return "";
+        if (clipboard == null || !clipboard.hasPrimaryClip()) return null;
         ClipData clip = clipboard.getPrimaryClip();
-        if (clip == null || clip.getItemCount() == 0) return "";
-        String url = NetworkStreamUrl.extractFromText(clip.getItemAt(0).getText());
-        return url != null ? url : "";
+        if (clip == null || clip.getItemCount() == 0) return null;
+        return NetworkStream.fromSharedText(clip.getItemAt(0).getText());
     }
 }
