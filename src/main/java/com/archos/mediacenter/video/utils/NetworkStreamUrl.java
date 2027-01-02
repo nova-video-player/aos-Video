@@ -16,6 +16,8 @@
 
 package com.archos.mediacenter.video.utils;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
@@ -99,9 +101,22 @@ public final class NetworkStreamUrl {
         return scheme + "://" + rest.replace(" ", "%20");
     }
 
-    /** @return the first stream URL with an explicit scheme found in a shared text, or null */
+    /**
+     * @return the first stream URL with an explicit scheme found in a shared text, without the
+     *         headers that may follow it after a pipe, or null
+     */
     public static String extractFromText(CharSequence text) {
-        if (text == null) return null;
+        NetworkStream stream = NetworkStream.fromSharedText(text);
+        return stream != null ? stream.url : null;
+    }
+
+    /**
+     * The words of a shared text that look like a stream address, as written: the
+     * "|User-Agent=x&Referer=y" that may follow is still there, for NetworkStream.parse to read.
+     */
+    static List<String> candidates(CharSequence text) {
+        List<String> found = new ArrayList<>();
+        if (text == null) return found;
         for (String word : text.toString().split("[\\s<>\"]+")) {
             int separator = word.indexOf("://");
             if (separator <= 0) continue;
@@ -109,10 +124,9 @@ public final class NetworkStreamUrl {
             while (start > 0 && isSchemeChar(word.charAt(start - 1))) start--;
             int end = word.length();
             while (end > separator + 3 && isTrailingPunctuation(word.substring(start, end))) end--;
-            String url = normalize(word.substring(start, end));
-            if (url != null) return url;
+            found.add(word.substring(start, end));
         }
-        return null;
+        return found;
     }
 
     /** @return true if the URL embeds a password (scheme://user:password@host) */

@@ -27,7 +27,6 @@ import com.archos.mediacenter.video.utils.M3uPlaylist;
 import com.archos.mediacenter.video.utils.NetworkPlaylistDialog;
 import com.archos.mediacenter.video.utils.NetworkStream;
 import com.archos.mediacenter.video.utils.NetworkStreamHistory;
-import com.archos.mediacenter.video.utils.NetworkStreamUrl;
 import com.archos.mediacenter.video.utils.NetworkStreams;
 
 /**
@@ -41,16 +40,19 @@ public class StreamShareActivity extends FragmentActivity implements NetworkPlay
         super.onCreate(savedInstanceState);
         // recreated after a rotation: the playlist dialog restores itself
         if (savedInstanceState != null) return;
-        String url = NetworkStreamUrl.extractFromText(
+        // read like the address of the dialog: what follows a pipe is headers, not part of the URL
+        NetworkStream shared = NetworkStream.fromSharedText(
                 getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT));
-        if (url == null) {
+        if (shared == null) {
             Toast.makeText(this, R.string.open_network_stream_no_url, Toast.LENGTH_LONG).show();
             finish();
             return;
         }
-        NetworkStream known = NetworkStreamHistory.find(this, url);
-        NetworkStreams.open(this, known != null ? known : new NetworkStream(url));
-        if (!M3uPlaylist.looksLikePlaylist(url)) finish();
+        // the remembered position and name, unless the text brings headers of its own
+        NetworkStream known = NetworkStreamHistory.find(this, shared.url);
+        boolean withHeaders = !shared.userAgent.isEmpty() || !shared.referer.isEmpty();
+        NetworkStreams.open(this, known != null && !withHeaders ? known : shared);
+        if (!M3uPlaylist.looksLikePlaylist(shared.url)) finish();
     }
 
     @Override

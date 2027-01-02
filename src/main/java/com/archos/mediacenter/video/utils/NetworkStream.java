@@ -93,6 +93,20 @@ public final class NetworkStream {
         return new NetworkStream(url, name, agent, from, subtitles, 0);
     }
 
+    /**
+     * The stream in a shared text, read like the address typed in the dialog: the headers after a
+     * pipe become the user agent and referer, and the address is checked and cleaned.
+     *
+     * @return the stream, or null if the text has no stream address
+     */
+    public static NetworkStream fromSharedText(CharSequence text) {
+        for (String candidate : NetworkStreamUrl.candidates(text)) {
+            NetworkStream stream = parse(candidate, "", "", "");
+            if (stream != null) return stream;
+        }
+        return null;
+    }
+
     /** @return the HTTP headers to send, empty when the defaults apply */
     public Map<String, String> headers() {
         Map<String, String> headers = new LinkedHashMap<>();

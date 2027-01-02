@@ -146,4 +146,29 @@ public class NetworkStreamTest {
         assertEquals("http://site.com/", stream.referer);
         assertFalse(stream.serialize().contains("p%40"));
     }
+
+    @Test
+    public void aSharedTextWithHeadersIsParsedLikeTheDialog() {
+        NetworkStream stream = NetworkStream.fromSharedText(
+                "Channel: http://a.com/live.m3u8|User-Agent=Player%2F1.0&Referer=http://user:secret@site.com/p#x");
+        assertEquals("http://a.com/live.m3u8", stream.url);
+        assertEquals("Player/1.0", stream.userAgent);
+        assertEquals("http://site.com/p", stream.referer);
+    }
+
+    @Test
+    public void theHeadersOfASharedTextAreNotPartOfTheUrl() {
+        assertEquals("http://a.com/v.mp4",
+                NetworkStreamUrl.extractFromText("http://a.com/v.mp4|Referer=http://site.com/"));
+        assertEquals("http://a.com/v.mp4", NetworkStream.fromSharedText("see (http://a.com/v.mp4).").url);
+        assertNull(NetworkStream.fromSharedText("no address here"));
+        assertNull(NetworkStream.fromSharedText(null));
+    }
+
+    @Test
+    public void aSharedTextWithPasswordInTheUrlIsNotKeptInTheHistory() {
+        NetworkStream stream = NetworkStream.fromSharedText("rtsp://user:secret@cam.local/stream|Referer=http://x.com/");
+        assertEquals("rtsp://user:secret@cam.local/stream", stream.url);
+        assertTrue(NetworkStreamUrl.hasPassword(stream.url));
+    }
 }
